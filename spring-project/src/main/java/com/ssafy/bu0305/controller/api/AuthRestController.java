@@ -1,0 +1,59 @@
+package com.ssafy.bu0305.controller.api;
+
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.bu0305.config.SessionConst;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.service.MemberService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+
+/** 로그인 / 로그아웃 (F108) */
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthRestController {
+
+    private final MemberService memberService;
+
+    @PostMapping("/login")
+    public Member login(@RequestBody Member req, HttpServletRequest request) {
+        Member member = memberService.login(req.getUserId(), req.getUserPw());
+        if (member == null) {
+            throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
+        }
+        // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+        session.setAttribute(SessionConst.LOGIN_MEMBER, member);
+        return member;
+    }
+
+    @PostMapping("/logout")
+    public Map<String, String> logout(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        return Map.of("message", "로그아웃했어요.");
+    }
+
+    /** 현재 로그인 회원 (비로그인 401) */
+    @GetMapping("/me")
+    public Member me(HttpSession session) {
+        Member member = (Member) session.getAttribute(SessionConst.LOGIN_MEMBER);
+        if (member == null) {
+            throw ApiException.unauthorized("로그인이 필요합니다.");
+        }
+        return member;
+    }
+}

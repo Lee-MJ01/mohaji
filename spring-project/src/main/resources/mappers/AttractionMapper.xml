@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.AttractionMapper">
+
+    <!-- 구군은 (sido_code, gugun_code) 두 컬럼으로 조인, 짝이 없는 관광지도 빠지지 않게 LEFT JOIN -->
+    <sql id="fromJoin">
+        FROM attractions a
+        JOIN sidos s ON s.sido_code = a.area_code
+        LEFT JOIN guguns g ON g.sido_code = a.area_code AND g.gugun_code = a.si_gun_gu_code
+        LEFT JOIN contenttypes c ON c.content_type_id = a.content_type_id
+    </sql>
+
+    <sql id="searchWhere">
+        <where>
+            <if test="sidoCode != null">AND a.area_code = #{sidoCode}</if>
+            <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+            <if test="contentTypeId != null">AND a.content_type_id = #{contentTypeId}</if>
+            <if test="keyword != null and keyword != ''">AND a.title LIKE CONCAT('%', #{keyword}, '%')</if>
+        </where>
+    </sql>
+
+    <sql id="listColumns">
+        a.no, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
+        a.first_image1, a.addr1, a.latitude, a.longitude,
+        s.sido_name, g.gugun_name, c.content_type_name
+    </sql>
+
+    <select id="selectList" parameterType="SearchCondition" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        <include refid="searchWhere"/>
+        ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), a.no
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" parameterType="SearchCondition" resultType="int">
+        SELECT COUNT(*)
+        FROM attractions a
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="selectByNo" parameterType="int" resultType="Attraction">
+        SELECT a.no, a.content_id, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
+               a.first_image1, a.first_image2, a.latitude, a.longitude, a.tel, a.addr1, a.addr2,
+               a.homepage, a.overview, s.sido_name, g.gugun_name, c.content_type_name
+        <include refid="fromJoin"/>
+        WHERE a.no = #{no}
+    </select>
+
+    <select id="selectRandom" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        WHERE a.first_image1 IS NOT NULL AND a.first_image1 != ''
+        ORDER BY RAND()
+        LIMIT #{size}
+    </select>
+</mapper>

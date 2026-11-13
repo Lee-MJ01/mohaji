@@ -1,0 +1,167 @@
+package com.ssafy.bu0305.model.service;
+
+import java.util.regex.Pattern;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.mapper.MemberMapper;
+import com.ssafy.bu0305.util.PasswordUtil;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MemberServiceImpl implements MemberService {
+
+    private static final Pattern ID_RULE = Pattern.compile("^[a-z0-9]{4,20}$");
+    private static final Pattern EMAIL_ID_RULE = Pattern.compile("^[A-Za-z0-9._%+-]{1,50}$");
+    private static final Pattern DOMAIN_RULE = Pattern.compile("^[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final int PW_MIN = 8;
+    private static final int TEMP_PW_LENGTH = 10;
+
+    private final MemberMapper memberMapper;
+
+    // ======================= F107 회원 관리 =======================
+
+    @Override
+    @Transactional
+    public void join(Member member) {
+        trim(member);
+        if (member.getUserId() == null || !ID_RULE.matcher(member.getUserId()).matches()) {
+            throw ApiException.badRequest("아이디는 영문 소문자와 숫자로 4~20자여야 해요.");
+        }
+        validatePassword(member.getUserPw());
+        validateProfile(member);
+
+        if (memberMapper.countById(member.getUserId()) > 0) {
+            throw ApiException.conflict("이미 사용 중인 아이디예요.");
+        }
+        if (memberMapper.countByEmail(member.getEmailId(), member.getEmailDomain()) > 0) {
+            throw ApiException.conflict("이미 가입된 이메일이에요.");
+        }
+        member.setUserPw(PasswordUtil.hash(member.getUserPw()));
+        memberMapper.insert(member);
+    }
+
+    @Override
+    public boolean existsUserId(String userId) {
+        return userId != null && memberMapper.countById(userId.trim()) > 0;
+    }
+
+    @Override
+    public Member getMember(String userId) {
+        Member member = memberMapper.selectById(userId);
+        if (member == null) {
+            throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
+        }
+        member.setUserPw(null);
+        return member;
+    }
+
+    @Override
+    @Transactional
+    public void modify(Member member) {
+        trim(member);
+        validateProfile(member);
+
+        Member current = memberMapper.selectById(member.getUserId());
+        if (current == null) {
+            throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
+        }
+        boolean emailChanged = !member.getEmailId().equals(current.getEmailId())
+                || !member.getEmailDomain().equals(current.getEmailDomain());
+        if (emailChanged && memberMapper.countByEmail(member.getEmailId(), member.getEmailDomain()) > 0) {
+            throw ApiException.conflict("이미 가입된 이메일이에요.");
+        }
+
+        // 비밀번호는 입력했을 때만 변경
+        if (member.getUserPw() != null && !member.getUserPw().isEmpty()) {
+            validatePassword(member.getUserPw());
+            member.setUserPw(PasswordUtil.hash(member.getUserPw()));
+        } else {
+            member.setUserPw(null);
+        }
+        memberMapper.update(member);
+    }
+
+    @Override
+    @Transactional
+    public void withdraw(String userId) {
+        if (memberMapper.delete(userId) == 0) {
+            throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
+        }
+    }
+
+    // ======================= F108 로그인 관리 =======================
+
+    @Override
+    public Member login(String userId, String userPw) {
+        if (userId == null || userPw == null) {
+            return null;
+        }
+        Member member = memberMapper.selectById(userId.trim());
+        if (member == null || !PasswordUtil.matches(userPw, member.getUserPw())) {
+            return null;
+        }
+        member.setUserPw(null);
+        return member;
+    }
+
+    @Override
+    public String findUserId(Member member) {
+        trim(member);
+        String userId = memberMapper.findUserId(member);
+        return userId == null ? null : mask(userId);
+    }
+
+    @Override
+    @Transactional
+    public String resetPassword(Member member) {
+        trim(member);
+        if (memberMapper.countForPasswordReset(member) == 0) {
+            return null;
+        }
+        String temp = PasswordUtil.tempPassword(TEMP_PW_LENGTH);
+        memberMapper.updatePassword(member.getUserId(), PasswordUtil.hash(temp));
+        return temp;
+    }
+
+    // ======================= 내부 =======================
+
+    private void validatePassword(String pw) {
+        if (pw == null || pw.length() < PW_MIN) {
+            throw ApiException.badRequest("비밀번호는 8자 이상이어야 해요.");
+        }
+    }
+
+    private void validateProfile(Member m) {
+        if (m.getUserName() == null || m.getUserName().isEmpty() || m.getUserName().length() > 30) {
+            throw ApiException.badRequest("이름을 1~30자로 입력해 주세요.");
+        }
+        if (m.getEmailId() == null || !EMAIL_ID_RULE.matcher(m.getEmailId()).matches()
+                || m.getEmailDomain() == null || !DOMAIN_RULE.matcher(m.getEmailDomain()).matches()) {
+            throw ApiException.badRequest("이메일을 올바르게 입력해 주세요.");
+        }
+        // 구군은 시도를 골랐을 때만 저장
+        if (m.getSidoCode() == null) {
+            m.setGugunCode(null);
+        }
+    }
+
+    private void trim(Member m) {
+        if (m.getUserId() != null) m.setUserId(m.getUserId().trim());
+        if (m.getUserName() != null) m.setUserName(m.getUserName().trim());
+        if (m.getEmailId() != null) m.setEmailId(m.getEmailId().trim());
+        if (m.getEmailDomain() != null) m.setEmailDomain(m.getEmailDomain().trim().toLowerCase());
+    }
+
+    /** 아이디 일부 가리기 : ssafy → ss***, abcdefgh → abcd**** */
+    private String mask(String userId) {
+        int visible = Math.max(2, userId.length() / 2);
+        return userId.substring(0, visible) + "*".repeat(userId.length() - visible);
+    }
+}

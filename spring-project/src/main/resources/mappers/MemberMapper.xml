@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.MemberMapper">
+
+    <insert id="insert" parameterType="Member">
+        INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain, sido_code, gugun_code)
+        VALUES (#{userId}, #{userName}, #{userPw}, #{emailId}, #{emailDomain}, #{sidoCode}, #{gugunCode})
+    </insert>
+
+    <select id="selectById" parameterType="string" resultType="Member">
+        SELECT m.user_id, m.user_name, m.user_pw, m.email_id, m.email_domain,
+               m.sido_code, m.gugun_code, m.join_date, s.sido_name, g.gugun_name
+        FROM members m
+        LEFT JOIN sidos s ON s.sido_code = m.sido_code
+        LEFT JOIN guguns g ON g.sido_code = m.sido_code AND g.gugun_code = m.gugun_code
+        WHERE m.user_id = #{userId}
+    </select>
+
+    <select id="countById" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM members WHERE user_id = #{userId}
+    </select>
+
+    <select id="countByEmail" resultType="int">
+        SELECT COUNT(*) FROM members
+        WHERE email_id = #{emailId} AND email_domain = #{emailDomain}
+    </select>
+
+    <update id="update" parameterType="Member">
+        UPDATE members
+        <set>
+            user_name = #{userName},
+            email_id = #{emailId},
+            email_domain = #{emailDomain},
+            sido_code = #{sidoCode},
+            gugun_code = #{gugunCode},
+            <if test="userPw != null and userPw != ''">user_pw = #{userPw},</if>
+        </set>
+        WHERE user_id = #{userId}
+    </update>
+
+    <delete id="delete" parameterType="string">
+        DELETE FROM members WHERE user_id = #{userId}
+    </delete>
+
+    <select id="findUserId" parameterType="Member" resultType="string">
+        SELECT user_id FROM members
+        WHERE user_name = #{userName} AND email_id = #{emailId} AND email_domain = #{emailDomain}
+    </select>
+
+    <select id="countForPasswordReset" parameterType="Member" resultType="int">
+        SELECT COUNT(*) FROM members
+        WHERE user_id = #{userId} AND user_name = #{userName}
+          AND email_id = #{emailId} AND email_domain = #{emailDomain}
+    </select>
+
+    <update id="updatePassword">
+        UPDATE members SET user_pw = #{userPw} WHERE user_id = #{userId}
+    </update>
+</mapper>

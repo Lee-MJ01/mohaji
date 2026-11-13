@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.RegionMapper">
+
+    <!-- 시도 + 관광지 수 -->
+    <select id="selectSidos" resultType="Sido">
+        SELECT s.sido_code, s.sido_name, COUNT(a.no) AS attraction_count
+        FROM sidos s
+        LEFT JOIN attractions a ON a.area_code = s.sido_code
+        GROUP BY s.sido_code, s.sido_name
+        ORDER BY s.sido_code
+    </select>
+
+    <select id="selectGuguns" parameterType="int" resultType="Gugun">
+        SELECT sido_code, gugun_code, gugun_name
+        FROM guguns
+        WHERE sido_code = #{sidoCode}
+        ORDER BY gugun_name
+    </select>
+
+    <select id="selectContentTypes" resultType="ContentType">
+        SELECT content_type_id, content_type_name
+        FROM contenttypes
+        ORDER BY content_type_id
+    </select>
+</mapper>
