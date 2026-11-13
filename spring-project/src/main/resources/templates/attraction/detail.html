@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('관광지 정보')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('attractions')}"></header>
+
+<main class="wrap detail" id="detail" th:attr="data-no=${no}" data-no="1">
+  <div class="crumb" id="crumb"><a href="/attractions">관광지 찾기</a></div>
+  <div class="detail-title">
+    <div>
+      <span class="type" id="d-type"></span>
+      <h1 id="d-title">&nbsp;</h1>
+      <div class="area" id="d-area"></div>
+    </div>
+    <a class="btn" href="javascript:history.back()">← 목록으로</a>
+  </div>
+  <div class="gallery" id="gallery"></div>
+
+  <div class="detail-body">
+    <section>
+      <h2>소개</h2>
+      <div class="overview" id="d-overview"></div>
+    </section>
+    <aside>
+      <div class="info-card">
+        <h2>이용 정보</h2>
+        <dl class="info-list" id="d-info"></dl>
+        <div id="detail-map"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/attraction-detail.js}" src="/js/attraction-detail.js"></script>
+</body>
+</html>

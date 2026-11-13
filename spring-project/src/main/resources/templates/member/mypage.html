@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('내 정보')}"></head>
+<body data-page="mypage">
+<header th:replace="~{fragments/layout :: header('member')}"></header>
+<main class="page-narrow">
+  <div class="page-head">
+    <h1>내 정보</h1>
+    <p>가입 정보와 관심 지역을 확인하고 관리하세요.</p>
+  </div>
+
+  <div class="profile">
+    <div class="avatar" id="avatar">·</div>
+    <div>
+      <h2 id="p-name">&nbsp;</h2>
+      <div class="muted" id="p-id"></div>
+    </div>
+    <div class="actions"><a class="btn btn-dark" href="/members/modify">정보 수정</a></div>
+  </div>
+
+  <dl class="kv" id="p-info"></dl>
+
+  <div class="danger-zone">
+    <div>
+      <b>회원 탈퇴</b>
+      <p>탈퇴하면 회원 정보가 바로 삭제되고 되돌릴 수 없어요.</p>
+    </div>
+    <button class="btn btn-danger" type="button" id="btn-withdraw">탈퇴하기</button>
+  </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<datalist id="email-domains">
+  <option value="ssafy.com"><option value="naver.com"><option value="gmail.com"><option value="daum.net"><option value="kakao.com">
+</datalist>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/member.js}" src="/js/member.js"></script>
+</body>
+</html>

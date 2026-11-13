@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('500')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('')}"></header>
+<main class="wrap" style="min-height:62vh;display:grid;place-items:center;text-align:center">
+  <div>
+    <div class="hand" style="font-size:96px;color:var(--coral);line-height:1">500</div>
+    <h1 style="font-size:24px;margin:16px 0 8px">잠시 문제가 생겼어요</h1>
+    <p class="muted">요청을 처리하는 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.</p>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:20px">
+      <a class="btn" href="javascript:history.back()">이전으로</a>
+      <a class="btn btn-primary" href="/">홈으로</a>
+    </div>
+  </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+</body>
+</html>
