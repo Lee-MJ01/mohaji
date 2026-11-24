@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('전기차 충전소')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('chargers')}"></header>
+
+<main class="wrap" id="ev">
+  <div class="page-head">
+    <div>
+      <h1 class="title"><span class="hand">가는 길에 충전 한 번</span>전기차 충전소</h1>
+      <p>상태는 5분마다 새로 받아요 <span class="tag plain hidden" id="mock-tag">샘플 데이터</span></p>
+    </div>
+    <button class="btn" type="button" id="btn-locate">📍 내 위치</button>
+  </div>
+  <div class="explore">
+    <section>
+      <form class="searchbar" id="ev-form">
+        <select id="f-sido" aria-label="지역"></select>
+        <label class="check" style="padding:0 8px"><input type="checkbox" id="f-avail"> 사용 가능만</label>
+        <button class="btn btn-coral" type="submit">찾기</button>
+      </form>
+      <div class="result-bar"><span id="ev-count">불러오는 중…</span></div>
+      <div style="display:grid;gap:12px" id="ev-list"></div>
+    </section>
+    <aside class="explore-map">
+      <div class="map-frame"><div class="map" id="evMap"></div>
+        <div class="map-legend">
+          <span><span class="pin-ev" style="display:inline-grid;width:16px;height:16px">⚡</span> 대기</span>
+          <span><span class="pin-ev use" style="display:inline-grid;width:16px;height:16px">⚡</span> 충전중</span>
+          <span><span class="pin-ev off" style="display:inline-grid;width:16px;height:16px">⚡</span> 점검</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/charger.js}" src="/js/charger.js"></script>
+</body>
+</html>

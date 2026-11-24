@@ -268,6 +268,27 @@
     e.currentTarget.classList.toggle('on', state.showRoute);
     renderMap(false);
   });
+  // ⚡ 충전소 레이어 : 켜면 지도 중심 5km 안의 충전소를 보여 주고, 지도를 움직이면(300ms 디바운스) 다시 조회
+  const evLayer = L.layerGroup();
+  let evOn = false;
+  let evTimer = null;
+  async function loadEv() {
+    if (!evOn) return;
+    const c = map.getCenter();
+    try {
+      const res = await api('/api/ev-chargers', { params: { lat: c.lat, lng: c.lng, radiusKm: 5 } });
+      evLayer.clearLayers();
+      res.stations.forEach((s) => L.marker([s.lat, s.lng], { icon: evIcon(s.state), zIndexOffset: 300 })
+        .bindPopup(`<b>${esc(s.statNm)}</b><br>${s.state === 'ok' ? '대기 ' + s.available : s.state === 'use' ? '충전중 ' + s.charging : '점검중'} / ${s.total}대${res.mock ? ' · 샘플' : ''}`).addTo(evLayer));
+    } catch (err) { toast(err.message, 'err'); }
+  }
+  $('#t-ev').addEventListener('click', (e) => {
+    evOn = !evOn;
+    e.currentTarget.classList.toggle('on', evOn);
+    if (evOn) { evLayer.addTo(map); loadEv(); } else { map.removeLayer(evLayer); evLayer.clearLayers(); }
+  });
+  map.on('moveend', () => { clearTimeout(evTimer); evTimer = setTimeout(loadEv, 300); });
+
   $('#e-handle').addEventListener('click', () => {
     const open = els.sheet.classList.toggle('expanded');
     els.search.classList.toggle('hidden', open);   // 시트가 펼쳐지면 검색 패널을 숨긴다

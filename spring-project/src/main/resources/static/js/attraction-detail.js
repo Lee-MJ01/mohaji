@@ -114,6 +114,18 @@ const SOURCE_LABEL = { TOUR_API: '관광공사 사진', HOTPLACE: '회원 핫플
       tmp.innerHTML = (a.overview || '').replace(/<br\s*\/?>/gi, '\n');
       panel.innerHTML = `<p class="overview">${esc(tmp.textContent.trim() || '등록된 소개가 없어요.')}</p>`;
     } },
+    { id: 'ev', label: '주변 충전소 ⚡', render: async () => {
+      if (!hasPos) { panel.innerHTML = emptyBox({ em: '⚡', title: '위치 정보가 없어요', desc: '좌표가 없는 관광지는 충전소를 찾을 수 없어요.' }); return; }
+      const res = await api('/api/ev-chargers', { params: { lat: a.latitude, lng: a.longitude, radiusKm: 5 } });
+      const label = (x) => (x.state === 'ok' ? `대기 ${x.available} / ${x.total}` : x.state === 'use' ? `충전중 ${x.charging} / ${x.total}` : '점검중');
+      const cls = (x) => (x.state === 'ok' ? 'forest' : x.state === 'use' ? '' : 'plain');
+      panel.innerHTML = (res.mock ? '<p><span class="tag plain">샘플 데이터</span></p>' : '') + (res.stations.length
+        ? `<div style="display:grid;gap:10px;margin-top:8px">${res.stations.slice(0, 8).map((x) => `
+          <div class="news-item"><div><b>${esc(x.statNm)}</b><br><small>${esc(x.addr)} · ${x.fast ? '급속' : '완속'} · ${x.distanceKm}km</small></div>
+          <span class="tag ${cls(x)}">${label(x)}</span></div>`).join('')}</div>
+          <p style="margin-top:12px"><a class="link-arrow" href="/chargers?sidoCode=${a.areaCode}">충전소 지도에서 더 보기 →</a></p>`
+        : emptyBox({ em: '⚡', title: '5km 안에 충전소가 없어요', desc: '충전소 지도에서 다른 지역을 찾아보세요.', action: '<a class="btn btn-coral" href="/chargers">충전소 지도</a>' }));
+    } },
     { id: 'hot', label: '근처 핫플', render: async () => {
       const list = await api(`/api/attractions/${no}/nearby`, { params: { type: 'hotplace', size: 6 } });
       panel.innerHTML = list.length ? `<div class="scrap" style="columns:3 200px">${list.map((h) => `<a class="sc" href="/hotplaces/${h.hotplaceId}">
