@@ -18,7 +18,7 @@ import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.model.dto.Member;
 
 /** 게시판 API 인증·인가·검증 (로컬 MySQL 필요, 테스트 후 롤백) */
-@SpringBootTest
+@SpringBootTest(properties = "enjoytrip.news.auto-crawl=false")
 @AutoConfigureMockMvc
 @Transactional
 class BoardRestControllerTest {

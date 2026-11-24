@@ -15,7 +15,7 @@ import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanItem;
 
 /** 로컬 DB 필요 (테스트 후 롤백) : 배치 저장 후 Day·순서대로 조회되는지 */
-@SpringBootTest
+@SpringBootTest(properties = "enjoytrip.news.auto-crawl=false")
 @Transactional
 class PlanMapperTest {
 

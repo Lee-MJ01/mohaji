@@ -132,6 +132,16 @@ const SOURCE_LABEL = { TOUR_API: '관광공사 사진', HOTPLACE: '회원 핫플
           <img src="${esc(h.imagePath)}" alt="${esc(h.title)}" loading="lazy"><div class="cap"><div><b>${esc(h.title)}</b><br><small>📍 ${h.distanceKm}km · ♥ ${h.likeCount}</small></div></div></a>`).join('')}</div>`
         : emptyBox({ em: '📷', title: '근처에 올라온 핫플이 없어요', desc: '3km 안에 회원이 올린 사진이 아직 없어요.', action: '<a class="btn btn-coral" href="/hotplaces/new">📷 내 핫플 붙이기</a>' });
     } },
+    { id: 'news', label: '관련 뉴스', render: async () => {
+      let res = await api('/api/news', { params: { keyword: a.title, size: 5 } });
+      let note = '';
+      if (!res.items.length) { res = await api('/api/news', { params: { sidoCode: a.areaCode, size: 5 } }); note = `<p class="muted" style="font-size:13px">이 관광지 이름이 들어간 기사가 없어 ${esc(a.sidoName || '')} 지역 뉴스를 보여 드려요.</p>`; }
+      panel.innerHTML = note + (res.items.length ? res.items.map((n) => `<div class="news-item"><div>
+          <a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><b>${esc(n.title)}</b></a><br>
+          <small>${esc([n.source, n.publishedAt ? fmtRelative(n.publishedAt) : ''].filter(Boolean).join(' · '))}</small></div>
+          <a class="link-arrow" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">원문 ↗</a></div>`).join('')
+        : emptyBox({ em: '📰', title: '관련 기사가 아직 없어요', desc: '뉴스는 6시간마다 새로 모아요.', action: '<a class="btn btn-coral" href="/news">여행 뉴스 보기</a>' }));
+    } },
     { id: 'near', label: '근처 관광지', render: async () => {
       const list = await api(`/api/attractions/${no}/nearby`, { params: { type: 'attraction', size: 6 } });
       panel.innerHTML = list.length ? `<div class="pc-grid">${list.map((x) => pcCard(x, { addable: true })).join('')}</div>`

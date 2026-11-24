@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.NewsMapper">
+
+    <sql id="where">
+        <where>
+            <if test="sidoCode != null">AND n.sido_code = #{sidoCode}</if>
+            <if test="keyword != null and keyword != ''">AND n.title LIKE CONCAT('%', #{keyword}, '%')</if>
+        </where>
+    </sql>
+
+    <!-- link_hash(UNIQUE) 가 같으면 무시 → 같은 기사를 다시 수집해도 중복 저장되지 않는다 -->
+    <insert id="insertIgnore" parameterType="News">
+        INSERT IGNORE INTO news (title, link, link_hash, source, summary, thumbnail, keyword, sido_code, published_at)
+        VALUES (#{title}, #{link}, #{linkHash}, #{source}, #{summary}, #{thumbnail}, #{keyword}, #{sidoCode}, #{publishedAt})
+    </insert>
+
+    <select id="selectList" parameterType="NewsSearch" resultType="News">
+        SELECT n.news_id, n.title, n.link, n.source, n.summary, n.thumbnail, n.keyword, n.sido_code, s.sido_name,
+               n.published_at, n.crawled_at
+        FROM news n
+        LEFT JOIN sidos s ON s.sido_code = n.sido_code
+        <include refid="where"/>
+        ORDER BY n.published_at DESC, n.news_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" parameterType="NewsSearch" resultType="int">
+        SELECT COUNT(*) FROM news n
+        <include refid="where"/>
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM news
+    </select>
+
+    <delete id="deleteOlderThan">
+        DELETE FROM news WHERE COALESCE(published_at, crawled_at) &lt; NOW() - INTERVAL #{days} DAY
+    </delete>
+</mapper>

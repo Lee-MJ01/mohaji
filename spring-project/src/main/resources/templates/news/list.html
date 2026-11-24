@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('여행 뉴스')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('community')}"></header>
+
+<main class="wrap" id="news">
+  <div class="page-head">
+    <div><h1 class="title"><span class="hand">따끈한 여행 소식</span>여행 뉴스</h1><p>6시간마다 자동으로 모아요 · 기사 제목을 누르면 원문으로 이동해요</p></div>
+    <button class="btn btn-yellow hidden" type="button" id="btn-crawl">↻ 지금 수집 (관리자)</button>
+  </div>
+  <div class="stickers" style="margin-bottom:18px">
+    <a class="sticker" href="/notices">📢 공지사항</a>
+    <a class="sticker" href="/boards">💬 자유게시판</a>
+    <a class="sticker on" href="/news">📰 여행 뉴스</a>
+  </div>
+  <div class="list-tools">
+    <div class="stickers" id="region-chips"></div>
+    <form class="searchbar" id="search-form">
+      <select id="f-sido" aria-label="지역"><option value="">전체 지역</option></select>
+      <input id="s-keyword" placeholder="뉴스 검색" maxlength="50" aria-label="검색어">
+      <button class="btn btn-sm" type="submit">검색</button>
+    </form>
+  </div>
+  <p class="muted" style="margin-bottom:14px"><b id="total" style="color:var(--ink)">0</b>건</p>
+  <div class="memos" id="memos"></div>
+  <nav class="pager" id="pager" aria-label="페이지"></nav>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/news.js}" src="/js/news.js"></script>
+</body>
+</html>
