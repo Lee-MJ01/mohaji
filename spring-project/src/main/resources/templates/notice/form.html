@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('공지 작성')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('community')}"></header>
+
+<main class="wrap" id="write" style="max-width:820px" th:attr="data-id=${id}">
+  <div class="page-head"><div><h1 class="title"><span class="hand">모두에게 알려요</span><span id="f-heading">공지 쓰기</span></h1></div></div>
+  <form class="panel" id="notice-form" style="display:grid;gap:16px" novalidate>
+    <div class="field">
+      <label for="f-title">제목 <span class="req">*</span></label>
+      <input class="input" id="f-title" maxlength="100">
+      <span class="hint" id="f-title-hint"></span>
+    </div>
+    <div class="field">
+      <label for="f-content">내용 <span class="req">*</span></label>
+      <textarea class="textarea" id="f-content" maxlength="5000" style="min-height:320px"></textarea>
+      <div class="counter" id="f-counter">0 / 5000</div>
+    </div>
+    <label class="switch"><input type="checkbox" id="f-pinned"> 목록 맨 위에 고정</label>
+    <div class="form-actions">
+      <a class="btn btn-ghost" id="f-cancel" href="/notices">취소</a>
+      <button class="btn btn-coral" type="submit" id="f-submit">등록하기</button>
+    </div>
+  </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/notice-form.js}" src="/js/notice-form.js"></script>
+</body>
+</html>

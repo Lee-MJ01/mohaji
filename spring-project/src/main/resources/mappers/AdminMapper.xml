@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.AdminMapper">
+
+    <select id="selectStats" resultType="AdminStats">
+        SELECT (SELECT COUNT(*) FROM members)   AS members,
+               (SELECT COUNT(*) FROM plans)     AS plans,
+               (SELECT COUNT(*) FROM hotplaces) AS hotplaces,
+               (SELECT COUNT(*) FROM boards)    AS boards,
+               (SELECT COUNT(*) FROM news)      AS news,
+               (SELECT MAX(crawled_at) FROM news) AS last_crawled_at
+    </select>
+</mapper>
