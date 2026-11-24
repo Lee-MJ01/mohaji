@@ -55,6 +55,31 @@
         LIMIT #{size}
     </select>
 
+    <!-- 관리자 : 관광지 등록·수정·삭제 -->
+    <insert id="insert" parameterType="Attraction" useGeneratedKeys="true" keyProperty="no">
+        INSERT INTO attractions (title, content_type_id, area_code, si_gun_gu_code, first_image1, first_image2,
+                                 latitude, longitude, tel, addr1, addr2, homepage, overview)
+        VALUES (#{title}, #{contentTypeId}, #{areaCode}, #{siGunGuCode}, #{firstImage1}, #{firstImage2},
+                #{latitude}, #{longitude}, #{tel}, #{addr1}, #{addr2}, #{homepage}, #{overview})
+    </insert>
+
+    <update id="update" parameterType="Attraction">
+        UPDATE attractions
+        SET title = #{title}, content_type_id = #{contentTypeId}, area_code = #{areaCode},
+            si_gun_gu_code = #{siGunGuCode}, first_image1 = #{firstImage1}, first_image2 = #{firstImage2},
+            latitude = #{latitude}, longitude = #{longitude}, tel = #{tel}, addr1 = #{addr1}, addr2 = #{addr2},
+            homepage = #{homepage}, overview = #{overview}
+        WHERE no = #{no}
+    </update>
+
+    <delete id="delete" parameterType="int">
+        DELETE FROM attractions WHERE no = #{no}
+    </delete>
+
+    <select id="countPlanReferences" parameterType="int" resultType="int">
+        SELECT COUNT(*) FROM plan_items WHERE attraction_no = #{no}
+    </select>
+
     <select id="selectNearby" resultType="Attraction">
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>

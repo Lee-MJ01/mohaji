@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('관광지 등록')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('admin')}"></header>
+
+<main class="wrap" id="hotnew" th:attr="data-no=${no}">
+  <div class="page-head"><div>
+    <h1 class="title"><span class="hand">관리실</span><span id="f-heading">관광지 등록</span></h1>
+    <p>이름·유형·지역·위치는 꼭 필요해요. 사진은 주소를 넣거나 파일을 올려도 돼요.</p>
+  </div></div>
+  <form class="panel" id="attr-form" novalidate>
+    <div class="form-grid">
+      <div class="field full">
+        <label for="f-title">관광지 이름 <span class="req">*</span></label>
+        <input class="input" id="f-title" maxlength="200">
+      </div>
+      <div class="field full">
+        <label>장소 유형 <span class="req">*</span></label>
+        <div class="stickers" id="f-types"></div>
+      </div>
+      <div class="field">
+        <label for="f-sido">시·도 <span class="req">*</span></label>
+        <select class="select" id="f-sido"><option value="">시·도 선택</option></select>
+      </div>
+      <div class="field">
+        <label for="f-gugun">구·군</label>
+        <select class="select" id="f-gugun" disabled><option value="">구·군 선택</option></select>
+      </div>
+      <div class="field">
+        <label for="f-addr1">주소</label>
+        <input class="input" id="f-addr1" maxlength="100">
+      </div>
+      <div class="field">
+        <label for="f-addr2">상세 주소</label>
+        <input class="input" id="f-addr2" maxlength="100">
+      </div>
+      <div class="field">
+        <label for="f-tel">전화</label>
+        <input class="input" id="f-tel" maxlength="20" placeholder="예: 02-1234-5678">
+      </div>
+      <div class="field">
+        <label for="f-home">홈페이지</label>
+        <input class="input" id="f-home" maxlength="1000" placeholder="https://">
+      </div>
+      <div class="field full">
+        <label for="f-img">사진 주소 <small class="muted">(100자까지, 또는 파일 올리기)</small></label>
+        <div class="row">
+          <input class="input" id="f-img" maxlength="100" placeholder="https://… 또는 /uploads/…">
+          <label class="btn btn-sm" style="cursor:pointer">📷 파일 올리기<input type="file" id="f-file" accept="image/*" hidden></label>
+        </div>
+        <span class="hint" id="f-img-msg"></span>
+      </div>
+      <div class="field full">
+        <label>위치 <span class="req">*</span></label>
+        <div class="map-frame pick-map"><div class="map" id="pickMap"></div><span class="hint-chip">지도를 눌러 위치를 찍어 주세요</span></div>
+        <span class="hint" id="pick-hint">아직 위치를 고르지 않았어요</span>
+      </div>
+      <div class="field full">
+        <label for="f-overview">소개</label>
+        <textarea class="textarea" id="f-overview" maxlength="10000"></textarea>
+        <div class="counter" id="f-counter">0 / 10000</div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-danger hidden" type="button" id="f-delete" style="margin-right:auto">삭제</button>
+      <a class="btn btn-ghost" id="f-cancel" href="/admin">취소</a>
+      <button class="btn btn-coral" type="submit" id="f-submit">등록하기</button>
+    </div>
+  </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/admin-attraction.js}" src="/js/admin-attraction.js"></script>
+</body>
+</html>
