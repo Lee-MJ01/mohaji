@@ -1,0 +1,85 @@
+package com.ssafy.bu0305.controller.api;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.Plan;
+import com.ssafy.bu0305.model.dto.PlanDetail;
+import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.service.PlanService;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+/** 여행 계획 (F104) : 목록·저장은 로그인, 상세는 공개 계획이면 누구나 (권한은 서비스에서 판단) */
+@RestController
+@RequestMapping("/api/plans")
+@RequiredArgsConstructor
+public class PlanRestController {
+
+    private final PlanService planService;
+
+    @GetMapping("/me")
+    public List<Plan> mine(@LoginMember Member login) {
+        return planService.mine(login);
+    }
+
+    @GetMapping("/public")
+    public PageResponse<Plan> publicPlans(@RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        return planService.publicPlans(page, size);
+    }
+
+    @GetMapping("/{id:\\d+}")
+    public PlanDetail detail(@LoginMember(required = false) Member login, @PathVariable int id) {
+        return planService.get(id, login);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Integer> create(@LoginMember Member login, @Valid @RequestBody PlanRequest req) {
+        return Map.of("planId", planService.create(login, req));
+    }
+
+    @PutMapping("/{id:\\d+}")
+    public Map<String, Integer> update(@LoginMember Member login, @PathVariable int id,
+            @Valid @RequestBody PlanRequest req) {
+        planService.update(login, id, req);
+        return Map.of("planId", id);
+    }
+
+    @DeleteMapping("/{id:\\d+}")
+    public Map<String, String> remove(@LoginMember Member login, @PathVariable int id) {
+        planService.remove(login, id);
+        return Map.of("message", "삭제했어요.");
+    }
+
+    /** 관광지 상세·목록에서 "계획에 담기" */
+    @PostMapping("/{id:\\d+}/items")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, String> addItem(@LoginMember Member login, @PathVariable int id,
+            @RequestBody Map<String, Integer> body) {
+        Integer attractionNo = body.get("attractionNo");
+        if (attractionNo == null) {
+            throw ApiException.badRequest("관광지를 골라 주세요.");
+        }
+        planService.addItem(login, id, attractionNo);
+        return Map.of("message", "담았어요.");
+    }
+}

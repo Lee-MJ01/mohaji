@@ -43,3 +43,31 @@ INSERT INTO notices (user_id, title, content, pinned, hit, created_at) VALUES
 ('admin', '서비스 이용 안내', 'EnjoyTrip 에 오신 것을 환영해요!\n\n- 관광지는 지역·테마·이름으로 검색할 수 있어요.\n- 여행 계획은 로그인 후 만들고, 공개하면 다른 사람과 공유할 수 있어요.\n- 핫플레이스에는 다녀온 곳의 사진을 올려 주세요.', 1, 812, NOW() - INTERVAL 6 DAY),
 ('admin', '여행 계획 공유 기능이 열렸어요', '내 여행 계획을 공개로 바꾸면 링크 하나로 친구와 일정을 공유할 수 있어요.\n계획 목록의 "공개된 계획 둘러보기"에서 다른 여행자의 일정도 구경해 보세요.', 0, 245, NOW() - INTERVAL 3 DAY),
 ('admin', '겨울 시즌 충전소 정보 안내', '겨울에는 배터리 효율이 떨어져 충전이 더 자주 필요해요. 여행 전에 충전소 지도에서 경로 근처 충전소를 미리 확인해 두세요.', 0, 87, NOW() - INTERVAL 1 DAY);
+
+-- 5) 여행 계획 (3개 : ssafy 공개 1·비공개 1, traveler1 공개 1) + 장소 (관광지 번호는 서브쿼리로 조회)
+INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public) VALUES
+('ssafy', '서울 3일 여행', CURDATE() + INTERVAL 26 DAY, CURDATE() + INTERVAL 28 DAY, 300000, '궁과 시장, 야경까지 알차게 도는 코스예요.', 1),
+('ssafy', '제주 동쪽 한 바퀴', CURDATE() + INTERVAL 58 DAY, CURDATE() + INTERVAL 60 DAY, 500000, '렌터카 없이 버스로 다닐 계획이에요.', 0),
+('traveler1', '부산 바다 1박 2일', CURDATE() - INTERVAL 50 DAY, CURDATE() - INTERVAL 49 DAY, 200000, '다녀온 코스를 공유해요.', 1);
+
+INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 1, 1, (SELECT no FROM attractions WHERE title = '경복궁' LIMIT 1), '09:00', 3000, '한복 대여하면 입장 무료'),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 1, 2, (SELECT no FROM attractions WHERE title = '북촌한옥마을' LIMIT 1), '11:30', 0, NULL),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 1, 3, (SELECT no FROM attractions WHERE title = '인사동' LIMIT 1), '14:00', 18000, '점심은 인사동에서'),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 2, 1, (SELECT no FROM attractions WHERE title = '광장시장' LIMIT 1), '10:00', 15000, '빈대떡, 마약김밥'),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 2, 2, (SELECT no FROM attractions WHERE title = '남산서울타워' LIMIT 1), '17:00', 16000, '야경 보기'),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 3, 1, (SELECT no FROM attractions WHERE title LIKE '창덕궁%' ORDER BY no LIMIT 1), '10:00', 3000, NULL),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 3, 2, (SELECT no FROM attractions WHERE title LIKE '인사동 고미술거리%' ORDER BY no LIMIT 1), '13:00', 10000, NULL);
+
+INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 1, (SELECT no FROM attractions WHERE title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '07:30', 5000, '일출 시간 확인'),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 2, (SELECT no FROM attractions WHERE title = '우도' ORDER BY no LIMIT 1), '10:30', 20000, '배 시간 확인'),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 1, (SELECT no FROM attractions WHERE title LIKE '만장굴%' ORDER BY no LIMIT 1), '09:30', 4000, NULL),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 2, (SELECT no FROM attractions WHERE title = '협재해수욕장' ORDER BY no LIMIT 1), '14:00', 0, NULL),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 3, 1, (SELECT no FROM attractions WHERE title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '08:00', 0, '마지막 날 한 번 더');
+
+INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
+((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 1, 1, (SELECT no FROM attractions WHERE title = '해운대해수욕장' LIMIT 1), '10:00', 0, NULL),
+((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 1, 2, (SELECT no FROM attractions WHERE title = '광안리해수욕장' LIMIT 1), '17:00', 30000, '야경이 예뻐요'),
+((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 2, 1, (SELECT no FROM attractions WHERE title = '흰여울문화마을' ORDER BY no LIMIT 1), '10:00', 8000, NULL),
+((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 2, 2, (SELECT no FROM attractions WHERE title = '해운대해수욕장' LIMIT 1), '15:00', 0, NULL);

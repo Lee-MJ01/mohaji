@@ -477,3 +477,11 @@ main { min-height: calc(100vh - 260px); }
 .sk-line.short { width: 40%; }
 .pc.skeleton .ph, .pc.skeleton .bd { visibility: hidden; }
 a.stop-link { color: inherit; }
+/* 플래너 헤더 안의 공개 스위치 : .dates input 규칙(날짜 입력용)이 스위치 크기를 덮어쓰지 않게 */
+.planner-head .dates .switch input { width: 46px; height: 26px; padding: 0; border-radius: 999px; background: var(--white); }
+.planner-head .dates .switch input:checked { background: var(--mustard); }
+/* 모바일 : 하단 시트와 겹치지 않도록 확대 버튼을 오른쪽 위(지도 도구 아래)로 */
+@media (max-width: 1024px) {
+  .planner-map .leaflet-top.leaflet-left { top: 62px; bottom: auto; left: auto; right: 0; }
+  .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 10px; }
+}
