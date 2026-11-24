@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 B · 저니 맵</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#f4f8f8; --card:#ffffff; --ink:#0f2a2e; --text:#3d5457; --muted:#83979a; --line:#e1eaea;
+  --teal:#0e9f9a; --teal-d:#0a7d79; --teal-s:#e2f5f3; --mango:#ffb703; --coral:#fb6f5c;
+  --d1:#0e9f9a; --d2:#fb6f5c; --d3:#7b61ff;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --font:"Pretendard Variable",Pretendard,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;word-break:keep-all}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+h1,h2,h3,p{margin:0}
+.wrap{width:min(1240px,100% - 40px);margin-inline:auto}
+.muted{color:var(--muted)}
+
+/* header */
+.hd{position:sticky;top:0;z-index:2000;background:rgba(244,248,248,.85);backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:.3s}
+.hd.line{border-bottom-color:var(--line)}
+.hd .wrap{height:68px;display:flex;align-items:center;gap:26px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;color:var(--ink);letter-spacing:-.03em}
+.logo svg{width:30px;height:30px}
+.menu{display:flex;gap:2px;background:#fff;border:1px solid var(--line);padding:4px;border-radius:999px}
+.menu a{padding:7px 16px;border-radius:999px;font-size:14px;font-weight:600;color:var(--text);transition:.2s;position:relative}
+.menu a.on{background:var(--ink);color:#fff}
+.menu a:not(.on):hover{background:var(--teal-s);color:var(--teal-d)}
+.user{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:14px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px;cursor:pointer;transition:.2s var(--ease);font-family:inherit;color:var(--ink);white-space:nowrap}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px -8px rgba(15,42,46,.25)}
+.btn.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.ink{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* hero: split with live map */
+.hero{padding:40px 0 30px}
+.hero .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:36px;align-items:stretch}
+.hero-l{display:flex;flex-direction:column;justify-content:center;padding:20px 0}
+.live{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);padding:6px 12px 6px 8px;border-radius:999px;font-size:13px;font-weight:600;width:max-content}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 0 rgba(14,159,154,.6);animation:ping 1.6s infinite}
+@keyframes ping{to{box-shadow:0 0 0 10px rgba(14,159,154,0)}}
+.hero h1{font-size:clamp(36px,5vw,64px);font-weight:800;color:var(--ink);line-height:1.12;letter-spacing:-.04em;margin:20px 0 16px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--teal),var(--d3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .lead{font-size:17px;max-width:470px}
+.qs{margin-top:28px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:8px;display:flex;gap:6px;box-shadow:0 20px 40px -24px rgba(15,42,46,.3)}
+.qs select,.qs input{border:0;outline:0;background:var(--bg);border-radius:14px;padding:0 14px;height:48px;font:inherit;color:var(--ink)}
+.qs input{flex:1;min-width:0}
+.qs .btn{height:48px}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.quick button{border:1px dashed #b7cccc;background:transparent;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;color:var(--text);cursor:pointer;transition:.2s}
+.quick button:hover{border-style:solid;border-color:var(--teal);color:var(--teal-d);background:var(--teal-s)}
+
+.hero-map{position:relative;border-radius:28px;overflow:hidden;min-height:540px;border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(15,42,46,.4);background:#dfeceb}
+#heroMap{position:absolute;inset:0}
+.leaflet-tile-pane{filter:saturate(.55) brightness(1.04) hue-rotate(-8deg)}
+.float{position:absolute;z-index:500;background:#fff;border-radius:18px;box-shadow:0 16px 40px -16px rgba(15,42,46,.35);padding:12px;display:flex;gap:12px;align-items:center;animation:bob 4s ease-in-out infinite}
+.float img{width:56px;height:56px;border-radius:12px;object-fit:cover}
+.float b{display:block;color:var(--ink);font-size:14px}
+.float small{font-size:12px;color:var(--muted)}
+.f1{left:18px;top:18px}
+.f2{right:18px;bottom:18px;animation-delay:-2s}
+@keyframes bob{50%{transform:translateY(-8px)}}
+.route-line{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 4s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--teal);border:3px solid #fff;box-shadow:0 6px 14px rgba(0,0,0,.25);display:grid;place-items:center;animation:drop .5s var(--ease) both}
+.pin span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:12px}
+@keyframes drop{from{opacity:0;transform:translateY(-30px) rotate(-45deg)}to{opacity:1;transform:rotate(-45deg)}}
+
+/* ticker */
+.ticker{overflow:hidden;border-block:1px solid var(--line);background:#fff;margin-top:34px}
+.ticker .track{display:flex;gap:40px;width:max-content;padding:14px 0;animation:tk 30s linear infinite}
+.ticker span{font-weight:600;color:var(--ink);display:flex;align-items:center;gap:10px;font-size:14px}
+.ticker span i{font-style:normal;font-size:12px;background:var(--teal-s);color:var(--teal-d);padding:2px 8px;border-radius:999px}
+@keyframes tk{to{transform:translateX(-50%)}}
+
+section{padding:90px 0}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;color:var(--teal-d);background:var(--teal-s);padding:4px 10px;border-radius:8px}
+.h2{font-size:clamp(26px,3.2vw,38px);font-weight:800;color:var(--ink);letter-spacing:-.03em;line-height:1.25;margin:12px 0 10px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:32px;flex-wrap:wrap}
+
+/* filter tabs + cards */
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:.2s;color:var(--text)}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{background:#fff;border-radius:22px;overflow:hidden;border:1px solid var(--line);transition:.35s var(--ease);cursor:pointer}
+.card:hover{transform:translateY(-6px);box-shadow:0 24px 40px -24px rgba(15,42,46,.45)}
+.card .ph{position:relative;aspect-ratio:4/3;overflow:hidden}
+.card .ph img{width:100%;height:100%;object-fit:cover;transition:.8s var(--ease)}
+.card:hover .ph img{transform:scale(1.07)}
+.card .type{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.92);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--ink)}
+.card .add{position:absolute;right:12px;bottom:12px;width:38px;height:38px;border-radius:12px;background:var(--teal);color:#fff;border:0;font-size:20px;cursor:pointer;transform:scale(0);transition:.3s var(--ease)}
+.card:hover .add{transform:scale(1)}
+.card .bd{padding:14px 16px 16px}
+.card .bd b{color:var(--ink);font-size:16px}
+.card .meta{display:flex;gap:10px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.fade-swap{animation:fs .5s var(--ease)}
+@keyframes fs{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* planner */
+.planner{display:grid;grid-template-columns:360px 1fr;height:600px;border-radius:28px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:0 40px 70px -40px rgba(15,42,46,.45)}
+.pl-side{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+.pl-top{padding:20px 20px 12px;border-bottom:1px solid var(--line)}
+.pl-top input{border:0;outline:0;font:inherit;font-size:19px;font-weight:800;color:var(--ink);width:100%}
+.budget{margin-top:10px;font-size:12.5px}
+.bar{height:8px;background:var(--bg);border-radius:8px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--mango));border-radius:8px;transition:width .6s var(--ease)}
+.pl-days{flex:1;overflow:auto;padding:12px 16px}
+.day{margin-bottom:16px}
+.day h4{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+.day h4 i{width:10px;height:10px;border-radius:3px}
+.day h4 small{margin-left:auto;font-weight:500;color:var(--muted)}
+.list{min-height:40px;border-radius:14px;padding:4px;transition:.2s}
+.list.hover{background:var(--teal-s)}
+.it{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;margin-bottom:6px;cursor:grab;transition:box-shadow .2s,transform .2s}
+.it:hover{box-shadow:0 8px 16px -10px rgba(15,42,46,.4)}
+.it.dragging{opacity:.35}
+.it .no{width:24px;height:24px;border-radius:8px;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.it img{width:40px;height:40px;border-radius:10px;object-fit:cover}
+.it b{display:block;font-size:13.5px;color:var(--ink);line-height:1.3}
+.it small{font-size:11.5px;color:var(--muted)}
+.it .g{margin-left:auto;color:#c2d0d0}
+.pl-foot{display:flex;justify-content:space-between;padding:14px 20px;border-top:1px solid var(--line);font-size:13px;background:var(--bg)}
+.pl-foot b{color:var(--ink);font-size:15px}
+.pl-map{position:relative}
+#planMap{position:absolute;inset:0}
+.layer{position:absolute;z-index:500;top:14px;right:14px;display:flex;flex-direction:column;gap:6px}
+.layer button{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 6px 14px -8px rgba(0,0,0,.3)}
+.layer button.on{background:var(--ink);color:#fff}
+.wx{position:absolute;z-index:500;left:14px;bottom:14px;background:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:14px;box-shadow:0 10px 24px -12px rgba(0,0,0,.35);font-size:12.5px;text-align:center}
+.wx b{display:block;font-size:18px}
+.wx .sun{border-left:1px solid var(--line);padding-left:14px;text-align:left}
+
+/* hotplace + community */
+.split{display:grid;grid-template-columns:1.4fr 1fr;gap:22px}
+.hp-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:150px;gap:12px}
+.hp-grid div{border-radius:18px;overflow:hidden;position:relative}
+.hp-grid div:nth-child(1){grid-row:span 2}
+.hp-grid div:nth-child(4){grid-column:span 2}
+.hp-grid img{width:100%;height:100%;object-fit:cover;transition:.8s var(--ease)}
+.hp-grid div:hover img{transform:scale(1.08)}
+.hp-grid span{position:absolute;left:10px;bottom:10px;background:rgba(15,42,46,.7);color:#fff;border-radius:10px;padding:3px 9px;font-size:12px;font-weight:600;backdrop-filter:blur(6px)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:24px;padding:22px}
+.panel+.panel{margin-top:16px}
+.panel h3{font-size:16px;color:var(--ink);display:flex;justify-content:space-between}
+.panel h3 a{font-size:13px;color:var(--teal-d)}
+.row{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.chip-s{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--teal-s);color:var(--teal-d);flex:none}
+.chip-s.red{background:#ffe9e5;color:#d6452f}
+
+/* ev */
+.ev{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.ev div{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px}
+.ev b{color:var(--ink)}
+.ev .st{display:flex;gap:6px;margin-top:10px}
+.ev .st i{flex:1;height:8px;border-radius:4px;background:#d9e3e3}
+.ev .st i.ok{background:var(--teal)}
+.ev .st i.use{background:var(--mango)}
+
+footer{border-top:1px solid var(--line);padding:40px 0;font-size:13px;color:var(--muted);margin-top:40px}
+
+[data-up]{opacity:0;transform:translateY(30px) scale(.98);transition:.8s var(--ease)}
+[data-up].in{opacity:1;transform:none}
+
+@media (max-width:1000px){
+  .menu{display:none}
+  .hero .grid{grid-template-columns:1fr}
+  .hero-map{min-height:380px}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .planner{grid-template-columns:1fr;height:auto}
+  .pl-side{border-right:0;max-height:none}
+  .pl-map{height:380px;order:-1}
+  .split{grid-template-columns:1fr}
+  .ev{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:560px){
+  .qs{flex-wrap:wrap}.qs select{flex:1}.qs input{flex-basis:100%}.qs .btn{flex-basis:100%;justify-content:center}
+  .cards{grid-template-columns:1fr}
+  .user .btn:not(.teal){display:none}
+  .f2{display:none}
+  .hp-grid{grid-template-columns:repeat(2,1fr)}
+  .hp-grid div:nth-child(4){grid-column:auto}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-up]{opacity:1;transform:none}.route-line{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<header class="hd" id="hd">
+  <div class="wrap">
+    <a class="logo" href="#"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#0e9f9a"/><path d="M8 20c4-8 12-8 16-2" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="3 4"/><circle cx="24" cy="18" r="3" fill="#ffb703"/></svg>EnjoyTrip</a>
+    <nav class="menu"><a class="on" href="#">홈</a><a href="#explore">관광지</a><a href="#plan">여행 계획</a><a href="#hot">핫플</a><a href="#hot">커뮤니티</a><a href="#ev">충전소</a></nav>
+    <div class="user"><a class="btn" href="#">로그인</a><a class="btn teal" href="#">회원가입</a></div>
+  </div>
+</header>
+
+<section class="hero" style="padding-bottom:0">
+  <div class="wrap grid">
+    <div class="hero-l">
+      <span class="live"><i></i>지금 1,284명이 여행을 계획 중</span>
+      <h1>점 하나 찍으면<br><em>여행이 이어져요</em></h1>
+      <p class="lead">전국 관광지를 찾아 지도에 담고, 끌어서 순서를 바꾸면 동선이 완성돼요. 날씨·일출·충전소까지 길 위에서 바로.</p>
+      <form class="qs" onsubmit="return false">
+        <select><option>전체 지역</option><option>서울</option><option>부산</option><option>제주도</option></select>
+        <input placeholder="어디로 떠나볼까요? (예: 해수욕장)">
+        <button class="btn ink">검색</button>
+      </form>
+      <div class="quick"><button>#바다</button><button>#한옥</button><button>#단풍</button><button>#야경</button><button>#축제</button><button>#차박</button></div>
+    </div>
+    <div class="hero-map">
+      <div id="heroMap"></div>
+      <div class="float f1"><img src="https://tong.visitkorea.or.kr/cms/resource/33/2678633_image2_1.jpg" alt=""><div><b>경복궁</b><small>서울 · Day 1 출발</small></div></div>
+      <div class="float f2"><img src="https://tong.visitkorea.or.kr/cms/resource/66/3096066_image2_1.jpg" alt=""><div><b>협재해수욕장</b><small>제주 · Day 4 도착</small></div></div>
+    </div>
+  </div>
+  <div class="ticker"><div class="track" id="ticker"></div></div>
+</section>
+
+<section id="explore">
+  <div class="wrap">
+    <div class="head" data-up>
+      <div><span class="tag">F101 · F102 · F103</span><h2 class="h2">테마로 골라 보는 여행지</h2><p class="muted">탭을 바꾸면 카드가 새로 깔려요. ＋ 버튼으로 바로 여행 계획에 담을 수 있어요.</p></div>
+      <div class="tabs" id="tabs"><button class="on" data-k="all">전체</button><button data-k="sea">바다</button><button data-k="his">역사·문화</button><button data-k="nat">자연</button><button data-k="food">맛집</button></div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section id="plan" style="background:#fff;border-block:1px solid var(--line)">
+  <div class="wrap">
+    <div class="head" data-up><div><span class="tag">F104 여행 계획</span><h2 class="h2">드래그로 바꾸는 동선, 실제 지도 위에서</h2><p class="muted">아래 장소를 다른 날짜로 끌어 보세요. 마커 번호와 경로, 거리, 예산 게이지가 즉시 갱신됩니다.</p></div><button class="btn teal">+ 새 여행 계획</button></div>
+    <div class="planner" data-up>
+      <div class="pl-side">
+        <div class="pl-top">
+          <input value="서울 → 강릉 2박 3일" aria-label="계획 제목">
+          <div class="muted" style="font-size:12.5px">2026.12.20 (토) – 12.22 (월) · 🔗 공개 링크</div>
+          <div class="budget">경비 <b id="spent">₩0</b> / 예산 ₩300,000<div class="bar"><i id="bar" style="width:0"></i></div></div>
+        </div>
+        <div class="pl-days" id="days"></div>
+        <div class="pl-foot"><span>총 이동 <b id="km">0km</b></span><span>장소 <b id="cnt">0</b>곳</span></div>
+      </div>
+      <div class="pl-map">
+        <div id="planMap"></div>
+        <div class="layer"><button class="on" id="lyRoute">🧭 경로</button><button id="lyEv">⚡ 충전소</button></div>
+        <div class="wx"><div>토<b>☀️</b>3°</div><div>일<b>🌨</b>-1°</div><div>월<b>⛅</b>2°</div><div class="sun">🌅 07:41<br>🌇 17:21</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="hot">
+  <div class="wrap">
+    <div class="head" data-up><div><span class="tag">F105 · F106 · F109 · F110</span><h2 class="h2">여행자들의 핫플과 이야기</h2></div><a class="btn" href="#">핫플 지도 보기 →</a></div>
+    <div class="split">
+      <div class="hp-grid" data-up>
+        <div><img src="https://tong.visitkorea.or.kr/cms/resource/87/2798887_image2_1.JPG" alt=""><span>📍 순천만 노을 ♥128</span></div>
+        <div><img src="https://tong.visitkorea.or.kr/cms/resource/82/656982_image2_1.jpg" alt=""><span>우도 등대 ♥74</span></div>
+        <div><img src="https://tong.visitkorea.or.kr/cms/resource/67/3337867_image2_1.jpg" alt=""><span>양떼목장 ♥63</span></div>
+        <div><img src="https://tong.visitkorea.or.kr/cms/resource/07/2947307_image2_1.jpg" alt=""><span>감고당길 ♥96</span></div>
+        <div><img src="https://tong.visitkorea.or.kr/cms/resource/43/780843_image2_1.jpg" alt=""><span>내설악 ♥40</span></div>
+      </div>
+      <div data-up>
+        <div class="panel"><h3>여행 뉴스 <a href="#">더보기</a></h3>
+          <div class="row"><span class="chip-s">강원</span><span class="t">남이섬 세계책나라축제 다음 달 개막</span><small class="muted">2h</small></div>
+          <div class="row"><span class="chip-s">서울</span><span class="t">경복궁 별빛야행 마지막 회차 예매 시작</span><small class="muted">5h</small></div>
+          <div class="row"><span class="chip-s">제주</span><span class="t">우도 소라 축제, 관광객 발길 이어져</span><small class="muted">1d</small></div></div>
+        <div class="panel"><h3>커뮤니티 <a href="#">게시판</a></h3>
+          <div class="row"><span class="chip-s red">공지</span><span class="t">여행 계획 공유 기능이 열렸어요</span><small class="muted">11.18</small></div>
+          <div class="row"><span class="chip-s">자유</span><span class="t">제주 3박4일 렌트 없이 가능할까요? [12]</span><small class="muted">231</small></div>
+          <div class="row"><span class="chip-s">자유</span><span class="t">부산 야경 코스 공유합니다 [8]</span><small class="muted">188</small></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ev" style="padding-top:20px">
+  <div class="wrap">
+    <div class="head" data-up><div><span class="tag">F114 전기차 충전소</span><h2 class="h2">경로 위 충전소, 실시간 상태로</h2></div></div>
+    <div class="ev" data-up>
+      <div><b>강릉 안목 공영주차장</b><div class="muted" style="font-size:12.5px">급속 4 · 대기 2</div><div class="st"><i class="ok"></i><i class="ok"></i><i class="use"></i><i class="use"></i></div></div>
+      <div><b>평창휴게소(강릉방향)</b><div class="muted" style="font-size:12.5px">급속 6 · 대기 4</div><div class="st"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="use"></i><i></i></div></div>
+      <div><b>경복궁 공영주차장</b><div class="muted" style="font-size:12.5px">완속 3 · 대기 1</div><div class="st"><i class="ok"></i><i class="use"></i><i class="use"></i></div></div>
+      <div><b>북촌 문화센터</b><div class="muted" style="font-size:12.5px">완속 2 · 점검 1</div><div class="st"><i class="ok"></i><i></i></div></div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><b style="color:var(--ink)">EnjoyTrip</b><span>한국관광공사 · OpenWeather · 한국환경공단 데이터 · © 2026 SSAFY Spring PJT</span></div></footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const IMG=n=>`https://tong.visitkorea.or.kr/cms/resource/${n}_image2_1.jpg`;
+addEventListener('scroll',()=>document.getElementById('hd').classList.toggle('line',scrollY>10),{passive:true});
+
+// ticker
+const tk=['서울 경복궁|☀️ 3°','부산 해운대|⛅ 9°','제주 성산일출봉|🌅 07:32','강릉 안목해변|⚡ 충전 2대','전주 한옥마을|🎉 축제','보성 대한다원|☀️ 7°','속초 설악산|🌨 -2°','여수 밤바다|🌇 17:24'];
+const tr=document.getElementById('ticker');tr.innerHTML=[...tk,...tk].map(s=>{const [a,b]=s.split('|');return `<span>${a}<i>${b}</i></span>`}).join('');
+
+// hero map: animated route Seoul → Gangneung → Busan → Jeju
+const tiles='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const hero=L.map('heroMap',{zoomControl:false,attributionControl:false,scrollWheelZoom:false,dragging:false,doubleClickZoom:false}).setView([35.9,127.9],7);
+L.tileLayer(tiles,{maxZoom:18}).addTo(hero);
+const hp=[[37.5788,126.977],[37.7727,128.9474],[35.1591,129.1603],[34.7157,127.0788],[33.3938,126.2394]];
+const pl=L.polyline(hp,{color:'#0e9f9a',weight:4,dashArray:'2 10',lineCap:'round'}).addTo(hero);
+hp.forEach((p,i)=>setTimeout(()=>L.marker(p,{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${i==hp.length-1?'#fb6f5c':'#0e9f9a'}"><span>${i+1}</span></div>`,iconSize:[30,30],iconAnchor:[15,30]})}).addTo(hero),600+i*650));
+let z=0;setInterval(()=>{z=(z+1)%hp.length;hero.flyTo(hp[z],z===0?7:8,{duration:2.5})},5200);
+setTimeout(()=>hero.setView([35.9,127.9],7),10);
+
+// cards
+const all=[
+ {k:'his',t:'경복궁',a:'서울 종로구',ty:'관광지',img:IMG('33/2678633'),w:'☀️ 3°'},
+ {k:'sea',t:'광안리해수욕장',a:'부산 수영구',ty:'관광지',img:IMG('45/3311245'),w:'⛅ 9°'},
+ {k:'nat',t:'남이섬',a:'강원 춘천시',ty:'관광지',img:IMG('62/3427362'),w:'🌨 -1°'},
+ {k:'sea',t:'협재해수욕장',a:'제주 제주시',ty:'관광지',img:IMG('66/3096066'),w:'☀️ 11°'},
+ {k:'his',t:'북촌한옥마을',a:'서울 종로구',ty:'관광지',img:IMG('04/3304404'),w:'☀️ 3°'},
+ {k:'nat',t:'대한다원',a:'전남 보성군',ty:'관광지',img:IMG('52/3350852'),w:'☀️ 7°'},
+ {k:'food',t:'우도해녀식당',a:'제주 우도',ty:'음식점',img:IMG('97/2675197'),w:'☀️ 10°'},
+ {k:'food',t:'청수당 베이커리',a:'서울 종로구',ty:'음식점',img:IMG('00/3000100'),w:'☀️ 3°'},
+ {k:'sea',t:'태종대',a:'부산 영도구',ty:'관광지',img:IMG('63/2918063'),w:'⛅ 9°'},
+ {k:'nat',t:'설악산 남설악',a:'강원 양양군',ty:'관광지',img:IMG('46/652646'),w:'🌨 -3°'},
+ {k:'his',t:'전주 한옥마을',a:'전북 전주시',ty:'숙박',img:IMG('03/2719903'),w:'⛅ 5°'},
+ {k:'food',t:'우도쉬림프',a:'제주 우도',ty:'음식점',img:IMG('99/2675199'),w:'☀️ 10°'}];
+const cards=document.getElementById('cards');
+function showCards(k){const l=all.filter(c=>k==='all'||c.k===k).slice(0,8);
+  cards.innerHTML=l.map((c,i)=>`<article class="card fade-swap" style="animation-delay:${i*60}ms"><div class="ph"><img src="${c.img}" alt="" loading="lazy"><span class="type">${c.ty}</span><button class="add" title="여행 계획에 담기">＋</button></div><div class="bd"><b>${c.t}</b><div class="meta"><span>📍 ${c.a}</span><span>${c.w}</span></div></div></article>`).join('')}
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');showCards(b.dataset.k)});
+showCards('all');
+
+// planner with real map + cross-day drag & drop
+const COLORS=['#0e9f9a','#fb6f5c','#7b61ff'];
+const plan=[
+ [{t:'경복궁',c:3000,ll:[37.5788,126.977],img:IMG('33/2678633'),tm:'09:30'},{t:'북촌한옥마을',c:0,ll:[37.5791,126.9867],img:IMG('04/3304404'),tm:'12:00'},{t:'감고당길',c:18000,ll:[37.578,126.9824],img:IMG('07/2947307'),tm:'14:00'}],
+ [{t:'남이섬',c:16000,ll:[37.7963,127.5255],img:IMG('62/3427362'),tm:'10:00'},{t:'양평 양떼목장',c:9000,ll:[37.5155,127.6289],img:IMG('67/3337867'),tm:'15:00'}],
+ [{t:'안목해변',c:24000,ll:[37.7727,128.9474],img:IMG('78/2370378'),tm:'10:00'},{t:'설악산 남설악',c:0,ll:[38.0846,128.4494],img:IMG('46/652646'),tm:'13:30'}]];
+const pm=L.map('planMap',{zoomControl:true,attributionControl:false,scrollWheelZoom:false});L.tileLayer(tiles,{maxZoom:18}).addTo(pm);
+const group=L.layerGroup().addTo(pm),evGroup=L.layerGroup();
+[[37.771,128.94,'ok'],[37.58,126.975,'use'],[37.6,127.9,'ok'],[38.07,128.5,'ok']].forEach(e=>L.circleMarker([e[0],e[1]],{radius:8,color:'#fff',weight:2,fillColor:e[2]==='ok'?'#0e9f9a':'#ffb703',fillOpacity:1}).bindTooltip('⚡ 충전소').addTo(evGroup));
+const hav=(a,b)=>{const R=6371,r=Math.PI/180,dl=(b[0]-a[0])*r,dg=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+let drag=null;
+function renderPlan(fit){
+  const days=document.getElementById('days');
+  days.innerHTML=plan.map((d,di)=>`<div class="day"><h4><i style="background:${COLORS[di]}"></i>Day ${di+1}<small>12.${20+di}</small></h4><div class="list" data-d="${di}">${d.map((p,pi)=>`<div class="it" draggable="true" data-d="${di}" data-p="${pi}"><span class="no" style="background:${COLORS[di]}">${pi+1}</span><img src="${p.img}" alt=""><div><b>${p.t}</b><small>${p.tm} · ₩${p.c.toLocaleString()}</small></div><span class="g">⋮⋮</span></div>`).join('')}</div></div>`).join('');
+  group.clearLayers();let km=0,cost=0,n=0;const flat=[];
+  plan.forEach((d,di)=>{d.forEach((p,pi)=>{n++;cost+=p.c;flat.push(p.ll);
+    L.marker(p.ll,{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${COLORS[di]};animation-delay:${pi*80}ms"><span>${pi+1}</span></div>`,iconSize:[30,30],iconAnchor:[15,30]})}).bindTooltip(p.t).addTo(group)});
+    if(d.length>1)L.polyline(d.map(p=>p.ll),{color:COLORS[di],weight:4,opacity:.9}).addTo(group)});
+  for(let i=1;i<flat.length;i++)km+=hav(flat[i-1],flat[i]);
+  document.getElementById('km').textContent=km.toFixed(1)+'km';document.getElementById('cnt').textContent=n;
+  document.getElementById('spent').textContent='₩'+cost.toLocaleString();document.getElementById('bar').style.width=Math.min(100,cost/3000)+'%';
+  if(fit&&flat.length)pm.fitBounds(flat,{padding:[40,40]});
+}
+const daysEl=document.getElementById('days');
+daysEl.addEventListener('dragstart',e=>{const it=e.target.closest('.it');drag={d:+it.dataset.d,p:+it.dataset.p};it.classList.add('dragging')});
+daysEl.addEventListener('dragover',e=>{e.preventDefault();daysEl.querySelectorAll('.list').forEach(l=>l.classList.remove('hover'));const l=e.target.closest('.list');l&&l.classList.add('hover')});
+daysEl.addEventListener('drop',e=>{e.preventDefault();const l=e.target.closest('.list');if(!l||!drag)return;const toD=+l.dataset.d;const it=e.target.closest('.it');
+  const [m]=plan[drag.d].splice(drag.p,1);let toP=it?+it.dataset.p:plan[toD].length;plan[toD].splice(toP,0,m);drag=null;renderPlan(false)});
+daysEl.addEventListener('dragend',()=>renderPlan(false));
+renderPlan(true);
+document.getElementById('lyEv').onclick=function(){this.classList.toggle('on');this.classList.contains('on')?evGroup.addTo(pm):pm.removeLayer(evGroup)};
+
+// reveal
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);setTimeout(()=>pm.invalidateSize(),400)}}),{threshold:.12});
+document.querySelectorAll('[data-up]').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>

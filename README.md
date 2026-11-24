@@ -6,6 +6,7 @@
 - 진행일 : 2026.11.13
 - 구현 범위 : 명세서 **필수 기능** (F101 · F102 · F103 · F107 · F108)
 - 실행 주소 : http://localhost:8080
+- 남은 기능 개발 계획 : [`docs/DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · 구현 가이드 : [`docs/IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) · 디자인(시안 C 포스트카드 확정) : [`docs/mockups/`](spring-project/docs/mockups/index.html)
 
 ![메인](spring-project/docs/screenshots/01_main.jpg)
 

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 C · 내부 화면</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="c-system.css">
+<style>
+/* 목업 전용 : 화면 전환 탭 (실제 구현에는 넣지 않음) */
+.mock-nav{position:fixed;left:12px;bottom:12px;z-index:5000;display:flex;gap:4px;flex-wrap:wrap;max-width:calc(100% - 24px);background:var(--ink);padding:6px;border-radius:14px}
+.mock-nav a{color:#fff;font-size:12px;font-weight:700;padding:5px 9px;border-radius:8px}
+.mock-nav a.on{background:var(--mustard);color:var(--ink)}
+.screen{display:none;padding-bottom:90px}
+.screen.on{display:block}
+.note-dev{margin:18px 0 0;padding:10px 14px;border:2px dashed var(--plum);border-radius:12px;color:var(--plum);font-size:13px;background:#f6effd}
+</style>
+</head>
+<body>
+
+<!-- ===================== 공통 헤더 (fragments/layout :: header) ===================== -->
+<header class="wrap site-header">
+  <div class="bar">
+    <a class="logo" href="#list"><span>Enjoy</span>Trip</a>
+    <nav class="menu">
+      <a href="#list" class="active">관광지</a>
+      <a href="#plans">여행 계획</a>
+      <a href="#hot">핫플레이스</a>
+      <div class="dd"><button type="button">커뮤니티 ▾</button>
+        <div class="dd-panel"><div><a href="#board">공지사항</a><a href="#board">자유게시판</a><a href="#news">여행 뉴스</a></div></div></div>
+      <a href="#ev">충전소</a>
+    </nav>
+    <div class="user">
+      <span class="hello"><b>김싸피</b> 님</span>
+      <a class="btn btn-sm" href="#mypage">내 정보</a>
+      <a class="btn btn-sm btn-coral" href="#login">로그아웃</a>
+      <button class="menu-toggle" type="button" aria-label="메뉴 열기" onclick="drawer.classList.add('open')">☰</button>
+    </div>
+  </div>
+</header>
+<div class="drawer" id="drawer" onclick="if(event.target===this)this.classList.remove('open')">
+  <nav><a href="#list">관광지</a><a href="#plans">여행 계획</a><a href="#hot">핫플레이스</a><a href="#board">공지사항</a><a href="#board">자유게시판</a><a href="#news">여행 뉴스</a><a href="#ev">충전소</a><a href="#mypage">내 정보</a></nav>
+</div>
+
+<!-- ===================== 1. 컴포넌트 키트 ===================== -->
+<main class="screen wrap" id="kit">
+  <div class="page-head"><div><h1 class="title"><span class="hand">구현 기준</span>컴포넌트 키트</h1><p>모든 화면은 아래 조각만 조합해서 만든다.</p></div></div>
+  <div class="panel">
+    <div class="panel-head"><h3>버튼</h3></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-coral">주 행동 .btn-coral</button><button class="btn btn-yellow">강조 .btn-yellow</button><button class="btn">기본 .btn</button><button class="btn btn-forest">저장 .btn-forest</button><button class="btn btn-danger">삭제 .btn-danger</button><button class="btn btn-ghost">취소 .btn-ghost</button><button class="btn btn-sm">작게 .btn-sm</button><button class="btn" disabled>비활성</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>폼</h3></div>
+    <div class="form-grid">
+      <div class="field"><label>제목 <span class="req">*</span></label><input class="input" placeholder="1~100자"><span class="hint">힌트 .hint</span></div>
+      <div class="field"><label>지역</label><select class="select"><option>서울</option></select><span class="hint err">오류 .hint.err</span></div>
+      <div class="field full"><label>내용</label><textarea class="textarea" placeholder=".textarea"></textarea><div class="counter">0 / 5000</div></div>
+      <label class="check"><input type="checkbox"> 체크 .check</label><label class="switch"><input type="checkbox" checked> 공개 .switch</label>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>칩 · 태그 · 상태</h3></div>
+    <div class="stickers"><button class="sticker on">전체</button><button class="sticker" data-type="12"><span class="dot"></span>관광지</button><button class="sticker" data-type="14"><span class="dot"></span>문화시설</button><button class="sticker" data-type="39"><span class="dot"></span>음식점</button></div>
+    <p style="margin:16px 0;display:flex;gap:8px;flex-wrap:wrap"><span class="tag">기본 .tag</span><span class="tag coral">공지</span><span class="tag forest">공개</span><span class="tag sky">D-3</span><span class="tag plain">plain</span><span class="stamp">✈ .stamp</span></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="empty"><span class="em">🧳</span><b>아직 여행 계획이 없어요</b><p>관광지를 골라 첫 계획을 만들어 보세요.</p><a class="btn btn-coral" href="#editor">+ 새 계획</a></div>
+      <div><div class="sk-card skeleton"></div></div>
+    </div>
+    <p style="margin-top:16px;display:flex;gap:8px"><button class="btn" onclick="demoToast()">토스트 보기</button><button class="btn" onclick="demoModal()">확인 모달 보기</button></p>
+  </div>
+</main>
+
+<!-- ===================== 2. 관광지 목록 /attractions ===================== -->
+<main class="screen wrap" id="list">
+  <div class="explore">
+    <section>
+      <div class="page-head"><div><h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1><p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p></div></div>
+      <form class="searchbar" onsubmit="return false"><select><option>서울</option></select><select><option>종로구</option></select><input placeholder="장소 이름"><button class="btn btn-coral">검색</button></form>
+      <div class="stickers" style="margin-top:18px" id="chips"></div>
+      <div class="result-bar"><span><b>1,284</b> 곳을 찾았어요</span><button class="btn btn-ghost btn-sm">↺ 조건 초기화</button></div>
+      <div class="pc-grid" id="list-grid"></div>
+      <nav class="pager"><button disabled>‹</button><button class="on">1</button><button>2</button><button>3</button><button>4</button><button>›</button></nav>
+    </section>
+    <aside class="explore-map"><div class="map-frame"><div class="map" id="listMap"></div>
+      <div class="map-legend"><span><i class="type-dot" data-type="12"></i> 관광지</span><span><i class="type-dot" data-type="39"></i> 음식점</span><span><i class="type-dot" data-type="32"></i> 숙박</span></div></div></aside>
+  </div>
+  <p class="note-dev">카드에 마우스를 올리면 지도 핀이 커지고(.pin.is-active), 핀을 누르면 카드에 .is-active + scrollIntoView. 카드 오른쪽 위 ＋ 는 "여행 계획에 담기" 모달.</p>
+</main>
+
+<!-- ===================== 3. 관광지 상세 /attractions/{no} ===================== -->
+<main class="screen wrap" id="detail">
+  <div class="detail-top">
+    <div class="gallery">
+      <div class="main"><img id="gMain" src="https://tong.visitkorea.or.kr/cms/resource/33/2678633_image2_1.jpg" alt=""></div>
+      <span class="tag src">관광공사 사진 · F112</span>
+      <div class="thumbs" id="gThumbs"></div>
+    </div>
+    <div>
+      <span class="tag" data-type="12">관광지</span>
+      <h1 class="page-title" style="margin:10px 0 4px">경복궁</h1>
+      <p class="muted">서울 · 종로구</p>
+      <div class="info-list"><div><span>📍</span><span>서울특별시 종로구 사직로 161</span></div><div><span>☎</span><span>02-3700-3900</span></div><div><span>🔗</span><a class="link-arrow" href="#">홈페이지</a></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-coral" onclick="demoPick()">🧳 여행 계획에 담기</button><a class="btn" href="#hot">📷 근처 핫플</a><button class="btn btn-ghost">✎ 관리자 수정</button></div>
+      <div class="map-frame" style="height:220px;margin-top:20px"><div class="map" id="detailMap"></div></div>
+    </div>
+  </div>
+  <div class="widgets">
+    <div class="panel"><div class="panel-head"><h3>여행 날씨</h3><span class="tag sky">F111 · 5일</span></div>
+      <div class="weather-row"><div>오늘<b>☀️</b><span class="t">3° / -4°</span><br><span class="pop">☔ 0%</span></div><div>월<b>⛅</b><span class="t">5° / -2°</span><br><span class="pop">☔ 10%</span></div><div>화<b>🌨</b><span class="t">1° / -6°</span><br><span class="pop">☔ 70%</span></div><div>수<b>☁️</b><span class="t">4° / -3°</span><br><span class="pop">☔ 20%</span></div><div>목<b>☀️</b><span class="t">6° / -1°</span><br><span class="pop">☔ 0%</span></div></div></div>
+    <div class="panel sun-arc"><div class="panel-head"><h3>일출 · 일몰</h3><span class="tag sky">F113</span></div>
+      <svg viewBox="0 0 300 90"><path d="M15 80 Q150 -30 285 80" fill="none" stroke="#2b2118" stroke-width="2" stroke-dasharray="5 6"/><line x1="0" y1="80" x2="300" y2="80" stroke="#2b2118" stroke-width="2"/><circle id="sunDot" r="10" fill="#ffc93c" stroke="#2b2118" stroke-width="2"/></svg>
+      <div class="times"><span>🌅 07:41</span><span class="muted" style="font-weight:600">낮 9시간 37분</span><span>🌇 17:18</span></div></div>
+  </div>
+  <div class="tabs"><button class="on">소개</button><button>주변 충전소 ⚡</button><button>관련 뉴스</button><button>근처 핫플</button></div>
+  <div class="panel"><p class="overview">조선 왕조 제일의 법궁. 1395년 태조 이성계가 창건했으며, 근정전·경회루·향원정 등 주요 전각을 둘러볼 수 있다.
+수문장 교대식은 매일 10:00, 14:00 에 열린다.</p></div>
+</main>
+
+<!-- ===================== 4. 내 여행 계획 /plans ===================== -->
+<main class="screen wrap" id="plans">
+  <div class="page-head"><div><h1 class="title"><span class="hand">떠날 날을 세어 봐요</span>내 여행 계획</h1></div><a class="btn btn-coral" href="#editor">+ 새 여행 계획</a></div>
+  <div class="stickers" style="margin-bottom:22px"><button class="sticker on">내 계획</button><button class="sticker">공개된 계획 둘러보기</button></div>
+  <div class="tickets">
+    <a class="ticket" href="#editor" data-pop><div class="ph"><img src="https://tong.visitkorea.or.kr/cms/resource/33/2678633_image2_1.jpg" alt=""></div><div class="bd"><span class="dday">D-26</span><b>서울 → 강릉 2박 3일</b><div class="meta"><span>📅 12.20 – 12.22</span><span>📍 7곳</span><span>💰 ₩70,000</span></div><div><span class="tag forest">공개</span></div></div></a>
+    <a class="ticket" href="#editor" data-pop><div class="ph"><img src="https://tong.visitkorea.or.kr/cms/resource/66/3096066_image2_1.jpg" alt=""></div><div class="bd"><span class="dday">D-58</span><b>제주 동쪽 한 바퀴</b><div class="meta"><span>📅 01.21 – 01.23</span><span>📍 9곳</span><span>💰 ₩184,000</span></div><div><span class="tag plain">비공개</span></div></div></a>
+    <a class="ticket" href="#editor" data-pop><div class="ph"><img src="https://tong.visitkorea.or.kr/cms/resource/45/3311245_image2_1.jpg" alt=""></div><div class="bd"><span class="dday" style="color:var(--muted)">다녀옴</span><b>부산 바다 1박 2일</b><div class="meta"><span>📅 10.04 – 10.05</span><span>📍 5곳</span><span>💰 ₩96,000</span></div><div><span class="tag plain">비공개</span></div></div></a>
+  </div>
+</main>
+
+<!-- ===================== 5. 플래너 에디터 /plans/new, /plans/{id}/edit ===================== -->
+<main class="screen wrap" id="editor">
+  <div class="planner">
+    <aside class="planner-side" id="sheet">
+      <button class="sheet-handle" type="button" aria-label="목록 펼치기" onclick="sheet.classList.toggle('expanded')"></button>
+      <div class="planner-head">
+        <input class="title-input" value="서울 → 강릉 2박 3일" aria-label="여행 제목" maxlength="100">
+        <div class="dates"><input type="date" value="2026-12-20"> ~ <input type="date" value="2026-12-22"><label class="switch" style="margin-left:auto"><input type="checkbox" checked> 공개</label></div>
+        <div style="font-size:13px">경비 <b id="eSpent">₩0</b> / 예산 <b>₩300,000</b></div>
+        <div class="budget-bar" id="eBar"><i style="width:0"></i></div>
+      </div>
+      <div class="day-tabs" id="eTabs"></div>
+      <div class="day-list" id="eDays"></div>
+      <div class="planner-foot"><span>이동 <b id="eKm">0km</b> · 장소 <b id="eCnt">0</b>곳</span><button class="btn btn-forest btn-sm" onclick="toast('저장했어요!','ok')">저장</button></div>
+    </aside>
+    <section class="planner-map">
+      <div class="map" id="editorMap"></div>
+      <div class="search-panel">
+        <form onsubmit="return false"><select class="select"><option>강원특별자치도</option></select><select class="select"><option>전체 유형</option></select><input class="input" placeholder="장소 이름으로 검색"></form>
+        <div class="results" id="eResults"></div>
+      </div>
+      <div class="map-tools"><button class="btn btn-sm on" type="button">🧭 경로</button><button class="btn btn-sm" type="button">⚡ 충전소</button></div>
+    </section>
+  </div>
+  <p class="note-dev">SortableJS group:'plan' 로 Day 간 이동. 순서가 바뀌면 renderMap() 로 번호 핀·Day 색 폴리라인·거리(하버사인)·경비 다시 계산. 검색 결과 ＋ → 현재 선택된 Day 맨 끝에 추가. 1024px 이하에선 지도 전체 + 하단 시트(손잡이로 펼침).</p>
+</main>
+
+<!-- ===================== 6. 핫플 목록 /hotplaces ===================== -->
+<main class="screen wrap" id="hot">
+  <div class="page-head"><div><h1 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스</h1></div><a class="btn btn-coral" href="#hotnew">📷 내 핫플 붙이기</a></div>
+  <div class="list-tools"><div class="stickers"><button class="sticker on">전체</button><button class="sticker" data-type="12"><span class="dot"></span>관광지</button><button class="sticker" data-type="39"><span class="dot"></span>음식점</button><button class="sticker" data-type="15"><span class="dot"></span>축제</button></div>
+    <div style="display:flex;gap:8px"><select class="select" style="height:40px;width:auto"><option>전체 지역</option></select><select class="select" style="height:40px;width:auto"><option>최신순</option><option>인기순</option></select></div></div>
+  <div class="scrap" id="scrap"></div>
+</main>
+
+<!-- ===================== 7. 핫플 등록 /hotplaces/new ===================== -->
+<main class="screen wrap" id="hotnew">
+  <div class="page-head"><div><h1 class="title"><span class="hand">오늘의 한 장</span>핫플 붙이기</h1><p>사진, 위치, 다녀온 날을 남겨 주세요.</p></div></div>
+  <form class="panel" onsubmit="return false">
+    <div class="form-grid">
+      <div class="field"><label>사진 <span class="req">*</span></label>
+        <label class="dropzone" id="dz"><input type="file" accept="image/*" id="dzInput"><div><span class="em">📷</span><b>사진을 끌어 놓거나 눌러서 고르세요</b><span class="muted">jpg · png · webp, 5MB 이하</span></div></label></div>
+      <div class="field"><label>위치 <span class="req">*</span></label>
+        <div class="map-frame pick-map"><div class="map" id="pickMap"></div><span class="hint-chip">지도를 눌러 위치를 찍어 주세요</span></div>
+        <span class="hint" id="pickHint">아직 위치를 고르지 않았어요</span></div>
+      <div class="field"><label>장소 이름 <span class="req">*</span></label><input class="input" maxlength="100" placeholder="예: 순천만 노을 포인트"></div>
+      <div class="field"><label>다녀온 날 <span class="req">*</span></label><input class="input" type="date" max="2026-11-24"></div>
+      <div class="field full"><label>장소 유형 <span class="req">*</span></label>
+        <div class="stickers"><button type="button" class="sticker on" data-type="12"><span class="dot"></span>관광지</button><button type="button" class="sticker" data-type="14"><span class="dot"></span>문화시설</button><button type="button" class="sticker" data-type="15"><span class="dot"></span>축제·공연</button><button type="button" class="sticker" data-type="39"><span class="dot"></span>음식점</button><button type="button" class="sticker" data-type="38"><span class="dot"></span>쇼핑</button></div></div>
+      <div class="field full"><label>설명</label><textarea class="textarea" maxlength="2000" placeholder="어떤 점이 좋았나요?"></textarea><div class="counter">0 / 2000</div></div>
+    </div>
+    <div class="form-actions"><a class="btn btn-ghost" href="#hot">취소</a><button class="btn btn-coral">등록하기</button></div>
+  </form>
+</main>
+
+<!-- ===================== 8. 게시판 목록 /boards (공지 /notices 동일 구조) ===================== -->
+<main class="screen wrap" id="board">
+  <div class="page-head"><div><h1 class="title"><span class="hand">여행자들의 수다</span>자유게시판</h1></div><a class="btn btn-coral" href="#write">✎ 글쓰기</a></div>
+  <div class="stickers" style="margin-bottom:18px"><a class="sticker" href="#board">📢 공지사항</a><a class="sticker on" href="#board">💬 자유게시판</a><a class="sticker" href="#news">📰 여행 뉴스</a></div>
+  <div class="list-tools"><span class="muted">전체 <b style="color:var(--ink)">128</b>개</span>
+    <form class="searchbar" onsubmit="return false"><select><option>제목</option><option>내용</option><option>작성자</option></select><input placeholder="검색어"><button class="btn btn-sm">검색</button></form></div>
+  <table class="board-table">
+    <thead><tr><th class="num">번호</th><th>제목</th><th class="writer">작성자</th><th class="date">작성일</th><th class="hit">조회</th></tr></thead>
+    <tbody>
+      <tr class="pinned" onclick="location.hash='article'"><td class="num"><span class="tag coral">공지</span></td><td class="ttl">여행 계획 공유 기능이 열렸어요</td><td class="writer">관리자</td><td class="date">11.18</td><td class="hit">812</td></tr>
+      <tr onclick="location.hash='article'"><td class="num">128</td><td class="ttl">제주 3박4일 렌트 없이 가능할까요?<span class="cmt">[12]</span></td><td class="writer">여행자1</td><td class="date">11.24</td><td class="hit">231</td></tr>
+      <tr onclick="location.hash='article'"><td class="num">127</td><td class="ttl">부산 야경 코스 공유합니다<span class="cmt">[8]</span></td><td class="writer">바다좋아</td><td class="date">11.23</td><td class="hit">188</td></tr>
+      <tr onclick="location.hash='article'"><td class="num">126</td><td class="ttl">강릉 커피거리 추천<span class="cmt">[5]</span></td><td class="writer">김싸피</td><td class="date">11.22</td><td class="hit">97</td></tr>
+      <tr onclick="location.hash='article'"><td class="num">125</td><td class="ttl">겨울 설악산 등산 장비 질문</td><td class="writer">산사람</td><td class="date">11.21</td><td class="hit">64</td></tr>
+    </tbody>
+  </table>
+  <nav class="pager"><button disabled>‹</button><button class="on">1</button><button>2</button><button>3</button><button>›</button></nav>
+</main>
+
+<!-- ===================== 9. 게시글 상세 /boards/{id} ===================== -->
+<main class="screen wrap" id="article">
+  <div style="padding-top:32px"><a class="link-arrow" href="#board">← 목록으로</a></div>
+  <article class="article" style="margin-top:14px">
+    <div class="article-head"><span class="tag">자유게시판</span><h1>제주 3박4일 렌트 없이 가능할까요?</h1>
+      <div class="article-meta"><span>✍ 여행자1</span><span>🕑 2026.11.24 10:12</span><span>👀 231</span></div></div>
+    <div class="article-body">다음 달에 친구랑 제주 동쪽 위주로 다녀오려고 해요.
+운전을 못 해서 버스로만 다니려는데 성산·우도·세화 정도면 괜찮을까요?
+
+추천 동선 있으면 알려 주세요!</div>
+    <div class="article-foot"><a class="btn btn-sm" href="#board">목록</a><div style="display:flex;gap:8px"><a class="btn btn-sm" href="#write">수정</a><button class="btn btn-sm btn-danger" onclick="demoModal()">삭제</button></div></div>
+  </article>
+  <section class="panel comments"><div class="panel-head"><h3>댓글 3</h3></div>
+    <div class="comment"><span class="avatar">바</span><div><b>바다좋아</b> <small class="muted">11.24 11:02</small><p>201번 버스 타면 동쪽 해안 다 돌 수 있어요!</p></div><button class="btn btn-ghost btn-sm">삭제</button></div>
+    <div class="comment"><span class="avatar">산</span><div><b>산사람</b> <small class="muted">11.24 12:40</small><p>우도는 배 시간 꼭 확인하세요.</p></div><span></span></div>
+    <form class="comment-form" onsubmit="return false"><input class="input" maxlength="500" placeholder="댓글을 남겨 주세요"><button class="btn btn-coral">등록</button></form></section>
+</main>
+
+<!-- ===================== 10. 글쓰기 /boards/new, /boards/{id}/edit ===================== -->
+<main class="screen wrap" id="write" style="max-width:820px">
+  <div class="page-head"><div><h1 class="title"><span class="hand">이야기 들려주세요</span>글쓰기</h1></div></div>
+  <form class="panel" onsubmit="return false" style="display:grid;gap:16px">
+    <div class="field"><label>제목 <span class="req">*</span></label><input class="input" maxlength="100"><span class="hint"></span></div>
+    <div class="field"><label>내용 <span class="req">*</span></label><textarea class="textarea" maxlength="5000" style="min-height:320px"></textarea><div class="counter">0 / 5000</div></div>
+    <div class="form-actions"><a class="btn btn-ghost" href="#board">취소</a><button class="btn btn-coral">등록하기</button></div>
+  </form>
+</main>
+
+<!-- ===================== 11. 뉴스 /news ===================== -->
+<main class="screen wrap" id="news">
+  <div class="page-head"><div><h1 class="title"><span class="hand">따끈한 여행 소식</span>여행 뉴스</h1><p>6시간마다 자동으로 모아요 · F106</p></div><button class="btn btn-yellow">↻ 지금 수집 (관리자)</button></div>
+  <div class="list-tools"><div class="stickers"><button class="sticker on">전체</button><button class="sticker">서울</button><button class="sticker">부산</button><button class="sticker">제주</button><button class="sticker">강원</button></div>
+    <form class="searchbar" onsubmit="return false"><input placeholder="뉴스 검색"><button class="btn btn-sm">검색</button></form></div>
+  <div class="memos">
+    <div class="memo"><h3>남이섬 책나라축제 <a href="#">원문 ↗</a></h3><p class="muted" style="font-size:13px">연합뉴스 · 2시간 전</p><p style="font-size:14px;margin-top:6px">다음 달 개막하는 세계책나라축제에 …</p></div>
+    <div class="memo"><h3>경복궁 별빛야행 <a href="#">원문 ↗</a></h3><p class="muted" style="font-size:13px">한국일보 · 5시간 전</p><p style="font-size:14px;margin-top:6px">올해 마지막 회차 예매가 …</p></div>
+    <div class="memo"><h3>우도 소라 축제 <a href="#">원문 ↗</a></h3><p class="muted" style="font-size:13px">제주일보 · 어제</p><p style="font-size:14px;margin-top:6px">관광객 발길이 이어지며 …</p></div>
+  </div>
+</main>
+
+<!-- ===================== 12. 충전소 /chargers ===================== -->
+<main class="screen wrap" id="ev">
+  <div class="page-head"><div><h1 class="title"><span class="hand">가는 길에 충전 한 번</span>전기차 충전소</h1><p>상태는 5분마다 새로 받아요 · F114</p></div><button class="btn">📍 내 위치</button></div>
+  <div class="explore">
+    <section>
+      <form class="searchbar" onsubmit="return false"><select><option>강원특별자치도</option></select><label class="check" style="padding:0 8px"><input type="checkbox" checked> 사용 가능만</label><button class="btn btn-coral">찾기</button></form>
+      <div style="display:grid;gap:12px;margin-top:18px">
+        <div class="panel" style="padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:var(--ink)">강릉 안목 공영주차장</b><span class="tag forest">대기 2 / 4</span></div><p class="muted" style="font-size:13px">강원 강릉시 창해로14번길 · 급속 · 24시간</p></div>
+        <div class="panel" style="padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:var(--ink)">평창휴게소(강릉방향)</b><span class="tag">충전중 4 / 6</span></div><p class="muted" style="font-size:13px">강원 평창군 · 급속 · 24시간</p></div>
+        <div class="panel" style="padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:var(--ink)">경포 생태저류지</b><span class="tag plain">점검중</span></div><p class="muted" style="font-size:13px">강원 강릉시 · 완속</p></div>
+      </div>
+    </section>
+    <aside class="explore-map"><div class="map-frame"><div class="map" id="evMap"></div>
+      <div class="map-legend"><span><span class="pin-ev" style="display:inline-grid;width:16px;height:16px">⚡</span> 대기</span><span><span class="pin-ev use" style="display:inline-grid;width:16px;height:16px">⚡</span> 충전중</span><span><span class="pin-ev off" style="display:inline-grid;width:16px;height:16px">⚡</span> 점검</span></div></div></aside>
+  </div>
+</main>
+
+<!-- ===================== 13. 로그인 /members/login ===================== -->
+<main class="screen wrap auth-page" id="login">
+  <div class="auth-card">
+    <h1>다시 만나서 <span class="mark">반가워요</span></h1>
+    <p class="desc">EnjoyTrip 계정으로 로그인해 주세요.</p>
+    <form class="auth-form" onsubmit="return false">
+      <div class="field"><label>아이디</label><input class="input" autocomplete="username"></div>
+      <div class="field"><label>비밀번호</label><input class="input" type="password" autocomplete="current-password"><span class="hint err">아이디 또는 비밀번호가 맞지 않아요.</span></div>
+      <label class="check"><input type="checkbox"> 아이디 저장</label>
+      <button class="btn btn-coral btn-lg btn-block">로그인</button>
+      <div class="auth-links"><a href="#">아이디 찾기</a><a href="#">비밀번호 찾기</a><a href="#">회원가입</a></div>
+    </form>
+  </div>
+</main>
+
+<!-- ===================== 14. 마이페이지 /members/mypage ===================== -->
+<main class="screen wrap" id="mypage">
+  <div class="page-head"><div><h1 class="title"><span class="hand">나의 여행 여권</span>내 정보</h1></div></div>
+  <div class="profile">
+    <div class="id-card"><span class="avatar">김</span><b style="font-size:20px;color:var(--ink)">김싸피</b><p class="muted">ssafy · 2026.11.01 가입</p><div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><span class="tag">계획 3</span><span class="tag forest">핫플 5</span><span class="tag sky">글 2</span></div></div>
+    <div><div class="panel"><div class="panel-head"><h3>기본 정보</h3><a class="btn btn-sm" href="#">수정</a></div>
+      <dl class="kv"><dt>아이디</dt><dd>ssafy</dd><dt>이름</dt><dd>김싸피</dd><dt>이메일</dt><dd>ssafy@ssafy.com</dd><dt>관심 지역</dt><dd>서울 종로구</dd></dl></div>
+      <div class="panel" style="border-color:var(--danger);box-shadow:5px 5px 0 var(--danger)"><div class="panel-head"><h3 style="color:var(--danger)">회원 탈퇴</h3><button class="btn btn-danger btn-sm" onclick="demoModal()">탈퇴하기</button></div><p class="muted">계획·핫플·게시글이 모두 삭제되고 되돌릴 수 없어요.</p></div></div>
+  </div>
+</main>
+
+<!-- ===================== 15. 관리자 /admin ===================== -->
+<main class="screen wrap" id="admin">
+  <div class="page-head"><div><h1 class="title"><span class="hand">관리실</span>관리자 대시보드</h1></div><div style="display:flex;gap:8px"><a class="btn btn-coral" href="#">+ 관광지 등록</a><a class="btn" href="#">+ 공지 쓰기</a></div></div>
+  <div class="stat-grid"><div class="stat"><b>128</b><span>회원</span></div><div class="stat"><b>342</b><span>여행 계획</span></div><div class="stat"><b>96</b><span>핫플레이스</span></div><div class="stat"><b>1,204</b><span>뉴스</span></div></div>
+  <div class="panel" style="margin-top:22px"><div class="panel-head"><h3>뉴스 수집</h3><button class="btn btn-yellow btn-sm" onclick="toast('새 기사 37건을 담았어요','ok')">↻ 지금 수집</button></div><p class="muted">마지막 수집 : 2026.11.24 12:00 · 신규 42건</p></div>
+</main>
+
+<footer class="site-footer"><div class="wrap"><span class="logo"><span>Enjoy</span>Trip</span><nav><a href="#">공지사항</a><a href="#">데이터 출처</a></nav><span>© 2026 SSAFY Spring PJT</span></div></footer>
+
+<nav class="mock-nav" id="mockNav"></nav>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script>
+const IMG = n => `https://tong.visitkorea.or.kr/cms/resource/${n}_image2_1.jpg`;
+const $ = (s, r = document) => r.querySelector(s);
+const drawer = $('#drawer'), sheet = $('#sheet');
+
+/* ---------- 공통 (실제 구현의 common.js 와 같은 역할) ---------- */
+function toast(msg, type = '') { let b = $('.toast-box'); if (!b) { b = document.createElement('div'); b.className = 'toast-box'; document.body.appendChild(b); }
+  const t = document.createElement('div'); t.className = 'toast ' + type; t.textContent = msg; b.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function demoToast() { toast('저장했어요!', 'ok'); }
+function demoModal() { const w = document.createElement('div'); w.className = 'modal-backdrop';
+  w.innerHTML = '<div class="modal"><h3>정말 삭제할까요?</h3><p>삭제하면 되돌릴 수 없어요.</p><div class="form-actions"><button class="btn btn-ghost">취소</button><button class="btn btn-danger">삭제</button></div></div>';
+  w.onclick = e => { if (e.target === w || e.target.tagName === 'BUTTON') w.remove(); }; document.body.appendChild(w); }
+function demoPick() { const w = document.createElement('div'); w.className = 'modal-backdrop';
+  w.innerHTML = '<div class="modal"><h3>어느 계획에 담을까요?</h3><p>마지막 날 끝에 추가돼요.</p><div class="list-pick"><button>서울 → 강릉 2박 3일 · 12.20</button><button>제주 동쪽 한 바퀴 · 01.21</button></div><div class="form-actions"><button class="btn btn-ghost">취소</button><a class="btn btn-coral" href="#editor">+ 새 계획 만들기</a></div></div>';
+  w.onclick = e => { if (e.target === w || e.target.closest('button,a')) { w.remove(); if (e.target.closest('.list-pick')) toast('여행 계획에 담았어요', 'ok'); } }; document.body.appendChild(w); }
+function makeMap(id, center, zoom) { const m = L.map(id, { scrollWheelZoom: false }).setView(center, zoom);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(m); return m; }
+const typePin = (t, active) => L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 26], html: `<div class="pin ${active ? 'is-active' : ''}" data-type="${t}"></div>` });
+const numPin = (n, c) => L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<div class="pin-num" style="--c:${c}">${n}</div>` });
+
+/* ---------- 화면 전환 (목업 전용) ---------- */
+const SCREENS = [['kit','컴포넌트'],['list','관광지 목록'],['detail','관광지 상세'],['plans','계획 목록'],['editor','플래너'],['hot','핫플 목록'],['hotnew','핫플 등록'],['board','게시판'],['article','글 상세'],['write','글쓰기'],['news','뉴스'],['ev','충전소'],['login','로그인'],['mypage','마이페이지'],['admin','관리자']];
+$('#mockNav').innerHTML = SCREENS.map(([id, n]) => `<a href="#${id}" data-id="${id}">${n}</a>`).join('');
+const inited = {};
+function show() { const id = (location.hash || '#list').slice(1); const target = $('#' + id) ? id : 'list';
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === target));
+  document.querySelectorAll('#mockNav a').forEach(a => a.classList.toggle('on', a.dataset.id === target));
+  drawer.classList.remove('open'); scrollTo(0, 0);
+  if (!inited[target] && INIT[target]) { inited[target] = true; INIT[target](); }
+  document.querySelectorAll('#' + target + ' [data-pop]').forEach((el, i) => setTimeout(() => el.classList.add('in'), 60 * i)); }
+addEventListener('hashchange', show);
+
+/* ---------- 화면별 초기화 ---------- */
+const PLACES = [
+  { no: 1, t: '경복궁', a: '서울 종로구', ty: 12, img: IMG('33/2678633'), ll: [37.5788, 126.977] },
+  { no: 2, t: '북촌한옥마을', a: '서울 종로구', ty: 12, img: IMG('04/3304404'), ll: [37.5791, 126.9867] },
+  { no: 3, t: '감고당길', a: '서울 종로구', ty: 12, img: IMG('07/2947307'), ll: [37.578, 126.9824] },
+  { no: 4, t: '청수당 베이커리', a: '서울 종로구', ty: 39, img: IMG('00/3000100'), ll: [37.5705, 126.9898] },
+  { no: 5, t: '설눈', a: '서울 종로구', ty: 39, img: IMG('81/2855981'), ll: [37.574, 126.983] },
+  { no: 6, t: '이화감자국', a: '서울 종로구', ty: 39, img: IMG('18/2684618'), ll: [37.5752, 127.002] }];
+const INIT = {
+  list() {
+    $('#chips').innerHTML = '<button class="sticker on">전체</button>' + [[12,'관광지'],[14,'문화시설'],[15,'축제·공연'],[25,'여행코스'],[28,'레포츠'],[32,'숙박'],[38,'쇼핑'],[39,'음식점']].map(([id, n]) => `<button class="sticker" data-type="${id}"><span class="dot"></span>${n}</button>`).join('');
+    $('#chips').onclick = e => { const b = e.target.closest('.sticker'); if (!b) return; $('#chips .on')?.classList.remove('on'); b.classList.add('on'); };
+    const map = makeMap('listMap', [37.576, 126.985], 15); const mk = {};
+    PLACES.forEach(p => mk[p.no] = L.marker(p.ll, { icon: typePin(p.ty) }).bindPopup(`<b>${p.t}</b><br>${p.a}`).addTo(map));
+    $('#list-grid').innerHTML = PLACES.map(p => `<a class="pc" href="#detail" data-no="${p.no}"><span class="tag" data-type="${p.ty}">${p.ty === 39 ? '음식점' : '관광지'}</span><button class="add" type="button" title="여행 계획에 담기">＋</button><div class="ph"><img src="${p.img}" alt="" loading="lazy"></div><div class="bd"><div><b>${p.t}</b><small>📍 ${p.a}</small></div></div></a>`).join('');
+    $('#list-grid').addEventListener('mouseover', e => { const c = e.target.closest('.pc'); if (!c) return; const p = PLACES.find(x => x.no == c.dataset.no); Object.values(mk).forEach((m, i) => m.setIcon(typePin(PLACES[i].ty))); mk[p.no].setIcon(typePin(p.ty, true)); });
+    $('#list-grid').addEventListener('click', e => { if (e.target.closest('.add')) { e.preventDefault(); demoPick(); } });
+  },
+  detail() {
+    const imgs = [IMG('33/2678633'), IMG('24/3349624').replace('.jpg', '.png'), IMG('81/1075281'), IMG('99/2962999')];
+    $('#gThumbs').innerHTML = imgs.map((s, i) => `<button class="${i ? '' : 'on'}" data-src="${s}"><img src="${s}" alt=""></button>`).join('');
+    $('#gThumbs').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#gThumbs .on').classList.remove('on'); b.classList.add('on'); $('#gMain').src = b.dataset.src; };
+    const m = makeMap('detailMap', [37.5788, 126.977], 15); L.marker([37.5788, 126.977], { icon: typePin(12, true) }).addTo(m);
+    // 해 위치 : 현재 시각을 일출~일몰 비율로 (실제 구현은 /api/sun 값 사용)
+    const ratio = .42, x = 15 + 270 * ratio, y = 80 - 4 * 110 * ratio * (1 - ratio) * 1.0;
+    const dot = $('#sunDot'); dot.setAttribute('cx', 15); dot.setAttribute('cy', 80);
+    let t = 0; (function anim() { t = Math.min(1, t + .02); const r = ratio * t; dot.setAttribute('cx', 15 + 270 * r); dot.setAttribute('cy', 80 - 440 * r * (1 - r) * .5); if (t < 1) requestAnimationFrame(anim); })();
+  },
+  editor() {
+    const DAYC = ['var(--day1)', 'var(--day2)', 'var(--day3)', 'var(--day4)', 'var(--day5)'];
+    const HEX = ['#ff6f59', '#3a86ff', '#2d6a4f', '#9d4edd', '#ff9f1c'];
+    const plan = [
+      [{ t: '경복궁', c: 3000, tm: '09:30', ll: [37.5788, 126.977], img: IMG('33/2678633') }, { t: '북촌한옥마을', c: 0, tm: '12:00', ll: [37.5791, 126.9867], img: IMG('04/3304404') }, { t: '감고당길', c: 18000, tm: '14:00', ll: [37.578, 126.9824], img: IMG('07/2947307') }],
+      [{ t: '남이섬', c: 16000, tm: '10:00', ll: [37.7963, 127.5255], img: IMG('62/3427362') }, { t: '양평 양떼목장', c: 9000, tm: '15:00', ll: [37.5155, 127.6289], img: IMG('67/3337867') }],
+      [{ t: '안목해변', c: 24000, tm: '10:00', ll: [37.7727, 128.9474], img: IMG('78/2370378') }]];
+    let curDay = 0;
+    const map = makeMap('editorMap', [37.7, 127.8], 8); const layer = L.layerGroup().addTo(map);
+    const hav = (a, b) => { const R = 6371, r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+    function renderSide() {
+      $('#eTabs').innerHTML = plan.map((_, i) => `<button class="${i === curDay ? 'on' : ''}" style="--c:${DAYC[i % 5]}" data-d="${i}">Day ${i + 1}</button>`).join('');
+      $('#eDays').innerHTML = plan.map((d, di) => `<div class="day-block" style="--c:${DAYC[di % 5]}"><h4><i></i>Day ${di + 1}<small>12.${20 + di}</small></h4><div class="stops" data-d="${di}">${d.map((p, pi) => `<div class="stop" data-d="${di}" data-p="${pi}"><span class="n">${pi + 1}</span><img src="${p.img}" alt=""><div><b>${p.t}</b><small>${p.tm} · ₩${p.c.toLocaleString()}</small></div><button class="x" type="button" title="빼기">✕</button></div>`).join('')}</div></div>`).join('');
+      document.querySelectorAll('#eDays .stops').forEach(el => Sortable.create(el, { group: 'plan', animation: 180, delay: 150, delayOnTouchOnly: true, ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen', onEnd: syncFromDom }));
+    }
+    function syncFromDom(ev) { // DOM 순서 → plan 배열 재구성
+      const flat = plan.map(d => d.slice()); const next = [...document.querySelectorAll('#eDays .stops')].map(list => [...list.children].map(s => flat[+s.dataset.d][+s.dataset.p]));
+      plan.splice(0, plan.length, ...next); renderSide(); renderMap(false);
+    }
+    function renderMap(fit) {
+      layer.clearLayers(); let km = 0, cost = 0, n = 0; const all = [];
+      plan.forEach((d, di) => { d.forEach((p, pi) => { n++; cost += p.c; all.push(p.ll); L.marker(p.ll, { icon: numPin(pi + 1, HEX[di % 5]) }).bindTooltip(p.t).addTo(layer); });
+        if (d.length > 1) L.polyline(d.map(p => p.ll), { color: HEX[di % 5], weight: 4, dashArray: '2 8', lineCap: 'round' }).addTo(layer); });
+      for (let i = 1; i < all.length; i++) km += hav(all[i - 1], all[i]);
+      $('#eKm').textContent = km.toFixed(1) + 'km'; $('#eCnt').textContent = n; $('#eSpent').textContent = '₩' + cost.toLocaleString();
+      const pct = cost / 300000 * 100; $('#eBar i').style.width = Math.min(100, pct) + '%'; $('#eBar').classList.toggle('over', pct > 100);
+      if (fit && all.length) map.fitBounds(all, { padding: [60, 60] });
+    }
+    $('#eTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; curDay = +b.dataset.d; renderSide(); };
+    $('#eDays').onclick = e => { const x = e.target.closest('.x'); if (!x) return; const s = x.closest('.stop'); plan[+s.dataset.d].splice(+s.dataset.p, 1); renderSide(); renderMap(false); };
+    const found = [{ t: '설악산 남설악', a: '강원 양양군', ll: [38.0846, 128.4494], img: IMG('46/652646') }, { t: '정선 양떼목장', a: '강원 정선군', ll: [37.3856, 128.7014], img: IMG('10/3342110') }, { t: '남이섬', a: '강원 춘천시', ll: [37.7963, 127.5255], img: IMG('62/3427362') }];
+    $('#eResults').innerHTML = found.map((p, i) => `<div class="result-item"><img src="${p.img}" alt=""><div><b>${p.t}</b><small>${p.a}</small></div><button class="btn btn-sm btn-yellow" data-i="${i}" title="현재 Day 에 추가">＋</button></div>`).join('');
+    $('#eResults').onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = found[+b.dataset.i]; plan[curDay].push({ t: p.t, c: 0, tm: '--:--', ll: p.ll, img: p.img }); renderSide(); renderMap(false); toast(`Day ${curDay + 1} 에 담았어요`, 'ok'); };
+    renderSide(); renderMap(true); setTimeout(() => map.invalidateSize(), 50);
+  },
+  hot() {
+    const hs = [['순천만 노을', '87/2798887', 128, '.JPG'], ['감고당길 산책', '07/2947307', 96], ['우도 등대길', '82/656982', 74], ['양평 양떼목장', '67/3337867', 63], ['남이섬 숲길', '62/3427362', 51], ['내설악 계곡', '43/780843', 40], ['광안리 밤', '45/3311245', 33], ['보성 녹차밭', '52/3350852', 29]];
+    $('#scrap').innerHTML = hs.map(h => `<a class="sc" href="#hotnew" data-pop><img src="https://tong.visitkorea.or.kr/cms/resource/${h[1]}_image2_1${h[3] || '.jpg'}" alt="" loading="lazy"><div class="cap"><div><b>${h[0]}</b><br><small>2026.10.14 · 김싸피</small></div><button class="heart" type="button">♥ ${h[2]}</button></div></a>`).join('');
+    $('#scrap').onclick = e => { const h = e.target.closest('.heart'); if (!h) return; e.preventDefault(); h.classList.toggle('on'); const n = +h.textContent.replace(/\D/g, '') + (h.classList.contains('on') ? 1 : -1); h.textContent = '♥ ' + n; h.classList.add('pop'); setTimeout(() => h.classList.remove('pop'), 250); };
+  },
+  hotnew() {
+    const m = makeMap('pickMap', [36.4, 127.8], 7); let mk;
+    m.on('click', e => { if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng, { icon: typePin(12, true), draggable: true }).addTo(m);
+      $('#pickHint').textContent = `위도 ${e.latlng.lat.toFixed(5)}, 경도 ${e.latlng.lng.toFixed(5)}`; $('#pickHint').className = 'hint ok'; });
+    const dz = $('#dz'), inp = $('#dzInput');
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, () => dz.classList.remove('over')));
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return; let img = dz.querySelector('img.preview'); if (!img) { img = document.createElement('img'); img.className = 'preview'; dz.appendChild(img); } img.src = URL.createObjectURL(f); };
+    document.querySelectorAll('#hotnew .stickers .sticker').forEach(s => s.onclick = () => { document.querySelector('#hotnew .sticker.on').classList.remove('on'); s.classList.add('on'); });
+  },
+  ev() {
+    const m = makeMap('evMap', [37.75, 128.85], 10);
+    [[37.7718, 128.9468, ''], [37.6, 128.55, 'use'], [37.7955, 128.9, 'off'], [37.75, 128.89, '']].forEach(([a, b, s]) => L.marker([a, b], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="pin-ev ${s}">⚡</div>` }) }).addTo(m));
+  }
+};
+show();
+</script>
+</body>
+</html>

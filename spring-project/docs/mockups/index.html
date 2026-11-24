@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>디자인 시안 비교</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{--bg:#f5f5f4;--card:#fff;--ink:#1c1917;--text:#44403c;--muted:#78716c;--line:#e7e5e4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Pretendard Variable",Pretendard,sans-serif;line-height:1.6;word-break:keep-all}
+.wrap{width:min(1280px,100% - 32px);margin-inline:auto;padding:48px 0 80px}
+h1{margin:0;font-size:32px;color:var(--ink);letter-spacing:-.03em}
+.lead{color:var(--muted);margin:8px 0 28px;max-width:760px}
+.view{display:flex;gap:6px;margin-bottom:22px}
+.view button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.view button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.frame{position:relative;height:520px;overflow:hidden;background:#ddd;border-bottom:1px solid var(--line)}
+.frame iframe{position:absolute;top:0;left:0;width:1440px;height:2080px;border:0;transform-origin:0 0;pointer-events:none}
+.mobile .frame iframe{width:390px;height:1300px}
+.frame a{position:absolute;inset:0}
+.body{padding:20px 22px 24px;display:flex;flex-direction:column;gap:12px;flex:1}
+.k{display:flex;align-items:center;gap:10px}
+.k b{font-size:20px;color:var(--ink)}
+.k span{font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px}
+.sw{display:flex;gap:6px}
+.sw i{width:22px;height:22px;border-radius:6px;border:1px solid rgba(0,0,0,.1)}
+dl{margin:0;display:grid;grid-template-columns:64px 1fr;gap:6px 10px;font-size:14px}
+dt{color:var(--muted);font-weight:600}
+dd{margin:0}
+.open{margin-top:auto;display:inline-flex;justify-content:center;height:44px;align-items:center;border-radius:12px;background:var(--ink);color:#fff;text-decoration:none;font-weight:700}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:36px;font-size:14px}
+th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#fafaf9;color:var(--ink)}
+.note{margin-top:20px;font-size:13.5px;color:var(--muted)}
+@media (max-width:1000px){.grid{grid-template-columns:1fr}.frame{height:460px}table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>EnjoyTrip 디자인 시안 비교</h1>
+  <p style="margin:12px 0 0;padding:10px 14px;border:2px solid #2b2118;border-radius:12px;background:#ffc93c;font-weight:700;color:#2b2118">✅ 확정 : 시안 C 포스트카드 (2026-11-24) — 내부 화면 15종은 <a href="c-pages.html" style="text-decoration:underline">c-pages.html</a>, 디자인 시스템 CSS 는 <a href="c-system.css" style="text-decoration:underline">c-system.css</a></p>
+  <p class="lead">세 가지 방향의 메인 화면 목업입니다. 각 시안에는 새로 추가할 기능(여행 계획 드래그, 핫플레이스, 뉴스·공지·게시판, 날씨·일출·충전소)이 어떻게 보일지도 함께 담았습니다. 카드를 누르면 실제 크기로 열리고, 스크롤·호버·드래그가 모두 동작합니다.</p>
+  <div class="view" id="view"><button class="on" data-m="desk">데스크톱 미리보기</button><button data-m="mobile">모바일 미리보기</button></div>
+
+  <div class="grid" id="grid">
+    <article class="card">
+      <div class="frame"><iframe src="a-cinematic.html" title="시안 A"></iframe><a href="a-cinematic.html" target="_blank" aria-label="시안 A 열기"></a></div>
+      <div class="body">
+        <div class="k"><b>A · 시네마틱</b><span style="background:#ffe8dd;color:#c2410c">몰입형</span></div>
+        <div class="sw"><i style="background:#0b1724"></i><i style="background:#ff7a45"></i><i style="background:#ffb36b"></i><i style="background:#f6f1e9"></i></div>
+        <dl>
+          <dt>느낌</dt><dd>여행 잡지·관광청 사이트. 전체 화면 사진이 천천히 줌되며 바뀌고, 명조체 큰 제목</dd>
+          <dt>모션</dt><dd>히어로 슬라이드(켄 번즈), 단어 교체, 가로 스냅 캐러셀, 숫자 카운트업, 스크롤 등장</dd>
+          <dt>장점</dt><dd>첫인상이 가장 강렬하고 "여행 사이트"다움이 확실함</dd>
+          <dt>주의</dt><dd>사진 품질에 크게 의존. 작업 화면(게시판·폼)은 차분한 별도 톤 필요</dd>
+        </dl>
+        <a class="open" href="a-cinematic.html" target="_blank">시안 A 크게 보기 →</a>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="frame"><iframe src="b-journey-map.html" title="시안 B"></iframe><a href="b-journey-map.html" target="_blank" aria-label="시안 B 열기"></a></div>
+      <div class="body">
+        <div class="k"><b>B · 저니 맵</b><span style="background:#d5f2ef;color:#0a7d79">지도 중심</span></div>
+        <div class="sw"><i style="background:#0f2a2e"></i><i style="background:#0e9f9a"></i><i style="background:#ffb703"></i><i style="background:#fb6f5c"></i></div>
+        <dl>
+          <dt>느낌</dt><dd>여행 플래너 앱. 히어로부터 실제 지도 위에 경로가 그려지고 도시를 날아다님</dd>
+          <dt>모션</dt><dd>지도 flyTo, 경로 드로잉, 마커 드롭, 탭 전환 시 카드 재배치, 실시간 티커</dd>
+          <dt>장점</dt><dd>F104(계획)·F114(충전소)와 가장 잘 맞음. 목업의 플래너가 실제 Leaflet 지도라 그대로 구현에 재사용 가능</dd>
+          <dt>주의</dt><dd>지도 타일 로딩에 따라 첫 화면 속도 영향. 감성보다 기능 중심 인상</dd>
+        </dl>
+        <a class="open" href="b-journey-map.html" target="_blank">시안 B 크게 보기 →</a>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="frame"><iframe src="c-postcard.html" title="시안 C"></iframe><a href="c-postcard.html" target="_blank" aria-label="시안 C 열기"></a></div>
+      <div class="body">
+        <div class="k"><b>C · 포스트카드</b><span style="background:#fff1c2;color:#a16207">발랄함</span></div>
+        <div class="sw"><i style="background:#fff8ee"></i><i style="background:#ff6f59"></i><i style="background:#ffc93c"></i><i style="background:#2d6a4f"></i></div>
+        <dl>
+          <dt>느낌</dt><dd>다이어리·스크랩북. 기울어진 폴라로이드, 엽서, 탑승권, 손글씨 — 지금 디자인(코랄·손글씨)의 진화형</dd>
+          <dt>모션</dt><dd>스프링 바운스, 폴라로이드 패럴랙스, 엽서 다시 뽑기, 비행기가 경로를 따라 이동</dd>
+          <dt>장점</dt><dd>개성이 뚜렷하고 기존 브랜드와 이어짐. 핫플·커뮤니티와 잘 어울림</dd>
+          <dt>주의</dt><dd>굵은 테두리 스타일이 강해 정보가 많은 목록 화면은 밀도 조절 필요</dd>
+        </dl>
+        <a class="open" href="c-postcard.html" target="_blank">시안 C 크게 보기 →</a>
+      </div>
+    </article>
+  </div>
+
+  <table>
+    <thead><tr><th>비교</th><th>A 시네마틱</th><th>B 저니 맵</th><th>C 포스트카드</th></tr></thead>
+    <tbody>
+      <tr><td>첫인상</td><td>★★★★★</td><td>★★★★</td><td>★★★★</td></tr>
+      <tr><td>여행 계획(F104) 화면과의 일관성</td><td>★★★</td><td>★★★★★</td><td>★★★★</td></tr>
+      <tr><td>게시판·폼 등 작업 화면 확장성</td><td>★★★</td><td>★★★★★</td><td>★★★</td></tr>
+      <tr><td>기존 디자인과의 연속성</td><td>★★</td><td>★★★</td><td>★★★★★</td></tr>
+      <tr><td>구현 난이도</td><td>보통 (이미지 처리)</td><td>보통 (지도 연동, 재사용 많음)</td><td>보통 (기울기·테두리 일관 유지)</td></tr>
+      <tr><td>글꼴</td><td>Noto Serif KR + Pretendard</td><td>Pretendard</td><td>Black Han Sans + Gaegu + Pretendard</td></tr>
+    </tbody>
+  </table>
+  <p class="note">섞어서 결정해도 됩니다. 예) "B의 레이아웃·지도 + A의 히어로 슬라이드", "C 색감 + B 플래너". 사진은 한국관광공사 공공데이터 이미지(DB의 first_image1)를 사용했습니다. 지도는 Leaflet + OpenStreetMap 타일(키 불필요).</p>
+</div>
+<script>
+function fit(){const m=document.body.classList.contains('mobile');document.querySelectorAll('.frame').forEach(f=>{const ifr=f.querySelector('iframe');
+  const s=m?Math.min(f.clientWidth/390,f.clientHeight/844):f.clientWidth/1440;ifr.style.transform=`scale(${s})`;ifr.style.left=m?((f.clientWidth-390*s)/2)+'px':'0'})}
+document.getElementById('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#view button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.body.classList.toggle('mobile',b.dataset.m==='mobile');fit()});
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>
