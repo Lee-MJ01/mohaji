@@ -7,9 +7,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.Hotplace;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
+import com.ssafy.bu0305.model.mapper.HotplaceMapper;
+import com.ssafy.bu0305.util.GeoUtil;
 
 import lombok.RequiredArgsConstructor;
 
@@ -20,7 +23,10 @@ public class AttractionServiceImpl implements AttractionService {
 
     private static final int MAX_SIZE = 50;
 
+    private static final double NEARBY_KM = 5.0;
+
     private final AttractionMapper attractionMapper;
+    private final HotplaceMapper hotplaceMapper;
 
     @Override
     public PageResponse<Attraction> search(SearchCondition cond) {
@@ -55,5 +61,41 @@ public class AttractionServiceImpl implements AttractionService {
     @Override
     public List<Attraction> getRecommendations(int size) {
         return attractionMapper.selectRandom(Math.min(Math.max(size, 1), 20));
+    }
+
+    @Override
+    public List<Attraction> nearbyAttractions(int no, int size) {
+        Attraction base = getAttraction(no);
+        if (base.getLatitude() == null || base.getLongitude() == null) {
+            return List.of();
+        }
+        int limit = Math.min(Math.max(size, 1), 20);
+        return attractionMapper.selectNearby(base.getLatitude(), base.getLongitude(), 0.06, 60, no).stream()
+                .peek(a -> a.setDistanceKm(round1(GeoUtil.km(base.getLatitude(), base.getLongitude(),
+                        a.getLatitude(), a.getLongitude()))))
+                .filter(a -> a.getDistanceKm() <= NEARBY_KM)
+                .sorted(java.util.Comparator.comparing(Attraction::getDistanceKm))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<Hotplace> nearbyHotplaces(int no, int size) {
+        Attraction base = getAttraction(no);
+        if (base.getLatitude() == null || base.getLongitude() == null) {
+            return List.of();
+        }
+        int limit = Math.min(Math.max(size, 1), 20);
+        return hotplaceMapper.selectNearbyCandidates(base.getLatitude(), base.getLongitude(), 0.06, 60).stream()
+                .peek(h -> h.setDistanceKm(round1(GeoUtil.km(base.getLatitude(), base.getLongitude(),
+                        h.getLatitude(), h.getLongitude()))))
+                .filter(h -> h.getDistanceKm() <= NEARBY_KM)
+                .sorted(java.util.Comparator.comparing(Hotplace::getDistanceKm))
+                .limit(limit)
+                .toList();
+    }
+
+    private static double round1(double v) {
+        return Math.round(v * 10) / 10.0;
     }
 }

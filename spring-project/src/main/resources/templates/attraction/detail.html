@@ -18,16 +18,25 @@
       <div class="info-list" id="d-info"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap" id="d-actions">
         <button class="btn btn-coral" type="button" id="btn-add-plan">🧳 여행 계획에 담기</button>
-        <a class="btn" href="javascript:history.back()">← 목록으로</a>
+        <button class="btn" type="button" id="btn-hot">📷 근처 핫플</button>
       </div>
       <div class="map-frame" style="height:220px;margin-top:20px" id="d-map-frame"><div class="map" id="detail-map"></div></div>
     </div>
   </div>
 
-  <div class="panel" style="margin-top:28px">
-    <div class="panel-head"><h3>소개</h3></div>
-    <p class="overview" id="d-overview"></p>
+  <div class="widgets">
+    <div class="panel">
+      <div class="panel-head"><h3>여행 날씨</h3><span class="tag sky">5일</span></div>
+      <div id="w-weather"><div class="skeleton sk-line" style="height:90px"></div></div>
+    </div>
+    <div class="panel sun-arc">
+      <div class="panel-head"><h3>일출 · 일몰</h3><span class="tag sky">오늘</span></div>
+      <div id="w-sun"><div class="skeleton sk-line" style="height:90px"></div></div>
+    </div>
   </div>
+
+  <div class="tabs" id="d-tabs"></div>
+  <div class="panel" id="d-panel"></div>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>

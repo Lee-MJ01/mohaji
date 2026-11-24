@@ -27,4 +27,7 @@ public class Hotplace {
     /** 로그인 회원이 좋아요를 눌렀는지 (비로그인이면 false) */
     private boolean liked;
     private LocalDateTime createdAt;
+
+    /** 근처 조회 시 기준 지점까지의 직선거리(km) */
+    private Double distanceKm;
 }

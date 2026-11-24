@@ -95,6 +95,19 @@
     const block = $(`[data-day-block="${b.dataset.day}"]`, $('#v-days'));
     if (block) block.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
   });
+  // 여행 기간과 겹치는 날의 날씨 (첫 장소 좌표 기준, 키가 없거나 실패하면 조용히 생략)
+  const first = res.items.find((it) => it.latitude && it.longitude);
+  if (first) {
+    api('/api/weather', { params: { lat: first.latitude, lng: first.longitude } }).then((w) => {
+      if (!w.available) return;
+      w.days.forEach((wd) => {
+        const d = Math.round((toDate(wd.date) - toDate(p.startDate)) / DAY_MS);
+        const head = d >= 0 && d < n ? $(`[data-day-block="${d}"] h4`, $('#v-days')) : null;
+        if (head) head.insertAdjacentHTML('beforeend', `<span title="${esc(wd.description)}" style="font-size:13px;font-weight:600">${WEATHER_EMOJI[String(wd.icon).slice(0, 2)] || ''} ${wd.max}°/${wd.min}°</span>`);
+      });
+    }).catch(() => {});
+  }
+
   $('#v-handle').addEventListener('click', () => {
     $('#sheet').classList.toggle('expanded');
     setTimeout(() => map.invalidateSize(), 350);

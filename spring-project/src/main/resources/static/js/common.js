@@ -22,6 +22,10 @@ const ME = (() => {
   return { userId, role: get('login-role'), loggedIn: !!userId, isAdmin: get('login-role') === 'ADMIN' };
 })();
 
+/* ---------- 날씨 아이콘 (OpenWeatherMap 아이콘 앞 두 글자 → 이모지) ---------- */
+const WEATHER_EMOJI = { '01': '☀️', '02': '🌤', '03': '⛅', '04': '☁️', '09': '🌧', '10': '🌦', '11': '⛈', '13': '🌨', '50': '🌫' };
+const WEEK_KR = ['일', '월', '화', '수', '목', '금', '토'];
+
 /* ---------- Day 색 (tokens.css --day1~5 와 동일) ---------- */
 const DAY_COLORS = ['#ff6f59', '#3a86ff', '#2d6a4f', '#9d4edd', '#ff9f1c'];
 const dayColor = (i) => DAY_COLORS[i % DAY_COLORS.length];
