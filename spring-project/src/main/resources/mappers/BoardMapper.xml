@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.BoardMapper">
+
+    <!-- 검색 대상은 enum 값(TITLE/CONTENT/WRITER)으로만 분기 : ${} 를 쓰지 않는다 -->
+    <sql id="where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                <choose>
+                    <when test="field.name() == 'CONTENT'">AND b.content LIKE CONCAT('%', #{keyword}, '%')</when>
+                    <when test="field.name() == 'WRITER'">AND m.user_name LIKE CONCAT('%', #{keyword}, '%')</when>
+                    <otherwise>AND b.title LIKE CONCAT('%', #{keyword}, '%')</otherwise>
+                </choose>
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectList" parameterType="BoardSearch" resultType="Board">
+        SELECT b.board_id, b.user_id, m.user_name, b.title, b.hit, b.created_at,
+               (SELECT COUNT(*) FROM comments c WHERE c.board_id = b.board_id) AS comment_count
+        FROM boards b JOIN members m ON m.user_id = b.user_id
+        <include refid="where"/>
+        ORDER BY b.board_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" parameterType="BoardSearch" resultType="int">
+        SELECT COUNT(*) FROM boards b JOIN members m ON m.user_id = b.user_id
+        <include refid="where"/>
+    </select>
+
+    <select id="selectById" parameterType="int" resultType="Board">
+        SELECT b.board_id, b.user_id, m.user_name, b.title, b.content, b.hit, b.created_at, b.updated_at,
+               (SELECT COUNT(*) FROM comments c WHERE c.board_id = b.board_id) AS comment_count
+        FROM boards b JOIN members m ON m.user_id = b.user_id
+        WHERE b.board_id = #{boardId}
+    </select>
+
+    <insert id="insert" parameterType="Board" useGeneratedKeys="true" keyProperty="boardId">
+        INSERT INTO boards (user_id, title, content) VALUES (#{userId}, #{title}, #{content})
+    </insert>
+
+    <update id="update" parameterType="Board">
+        UPDATE boards SET title = #{title}, content = #{content} WHERE board_id = #{boardId}
+    </update>
+
+    <delete id="delete" parameterType="int">
+        DELETE FROM boards WHERE board_id = #{boardId}
+    </delete>
+
+    <update id="increaseHit" parameterType="int">
+        UPDATE boards SET hit = hit + 1 WHERE board_id = #{boardId}
+    </update>
+
+    <select id="countByUser" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM boards WHERE user_id = #{userId}
+    </select>
+</mapper>

@@ -1,0 +1,146 @@
+package com.ssafy.bu0305.model.service;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Board;
+import com.ssafy.bu0305.model.dto.BoardSearch;
+import com.ssafy.bu0305.model.dto.Comment;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.SearchField;
+import com.ssafy.bu0305.model.mapper.BoardMapper;
+import com.ssafy.bu0305.model.mapper.CommentMapper;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class BoardServiceImpl implements BoardService {
+
+    private static final int MAX_SIZE = 50;
+
+    private final BoardMapper boardMapper;
+    private final CommentMapper commentMapper;
+
+    @Override
+    public PageResponse<Board> list(BoardSearch cond) {
+        cond.setPage(Math.max(cond.getPage(), 1));
+        cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
+        if (cond.getField() == null) {
+            cond.setField(SearchField.TITLE);
+        }
+        String keyword = cond.getKeyword() == null ? "" : cond.getKeyword().trim();
+        cond.setKeyword(keyword.isEmpty() ? null
+                : keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
+
+        int total = boardMapper.count(cond);
+        List<Board> items = total == 0 ? List.of() : boardMapper.selectList(cond);
+        return new PageResponse<>(items, total, cond.getPage(), cond.getSize());
+    }
+
+    @Override
+    @Transactional
+    public Board get(int boardId, boolean countHit) {
+        if (countHit) {
+            boardMapper.increaseHit(boardId);
+        }
+        Board board = boardMapper.selectById(boardId);
+        if (board == null) {
+            throw ApiException.notFound("게시글을 찾을 수 없어요.");
+        }
+        return board;
+    }
+
+    @Override
+    @Transactional
+    public int write(Member login, Board board) {
+        validate(board);
+        board.setUserId(login.getUserId());
+        boardMapper.insert(board);
+        return board.getBoardId();
+    }
+
+    @Override
+    @Transactional
+    public void modify(Member login, int boardId, Board board) {
+        getOwned(boardId, login, false);
+        validate(board);
+        board.setBoardId(boardId);
+        boardMapper.update(board);
+    }
+
+    @Override
+    @Transactional
+    public void remove(Member login, int boardId) {
+        getOwned(boardId, login, true);
+        boardMapper.delete(boardId); // 댓글은 ON DELETE CASCADE
+    }
+
+    @Override
+    public List<Comment> comments(int boardId) {
+        return commentMapper.selectByBoard(boardId);
+    }
+
+    @Override
+    @Transactional
+    public Comment addComment(Member login, int boardId, Comment comment) {
+        if (boardMapper.selectById(boardId) == null) {
+            throw ApiException.notFound("게시글을 찾을 수 없어요.");
+        }
+        String content = comment.getContent() == null ? "" : comment.getContent().trim();
+        if (content.isEmpty() || content.length() > 500) {
+            throw ApiException.badRequest("댓글은 1~500자로 입력해 주세요.");
+        }
+        comment.setContent(content);
+        comment.setBoardId(boardId);
+        comment.setUserId(login.getUserId());
+        commentMapper.insert(comment);
+        return commentMapper.selectById(comment.getCommentId());
+    }
+
+    @Override
+    @Transactional
+    public void removeComment(Member login, int commentId) {
+        Comment c = commentMapper.selectById(commentId);
+        if (c == null) {
+            throw ApiException.notFound("댓글을 찾을 수 없어요.");
+        }
+        if (!c.getUserId().equals(login.getUserId()) && !login.isAdmin()) {
+            throw ApiException.forbidden("작성자만 할 수 있어요.");
+        }
+        commentMapper.delete(commentId);
+    }
+
+    // ------------------------------------------------------------------
+
+    /** 글 조회 + 권한 확인. 수정은 작성자만, 삭제는 작성자 또는 관리자(adminAllowed=true) */
+    private Board getOwned(int boardId, Member login, boolean adminAllowed) {
+        Board b = boardMapper.selectById(boardId);
+        if (b == null) {
+            throw ApiException.notFound("게시글을 찾을 수 없어요.");
+        }
+        boolean owner = b.getUserId().equals(login.getUserId());
+        if (!owner && !(adminAllowed && login.isAdmin())) {
+            throw ApiException.forbidden("작성자만 할 수 있어요.");
+        }
+        return b;
+    }
+
+    private void validate(Board board) {
+        String title = board.getTitle() == null ? "" : board.getTitle().trim();
+        String content = board.getContent() == null ? "" : board.getContent().trim();
+        if (title.isEmpty() || title.length() > 100) {
+            throw ApiException.badRequest("제목은 1~100자로 입력해 주세요.");
+        }
+        if (content.isEmpty() || content.length() > 5000) {
+            throw ApiException.badRequest("내용은 1~5000자로 입력해 주세요.");
+        }
+        board.setTitle(title);
+        board.setContent(content);
+    }
+}
