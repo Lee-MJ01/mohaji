@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.mapper.HotplaceMapper;
 import com.ssafy.bu0305.model.mapper.MemberMapper;
 import com.ssafy.bu0305.util.PasswordUtil;
 
@@ -24,6 +25,8 @@ public class MemberServiceImpl implements MemberService {
     private static final int TEMP_PW_LENGTH = 10;
 
     private final MemberMapper memberMapper;
+    private final HotplaceMapper hotplaceMapper;
+    private final FileStorageService fileStorage;
 
     // ======================= F107 회원 관리 =======================
 
@@ -91,9 +94,12 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional
     public void withdraw(String userId) {
+        // 핫플 사진 경로를 먼저 조회 → 회원 삭제(글·계획·핫플은 CASCADE) → 파일 삭제
+        java.util.List<String> photos = hotplaceMapper.selectImagePathsByUser(userId);
         if (memberMapper.delete(userId) == 0) {
             throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
         }
+        photos.forEach(fileStorage::delete);
     }
 
     // ======================= F108 로그인 관리 =======================

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.HotplaceMapper">
+
+    <sql id="baseColumns">
+        h.hotplace_id, h.user_id, m.user_name, h.title, h.content_type_id, c.content_type_name, h.visit_date,
+        h.description, h.image_path, h.original_name, h.latitude, h.longitude, h.address, h.sido_code, s.sido_name,
+        h.like_count, h.created_at
+    </sql>
+
+    <sql id="fromJoin">
+        FROM hotplaces h
+        JOIN members m ON m.user_id = h.user_id
+        LEFT JOIN contenttypes c ON c.content_type_id = h.content_type_id
+        LEFT JOIN sidos s ON s.sido_code = h.sido_code
+    </sql>
+
+    <sql id="where">
+        <where>
+            <if test="contentTypeId != null">AND h.content_type_id = #{contentTypeId}</if>
+            <if test="sidoCode != null">AND h.sido_code = #{sidoCode}</if>
+        </where>
+    </sql>
+
+    <!-- 정렬은 값(popular / 그 외)으로만 분기 : ${} 를 쓰지 않는다 -->
+    <select id="selectList" parameterType="HotplaceSearch" resultType="Hotplace">
+        SELECT <include refid="baseColumns"/>,
+               <choose>
+                   <when test="loginUserId != null">
+                       EXISTS (SELECT 1 FROM hotplace_likes l WHERE l.hotplace_id = h.hotplace_id AND l.user_id = #{loginUserId}) AS liked
+                   </when>
+                   <otherwise>0 AS liked</otherwise>
+               </choose>
+        <include refid="fromJoin"/>
+        <include refid="where"/>
+        <choose>
+            <when test="sort == 'popular'">ORDER BY h.like_count DESC, h.hotplace_id DESC</when>
+            <otherwise>ORDER BY h.hotplace_id DESC</otherwise>
+        </choose>
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" parameterType="HotplaceSearch" resultType="int">
+        SELECT COUNT(*) FROM hotplaces h
+        <include refid="where"/>
+    </select>
+
+    <select id="selectById" resultType="Hotplace">
+        SELECT <include refid="baseColumns"/>,
+               <choose>
+                   <when test="userId != null">
+                       EXISTS (SELECT 1 FROM hotplace_likes l WHERE l.hotplace_id = h.hotplace_id AND l.user_id = #{userId}) AS liked
+                   </when>
+                   <otherwise>0 AS liked</otherwise>
+               </choose>
+        <include refid="fromJoin"/>
+        WHERE h.hotplace_id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="Hotplace" useGeneratedKeys="true" keyProperty="hotplaceId">
+        INSERT INTO hotplaces (user_id, title, content_type_id, visit_date, description, image_path, original_name,
+                               latitude, longitude, address, sido_code)
+        VALUES (#{userId}, #{title}, #{contentTypeId}, #{visitDate}, #{description}, #{imagePath}, #{originalName},
+                #{latitude}, #{longitude}, #{address}, #{sidoCode})
+    </insert>
+
+    <update id="update" parameterType="Hotplace">
+        UPDATE hotplaces
+        SET title = #{title}, content_type_id = #{contentTypeId}, visit_date = #{visitDate}, description = #{description},
+            image_path = #{imagePath}, original_name = #{originalName}, latitude = #{latitude}, longitude = #{longitude},
+            address = #{address}, sido_code = #{sidoCode}
+        WHERE hotplace_id = #{hotplaceId}
+    </update>
+
+    <delete id="delete" parameterType="int">
+        DELETE FROM hotplaces WHERE hotplace_id = #{hotplaceId}
+    </delete>
+
+    <!-- 위경도 ±0.1° 박스 안에서 가장 가까운 관광지의 시도 -->
+    <select id="nearestSido" resultType="java.lang.Integer">
+        SELECT area_code FROM attractions
+        WHERE latitude BETWEEN #{lat} - 0.1 AND #{lat} + 0.1 AND longitude BETWEEN #{lng} - 0.1 AND #{lng} + 0.1
+        ORDER BY POW(latitude - #{lat}, 2) + POW(longitude - #{lng}, 2)
+        LIMIT 1
+    </select>
+
+    <insert id="insertLike">
+        INSERT IGNORE INTO hotplace_likes (hotplace_id, user_id) VALUES (#{hotplaceId}, #{userId})
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM hotplace_likes WHERE hotplace_id = #{hotplaceId} AND user_id = #{userId}
+    </delete>
+
+    <update id="adjustLikeCount">
+        UPDATE hotplaces SET like_count = GREATEST(like_count + #{delta}, 0) WHERE hotplace_id = #{hotplaceId}
+    </update>
+
+    <select id="selectLikeCount" parameterType="int" resultType="int">
+        SELECT like_count FROM hotplaces WHERE hotplace_id = #{hotplaceId}
+    </select>
+
+    <select id="selectImagePathsByUser" parameterType="string" resultType="string">
+        SELECT image_path FROM hotplaces WHERE user_id = #{userId}
+    </select>
+
+    <select id="countByUser" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM hotplaces WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectNearbyCandidates" resultType="Hotplace">
+        SELECT <include refid="baseColumns"/>, 0 AS liked
+        <include refid="fromJoin"/>
+        WHERE h.latitude BETWEEN #{lat} - #{delta} AND #{lat} + #{delta}
+          AND h.longitude BETWEEN #{lng} - #{delta} AND #{lng} + #{delta}
+        ORDER BY POW(h.latitude - #{lat}, 2) + POW(h.longitude - #{lng}, 2)
+        LIMIT #{size}
+    </select>
+</mapper>

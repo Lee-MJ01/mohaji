@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('핫플레이스')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('hotplaces')}"></header>
+
+<main class="wrap" id="hot-detail" th:attr="data-id=${id}" data-id="1">
+  <div style="padding-top:32px"><a class="link-arrow" href="/hotplaces">← 핫플레이스로</a></div>
+  <div class="detail-top" style="padding-top:18px">
+    <figure class="polaroid" style="rotate:-1.5deg;max-width:520px;width:100%">
+      <span class="tape"></span>
+      <img id="h-img" src="" alt="">
+      <figcaption id="h-cap"></figcaption>
+    </figure>
+    <div>
+      <span class="tag" id="h-type"></span>
+      <h1 class="page-title" id="h-title" style="margin:10px 0 4px">&nbsp;</h1>
+      <p class="muted" id="h-meta"></p>
+      <p style="white-space:pre-wrap;margin:16px 0;line-height:1.8" id="h-desc"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="heart" type="button" id="h-like">♥ 0</button>
+        <span id="h-owner" style="display:flex;gap:8px"></span>
+      </div>
+      <div class="map-frame" style="height:260px;margin-top:20px"><div class="map" id="h-map"></div></div>
+    </div>
+  </div>
+
+  <section style="margin-top:40px">
+    <div class="section-head"><h2 class="title"><span class="hand">걸어서 닿는 거리</span>근처 관광지</h2></div>
+    <div class="pc-grid" id="h-nearby"></div>
+  </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/hotplace-detail.js}" src="/js/hotplace-detail.js"></script>
+</body>
+</html>

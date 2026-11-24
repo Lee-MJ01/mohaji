@@ -71,3 +71,22 @@ INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, m
 ((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 1, 2, (SELECT no FROM attractions WHERE title = '광안리해수욕장' LIMIT 1), '17:00', 30000, '야경이 예뻐요'),
 ((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 2, 1, (SELECT no FROM attractions WHERE title = '흰여울문화마을' ORDER BY no LIMIT 1), '10:00', 8000, NULL),
 ((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 2, 2, (SELECT no FROM attractions WHERE title = '해운대해수욕장' LIMIT 1), '15:00', 0, NULL);
+
+-- 6) 핫플레이스 (6개) : 이미지는 static/sample/hotplaces 의 샘플 사진 (uploads 아님)
+INSERT INTO hotplaces (user_id, title, content_type_id, visit_date, description, image_path, original_name, latitude, longitude, address, sido_code, created_at) VALUES
+('ssafy',     '경복궁 돌담길 산책',     14, CURDATE() - INTERVAL 12 DAY, '한복을 입고 돌담길을 따라 걸었어요.\n오전 일찍 가면 사람이 적어서 사진 찍기 좋아요.', '/sample/hotplaces/hp1.jpg', 'hp1.jpg', 37.578822, 126.976993, '서울특별시 종로구 사직로 161', 1, NOW() - INTERVAL 11 DAY),
+('traveler1', '해운대 아침 바다',        12, CURDATE() - INTERVAL 30 DAY, '해가 뜨기 전에 나가서 모래사장을 한 바퀴 걸었어요.', '/sample/hotplaces/hp2.jpg', 'hp2.jpg', 35.159124, 129.160308, '부산광역시 해운대구 해운대해변로 264', 6, NOW() - INTERVAL 29 DAY),
+('seaview',   '광안대교 야경 포인트',   15, CURDATE() - INTERVAL 20 DAY, '불꽃 축제 기간에 다녀왔어요. 일찍 자리를 잡아야 해요.', '/sample/hotplaces/hp3.jpg', 'hp3.jpg', 35.153813, 129.118548, '부산광역시 수영구 광안해변로 219', 6, NOW() - INTERVAL 19 DAY),
+('ssafy',     '협재 에메랄드빛 바다',   12, CURDATE() - INTERVAL 45 DAY, '물이 정말 맑아서 발만 담가도 기분이 좋았어요.', '/sample/hotplaces/hp4.jpg', 'hp4.jpg', 33.393776, 126.239442, '제주특별자치도 제주시 한림읍 한림로 329-10', 39, NOW() - INTERVAL 44 DAY),
+('traveler1', '안목 커피거리',           39, CURDATE() - INTERVAL 8 DAY,  '바다를 보면서 마시는 커피가 최고예요.\n주말 오후엔 줄이 길어요.', '/sample/hotplaces/hp5.jpg', 'hp5.jpg', 37.772651, 128.947350, '강원특별자치도 강릉시 창해로14번길 20-1', 32, NOW() - INTERVAL 7 DAY),
+('seaview',   '남산타워 노을 시간',     12, CURDATE() - INTERVAL 3 DAY,  '해 질 무렵 올라가면 노을과 야경을 한 번에 볼 수 있어요.', '/sample/hotplaces/hp6.jpg', 'hp6.jpg', 37.551109, 126.987898, '서울특별시 용산구 남산공원길 105', 1, NOW() - INTERVAL 2 DAY);
+
+INSERT INTO hotplace_likes (hotplace_id, user_id)
+SELECT h.hotplace_id, l.user_id FROM hotplaces h JOIN (
+  SELECT '경복궁 돌담길 산책' t, 'traveler1' user_id UNION ALL SELECT '경복궁 돌담길 산책', 'seaview' UNION ALL SELECT '경복궁 돌담길 산책', 'admin'
+  UNION ALL SELECT '해운대 아침 바다', 'ssafy' UNION ALL SELECT '해운대 아침 바다', 'seaview'
+  UNION ALL SELECT '광안대교 야경 포인트', 'ssafy'
+  UNION ALL SELECT '협재 에메랄드빛 바다', 'traveler1'
+  UNION ALL SELECT '남산타워 노을 시간', 'ssafy' UNION ALL SELECT '남산타워 노을 시간', 'traveler1'
+) l ON l.t = h.title;
+UPDATE hotplaces h SET like_count = (SELECT COUNT(*) FROM hotplace_likes l WHERE l.hotplace_id = h.hotplace_id);

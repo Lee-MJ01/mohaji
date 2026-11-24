@@ -54,4 +54,14 @@
         ORDER BY RAND()
         LIMIT #{size}
     </select>
+
+    <select id="selectNearby" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        WHERE a.latitude BETWEEN #{lat} - #{delta} AND #{lat} + #{delta}
+          AND a.longitude BETWEEN #{lng} - #{delta} AND #{lng} + #{delta}
+          <if test="excludeNo != null">AND a.no != #{excludeNo}</if>
+        ORDER BY POW(a.latitude - #{lat}, 2) + POW(a.longitude - #{lng}, 2)
+        LIMIT #{size}
+    </select>
 </mapper>

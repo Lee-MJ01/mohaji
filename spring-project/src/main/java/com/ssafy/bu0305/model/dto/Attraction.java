@@ -25,4 +25,7 @@ public class Attraction {
     private String sidoName;
     private String gugunName;
     private String contentTypeName;
+
+    /** 근처 조회 시 기준 지점까지의 직선거리(km) */
+    private Double distanceKm;
 }

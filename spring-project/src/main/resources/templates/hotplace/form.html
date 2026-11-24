@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('핫플 붙이기')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('hotplaces')}"></header>
+
+<main class="wrap" id="hotnew" th:attr="data-id=${id}">
+  <div class="page-head"><div>
+    <h1 class="title"><span class="hand">오늘의 한 장</span><span id="f-heading">핫플 붙이기</span></h1>
+    <p>사진, 위치, 다녀온 날을 남겨 주세요.</p>
+  </div></div>
+  <form class="panel" id="hot-form" novalidate>
+    <div class="form-grid">
+      <div class="field">
+        <label>사진 <span class="req">*</span></label>
+        <label class="dropzone" id="dz">
+          <input type="file" accept="image/*" id="dz-input">
+          <div id="dz-hint"><span class="em">📷</span><b>사진을 끌어 놓거나 눌러서 고르세요</b><span class="muted">jpg · png · webp · gif, 5MB 이하</span></div>
+        </label>
+        <span class="hint" id="dz-msg"></span>
+      </div>
+      <div class="field">
+        <label>위치 <span class="req">*</span></label>
+        <div class="map-frame pick-map"><div class="map" id="pickMap"></div><span class="hint-chip">지도를 눌러 위치를 찍어 주세요</span></div>
+        <span class="hint" id="pick-hint">아직 위치를 고르지 않았어요</span>
+      </div>
+      <div class="field">
+        <label for="f-title">장소 이름 <span class="req">*</span></label>
+        <input class="input" id="f-title" maxlength="100" placeholder="예: 순천만 노을 포인트">
+      </div>
+      <div class="field">
+        <label for="f-date">다녀온 날 <span class="req">*</span></label>
+        <input class="input" id="f-date" type="date">
+      </div>
+      <div class="field full">
+        <label>장소 유형 <span class="req">*</span></label>
+        <div class="stickers" id="f-types"></div>
+      </div>
+      <div class="field full">
+        <label for="f-address">주소 <small class="muted">(선택)</small></label>
+        <input class="input" id="f-address" maxlength="200" placeholder="예: 전남 순천시 순천만길 513-25">
+      </div>
+      <div class="field full">
+        <label for="f-desc">설명</label>
+        <textarea class="textarea" id="f-desc" maxlength="2000" placeholder="어떤 점이 좋았나요?"></textarea>
+        <div class="counter" id="f-counter">0 / 2000</div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <a class="btn btn-ghost" id="f-cancel" href="/hotplaces">취소</a>
+      <button class="btn btn-coral" type="submit" id="f-submit">등록하기</button>
+    </div>
+  </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/hotplace-form.js}" src="/js/hotplace-form.js"></script>
+</body>
+</html>

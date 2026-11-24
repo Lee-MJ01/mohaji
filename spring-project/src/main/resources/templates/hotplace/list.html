@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('핫플레이스')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('hotplaces')}"></header>
+
+<main class="wrap" id="hot">
+  <div class="page-head">
+    <div><h1 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스</h1></div>
+    <a class="btn btn-coral" href="/hotplaces/new">📷 내 핫플 붙이기</a>
+  </div>
+  <div class="list-tools">
+    <div class="stickers" id="type-chips"></div>
+    <div style="display:flex;gap:8px">
+      <select class="select" id="f-sido" aria-label="지역" style="height:40px;width:auto"><option value="">전체 지역</option></select>
+      <select class="select" id="f-sort" aria-label="정렬" style="height:40px;width:auto">
+        <option value="latest">최신순</option><option value="popular">인기순</option>
+      </select>
+    </div>
+  </div>
+  <div class="scrap" id="scrap"></div>
+  <nav class="pager" id="pager" aria-label="페이지"></nav>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/hotplace-list.js}" src="/js/hotplace-list.js"></script>
+</body>
+</html>

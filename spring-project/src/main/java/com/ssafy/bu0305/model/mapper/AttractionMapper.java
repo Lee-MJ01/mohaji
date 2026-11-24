@@ -22,4 +22,8 @@ public interface AttractionMapper {
 
     /** 메인 화면 추천 (이미지가 있는 관광지 중 무작위) */
     List<Attraction> selectRandom(@Param("size") int size);
+
+    /** 위경도 박스(±delta) 안의 관광지를 가까운 순으로 (거리 필터는 서비스에서) */
+    List<Attraction> selectNearby(@Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
+            @Param("size") int size, @Param("excludeNo") Integer excludeNo);
 }
