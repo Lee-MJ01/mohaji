@@ -51,6 +51,12 @@ public class MemberRestController {
         return memberService.getMember(login.getUserId());
     }
 
+    /** 마이페이지 태그용 : 내 계획·핫플·게시글 수 */
+    @GetMapping("/me/stats")
+    public Map<String, Integer> stats(@SessionAttribute(SessionConst.LOGIN_MEMBER) Member login) {
+        return memberService.activityCounts(login.getUserId());
+    }
+
     @PutMapping("/me")
     public Member modify(@SessionAttribute(SessionConst.LOGIN_MEMBER) Member login,
             @RequestBody Member member, HttpSession session) {

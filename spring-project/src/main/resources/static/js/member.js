@@ -158,6 +158,10 @@
           ['관심 지역', region], ['가입일', joined],
         ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
         if (m.role === 'ADMIN') $('#p-tags').innerHTML = '<span class="tag coral">관리자</span>';
+        api('/api/members/me/stats').then((c) => {
+          $('#p-tags').insertAdjacentHTML('beforeend',
+            `<a class="tag" href="/plans">계획 ${c.plans}</a><a class="tag forest" href="/hotplaces">핫플 ${c.hotplaces}</a><a class="tag sky" href="/boards">글 ${c.boards}</a>`);
+        }).catch(() => {});
       } catch (err) {
         if (err.status === 401) location.href = '/members/login?redirect=/members/mypage';
         else toast(err.message, 'err');

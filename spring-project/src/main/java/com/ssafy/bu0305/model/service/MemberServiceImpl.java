@@ -7,8 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.mapper.BoardMapper;
 import com.ssafy.bu0305.model.mapper.HotplaceMapper;
 import com.ssafy.bu0305.model.mapper.MemberMapper;
+import com.ssafy.bu0305.model.mapper.PlanMapper;
 import com.ssafy.bu0305.util.PasswordUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,8 @@ public class MemberServiceImpl implements MemberService {
 
     private final MemberMapper memberMapper;
     private final HotplaceMapper hotplaceMapper;
+    private final PlanMapper planMapper;
+    private final BoardMapper boardMapper;
     private final FileStorageService fileStorage;
 
     // ======================= F107 회원 관리 =======================
@@ -134,6 +138,12 @@ public class MemberServiceImpl implements MemberService {
         String temp = PasswordUtil.tempPassword(TEMP_PW_LENGTH);
         memberMapper.updatePassword(member.getUserId(), PasswordUtil.hash(temp));
         return temp;
+    }
+
+    @Override
+    public java.util.Map<String, Integer> activityCounts(String userId) {
+        return java.util.Map.of("plans", planMapper.countByUser(userId), "hotplaces", hotplaceMapper.countByUser(userId),
+                "boards", boardMapper.countByUser(userId));
     }
 
     // ======================= 내부 =======================

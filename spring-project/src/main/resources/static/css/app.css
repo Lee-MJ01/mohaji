@@ -485,3 +485,6 @@ a.stop-link { color: inherit; }
   .planner-map .leaflet-top.leaflet-left { top: 62px; bottom: auto; left: auto; right: 0; }
   .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 10px; }
 }
+/* 메모 3장 : 긴 제목 때문에 열 폭이 달라지지 않게 (모바일 1열 규칙은 그대로) */
+@media (min-width: 1025px) { .memos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.memo li a span:first-child { min-width: 0; }

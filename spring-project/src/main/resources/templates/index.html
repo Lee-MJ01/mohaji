@@ -2,44 +2,92 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('홈')}"></head>
 <body>
+<link rel="stylesheet" th:href="@{/css/pages/home.css}" href="/css/pages/home.css">
 <header th:replace="~{fragments/layout :: header('home')}"></header>
 
-<main class="wrap" id="home">
-  <section class="section" style="padding-bottom:24px">
-    <h1 class="title"><span class="hand">오늘은 어디로?</span><span class="mark">가고 싶은 곳</span>을 찾아보세요</h1>
-    <p class="muted" style="margin:10px 0 22px">전국 관광지·숙소·맛집을 지역과 테마로 한 번에 찾아보세요.</p>
-    <form class="searchbar" id="quick-search">
-      <select id="q-sido" aria-label="시도"><option value="">어느 지역으로?</option></select>
-      <select id="q-gugun" aria-label="구군" disabled><option value="">구·군 (선택)</option></select>
-      <input id="q-keyword" placeholder="장소 이름 (선택)" maxlength="50" aria-label="장소 이름">
-      <button class="btn btn-coral" type="submit">찾아보기</button>
-    </form>
-    <div class="stickers" id="q-segment" style="margin-top:18px">
-      <button type="button" class="sticker on" data-type="">전체</button>
-      <button type="button" class="sticker" data-type="12">관광지</button>
-      <button type="button" class="sticker" data-type="32">숙박</button>
-      <button type="button" class="sticker" data-type="39">음식점</button>
-      <button type="button" class="sticker" data-type="15">축제·공연</button>
+<main id="home">
+  <!-- 1. 히어로 -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="stamp">✈ 우리 동네부터 제주까지 · <b id="stat-total">5만여</b>곳</span>
+        <h1>가고 싶은 곳,<br><span class="mark">엽서처럼</span> 모아요 <span class="wave">👋</span></h1>
+        <p class="lead">지역과 테마로 찾고, 마음에 드는 곳은 여행 계획에 쏙. <span class="hand">다녀온 곳은 핫플로 자랑하기!</span></p>
+        <form class="searchbar" id="quick-search">
+          <select id="q-sido" aria-label="시도"><option value="">어느 지역?</option></select>
+          <select id="q-gugun" aria-label="구군" disabled><option value="">구·군</option></select>
+          <input id="q-keyword" placeholder="장소 이름" maxlength="50" aria-label="장소 이름">
+          <button class="btn btn-coral" type="submit">찾기 →</button>
+        </form>
+        <div class="stickers" id="q-segment">
+          <button type="button" class="sticker on" data-type="">전체</button>
+          <button type="button" class="sticker" data-type="12">🏞 관광지</button>
+          <button type="button" class="sticker" data-type="14">🏛 문화</button>
+          <button type="button" class="sticker" data-type="15">🎪 축제</button>
+          <button type="button" class="sticker" data-type="32">🛏 숙박</button>
+          <button type="button" class="sticker" data-type="39">🍜 맛집</button>
+          <button type="button" class="sticker" data-type="38">🛍 쇼핑</button>
+        </div>
+      </div>
+      <div class="stack" id="stack">
+        <figure class="polaroid p1"><span class="tape"></span><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><figcaption>&nbsp;</figcaption></figure>
+        <figure class="polaroid p2"><span class="tape"></span><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><figcaption>&nbsp;</figcaption></figure>
+        <figure class="polaroid p3"><span class="tape"></span><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><figcaption>&nbsp;</figcaption></figure>
+        <div class="badge-circle"><div><b id="sido-count">17</b>개 시·도<br>여행 중</div></div>
+      </div>
     </div>
-    <p class="muted" style="margin-top:14px">한국관광공사 공공데이터 <b id="stat-total">5만여</b>곳을 찾아볼 수 있어요.</p>
   </section>
 
-  <section class="section" style="padding-top:24px">
-    <div class="section-head">
-      <h2 class="title"><span class="hand">오늘 도착한 엽서</span>이런 곳은 어떠세요?</h2>
-      <button class="btn" id="btn-reroll" type="button">🎲 다른 엽서 뽑기</button>
+  <!-- 2. 흐르는 띠 -->
+  <div class="marquee" aria-hidden="true"><div class="track" id="marquee"></div></div>
+
+  <!-- 3. 오늘 도착한 엽서 -->
+  <section class="section" id="cards">
+    <div class="wrap">
+      <div class="section-head" data-pop><h2 class="title"><span class="hand">오늘 도착한 엽서</span>이런 곳은 어때요?</h2>
+        <button class="btn btn-yellow" id="btn-reroll" type="button">🎲 다른 엽서 뽑기</button></div>
+      <div class="pc-grid" id="picks"></div>
     </div>
-    <div class="pc-grid" id="picks"></div>
   </section>
 
+  <!-- 4. 지역별 탑승권 -->
   <section class="section" style="padding-top:0">
-    <div class="section-head"><h2 class="title"><span class="hand">탑승권 한 장</span>지역별 관광지</h2>
-      <a class="link-arrow" href="/attractions">전체 보기 →</a></div>
-    <div class="passes" id="region-tiles"></div>
+    <div class="wrap">
+      <div class="section-head" data-pop><h2 class="title"><span class="hand">티켓 한 장 끊어 볼까요?</span>지역별 여행</h2>
+        <a class="link-arrow" href="/attractions">전체 보기 →</a></div>
+      <div class="passes" id="region-tiles"></div>
+    </div>
+  </section>
+
+  <!-- 5. 여행 노트 미리보기 -->
+  <section class="section" id="plan" style="padding-top:20px">
+    <div class="wrap">
+      <div class="section-head" data-pop><h2 class="title"><span class="hand">순서는 손으로 쓱쓱</span>나의 여행 노트</h2>
+        <span class="muted" id="note-sub">로그인하면 내 계획이 나와요</span></div>
+      <div id="note-box"></div>
+    </div>
+  </section>
+
+  <!-- 6. 핫플 스크랩북 -->
+  <section class="section" id="hot">
+    <div class="wrap">
+      <div class="section-head" data-pop><h2 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스 스크랩북</h2>
+        <a class="btn btn-coral" href="/hotplaces/new">📷 내 핫플 붙이기</a></div>
+      <div class="scrap" id="scrap" style="columns:4 220px"></div>
+    </div>
+  </section>
+
+  <!-- 7. 커뮤니티 메모 -->
+  <section class="section" id="board" style="padding-top:40px">
+    <div class="wrap">
+      <div class="section-head" data-pop><h2 class="title"><span class="hand">게시판에 꽂힌 메모</span>여행자 커뮤니티</h2></div>
+      <div class="memos" id="memos"></div>
+    </div>
   </section>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script th:src="@{/js/common.js}" src="/js/common.js"></script>
 <script th:src="@{/js/main.js}" src="/js/main.js"></script>
 </body>
