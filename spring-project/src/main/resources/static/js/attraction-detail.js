@@ -1,4 +1,4 @@
-/* 관광지 상세 */
+/* 관광지 상세 : 갤러리, 이용 정보, 지도 (위젯은 Step 6 에서 추가) */
 function hostOf(href) {
   try { return new URL(href).hostname; } catch (e) { return href; }
 }
@@ -10,28 +10,27 @@ function hostOf(href) {
     const a = await api(`/api/attractions/${no}`);
     document.title = `${a.title} · EnjoyTrip`;
 
-    const area = areaText(a);
-    $('#crumb').innerHTML = `<a href="/">홈</a><span>›</span><a href="/attractions">관광지 찾기</a><span>›</span>
-      <a href="/attractions?sidoCode=${a.areaCode}">${esc(a.sidoName || '')}</a><span>›</span><span>${esc(a.title)}</span>`;
     const tag = $('#d-type');
     tag.dataset.type = a.contentTypeId;
     tag.textContent = typeName(a.contentTypeId);
     $('#d-title').textContent = a.title;
+    const area = areaText(a);
     $('#d-area').textContent = area;
 
-    // 사진
+    // 갤러리 : 대표 사진 + 썸네일 (사진 소스 확장은 Step 6)
     const imgs = [a.firstImage1, a.firstImage2].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i);
-    const gallery = $('#gallery');
-    gallery.dataset.type = a.contentTypeId;
-    if (imgs.length === 0) {
-      gallery.classList.add('single');
-      gallery.style.height = '260px';
-      gallery.innerHTML = `<div>${thumbHtml(a)}</div>`;
-    } else if (imgs.length === 1) {
-      gallery.classList.add('single');
-      gallery.innerHTML = `<div>${thumbHtml(a)}</div>`;
-    } else {
-      gallery.innerHTML = imgs.map((src) => `<div>${thumbHtml({ ...a, firstImage1: src })}</div>`).join('');
+    const main = $('#g-main');
+    const thumbs = $('#g-thumbs');
+    const show = (src) => { main.innerHTML = imgOrBlank(src, a.title); };
+    show(imgs[0]);
+    if (imgs.length > 1) {
+      thumbs.innerHTML = imgs.map((src, i) => `<button type="button" data-i="${i}" class="${i === 0 ? 'on' : ''}"><img src="${esc(src)}" alt=""></button>`).join('');
+      thumbs.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-i]');
+        if (!b) return;
+        $$('button', thumbs).forEach((x) => x.classList.toggle('on', x === b));
+        show(imgs[Number(b.dataset.i)]);
+      });
     }
 
     // 소개 (원본 데이터에 <br> 등이 섞여 있어 텍스트로 정리)
@@ -46,27 +45,34 @@ function hostOf(href) {
       const link = tmp.querySelector('a');
       const href = link ? link.getAttribute('href') : tmp.textContent.trim();
       if (!/^https?:\/\//.test(href || '')) return esc(tmp.textContent);
-      return `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(hostOf(href))} ↗</a>`;
+      return `<a class="link-arrow" href="${esc(href)}" target="_blank" rel="noopener">${esc(hostOf(href))} ↗</a>`;
     })();
     const rows = [
-      ['테마', esc(typeName(a.contentTypeId))],
-      ['지역', esc(area)],
-      ['주소', esc([a.addr1, a.addr2].filter(Boolean).join(' '))],
-      ['전화', esc(a.tel)],
-      ['홈페이지', homepage],
+      ['📍', esc([a.addr1, a.addr2].filter(Boolean).join(' '))],
+      ['☎', esc(a.tel)],
+      ['🔗', homepage],
     ].filter(([, v]) => v);
-    $('#d-info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('#d-info').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
+
+    // 여행 계획에 담기 (common.js 의 [data-add-plan] 클릭 처리 사용)
+    $('#btn-add-plan').setAttribute('data-add-plan', a.no);
+
+    // 관리자 수정 버튼
+    if (ME.isAdmin) {
+      $('#d-actions').insertAdjacentHTML('beforeend', `<a class="btn btn-ghost" href="/admin/attractions/${a.no}/edit">✎ 관리자 수정</a>`);
+    }
 
     // 위치
     if (a.latitude && a.longitude) {
       const map = createMap('detail-map', { center: [a.latitude, a.longitude], zoom: 15 });
       L.marker([a.latitude, a.longitude], { icon: pinIcon(a.contentTypeId) }).addTo(map);
     } else {
-      $('#detail-map').remove();
+      $('#d-map-frame').remove();
     }
   } catch (e) {
-    root.innerHTML = `<div class="empty" style="margin:40px 0">
-      <b>${e.status === 404 ? '관광지를 찾을 수 없어요' : '정보를 불러오지 못했어요'}</b>${esc(e.message)}
-      <div style="margin-top:16px"><a class="btn" href="/attractions">관광지 찾기로</a></div></div>`;
+    root.innerHTML = emptyBox({
+      em: '🧭', title: e.status === 404 ? '관광지를 찾을 수 없어요' : '정보를 불러오지 못했어요', desc: e.message,
+      action: '<a class="btn btn-coral" href="/attractions">관광지 찾기로</a>',
+    });
   }
 })();

@@ -4,87 +4,39 @@
 <body>
 <header th:replace="~{fragments/layout :: header('home')}"></header>
 
-<main>
-  <!-- Hero : 손글씨 헤드라인 + 테마 토글 + 알약형 검색바 -->
-  <section class="hero">
-    <div class="wrap">
-      <h1><span class="hl">가고 싶은 곳</span>을 찾고<br><span class="hl">여행</span>을 가볍게 시작하세요.</h1>
-      <p class="lead">전국 관광지·숙소·맛집을 지역과 테마로 한 번에 찾아보세요. 지도에서 위치도 바로 확인할 수 있어요.</p>
-
-      <div class="segment" id="q-segment" role="tablist" aria-label="테마">
-        <button type="button" class="active" data-type="">전체</button>
-        <button type="button" data-type="12">관광지</button>
-        <button type="button" data-type="32">숙박</button>
-        <button type="button" data-type="39">음식점</button>
-        <button type="button" data-type="15">축제·공연</button>
-      </div>
-
-      <form class="searchbar" id="quick-search">
-        <div class="cell">
-          <select id="q-sido" aria-label="시도"><option value="">어느 지역으로?</option></select>
-        </div>
-        <div class="cell">
-          <select id="q-gugun" aria-label="구군" disabled><option value="">구·군 (선택)</option></select>
-        </div>
-        <div class="cell grow">
-          <input id="q-keyword" placeholder="장소 이름 (선택)" maxlength="50" aria-label="장소 이름">
-        </div>
-        <button class="btn btn-primary" type="submit">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          찾아보기
-        </button>
-      </form>
-      <p class="search-note">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>
-        한국관광공사 공공데이터 <b id="stat-total">5만여</b>곳을 찾아볼 수 있어요.
-      </p>
+<main class="wrap" id="home">
+  <section class="section" style="padding-bottom:24px">
+    <h1 class="title"><span class="hand">오늘은 어디로?</span><span class="mark">가고 싶은 곳</span>을 찾아보세요</h1>
+    <p class="muted" style="margin:10px 0 22px">전국 관광지·숙소·맛집을 지역과 테마로 한 번에 찾아보세요.</p>
+    <form class="searchbar" id="quick-search">
+      <select id="q-sido" aria-label="시도"><option value="">어느 지역으로?</option></select>
+      <select id="q-gugun" aria-label="구군" disabled><option value="">구·군 (선택)</option></select>
+      <input id="q-keyword" placeholder="장소 이름 (선택)" maxlength="50" aria-label="장소 이름">
+      <button class="btn btn-coral" type="submit">찾아보기</button>
+    </form>
+    <div class="stickers" id="q-segment" style="margin-top:18px">
+      <button type="button" class="sticker on" data-type="">전체</button>
+      <button type="button" class="sticker" data-type="12">관광지</button>
+      <button type="button" class="sticker" data-type="32">숙박</button>
+      <button type="button" class="sticker" data-type="39">음식점</button>
+      <button type="button" class="sticker" data-type="15">축제·공연</button>
     </div>
+    <p class="muted" style="margin-top:14px">한국관광공사 공공데이터 <b id="stat-total">5만여</b>곳을 찾아볼 수 있어요.</p>
   </section>
 
-  <div class="section-gray">
-    <!-- 추천 -->
-    <section class="section">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <div class="eyebrow">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>
-              오늘의 발견
-            </div>
-            <h2>이런 곳은 어떠세요?</h2>
-            <p>들어올 때마다 새로 골라 드리는 추천 장소예요.</p>
-          </div>
-          <button class="btn" id="btn-reroll" type="button">↻ 다른 추천</button>
-        </div>
-        <div class="card-grid" id="picks"></div>
-      </div>
-    </section>
+  <section class="section" style="padding-top:24px">
+    <div class="section-head">
+      <h2 class="title"><span class="hand">오늘 도착한 엽서</span>이런 곳은 어떠세요?</h2>
+      <button class="btn" id="btn-reroll" type="button">🎲 다른 엽서 뽑기</button>
+    </div>
+    <div class="pc-grid" id="picks"></div>
+  </section>
 
-    <section class="section">
-      <div class="wrap">
-        <hr class="divider" style="margin-top:0">
-        <!-- 지역별 -->
-        <div class="split" style="margin-bottom:14px">
-          <div class="sub-title" style="margin:0">지역별 관광지</div>
-          <a class="link-arrow" href="/attractions">전체 보기 →</a>
-        </div>
-        <div class="tile-grid" id="region-tiles"></div>
-
-        <!-- 테마별 -->
-        <div class="sub-title" style="margin-top:40px">테마별로 보기</div>
-        <div class="tile-grid" id="type-tiles"></div>
-
-        <hr class="divider">
-        <!-- 사용 방법 -->
-        <h2 style="font-size:21px;font-weight:600;margin-bottom:22px">여행 준비, 세 단계면 충분해요</h2>
-        <div class="steps">
-          <div class="step"><span class="num">1</span><div><b>지역과 테마를 고르세요</b><p>시·도, 구·군과 관광지·숙박·음식점 같은 테마로 좁혀 보세요.</p></div></div>
-          <div class="step"><span class="num">2</span><div><b>지도에서 위치를 확인하세요</b><p>목록과 지도가 함께 움직여서 동선을 한눈에 볼 수 있어요.</p></div></div>
-          <div class="step"><span class="num">3</span><div><b>관심 지역을 저장하세요</b><p>회원가입 후 관심 지역을 등록하면 다음 여행이 더 빨라져요.</p></div></div>
-        </div>
-      </div>
-    </section>
-  </div>
+  <section class="section" style="padding-top:0">
+    <div class="section-head"><h2 class="title"><span class="hand">탑승권 한 장</span>지역별 관광지</h2>
+      <a class="link-arrow" href="/attractions">전체 보기 →</a></div>
+    <div class="passes" id="region-tiles"></div>
+  </section>
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>

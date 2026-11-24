@@ -1,1 +1,4 @@
 /.metadata/
+
+# 업로드 사진 (프로젝트 밖 저장이 기본이지만 ./uploads 를 쓰는 경우 대비)
+uploads/

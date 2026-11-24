@@ -2,10 +2,12 @@ package com.ssafy.bu0305.exception;
 
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -25,6 +27,27 @@ public class ApiExceptionHandler {
     @ExceptionHandler({ MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class })
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception e) {
         return ResponseEntity.badRequest().body(Map.of("message", "요청 값이 올바르지 않아요."));
+    }
+
+    @ExceptionHandler(ExternalApiException.class)
+    public ResponseEntity<Map<String, String>> handleExternal(ExternalApiException e) {
+        log.warn("외부 API 오류 : {}", e.getMessage(), e.getCause());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message", e.getMessage()));
+    }
+
+    /** @Valid 검증 실패 : 첫 번째 메시지만 보여 준다 */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException e) {
+        String message = e.getBindingResult().getFieldErrors().stream().findFirst()
+                .map(fe -> fe.getDefaultMessage()).orElse("요청 값이 올바르지 않아요.");
+        return ResponseEntity.badRequest().body(Map.of("message", message));
+    }
+
+    /** FK 때문에 지울 수 없는 경우 등 (DuplicateKeyException 보다 일반적인 예외) */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleIntegrity(DataIntegrityViolationException e) {
+        log.warn("데이터 무결성 오류", e);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "다른 데이터에서 사용 중이라 처리할 수 없어요."));
     }
 
     @ExceptionHandler(DuplicateKeyException.class)

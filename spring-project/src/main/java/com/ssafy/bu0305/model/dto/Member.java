@@ -2,6 +2,7 @@ package com.ssafy.bu0305.model.dto;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Data;
@@ -22,7 +23,16 @@ public class Member {
     private Integer gugunCode;
     private LocalDateTime joinDate;
 
+    /** USER | ADMIN */
+    private String role;
+
     // 조인 컬럼 (관심 지역 이름)
     private String sidoName;
     private String gugunName;
+
+    /** 응답(JSON)에 admin 필드가 생기지 않도록 무시 */
+    @JsonIgnore
+    public boolean isAdmin() {
+        return "ADMIN".equals(role);
+    }
 }

@@ -3,29 +3,26 @@
 <head th:replace="~{fragments/layout :: head('내 정보')}"></head>
 <body data-page="mypage">
 <header th:replace="~{fragments/layout :: header('member')}"></header>
-<main class="page-narrow">
-  <div class="page-head">
-    <h1>내 정보</h1>
-    <p>가입 정보와 관심 지역을 확인하고 관리하세요.</p>
-  </div>
-
+<main class="wrap" id="mypage">
+  <div class="page-head"><div><h1 class="title"><span class="hand">나의 여행 여권</span>내 정보</h1></div></div>
   <div class="profile">
-    <div class="avatar" id="avatar">·</div>
-    <div>
-      <h2 id="p-name">&nbsp;</h2>
-      <div class="muted" id="p-id"></div>
+    <div class="id-card">
+      <span class="avatar" id="avatar">·</span>
+      <b style="font-size:20px;color:var(--ink)" id="p-name">&nbsp;</b>
+      <p class="muted" id="p-id"></p>
+      <div style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap" id="p-tags"></div>
     </div>
-    <div class="actions"><a class="btn btn-dark" href="/members/modify">정보 수정</a></div>
-  </div>
-
-  <dl class="kv" id="p-info"></dl>
-
-  <div class="danger-zone">
     <div>
-      <b>회원 탈퇴</b>
-      <p>탈퇴하면 회원 정보가 바로 삭제되고 되돌릴 수 없어요.</p>
+      <div class="panel">
+        <div class="panel-head"><h3>기본 정보</h3><a class="btn btn-sm" href="/members/modify">수정</a></div>
+        <dl class="kv" id="p-info"></dl>
+      </div>
+      <div class="panel" style="border-color:var(--danger);box-shadow:5px 5px 0 var(--danger)">
+        <div class="panel-head"><h3 style="color:var(--danger)">회원 탈퇴</h3>
+          <button class="btn btn-danger btn-sm" type="button" id="btn-withdraw">탈퇴하기</button></div>
+        <p class="muted">계획·핫플·게시글이 모두 삭제되고 되돌릴 수 없어요.</p>
+      </div>
     </div>
-    <button class="btn btn-danger" type="button" id="btn-withdraw">탈퇴하기</button>
   </div>
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>

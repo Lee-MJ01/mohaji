@@ -3,9 +3,9 @@
 <head th:replace="~{fragments/layout :: head('로그인')}"></head>
 <body data-page="login">
 <header th:replace="~{fragments/layout :: header('member')}"></header>
-<main class="auth-page">
+<main class="wrap auth-page">
   <div class="auth-card">
-    <h1><span class="hl">다시</span> 만나서 반가워요</h1>
+    <h1>다시 만나서 <span class="mark">반가워요</span></h1>
     <p class="desc">EnjoyTrip 계정으로 로그인해 주세요.</p>
     <form class="auth-form" id="login-form" novalidate>
       <div class="field">
@@ -15,15 +15,13 @@
       <div class="field">
         <label for="userPw">비밀번호</label>
         <input class="input" id="userPw" type="password" autocomplete="current-password" required>
-      </div>
-      <div class="split">
-        <label class="check"><input type="checkbox" id="remember"> 아이디 저장</label>
         <span class="hint err" id="login-msg"></span>
       </div>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">로그인</button>
+      <label class="check"><input type="checkbox" id="remember"> 아이디 저장</label>
+      <button class="btn btn-coral btn-lg btn-block" type="submit">로그인</button>
       <div class="auth-links">
-        <a href="/members/find-id">아이디 찾기</a><span></span>
-        <a href="/members/find-pw">비밀번호 찾기</a><span></span>
+        <a href="/members/find-id">아이디 찾기</a>
+        <a href="/members/find-pw">비밀번호 찾기</a>
         <a href="/members/join">회원가입</a>
       </div>
     </form>

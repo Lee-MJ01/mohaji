@@ -3,9 +3,9 @@
 <head th:replace="~{fragments/layout :: head('비밀번호 찾기')}"></head>
 <body data-page="find-pw">
 <header th:replace="~{fragments/layout :: header('member')}"></header>
-<main class="auth-page">
+<main class="wrap auth-page">
   <div class="auth-card">
-    <h1><span class="hl">비밀번호</span> 찾기</h1>
+    <h1><span class="mark">비밀번호</span> 찾기</h1>
     <p class="desc">정보가 모두 맞으면 임시 비밀번호를 발급해 드려요.</p>
     <form class="auth-form" id="find-pw-form" novalidate>
       <div class="field">
@@ -24,11 +24,9 @@
           <input class="input" id="emailDomain" list="email-domains" placeholder="도메인 선택·입력" maxlength="50" required>
         </div>
       </div>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">임시 비밀번호 발급</button>
+      <button class="btn btn-coral btn-lg btn-block" type="submit">임시 비밀번호 발급</button>
       <div class="result-box hidden" id="result"></div>
-      <div class="auth-links">
-        <a href="/members/login">로그인</a><span></span><a href="/members/find-id">아이디 찾기</a>
-      </div>
+      <div class="auth-links"><a href="/members/login">로그인</a><a href="/members/find-id">아이디 찾기</a></div>
     </form>
   </div>
 </main>

@@ -3,9 +3,9 @@
 <head th:replace="~{fragments/layout :: head('아이디 찾기')}"></head>
 <body data-page="find-id">
 <header th:replace="~{fragments/layout :: header('member')}"></header>
-<main class="auth-page">
+<main class="wrap auth-page">
   <div class="auth-card">
-    <h1><span class="hl">아이디</span> 찾기</h1>
+    <h1><span class="mark">아이디</span> 찾기</h1>
     <p class="desc">가입할 때 입력한 이름과 이메일을 알려 주세요.</p>
     <form class="auth-form" id="find-id-form" novalidate>
       <div class="field">
@@ -20,11 +20,9 @@
           <input class="input" id="emailDomain" list="email-domains" placeholder="도메인 선택·입력" maxlength="50" required>
         </div>
       </div>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">아이디 찾기</button>
+      <button class="btn btn-coral btn-lg btn-block" type="submit">아이디 찾기</button>
       <div class="result-box hidden" id="result"></div>
-      <div class="auth-links">
-        <a href="/members/login">로그인</a><span></span><a href="/members/find-pw">비밀번호 찾기</a>
-      </div>
+      <div class="auth-links"><a href="/members/login">로그인</a><a href="/members/find-pw">비밀번호 찾기</a></div>
     </form>
   </div>
 </main>

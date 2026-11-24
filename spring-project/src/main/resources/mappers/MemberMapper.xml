@@ -9,7 +9,7 @@
 
     <select id="selectById" parameterType="string" resultType="Member">
         SELECT m.user_id, m.user_name, m.user_pw, m.email_id, m.email_domain,
-               m.sido_code, m.gugun_code, m.join_date, s.sido_name, g.gugun_name
+               m.sido_code, m.gugun_code, m.join_date, m.role, s.sido_name, g.gugun_name
         FROM members m
         LEFT JOIN sidos s ON s.sido_code = m.sido_code
         LEFT JOIN guguns g ON g.sido_code = m.sido_code AND g.gugun_code = m.gugun_code

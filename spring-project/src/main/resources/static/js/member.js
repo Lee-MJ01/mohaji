@@ -149,14 +149,15 @@
       try {
         const m = await api('/api/members/me');
         $('#avatar').textContent = (m.userName || '?').charAt(0);
-        $('#p-name').textContent = `${m.userName} 님`;
-        $('#p-id').textContent = '@' + m.userId;
+        $('#p-name').textContent = m.userName;
         const region = [m.sidoName, m.gugunName].filter(Boolean).join(' ') || '선택하지 않음';
-        const joined = m.joinDate ? new Date(m.joinDate).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
+        const joined = m.joinDate ? fmtDate(m.joinDate) : '-';
+        $('#p-id').textContent = `${m.userId} · ${joined} 가입`;
         $('#p-info').innerHTML = [
           ['아이디', m.userId], ['이름', m.userName], ['이메일', `${m.emailId}@${m.emailDomain}`],
           ['관심 지역', region], ['가입일', joined],
-        ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+        ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+        if (m.role === 'ADMIN') $('#p-tags').innerHTML = '<span class="tag coral">관리자</span>';
       } catch (err) {
         if (err.status === 401) location.href = '/members/login?redirect=/members/mypage';
         else toast(err.message, 'err');

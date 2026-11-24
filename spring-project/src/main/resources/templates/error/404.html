@@ -3,14 +3,15 @@
 <head th:replace="~{fragments/layout :: head('404')}"></head>
 <body>
 <header th:replace="~{fragments/layout :: header('')}"></header>
-<main class="wrap" style="min-height:62vh;display:grid;place-items:center;text-align:center">
-  <div>
-    <div class="hand" style="font-size:96px;color:var(--coral);line-height:1">404</div>
-    <h1 style="font-size:24px;margin:16px 0 8px">길을 잃었어요</h1>
-    <p class="muted">찾으시는 페이지가 없거나 주소가 바뀌었어요.</p>
-    <div style="display:flex;gap:8px;justify-content:center;margin-top:20px">
+<main class="wrap error-page">
+  <div class="empty">
+    <span class="em">🧭</span>
+    <span class="hand big-code">404</span>
+    <b>길을 잃었어요</b>
+    <p>찾으시는 페이지가 없거나 주소가 바뀌었어요.</p>
+    <div style="display:flex;gap:8px;justify-content:center">
       <a class="btn" href="javascript:history.back()">이전으로</a>
-      <a class="btn btn-primary" href="/">홈으로</a>
+      <a class="btn btn-coral" href="/">홈으로</a>
     </div>
   </div>
 </main>

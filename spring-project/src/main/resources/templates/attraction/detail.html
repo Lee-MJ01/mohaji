@@ -4,30 +4,29 @@
 <body>
 <header th:replace="~{fragments/layout :: header('attractions')}"></header>
 
-<main class="wrap detail" id="detail" th:attr="data-no=${no}" data-no="1">
-  <div class="crumb" id="crumb"><a href="/attractions">관광지 찾기</a></div>
-  <div class="detail-title">
-    <div>
-      <span class="type" id="d-type"></span>
-      <h1 id="d-title">&nbsp;</h1>
-      <div class="area" id="d-area"></div>
+<main class="wrap" id="detail" th:attr="data-no=${no}" data-no="1">
+  <div class="detail-top">
+    <div class="gallery">
+      <div class="main" id="g-main"></div>
+      <span class="tag src plain hidden" id="g-src"></span>
+      <div class="thumbs" id="g-thumbs"></div>
     </div>
-    <a class="btn" href="javascript:history.back()">← 목록으로</a>
-  </div>
-  <div class="gallery" id="gallery"></div>
-
-  <div class="detail-body">
-    <section>
-      <h2>소개</h2>
-      <div class="overview" id="d-overview"></div>
-    </section>
-    <aside>
-      <div class="info-card">
-        <h2>이용 정보</h2>
-        <dl class="info-list" id="d-info"></dl>
-        <div id="detail-map"></div>
+    <div>
+      <span class="tag" id="d-type"></span>
+      <h1 class="page-title" id="d-title" style="margin:10px 0 4px">&nbsp;</h1>
+      <p class="muted" id="d-area"></p>
+      <div class="info-list" id="d-info"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap" id="d-actions">
+        <button class="btn btn-coral" type="button" id="btn-add-plan">🧳 여행 계획에 담기</button>
+        <a class="btn" href="javascript:history.back()">← 목록으로</a>
       </div>
-    </aside>
+      <div class="map-frame" style="height:220px;margin-top:20px" id="d-map-frame"><div class="map" id="detail-map"></div></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:28px">
+    <div class="panel-head"><h3>소개</h3></div>
+    <p class="overview" id="d-overview"></p>
   </div>
 </main>
 
