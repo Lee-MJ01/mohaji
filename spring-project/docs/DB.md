@@ -1,41 +1,77 @@
 # DB 구축
 
-`src/main/resources/sql/` 의 스크립트를 MySQL Workbench 에서 순서대로 실행한다.
+`src/main/resources/sql/` 의 스크립트를 순서대로 실행한다. 한글이 깨지지 않게 `--default-character-set=utf8mb4` 를 붙인다.
 
 | 순서 | 파일 | 내용 |
 |---|---|---|
 | 0 (선택) | `00_create_user.sql` | root 로 실행, DB 계정 `ssafy` / `ssafy` 생성 (이미 있으면 생략) |
 | 1 | `01_schema.sql` | 스키마 `ssafy_trip` + 제공 테이블 4개 (sidos, guguns, contenttypes, attractions) |
 | 2 | `02_dump.sql` | 제공 데이터 (시도 17, 구군 234, 콘텐츠 유형 8, 관광지 50,915) |
-| 3 | `03_enjoytrip.sql` | 콘텐츠 유형 39 이름 보정(음식점), 회원 테이블 `members`, 검색 인덱스, 테스트 계정 |
+| 3 | `03_enjoytrip.sql` | 콘텐츠 유형 39 이름 보정(음식점), 회원 테이블 `members`, 검색 인덱스, 테스트 계정 `ssafy` |
+| 4 | `04_features.sql` | `members.role` + 관리자 계정, 게시판·댓글·공지·여행 계획·핫플레이스·좋아요·뉴스 테이블 |
+| 5 | `05_sample_data.sql` | 화면 확인용 샘플 (회원 2, 게시글 6, 댓글 8, 공지 3, 계획 3, 핫플 6, 좋아요) |
 
-- 접속 정보 : `application.properties` → `jdbc:mysql://localhost:3306/ssafy_trip`, `ssafy` / `ssafy`
-- 테스트 회원 : 아이디 `ssafy` / 비밀번호 `ssafy`
+```powershell
+$m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
+cmd /c "`"$m`" -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spring-project\src\main\resources\sql\04_features.sql"
+cmd /c "`"$m`" -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spring-project\src\main\resources\sql\05_sample_data.sql"
+```
+
+- `04`, `05` 는 **한 번만** 실행한다 (다시 실행하면 이미 있는 테이블·계정 오류). 처음부터 다시 하려면 `ssafy_trip` 을 지우고 `01`부터 실행한다.
+- 접속 정보 : `application.properties` → `jdbc:mysql://localhost:3306/ssafy_trip`, `ssafy` / `ssafy` (`DB_USERNAME`, `DB_PASSWORD` 환경변수로 바꿀 수 있음)
+- 테스트 계정 : `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` (일반) · `admin / admin1234` (관리자)
 
 ## ERD
+
+![ERD](ssafy_trip_erd.png)
 
 ```
 sidos (sido_code) 1 ── N guguns (sido_code)
 sidos (sido_code) 1 ── N attractions (area_code)
 guguns (sido_code, gugun_code) 1 ── N attractions (area_code, si_gun_gu_code)
 contenttypes      1 ── N attractions (content_type_id)
-sidos (sido_code) 1 ── N members (sido_code)      ← 추가
+sidos (sido_code) 1 ── N members (sido_code)
+
+members 1 ── N boards 1 ── N comments (members 1 ── N comments)
+members 1 ── N notices
+members 1 ── N plans 1 ── N plan_items N ── 1 attractions
+members 1 ── N hotplaces 1 ── N hotplace_likes N ── 1 members
+contenttypes 1 ── N hotplaces
+news (독립, sido_code 로 느슨하게 연결)
 ```
 
-## members
+## 테이블
+
+### members (회원)
 
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | user_id | VARCHAR(20) | PK | 아이디 |
 | user_name | VARCHAR(30) | NOT NULL | 이름 |
 | user_pw | CHAR(64) | NOT NULL | 비밀번호 SHA-256 hex |
-| email_id | VARCHAR(50) | NOT NULL, UNIQUE(email_id, email_domain) | 이메일 아이디 |
-| email_domain | VARCHAR(50) | NOT NULL | 이메일 도메인 |
-| sido_code | INT | FK → sidos.sido_code, ON DELETE SET NULL | 관심 지역 시도 |
-| gugun_code | INT | NULL | 관심 지역 구군 (sido_code 와 함께 사용) |
+| email_id / email_domain | VARCHAR(50) | NOT NULL, UNIQUE(email_id, email_domain) | 이메일 |
+| sido_code / gugun_code | INT | sido FK ON DELETE SET NULL | 관심 지역 |
+| role | VARCHAR(10) | NOT NULL DEFAULT 'USER' | `USER` \| `ADMIN` (04) |
 | join_date | DATETIME | DEFAULT CURRENT_TIMESTAMP | 가입일 |
+
+### 신규 테이블 (04_features.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| boards | board_id PK, user_id, title(100), content TEXT, hit, created_at, updated_at | FK members CASCADE, INDEX(created_at) | 공유게시판 F110 |
+| comments | comment_id PK, board_id, user_id, content(500) | FK boards·members CASCADE | 게시판 댓글 |
+| notices | notice_id PK, user_id, title, content, pinned, hit | FK members, INDEX(pinned, created_at) | 공지사항 F109 |
+| plans | plan_id PK, user_id, title, start_date, end_date, budget, memo, is_public | FK members CASCADE, INDEX(user_id, start_date), INDEX(is_public, created_at) | 여행 계획 F104 |
+| plan_items | item_id PK, plan_id, day_no, seq, attraction_no, visit_time, cost, memo | UNIQUE(plan_id, day_no, seq), FK plans CASCADE, FK attractions | 계획의 장소 (Day·순서) |
+| hotplaces | hotplace_id PK, user_id, title, content_type_id, visit_date, description, image_path, original_name, latitude, longitude, address, sido_code, like_count | FK members CASCADE, FK contenttypes, INDEX(sido_code, content_type_id, created_at), INDEX(latitude, longitude) | 회원 핫플레이스 F105 |
+| hotplace_likes | (hotplace_id, user_id) PK | FK hotplaces·members CASCADE | 좋아요 (중복 불가) |
+| news | news_id PK, title, link, link_hash CHAR(64), source, summary, keyword, sido_code, published_at, crawled_at | UNIQUE(link_hash), INDEX(sido_code, published_at) | 관광 뉴스 F106 |
+
+탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의
 
 - `guguns.gugun_code` 는 시도마다 1부터 반복된다 → 구군 조인은 항상 `(sido_code, gugun_code)` 두 컬럼으로 하고, 짝 없는 관광지가 빠지지 않게 `LEFT JOIN` 한다.
-- 제공 스키마의 `attractions.si_gun_gu_code → guguns.gugun_code` FK 는 그대로 두었다.
+- `attractions.first_image1` 은 VARCHAR(100) 이라 관리자 등록 시 사진 주소는 100자까지 (업로드 경로는 짧아서 안전).
+- 뉴스 링크는 길어서 UNIQUE 를 걸 수 없어 `link_hash = SHA-256(link)` 로 중복을 막는다 (`INSERT IGNORE`).
+- 업로드 사진은 DB 가 아니라 `${UPLOAD_DIR:./uploads}` 폴더에 저장하고 DB 에는 `/uploads/...` 웹 경로만 둔다 (`uploads/` 는 `.gitignore`).

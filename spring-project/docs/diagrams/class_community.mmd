@@ -1,0 +1,54 @@
+classDiagram
+  direction LR
+  class LoginInterceptor
+  class AdminInterceptor
+  class LoginMember { <<annotation>> }
+  class LoginMemberArgumentResolver
+  class AuthRestController
+  class MemberRestController
+  class MemberService { <<interface>> }
+  class MemberServiceImpl { +withdraw() +activityCounts() }
+  class MemberMapper { <<Mapper>> }
+  class Member { String userId  String role  +isAdmin() }
+  class BoardRestController
+  class CommentRestController
+  class BoardService { <<interface>> }
+  class BoardServiceImpl { +getOwned() }
+  class BoardMapper { <<Mapper>> }
+  class CommentMapper { <<Mapper>> }
+  class Board { Integer boardId  int hit  int commentCount }
+  class Comment { Integer commentId }
+  class BoardSearch { SearchField field  String keyword }
+  class NoticeRestController
+  class NoticeService { <<interface>> }
+  class NoticeServiceImpl { +requireAdmin() }
+  class NoticeMapper { <<Mapper>> }
+  class Notice { Boolean pinned }
+  class AdminRestController
+  class AdminService { <<interface>> }
+  class AdminServiceImpl
+  class AdminMapper { <<Mapper>> }
+  LoginMemberArgumentResolver ..> LoginMember
+  LoginMemberArgumentResolver ..> Member
+  AuthRestController --> MemberService
+  MemberRestController --> MemberService
+  MemberService <|.. MemberServiceImpl
+  MemberServiceImpl --> MemberMapper
+  MemberMapper ..> Member
+  BoardRestController --> BoardService
+  CommentRestController --> BoardService
+  BoardService <|.. BoardServiceImpl
+  BoardServiceImpl --> BoardMapper
+  BoardServiceImpl --> CommentMapper
+  BoardMapper ..> Board
+  BoardMapper ..> BoardSearch
+  CommentMapper ..> Comment
+  NoticeRestController --> NoticeService
+  NoticeService <|.. NoticeServiceImpl
+  NoticeServiceImpl --> NoticeMapper
+  NoticeMapper ..> Notice
+  AdminRestController --> AdminService
+  AdminService <|.. AdminServiceImpl
+  AdminServiceImpl --> AdminMapper
+  AdminInterceptor ..> Member
+  LoginInterceptor ..> Member

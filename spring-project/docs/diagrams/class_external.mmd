@@ -1,0 +1,44 @@
+classDiagram
+  direction LR
+  class WeatherRestController
+  class WeatherService { <<interface>> }
+  class WeatherServiceImpl { +summarize(OwmForecast) +mockWeather() }
+  class SunRestController
+  class SunTimeCalculator { +calc(lat, lng, date, zone) }
+  class EvChargerRestController
+  class EvChargerService { <<interface>> }
+  class EvChargerServiceImpl { +group(raw, lat, lng, km) }
+  class EvChargerClient { +fetch(zcode, key) +loadSample() }
+  class NewsRestController
+  class NewsService { <<interface>> }
+  class NewsServiceImpl { +crawl() +scheduledCrawl() +cleanup() }
+  class NewsCrawler { +fetch(keyword, sido) +parse(doc) }
+  class NewsMapper { <<Mapper>> +insertIgnore() }
+  class TourPhotoClient { +images(contentId) }
+  class FileStorageService { <<interface>> +saveImage() +delete() }
+  class FileStorageServiceImpl
+  class TtlCache { +get(key, loader) }
+  class RestClientConfig { <<Config>> }
+  class EnjoyTripProperties { <<record>> }
+  class ExternalApiException
+  class GeoUtil { +km() }
+  WeatherRestController --> WeatherService
+  WeatherService <|.. WeatherServiceImpl
+  WeatherServiceImpl --> TtlCache
+  WeatherServiceImpl --> EnjoyTripProperties
+  WeatherServiceImpl ..> ExternalApiException
+  SunRestController ..> SunTimeCalculator
+  EvChargerRestController --> EvChargerService
+  EvChargerService <|.. EvChargerServiceImpl
+  EvChargerServiceImpl --> EvChargerClient
+  EvChargerServiceImpl --> TtlCache
+  EvChargerServiceImpl ..> GeoUtil
+  EvChargerClient ..> RestClientConfig
+  NewsRestController --> NewsService
+  NewsService <|.. NewsServiceImpl
+  NewsServiceImpl --> NewsCrawler
+  NewsServiceImpl --> NewsMapper
+  FileStorageService <|.. FileStorageServiceImpl
+  FileStorageServiceImpl --> EnjoyTripProperties
+  TourPhotoClient --> TtlCache
+  TourPhotoClient ..> RestClientConfig

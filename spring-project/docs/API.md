@@ -1,25 +1,28 @@
-# EnjoyTrip REST API 명세 (필수 기능)
+# EnjoyTrip REST API 명세
 
-화면(View)은 `PageController` 가 Thymeleaf 템플릿만 돌려주고, 데이터는 각 화면 JS(`static/js/*.js`)가 아래 REST API 로 가져온다.
+화면(View)은 `*PageController` 가 Thymeleaf 템플릿만 돌려주고, 데이터는 각 화면 JS(`static/js/*.js`)가 아래 REST API 로 가져온다.
 
-- 요청/응답 본문 : JSON (UTF-8)
-- 실패 응답 : `{ "message": "사용자에게 보여줄 문구" }` + 알맞은 HTTP 상태 코드 (400, 401, 404, 409, 500)
-- 로그인 상태 : HttpSession 의 `loginMember` (비밀번호 제외 Member)
-- 🔒 표시 : 로그인 필요 (`LoginInterceptor` 가 401 응답)
+- 요청/응답 본문 : JSON (UTF-8). 사진 업로드만 `multipart/form-data`
+- 실패 응답 : `{ "message": "사용자에게 보여줄 문구" }` + HTTP 상태 코드
+  `400` 검증 · `401` 로그인 필요 · `403` 권한 없음 · `404` 없음 · `409` 충돌 · `413` 파일 용량 · `502` 외부 API 장애
+- 로그인 상태 : HttpSession 의 `loginMember` (비밀번호 제외 `Member`, `role` = `USER` | `ADMIN`)
+- 🔒 로그인 필요 · 🔐 관리자 전용 (`AdminInterceptor` 가 `/admin/**`, `/api/admin/**` 를 보호, 비관리자 403)
+- 목록 응답 : `{ items: [...], total, page, size, totalPages }`
 
 ## 화면 URL
 
 | URL | 템플릿 | 기능 |
 |---|---|---|
-| `/` | index.html | 메인 (빠른 검색, 테마, 추천, 지역) |
-| `/attractions` | attraction/list.html | 관광지 찾기 (F101~F103) |
-| `/attractions/{no}` | attraction/detail.html | 관광지 상세 |
-| `/members/join` | member/join.html | 회원가입 (F107) |
-| `/members/login` | member/login.html | 로그인 (F108) |
-| `/members/find-id` | member/find-id.html | 아이디 찾기 (F108) |
-| `/members/find-pw` | member/find-pw.html | 비밀번호 찾기 (F108) |
-| `/members/mypage` 🔒 | member/mypage.html | 내 정보 조회·탈퇴 (F107) |
-| `/members/modify` 🔒 | member/modify.html | 내 정보 수정 (F107) |
+| `/` | index.html | 메인 (검색, 폴라로이드, 엽서, 탑승권, 여행 노트, 핫플, 커뮤니티) |
+| `/attractions`, `/attractions/{no}` | attraction/list·detail | 관광지 찾기·상세 (F101~F103, F111~F114 위젯) |
+| `/plans` 🔒, `/plans/new` 🔒, `/plans/{id}/edit` 🔒, `/plans/{id}` | plan/list·editor·view | 여행 계획 (F104) — 보기는 공개 계획이면 누구나 |
+| `/hotplaces`, `/hotplaces/{id}`, `/hotplaces/new` 🔒, `/hotplaces/{id}/edit` 🔒 | hotplace/* | 핫플레이스 (F105) |
+| `/boards`, `/boards/{id}`, `/boards/new` 🔒, `/boards/{id}/edit` 🔒 | board/* | 공유게시판 (F110) |
+| `/notices`, `/notices/{id}`, `/notices/new` 🔐, `/notices/{id}/edit` 🔐 | notice/* | 공지사항 (F109) |
+| `/news` | news/list.html | 관광 뉴스 (F106) |
+| `/chargers` | charger/list.html | 전기차 충전소 (F114) |
+| `/members/join` · `login` · `find-id` · `find-pw` · `mypage` 🔒 · `modify` 🔒 | member/* | 회원 (F107, F108) |
+| `/admin` 🔐, `/admin/attractions/new` 🔐, `/admin/attractions/{no}/edit` 🔐 | admin/* | 관리자 |
 
 ## 코드
 
@@ -29,40 +32,120 @@
 | GET | `/api/regions/sidos/{sidoCode}/guguns` | `[{ sidoCode, gugunCode, gugunName }]` |
 | GET | `/api/content-types` | `[{ contentTypeId, contentTypeName }]` |
 
-## 관광지 (F101 ~ F103)
+## 관광지 (F101 ~ F103, F111 ~ F113)
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&page=1&size=12` | 조건 검색 → `{ items: [Attraction], total, page, size, totalPages }` |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&page=1&size=12` | 조건 검색 → 목록 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
-| GET | `/api/attractions/random?size=8` | 메인 추천 (이미지 있는 곳 무작위) → `[Attraction]` |
+| GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
+| GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
+| GET | `/api/attractions/{no}/nearby?type=attraction\|hotplace&size=6` | 반경 5km 근처 관광지 / 핫플 (`distanceKm` 포함, 거리순) |
+| GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`) |
+| GET | `/api/sun?lat=&lng=&date=2026-12-22` | F113 일출·일몰 계산 → `{ sunrise:"07:44", sunset:"17:18", dayLengthMinutes:573 }` (date 생략 시 오늘) |
 
-`Attraction` : `no, contentId, title, contentTypeId, contentTypeName, areaCode, siGunGuCode, sidoName, gugunName, firstImage1, firstImage2, latitude, longitude, tel, addr1, addr2, homepage, overview`
+`Attraction` : `no, contentId, title, contentTypeId, contentTypeName, areaCode, siGunGuCode, sidoName, gugunName, firstImage1, firstImage2, latitude, longitude, tel, addr1, addr2, homepage, overview, distanceKm(근처 조회 시)`
 
-## 회원 (F107)
-
-| Method | URL | 요청 | 응답 |
-|---|---|---|---|
-| GET | `/api/members/exists?userId=` | | `{ exists: boolean }` |
-| POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode? }` | 201 (중복 아이디·이메일 409) |
-| GET 🔒 | `/api/members/me` | | `Member` (비밀번호 제외) |
-| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw? }` | 200 (userPw 가 있으면 비밀번호도 변경, 세션 정보 갱신) |
-| DELETE 🔒 | `/api/members/me` | | 200 (세션 만료) |
-
-`Member` : `userId, userName, emailId, emailDomain, sidoCode, gugunCode, sidoName, gugunName, joinDate`
-
-## 로그인 (F108)
+## 회원 (F107) · 로그인 (F108)
 
 | Method | URL | 요청 | 응답 |
 |---|---|---|---|
-| POST | `/api/auth/login` | `{ userId, userPw }` | `Member` + 세션 저장 (틀리면 401) |
-| POST | `/api/auth/logout` | | 200 (세션 만료) |
+| GET | `/api/members/exists?userId=` | | `{ exists }` |
+| POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode? }` | 201 (중복 409) |
+| GET 🔒 | `/api/members/me` | | `Member` |
+| GET 🔒 | `/api/members/me/stats` | | `{ plans, hotplaces, boards }` (마이페이지 태그) |
+| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw? }` | `Member` |
+| DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 세션 만료) |
+| POST | `/api/auth/login` · `/api/auth/logout` | `{ userId, userPw }` | `Member` (틀리면 401) |
 | GET | `/api/auth/me` | | 로그인 회원 (비로그인 401) |
-| POST | `/api/members/find-id` | `{ userName, emailId, emailDomain }` | `{ userId }` (일부 마스킹, 없으면 404) |
-| POST | `/api/members/find-pw` | `{ userId, userName, emailId, emailDomain }` | `{ tempPassword }` (DB 에는 해시로 저장, 없으면 404) |
+| POST | `/api/members/find-id` · `/find-pw` | `{ userName, emailId, emailDomain, userId? }` | `{ userId }` · `{ tempPassword }` |
+
+`Member` : `userId, userName, emailId, emailDomain, sidoCode, gugunCode, sidoName, gugunName, joinDate, role`
+
+## 공유게시판 (F110)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트) |
+| GET | `/api/boards/{id}` | 공개 | 상세 (같은 세션에서는 조회수 1회만 증가) |
+| POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000) }` → 201 `{ id }` |
+| PUT · DELETE | `/api/boards/{id}` | 작성자 (삭제는 관리자도) | 타인이면 403 |
+| GET · POST | `/api/boards/{id}/comments` | 조회 공개 · 등록 🔒 | `{ content(1~500) }` → 201 `Comment` |
+| DELETE | `/api/comments/{commentId}` | 작성자·관리자 | |
+
+`Board` : `boardId, userId, userName, title, content, hit, commentCount, createdAt, updatedAt` · `Comment` : `commentId, boardId, userId, userName, content, createdAt`
+
+## 공지사항 (F109)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/notices?keyword=&page=&size=` | 공개 | 제목+본문 검색, 상단 고정(`pinned`) 먼저 |
+| GET | `/api/notices/{id}` | 공개 | 상세 + 조회수 |
+| POST · PUT · DELETE | `/api/notices[/{id}]` | 🔐 | `{ title, content, pinned }` (일반 회원 403) |
+
+## 여행 계획 (F104)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
+| GET | `/api/plans/public?page=&size=` | 공개 | 공개 계획 목록 |
+| GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, items: [PlanItem], mine }` — 비공개 타인이면 403 |
+| POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
+| PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
+| DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
+| POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 끝에 담기 (이미 있으면 409) |
+
+```json
+// PlanRequest — JSON 키는 isPublic (원시 boolean 이 아니라 래퍼 Boolean 으로 둔 이유)
+{ "title":"서울 3일 여행", "startDate":"2026-12-20", "endDate":"2026-12-22", "budget":300000, "memo":"…", "isPublic":true,
+  "items":[ { "dayNo":1, "seq":1, "attractionNo":56664, "visitTime":"09:00", "cost":3000, "memo":"한복 대여" } ] }
+```
+
+검증 : 제목 1~100자 · 도착일 ≥ 출발일 · 기간 ≤ 30일 · 장소 ≤ 100개 · `dayNo` ≤ 일수 · 존재하는 관광지 · `seq` 는 서버가 Day 별로 1부터 다시 매김.
+`PlanItem` : `itemId, planId, dayNo, seq, attractionNo, visitTime, cost, memo` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, sidoName`)
+
+## 핫플레이스 (F105)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/hotplaces?contentTypeId=&sidoCode=&sort=latest\|popular&page=&size=` | 공개 | 목록 (로그인하면 `liked` 포함) |
+| GET | `/api/hotplaces/{id}` | 공개 | 상세 |
+| GET | `/api/hotplaces/{id}/nearby?size=3` | 공개 | 근처 관광지 |
+| POST | `/api/hotplaces` | 🔒 | multipart : `image`(필수) + 폼 필드 `title, contentTypeId, visitDate, description, latitude, longitude, address` → 201 `{ hotplaceId }` |
+| PUT | `/api/hotplaces/{id}` | 작성자 | multipart (image 선택 — 새 사진이면 이전 파일 삭제) |
+| DELETE | `/api/hotplaces/{id}` | 작성자·관리자 | 사진 파일도 삭제 |
+| POST · DELETE | `/api/hotplaces/{id}/like` | 🔒 | `{ liked, likeCount }` (두 번 눌러도 중복 증가 없음) |
+
+업로드 규칙 : jpg·jpeg·png·webp·gif, 5MB 이하(초과 413), 확장자 + Content-Type + 파일 앞부분(매직 바이트) 모두 확인(위반 400), 저장 경로 `${UPLOAD_DIR}/hotplaces/yyyy/MM/{uuid}.{ext}` → `/uploads/**` 로 노출. 위치는 대한민국 범위(위도 33~39, 경도 124~132), 다녀온 날은 오늘까지.
+
+## 관광 뉴스 (F106)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/news?sidoCode=&keyword=&page=&size=` | 공개 | 목록 (`published_at` 최신순) |
+| POST | `/api/admin/news/crawl` | 🔐 | 지금 수집 → `{ inserted }` (수집 중이면 409) |
+
+Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도, 요청 간 1초), `link_hash` 로 중복 방지, 90일 지난 기사는 매일 03:30 삭제.
+
+## 전기차 충전소 (F114)
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }] }` |
+
+시도별 데이터를 5분 캐시. API 키(`DATA_GO_KR_KEY`)가 없거나 `ENJOYTRIP_MOCK=true` 면 `resources/sample/ev-sample.json` 샘플(`mock:true`).
+
+## 관리자
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET 🔐 | `/api/admin/stats` | `{ members, plans, hotplaces, boards, news, lastCrawledAt }` |
+| POST 🔐 | `/api/admin/attractions` | 관광지 등록 `{ title, contentTypeId, areaCode, siGunGuCode?, latitude, longitude, addr1?, addr2?, tel?, homepage?, firstImage1?, overview? }` → 201 `{ no }` |
+| PUT · DELETE 🔐 | `/api/admin/attractions/{no}` | 수정 · 삭제 (여행 계획에 담긴 관광지는 409) |
+| POST 🔐 | `/api/admin/attractions/image` | multipart `image` → `{ url }` |
 
 ## 입력 규칙
 
-- 아이디 : 영문 소문자·숫자 4~20자
-- 비밀번호 : 8자 이상, SHA-256 해시로 저장 (`PasswordUtil`, MySQL `SHA2(pw, 256)` 과 같은 값)
+- 아이디 : 영문 소문자·숫자 4~20자 · 비밀번호 : 8자 이상, SHA-256 해시로 저장 (`PasswordUtil`, MySQL `SHA2(pw, 256)` 과 같은 값)
 - 이메일 : (email_id, email_domain) 조합이 유일
+- 외부 API 키 : 환경변수 `OPENWEATHER_KEY`, `DATA_GO_KR_KEY` (서버에서만 사용, 클라이언트에 노출하지 않음)

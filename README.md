@@ -1,12 +1,11 @@
 # EnjoyTrip – Web Spring 관통 프로젝트 (7회차)
 
-공공데이터(한국관광공사 국문 관광정보)를 활용한 **지역 관광지 탐색 서비스**입니다.
-6회차(DB PJT)에서 Servlet + JDBC 로 만든 EnjoyTrip 의 Back-End 를 **Spring Boot + MyBatis + REST API** 구조로 바꾸고, 화면을 새로 디자인했습니다.
+공공데이터(한국관광공사 국문 관광정보)를 활용한 **지역 관광지 탐색 · 여행 계획 서비스**입니다.
+6회차(DB PJT)의 EnjoyTrip 을 **Spring Boot + MyBatis + REST API** 구조로 바꾸고, 명세서의 필수·추가·심화·기타 기능(F101~F114)과 관리자 Usecase 까지 모두 구현했습니다. 화면은 여행 엽서를 모티프로 한 **"포스트카드" 디자인**으로 새로 만들었습니다.
 
-- 진행일 : 2026.11.13
-- 구현 범위 : 명세서 **필수 기능** (F101 · F102 · F103 · F107 · F108)
+- 구현 범위 : 명세서 **전체 기능** (F101 ~ F114 + 관리자 관광지 등록)
 - 실행 주소 : http://localhost:8080
-- 남은 기능 개발 계획 : [`docs/DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · 구현 가이드 : [`docs/IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) · 디자인(시안 C 포스트카드 확정) : [`docs/mockups/`](spring-project/docs/mockups/index.html)
+- 문서 : [`docs/API.md`](spring-project/docs/API.md) · [`docs/DB.md`](spring-project/docs/DB.md) · 개발 계획 [`docs/DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · 구현 가이드 [`docs/IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) · 디자인 시안 [`docs/mockups/`](spring-project/docs/mockups/index.html)
 
 ![메인](spring-project/docs/screenshots/01_main.jpg)
 
@@ -16,11 +15,14 @@
 
 | 구분 | 사용 기술 |
 |---|---|
-| Back-End | Java 21, Spring Boot 4.1.2 (Spring MVC), MyBatis (mybatis-spring-boot-starter 4.0.0), Lombok |
+| Back-End | Java 21, Spring Boot 4.1.2 (Spring MVC), MyBatis (mybatis-spring-boot-starter 4.0.0), Lombok, Bean Validation |
 | View | Thymeleaf (화면 틀) + Vanilla JS (`fetch` 로 REST API 호출) |
 | DB | MySQL 8.x (`ssafy_trip`, 계정 `ssafy` / `ssafy`) |
 | 지도 | Leaflet 1.9 + OpenStreetMap (키 불필요) |
-| 빌드 / 도구 | Maven (Maven Wrapper 포함), STS 5 (Spring Tools for Eclipse) |
+| 드래그앤드롭 | SortableJS 1.15 (여행 계획 에디터, 모바일 터치 지원) |
+| 크롤링 | Jsoup 1.18 (Google 뉴스 RSS 파싱) |
+| 외부 API | OpenWeatherMap(날씨), 공공데이터포털 한국환경공단 충전소·한국관광공사 사진 — **키가 없어도 모든 화면이 동작** |
+| 빌드 / 도구 | Maven (Maven Wrapper 포함), STS 5 |
 
 ---
 
@@ -30,27 +32,32 @@
 
 | 번호 | 분류 | 요구사항명 | 요구사항 상세 | 우선순위 | 구현 |
 |---|---|---|---|---|---|
-| F101 | 여행 | 지역별 관광지 정보 | 시·도 / 구·군을 골라 관광지 목록을 카드와 지도 마커로 함께 표시. 메인에 시·도별 관광지 수 표시 | 필수 | ✅ |
-| F102 | 여행 | 관광지·숙박·음식점 조회 | 콘텐츠 유형(관광지 12, 숙박 32, 음식점 39) 칩으로 필터 | 필수 | ✅ |
-| F103 | 여행 | 문화시설·공연·여행코스·쇼핑 조회 | 콘텐츠 유형(14, 15, 25, 38, 28) 필터 + 이름 키워드 검색 + 페이징(12개씩) | 필수 | ✅ |
-| F103-1 | 여행 | 관광지 상세 *(추가)* | 사진, 소개, 주소·전화·홈페이지, 위치 지도 | 필수 보완 | ✅ |
-| F103-2 | 여행 | 오늘의 발견 *(추가)* | 메인에서 사진이 있는 관광지를 무작위로 추천, 다시 고르기 | 필수 보완 | ✅ |
-| F107 | 회원 | 회원 관리 | 회원가입(아이디 실시간 중복 확인, 관심 지역), 내 정보 조회, 수정(비밀번호 선택 변경), 탈퇴 | 필수 | ✅ |
-| F108 | 회원 | 로그인 관리 | 로그인(아이디 저장), 로그아웃, 아이디 찾기(일부 마스킹), 비밀번호 찾기(임시 비밀번호 발급) | 필수 | ✅ |
-| F104 | 여행 | 여행 계획 경로 설정 | 관광지로 여행 계획·경로 저장 | 추가 | – |
-| F105 | 여행 | 회원 hotplace 등록 | 지도·사진으로 핫플레이스 등록 | 추가 | – |
-| F106 | 여행 | 관광지 뉴스 크롤링 | 관련 뉴스를 크롤링해 DB 저장 | 심화 | – |
-| F109 · F110 | 커뮤니티 | 공지사항 · 공유게시판 | 게시글 CRUD | 심화 | – |
+| F101 | 여행 | 지역별 관광지 정보 | 시·도 / 구·군 선택, 카드와 지도 마커 연동, 메인에 시·도별 관광지 수 | 필수 | ✅ |
+| F102 | 여행 | 관광지·숙박·음식점 조회 | 콘텐츠 유형 스티커 필터 | 필수 | ✅ |
+| F103 | 여행 | 문화시설·공연·여행코스·쇼핑 조회 | 유형 필터 + 이름 검색 + 페이징 | 필수 | ✅ |
+| F104 | 여행 | 여행 계획 경로 설정 | Day 별 일정·방문 시각·비용·메모·예산 게이지, 관광지 검색해 지도에 추가, **드래그앤드롭으로 순서·Day 이동**, 번호 핀 + Day 색 경로선 + 직선 이동거리, 공개 공유 링크, 목록·수정·삭제, 관광지에서 "계획에 담기" | 추가 | ✅ |
+| F105 | 여행 | 회원 hotplace 등록 | 사진 업로드(검증), 지도 클릭 위치, 다녀온 날·유형·설명, 스크랩북 목록, 좋아요, 인기순 | 추가 | ✅ |
+| F106 | 여행 | 관광지 뉴스 크롤링 | Google 뉴스 RSS 를 6시간마다 수집(+관리자 수동 수집), 중복 방지, 지역 필터·검색 | 심화 | ✅ |
+| F107 | 회원 | 회원 관리 | 가입(아이디 중복 확인·관심 지역), 조회, 수정, 탈퇴(작성 데이터·사진 정리) | 필수 | ✅ |
+| F108 | 회원 | 로그인 관리 | 로그인·로그아웃, 아이디 찾기, 비밀번호 찾기 | 필수 | ✅ |
+| F109 | 커뮤니티 | 공지사항 | 관리자 등록·수정·삭제, 상단 고정, 사용자 조회·**검색** | 심화 | ✅ |
+| F110 | 커뮤니티 | 공유게시판 | 글 CRUD, 작성자 권한, 검색(제목·내용·작성자), 페이징, 댓글, 조회수 | 심화 | ✅ |
+| F111 | 기타 | 관광지 날씨 | 5일 일별 날씨(30분 캐시), 여행 계획 보기에서 여행 기간 날씨 | – | ✅ |
+| F112 | 기타 | 관광지 사진 | 대표 사진 + 반경 3km 회원 핫플 사진 + 라이트박스 | – | ✅ |
+| F113 | 기타 | 일출·일몰 | 외부 API 없이 계산(NOAA 근사, ±2분), 해 위치 아크 | – | ✅ |
+| F114 | 기타 | 전기차 충전소 | 시도·내 위치 기준 충전소 지도·목록, 대기·충전중·점검 상태 핀, 사용 가능만, 5분 캐시 | – | ✅ |
+| 관리자 | Usecase | 관광지 등록 | 관리자만 관광지 등록·수정·삭제(계획에 담긴 곳은 삭제 불가), 사진 URL 또는 업로드, 지도 클릭 좌표, 통계 대시보드 | – | ✅ |
 
 ### 비기능적 요구사항
 
-| 번호 | 분류 | 요구사항명 | 요구사항 상세 | 적용 내용 |
-|---|---|---|---|---|
-| NF101 | UX | 사용 편의성 | 사전 지식 없이도 쓸 수 있어야 함 | 메인 한 줄 검색바, 테마 토글, 목록↔지도 연동 강조, 입력 즉시 검증 메시지 |
-| NF102 | UI | 가용성 | 어떤 기기에서도 사용 가능 | 반응형 레이아웃 (1080 / 860 / 540px 기준) |
-| NF103 | 효율성 | 응답성 | 조회 결과를 빠르게 응답 | 페이징 + `LIMIT/OFFSET`, 목록 조회 시 필요한 컬럼만 SELECT, `(area_code, si_gun_gu_code, content_type_id)` 복합 인덱스 |
-| NF104 | 효율성 | 정확성 | 신뢰할 수 있는 공공데이터 사용 | 콘텐츠 유형 39 명칭 보정, 구군 조인을 `(sido_code, gugun_code)` 로 연결 |
-| NF105 | 보안 *(추가)* | 계정 보호 | 비밀번호 노출·세션 탈취 방지 | SHA-256 해시 저장, 응답 JSON 에서 비밀번호 제외, 로그인 시 세션 ID 재발급, 로그인 필요 기능은 인터셉터로 보호 |
+| 번호 | 분류 | 요구사항명 | 적용 내용 |
+|---|---|---|---|
+| NF101 | UX | 사용 편의성 | 모든 화면에 로딩 스켈레톤·빈 상태·오류 토스트를 통일, 입력 즉시 검증, 해요체 안내 문구 |
+| NF102 | UI | 가용성(반응형) | 1280 / 1024 / 768 / 390px 확인, 플래너는 모바일에서 지도 + 하단 시트 |
+| NF103 | 효율성 | 응답성 | 페이징·인덱스, 외부 API 캐시(날씨 30분·충전소 5분), 이미지 lazy-loading |
+| NF104 | 효율성 | 정확성 | 외부 API 실패 시 잘못된 값 대신 안내(502 + 위젯별 독립 로딩), 출처 표기 |
+| NF105 | 보안 *(추가)* | 계정·데이터 보호 | SHA-256 해시, 세션 ID 재발급, 서비스 계층 작성자 검사(화면 버튼 숨김만으로 끝내지 않음), `AdminInterceptor`, 업로드 검증(확장자+MIME+매직 바이트+5MB+UUID), XSS 방지(`textContent`/`esc()`), API 키는 서버 환경변수 |
+| NF106 | 안정성 *(추가)* | 외부 API 장애 대응 | 키 없이도 기동·전 화면 동작(날씨 안내, 충전소 샘플), 크롤링은 별도 스레드·중복 실행 방지 |
 
 ---
 
@@ -59,13 +66,12 @@
 | 항목 | 6회차 (DB PJT) | 7회차 (Spring PJT) |
 |---|---|---|
 | 프레임워크 | Servlet + JSP | **Spring Boot (Spring MVC)** |
-| DB 연동 | JDBC `DBUtil` + `PreparedStatement` + DAO 구현체 | **MyBatis Mapper 인터페이스 + XML** (동적 SQL `<where>`, `<if>`, `<set>`) |
-| 객체 관리 | 싱글턴 직접 구현 (`getInstance()`) | **Spring Bean + 생성자 주입** (`@Service`, `@RequiredArgsConstructor`) |
-| 요청 처리 | `action` 파라미터로 분기하는 FrontController | **`@RestController` + REST API** (`GET/POST/PUT/DELETE /api/**`) |
-| 화면 | JSP 에서 서버가 데이터까지 렌더링 | Thymeleaf 는 화면 틀만, 데이터는 JS 가 REST API 로 조회 |
-| 로그인 확인 | `LoginFilter` | **`HandlerInterceptor`** (`LoginInterceptor`) |
+| DB 연동 | JDBC `DBUtil` + DAO | **MyBatis Mapper 인터페이스 + XML** (동적 SQL `<where>`, `<if>`, `<foreach>`) |
+| 객체 관리 | 싱글턴 직접 구현 | **Spring Bean + 생성자 주입** |
+| 요청 처리 | `action` 분기 FrontController | **`@RestController` + REST API** |
+| 화면 | JSP 서버 렌더링 | Thymeleaf 는 화면 틀만, 데이터는 JS 가 REST 로 조회 |
+| 인증·인가 | `LoginFilter` | **`HandlerInterceptor`(로그인·관리자) + `@LoginMember` ArgumentResolver** |
 | 예외 처리 | 서블릿마다 try-catch | **`@RestControllerAdvice`** 로 `{ "message": ... }` 일관 응답 |
-| 빌드 | 수동 war + Tomcat 등록 | Maven + 내장 Tomcat (`SpringProjectApplication` 실행) |
 
 ---
 
@@ -74,337 +80,184 @@
 ```
 spring-project/                        ← Git 저장소 루트 (이 README)
 └─ spring-project/                     ← Spring Boot 애플리케이션
-   ├─ pom.xml, mvnw, mvnw.cmd
-   ├─ docs/
-   │  ├─ API.md                        REST API 명세
-   │  ├─ DB.md                         DB 구축 방법, 테이블 설명
-   │  └─ screenshots/                  실행 화면
+   ├─ docs/  API.md, DB.md, DEV_PLAN.md, IMPLEMENTATION_GUIDE.md, 클래스 다이어그램·ERD PNG, diagrams/*.mmd, screenshots/, mockups/
    └─ src/main
       ├─ java/com/ssafy/bu0305
-      │  ├─ SpringProjectApplication.java
-      │  ├─ config        WebConfig, LoginInterceptor, SessionConst
-      │  ├─ controller    PageController (화면)
-      │  │  └─ api        AttractionRestController, RegionRestController,
-      │  │                MemberRestController, AuthRestController
-      │  ├─ exception     ApiException, ApiExceptionHandler
-      │  ├─ model
-      │  │  ├─ dto        Attraction, Sido, Gugun, ContentType, Member, SearchCondition, PageResponse
-      │  │  ├─ mapper     AttractionMapper, RegionMapper, MemberMapper (@Mapper)
-      │  │  └─ service    AttractionService, RegionService, MemberService (+Impl)
-      │  └─ util          PasswordUtil
+      │  ├─ config      WebConfig, LoginInterceptor, AdminInterceptor, EnjoyTripProperties, RestClientConfig
+      │  ├─ auth        @LoginMember, LoginMemberArgumentResolver
+      │  ├─ controller  *PageController (화면)      └─ api  *RestController (REST)
+      │  ├─ exception   ApiException, ApiExceptionHandler, UploadExceptionHandler, ExternalApiException
+      │  ├─ external    EvChargerClient, NewsCrawler, TourPhotoClient
+      │  ├─ model       dto · mapper(@Mapper) · service(인터페이스 + Impl)
+      │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
-         ├─ application.properties
-         ├─ mappers/      AttractionMapper.xml, RegionMapper.xml, MemberMapper.xml
-         ├─ sql/          00_create_user.sql ~ 03_enjoytrip.sql
-         ├─ templates/    fragments/layout.html, index.html, attraction/*, member/*, error/*
-         └─ static/       css/app.css, js/common.js, main.js, attraction-*.js, member.js
+         ├─ mappers/    *Mapper.xml        ├─ sql/  00 ~ 05
+         ├─ templates/  화면 틀            ├─ sample/ev-sample.json
+         └─ static/     css(tokens, app, pages/home), js, sample/hotplaces
 ```
 
-### 요청 흐름
-
-```
-[브라우저]
-  ├─ GET /attractions ───────────▶ PageController ──▶ Thymeleaf 템플릿 (화면 틀)
-  └─ fetch('/api/attractions?…') ▶ AttractionRestController
-                                      └▶ AttractionService(Impl)
-                                           └▶ AttractionMapper (MyBatis XML) ──▶ MySQL
-                                   ◀── JSON { items, total, page, size, totalPages }
-```
+요청 흐름 : `브라우저 → *PageController(Thymeleaf 틀)` + `fetch('/api/…') → *RestController → Service(Impl) → Mapper(XML) → MySQL`
 
 ---
 
 ## 5. 클래스 다이어그램 (Spring & MyBatis)
 
-Controller → Service(인터페이스/구현체) → Mapper(MyBatis) 3계층으로 나누고, 의존성은 모두 생성자 주입으로 연결했습니다.
+Mermaid 원본은 [`docs/diagrams/`](spring-project/docs/diagrams/) 에 있습니다.
 
-![클래스 다이어그램](spring-project/docs/class_diagram.png)
+**여행 (계획 · 핫플레이스 · 관광지 · 사진)**
+![여행](spring-project/docs/class_diagram_travel.png)
 
-**DTO**
+**회원 · 커뮤니티 · 관리자**
+![회원·커뮤니티](spring-project/docs/class_diagram_community.png)
 
-![DTO](spring-project/docs/class_diagram_dto.png)
-
-<details>
-<summary>Mermaid 원본</summary>
-
-```mermaid
-classDiagram
-direction LR
-
-class PageController {
-  +index() String
-  +attractionList() String
-  +attractionDetail(no, model) String
-  +join() String
-  +login() String
-  +mypage() String
-  +modify() String
-  +findId() String
-  +findPw() String
-}
-
-class AttractionRestController {
-  -AttractionService attractionService
-  +search(SearchCondition) PageResponse~Attraction~
-  +random(size) List~Attraction~
-  +detail(no) Attraction
-}
-class RegionRestController {
-  -RegionService regionService
-  +sidos() List~Sido~
-  +guguns(sidoCode) List~Gugun~
-  +contentTypes() List~ContentType~
-}
-class MemberRestController {
-  -MemberService memberService
-  +join(Member) Map
-  +exists(userId) Map
-  +me(login) Member
-  +modify(login, Member, session) Member
-  +withdraw(login, session) Map
-  +findId(Member) Map
-  +findPw(Member) Map
-}
-class AuthRestController {
-  -MemberService memberService
-  +login(Member, request) Member
-  +logout(request) Map
-  +me(session) Member
-}
-
-class AttractionService {
-  <<interface>>
-  +search(SearchCondition) PageResponse~Attraction~
-  +getAttraction(no) Attraction
-  +getRecommendations(size) List~Attraction~
-}
-class RegionService {
-  <<interface>>
-  +getSidos() List~Sido~
-  +getGuguns(sidoCode) List~Gugun~
-  +getContentTypes() List~ContentType~
-}
-class MemberService {
-  <<interface>>
-  +join(Member)
-  +existsUserId(userId) boolean
-  +getMember(userId) Member
-  +modify(Member)
-  +withdraw(userId)
-  +login(userId, userPw) Member
-  +findUserId(Member) String
-  +resetPassword(Member) String
-}
-class AttractionServiceImpl
-class RegionServiceImpl
-class MemberServiceImpl
-
-class AttractionMapper {
-  <<Mapper>>
-  +selectList(SearchCondition) List~Attraction~
-  +count(SearchCondition) int
-  +selectByNo(no) Attraction
-  +selectRandom(size) List~Attraction~
-}
-class RegionMapper {
-  <<Mapper>>
-  +selectSidos() List~Sido~
-  +selectGuguns(sidoCode) List~Gugun~
-  +selectContentTypes() List~ContentType~
-}
-class MemberMapper {
-  <<Mapper>>
-  +insert(Member) int
-  +selectById(userId) Member
-  +countById(userId) int
-  +countByEmail(emailId, emailDomain) int
-  +update(Member) int
-  +delete(userId) int
-  +findUserId(Member) String
-  +countForPasswordReset(Member) int
-  +updatePassword(userId, userPw) int
-}
-
-class LoginInterceptor {
-  <<HandlerInterceptor>>
-  +preHandle() boolean
-}
-class WebConfig {
-  <<WebMvcConfigurer>>
-  +addInterceptors(registry)
-}
-class ApiExceptionHandler {
-  <<RestControllerAdvice>>
-}
-class PasswordUtil {
-  +hash(raw)$ String
-  +matches(raw, hashed)$ boolean
-  +tempPassword(length)$ String
-}
-
-AttractionRestController --> AttractionService
-RegionRestController --> RegionService
-MemberRestController --> MemberService
-AuthRestController --> MemberService
-
-AttractionService <|.. AttractionServiceImpl
-RegionService <|.. RegionServiceImpl
-MemberService <|.. MemberServiceImpl
-
-AttractionServiceImpl --> AttractionMapper
-RegionServiceImpl --> RegionMapper
-MemberServiceImpl --> MemberMapper
-MemberServiceImpl ..> PasswordUtil
-
-WebConfig ..> LoginInterceptor
-```
-
-```mermaid
-classDiagram
-class Attraction {
-  int no
-  Integer contentId
-  String title
-  Integer contentTypeId
-  Integer areaCode
-  Integer siGunGuCode
-  String firstImage1, firstImage2
-  Double latitude, longitude
-  String tel, addr1, addr2, homepage, overview
-  String sidoName, gugunName, contentTypeName
-}
-class Member {
-  String userId
-  String userName
-  String userPw «WRITE_ONLY»
-  String emailId, emailDomain
-  Integer sidoCode, gugunCode
-  LocalDateTime joinDate
-  String sidoName, gugunName
-}
-class SearchCondition {
-  Integer sidoCode, gugunCode, contentTypeId
-  String keyword
-  int page = 1
-  int size = 12
-  +getOffset() int
-}
-class PageResponse~T~ {
-  List~T~ items
-  int total, page, size
-  +getTotalPages() int
-}
-class Sido {
-  int sidoCode
-  String sidoName
-  int attractionCount
-}
-class Gugun {
-  int sidoCode
-  int gugunCode
-  String gugunName
-}
-class ContentType {
-  int contentTypeId
-  String contentTypeName
-}
-```
-
-</details>
+**외부 연동 · 공통 (날씨 · 일출일몰 · 충전소 · 뉴스 · 업로드 · 캐시)**
+![외부 연동](spring-project/docs/class_diagram_external.png)
 
 ---
 
 ## 6. REST API 요약
 
-전체 명세는 [`docs/API.md`](spring-project/docs/API.md) 에 있습니다. 실패 응답은 모두 `{ "message": "..." }` 형식입니다.
+전체 요청·응답 예시는 [`docs/API.md`](spring-project/docs/API.md). 실패 응답은 모두 `{ "message": "..." }` 입니다. 🔒 로그인 · 🔐 관리자
 
-| Method | URL | 설명 | 기능 |
-|---|---|---|---|
-| GET | `/api/regions/sidos` | 시·도 목록 (+관광지 수) | F101 |
-| GET | `/api/regions/sidos/{sidoCode}/guguns` | 구·군 목록 | F101 |
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&page=&size=` | 관광지 검색 + 페이징 | F101~F103 |
-| GET | `/api/attractions/{no}` | 관광지 상세 | F101 |
-| GET | `/api/attractions/random?size=` | 메인 추천 | F101 |
-| POST | `/api/members` | 회원가입 | F107 |
-| GET | `/api/members/exists?userId=` | 아이디 중복 확인 | F107 |
-| GET · PUT · DELETE | `/api/members/me` 🔒 | 내 정보 조회 · 수정 · 탈퇴 | F107 |
-| POST | `/api/auth/login` · `/api/auth/logout` | 로그인 · 로그아웃 | F108 |
-| POST | `/api/members/find-id` · `/api/members/find-pw` | 아이디 찾기 · 임시 비밀번호 발급 | F108 |
-
-🔒 : 로그인 필요 (`LoginInterceptor` 가 비로그인 요청에 401 응답, 화면은 로그인 페이지로 이동)
+| 영역 | 주요 엔드포인트 |
+|---|---|
+| 관광지 | `GET /api/attractions`, `/{no}`, `/random`, `/{no}/photos`, `/{no}/nearby` |
+| 날씨·일출일몰 | `GET /api/weather?lat&lng`, `GET /api/sun?lat&lng&date` |
+| 충전소 | `GET /api/ev-chargers?lat&lng&radiusKm` |
+| 여행 계획 | `GET /api/plans/me` 🔒 · `/public` · `/{id}`, `POST/PUT/DELETE /api/plans[/{id}]` 🔒, `POST /api/plans/{id}/items` 🔒 |
+| 핫플레이스 | `GET/POST(multipart)/PUT/DELETE /api/hotplaces[/{id}]`, `POST/DELETE /{id}/like` 🔒 |
+| 게시판·공지 | `/api/boards` (+ `/{id}/comments`, `/api/comments/{id}`), `/api/notices` (쓰기 🔐) |
+| 뉴스 | `GET /api/news`, `POST /api/admin/news/crawl` 🔐 |
+| 회원 | `/api/members`, `/api/members/me` 🔒, `/api/auth/login·logout·me`, `find-id`, `find-pw` |
+| 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]` 🔐 |
 
 ---
 
 ## 7. DB
 
-제공된 `ssafy_trip` 스키마(sidos · guguns · contenttypes · attractions)에 회원 테이블 `members` 를 추가했습니다. 자세한 내용은 [`docs/DB.md`](spring-project/docs/DB.md) 참고.
+제공된 `ssafy_trip` 스키마(sidos · guguns · contenttypes · attractions)에 회원·게시판·공지·여행 계획·핫플·뉴스 테이블을 추가했습니다. 자세한 내용은 [`docs/DB.md`](spring-project/docs/DB.md).
 
 ![ERD](spring-project/docs/ssafy_trip_erd.png)
-
-```
-sidos (sido_code) 1 ── N guguns (sido_code)
-sidos (sido_code) 1 ── N attractions (area_code)
-guguns (sido_code, gugun_code) 1 ── N attractions (area_code, si_gun_gu_code)
-contenttypes      1 ── N attractions (content_type_id)
-sidos (sido_code) 1 ── N members (sido_code)      ← 추가
-```
 
 | 파일 (`src/main/resources/sql/`) | 내용 |
 |---|---|
 | `00_create_user.sql` | (선택) DB 계정 `ssafy` / `ssafy` 생성 |
-| `01_schema.sql` | 제공 스키마 |
-| `02_dump.sql` | 제공 데이터 (관광지 50,915건) |
-| `03_enjoytrip.sql` | 콘텐츠 유형 39 명칭 보정, `members` 테이블, 검색 인덱스, 테스트 계정 |
+| `01_schema.sql` · `02_dump.sql` | 제공 스키마 · 데이터 (관광지 50,915건) |
+| `03_enjoytrip.sql` | 유형 39 명칭 보정, `members`, 검색 인덱스, 테스트 계정 |
+| `04_features.sql` | `members.role` + 관리자 계정, boards · comments · notices · plans · plan_items · hotplaces · hotplace_likes · news |
+| `05_sample_data.sql` | 화면 확인용 샘플 (회원, 글·댓글, 공지, 계획, 핫플) |
 
 ---
 
 ## 8. 실행 방법
 
-1. **DB 구축** – MySQL Workbench 에서 `spring-project/src/main/resources/sql/` 의 스크립트를 `00` → `03` 순서로 실행합니다. (`02_dump.sql` 은 15MB 라 STS 에디터로 열지 말고 Workbench 의 *File → Run SQL Script* 로 실행하세요.)
-2. **프로젝트 불러오기** – STS 에서 *File → Import → Existing Maven Projects* → `spring-project/spring-project` 선택
-3. **실행** – `SpringProjectApplication` 실행 (Boot Dashboard 또는 *Run As → Spring Boot App*)
-   - 터미널에서는 `cd spring-project && ./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`)
-4. **접속** – http://localhost:8080
+1. **DB 구축** – MySQL 에서 `src/main/resources/sql/` 의 스크립트를 `00`(선택) → `01` → `02` → `03` → `04` → `05` 순서로 **한 번씩** 실행합니다.
+   `02_dump.sql` 은 15MB 라 Workbench 의 *File → Run SQL Script* 나 CLI 를 쓰세요. CLI 예 (한글이 깨지지 않게 `--default-character-set=utf8mb4`):
+   ```powershell
+   cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spring-project\src\main\resources\sql\04_features.sql"
+   ```
+2. **실행** – STS 에서 `SpringProjectApplication` 실행, 또는 터미널에서
+   ```powershell
+   cd spring-project
+   ./mvnw spring-boot:run
+   ```
+3. **접속** – http://localhost:8080
 
-- DB 접속 정보 : `application.properties` → `jdbc:mysql://localhost:3306/ssafy_trip`, `ssafy` / `ssafy`
-- 테스트 회원 : 아이디 `ssafy` / 비밀번호 `ssafy`
+### 환경변수 (모두 선택 — 없어도 서버와 모든 화면이 동작)
+
+| 변수 | 용도 | 없을 때 |
+|---|---|---|
+| `OPENWEATHER_KEY` | 날씨 (OpenWeatherMap 5일 예보) | 날씨 위젯에 "API 키 설정 후 볼 수 있어요" 안내 |
+| `DATA_GO_KR_KEY` | 충전소(한국환경공단)·관광공사 사진 — 공공데이터포털 **Encoding** 키 | 충전소는 `sample/ev-sample.json` 샘플 데이터("샘플 데이터" 표시), 사진은 기본 사진만 |
+| `ENJOYTRIP_MOCK=true` | 시연용 : 키가 없어도 샘플 날씨 5일 표시 | 안내 문구 |
+| `UPLOAD_DIR` | 업로드 사진 폴더 (기본 `./uploads`, Git 제외) | `./uploads` |
+| `DB_USERNAME` · `DB_PASSWORD` | DB 계정 | `ssafy` / `ssafy` |
+
+### 테스트 계정
+
+| 구분 | 아이디 / 비밀번호 |
+|---|---|
+| 일반 회원 | `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` |
+| 관리자 | `admin / admin1234` |
+
+### 테스트
+
+```powershell
+cd spring-project
+./mvnw test
+```
+단위(SunTimeCalculator·TtlCache·날씨 요약·뉴스 파싱·충전소 묶기) · 서비스(Mockito: 게시판·공지·계획·핫플 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, **로컬 MySQL 필요**, 테스트 후 롤백) 합계 50개.
 
 ---
 
 ## 9. 실행 화면
 
-### 9.1 메인 (F101)
-검색바에서 지역·테마·장소 이름으로 바로 찾고, 오늘의 추천 / 지역별(관광지 수) / 테마별로 둘러볼 수 있습니다. *(맨 위 이미지 참고)*
+| 메인 | 관광지 찾기 (부산 · 음식점) |
+|---|---|
+| ![메인](spring-project/docs/screenshots/01_main.jpg) | ![관광지 찾기](spring-project/docs/screenshots/02_attraction_list.jpg) |
 
-### 9.2 관광지 찾기 (F101 · F102 · F103)
-부산 + 음식점 조건 검색 결과 597곳. 카드에 마우스를 올리면 지도의 해당 마커가 강조됩니다. 조건은 URL 쿼리에 남아 새로고침·공유해도 그대로 유지됩니다.
-
-![관광지 찾기](spring-project/docs/screenshots/02_attraction_list.jpg)
-
-### 9.3 관광지 상세
+### 관광지 상세 — 갤러리 · 날씨(샘플) · 일출·일몰 · 주변 충전소 · 근처 핫플 · 관련 뉴스 탭 (F111~F114)
 ![관광지 상세](spring-project/docs/screenshots/03_attraction_detail.jpg)
 
-### 9.4 회원가입 (F107)
-아이디 실시간 중복 확인, 비밀번호 확인, 관심 지역(시·도 → 구·군 연동) 선택
-
-![회원가입](spring-project/docs/screenshots/04_join.jpg)
-
-### 9.5 로그인 (F108)
-| 로그인 (아이디 저장) | 아이디 찾기 (일부 마스킹) | 비밀번호 찾기 (임시 비밀번호 발급) |
+### 여행 계획 (F104)
+| 내 계획 목록 (D-day) | 에디터 — 드래그 전 | 에디터 — 경복궁을 Day 1 → Day 2 로 드래그 |
 |---|---|---|
-| ![로그인](spring-project/docs/screenshots/05_login.jpg) | ![아이디 찾기](spring-project/docs/screenshots/06_find_id.jpg) | ![비밀번호 찾기](spring-project/docs/screenshots/07_find_pw.jpg) |
+| ![계획 목록](spring-project/docs/screenshots/04_plan_list.jpg) | ![드래그 전](spring-project/docs/screenshots/05_planner_before.jpg) | ![드래그 후](spring-project/docs/screenshots/06_planner_after_drag.jpg) |
 
-### 9.6 내 정보 조회 · 수정 · 탈퇴 (F107)
-| 내 정보 | 정보 수정 |
+드래그하면 번호 핀·Day 색 경로선·이동거리·경비가 즉시 다시 계산됩니다. 1024px 이하에서는 지도 전체 + 하단 시트(손잡이로 펼침)로 바뀝니다.
+
+### 핫플레이스 (F105)
+| 스크랩북 목록 | 등록 (드롭존 · 지도 클릭 위치) |
 |---|---|
-| ![내 정보](spring-project/docs/screenshots/08_mypage.jpg) | ![정보 수정](spring-project/docs/screenshots/09_modify.jpg) |
+| ![핫플 목록](spring-project/docs/screenshots/07_hotplace_list.jpg) | ![핫플 등록](spring-project/docs/screenshots/08_hotplace_form.jpg) |
+
+### 뉴스 · 충전소 · 관리자
+| 여행 뉴스 (F106) | 충전소 (F114) | 관리자 대시보드 |
+|---|---|---|
+| ![뉴스](spring-project/docs/screenshots/09_news.jpg) | ![충전소](spring-project/docs/screenshots/15_chargers.jpg) | ![관리자](spring-project/docs/screenshots/16_admin.jpg) |
+
+### 커뮤니티 (F109 · F110)
+| 공지사항 (고정 공지 강조) | 게시판 목록 |
+|---|---|
+| ![공지](spring-project/docs/screenshots/10_notice_list.jpg) | ![게시판 목록](spring-project/docs/screenshots/11_board_list.jpg) |
+
+| 게시글 상세 + 댓글 | 글쓰기 | 글 수정 |
+|---|---|---|
+| ![상세](spring-project/docs/screenshots/12_board_detail.jpg) | ![글쓰기](spring-project/docs/screenshots/13_board_write.jpg) | ![수정](spring-project/docs/screenshots/14_board_edit.jpg) |
+
+### 회원 (F107 · F108)
+| 회원가입 | 로그인 | 아이디 찾기 | 비밀번호 찾기 |
+|---|---|---|---|
+| ![가입](spring-project/docs/screenshots/17_join.jpg) | ![로그인](spring-project/docs/screenshots/18_login.jpg) | ![아이디](spring-project/docs/screenshots/19_find_id.jpg) | ![비밀번호](spring-project/docs/screenshots/20_find_pw.jpg) |
+
+| 내 정보 (계획·핫플·글 수) | 정보 수정 |
+|---|---|
+| ![내 정보](spring-project/docs/screenshots/21_mypage.jpg) | ![수정](spring-project/docs/screenshots/22_modify.jpg) |
 
 ---
 
-## 10. 구현하며 신경 쓴 점
+## 10. 디자인 — "포스트카드"
 
-- **구군 코드 중복** : `guguns.gugun_code` 는 시·도마다 1부터 반복됩니다. 그래서 구군 조인은 항상 `(sido_code, gugun_code)` 두 컬럼으로 연결하고, 짝이 없는 관광지가 빠지지 않도록 `LEFT JOIN` 했습니다.
-- **키워드 검색** : `%`, `_` 를 일반 문자로 검색되도록 이스케이프했습니다. (예: `100%` 검색)
-- **목록 정렬** : 사진이 있는 관광지를 먼저 보여 줘서 첫 화면이 비어 보이지 않게 했습니다.
-- **비밀번호** : SHA-256 해시로 저장(`PasswordUtil`, MySQL `SHA2(pw, 256)` 과 같은 값)하고, `Member.userPw` 는 `@JsonProperty(WRITE_ONLY)` 로 응답에 절대 포함되지 않습니다.
-- **세션** : 로그인 성공 시 `changeSessionId()` 로 세션 ID 를 새로 발급하고, 정보 수정 후에는 세션의 회원 정보도 갱신합니다.
-- **디자인** : 여행 일정 공유 서비스 [GachiTrip](https://gachitrip.app/) 의 레이아웃을 참고해 흰 바탕 · 코랄 포인트 · 손글씨 강조 헤드라인 · 알약형 검색바 스타일로 새로 디자인했습니다.
+여행 엽서·티켓·폴라로이드를 모티프로 한 디자인 시스템입니다 ([`docs/mockups/c-system.css`](spring-project/docs/mockups/c-system.css) → `static/css/tokens.css` + `app.css`).
+크림 바탕에 점 패턴, 2px 잉크 테두리 + 오프셋 그림자, 코랄·머스타드 포인트, Black Han Sans(제목) · Gaegu(손글씨) · Pretendard(본문). 기울어진 엽서 카드·탑승권·스크랩북은 `rotate` 속성, 등장 모션은 `translate` 속성으로 분리해 호버와 충돌하지 않고, `prefers-reduced-motion` 에서는 모션을 끕니다. Lighthouse 접근성 : 메인 97 · 관광지 목록 96 · 플래너 100.
+
+---
+
+## 11. 구현하며 신경 쓴 점
+
+- **권한은 서비스 계층에서** : 화면의 수정·삭제 버튼 숨김과 별개로, 타인 글·계획·핫플을 API 로 직접 호출하면 모두 403. 관리자 전용은 `AdminInterceptor` + 서비스 이중 확인.
+- **업로드 보안** : 확장자·Content-Type·**매직 바이트**·5MB·UUID 파일명·경로 이탈 차단, 저장은 프로젝트 밖 폴더, DB 성공 후에만 이전 파일 삭제, 회원 탈퇴 시 사진도 정리.
+- **JSON 키 함정** : Lombok 원시 `boolean isPublic` 은 JSON 키가 `public` 이 되므로 래퍼 `Boolean isPublic` 로 통일.
+- **외부 API 는 서버가 프록시** : 키를 클라이언트에 노출하지 않고, 캐시(`TtlCache`)·타임아웃·502 변환·위젯별 독립 로딩.
+- **일출·일몰은 계산** : 외부 API 없이 NOAA 근사식, 천문연 발표값과 ±2분 이내임을 테스트로 검증.
+- **뉴스 크롤링** : RSS 공개 피드만 사용, 요청 간 1초, 본문은 저장하지 않고 원문 링크로 이동, `link_hash` UNIQUE + `INSERT IGNORE`, 시작 시 수집은 별도 스레드(기동 지연 없음).
+- **구군 코드 중복** : `guguns.gugun_code` 는 시도마다 반복 → 항상 `(sido_code, gugun_code)` 로 조인, `LEFT JOIN`.
+- **SQL 인젝션 방지** : 값은 모두 `#{}`, 검색 대상·정렬은 enum/값 분기(`<choose>`)로만 SQL 에 반영, LIKE 와일드카드 이스케이프.
+- **XSS 방지** : 사용자 입력은 `textContent` 또는 `esc()` 로만 출력 (게시글 본문 줄바꿈은 CSS `white-space: pre-wrap`).
+
+## 12. 알려진 한계
+
+- **경로 거리는 직선거리(하버사인)** 합계입니다. 실제 도로 경로·소요시간은 지원하지 않습니다 (확장 : OSRM / 카카오 모빌리티).
+- 날씨는 OpenWeatherMap 무료 5일 예보라 **5일 이내**의 여행 날짜만 표시합니다. 충전소 실시간 데이터는 `DATA_GO_KR_KEY` 가 있을 때만 실제 값입니다 (응답 구조는 키 발급 후 실데이터로 한 번 더 확인 필요).
+- 지도는 명세의 Kakao 대신 키가 필요 없는 Leaflet + OpenStreetMap 을 썼습니다 (지도 호출부가 한곳에 모여 있어 교체가 쉽습니다).
+- 플래너의 **터치 드래그**는 SortableJS 터치 설정(길게 눌러 시작)만 적용했고 실기기로는 확인하지 못했습니다 (데스크톱 드래그·모바일 폭 레이아웃은 확인).

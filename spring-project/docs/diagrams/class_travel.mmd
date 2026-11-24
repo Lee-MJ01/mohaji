@@ -1,0 +1,47 @@
+classDiagram
+  direction LR
+  class PlanRestController
+  class PlanService { <<interface>> }
+  class PlanServiceImpl { +validate(PlanRequest) }
+  class PlanMapper { <<Mapper>> }
+  class PlanItemMapper { <<Mapper>> +insertBatch() }
+  class Plan { Integer planId  Boolean isPublic  LocalDate startDate  LocalDate endDate }
+  class PlanItem { int dayNo  int seq  int attractionNo  LocalTime visitTime  Integer cost }
+  class PlanRequest { String title  List~PlanItem~ items }
+  class HotplaceRestController
+  class HotplaceService { <<interface>> }
+  class HotplaceServiceImpl { +like() +nearbyAttractions() }
+  class HotplaceMapper { <<Mapper>> +nearestSido() }
+  class Hotplace { String imagePath  Double latitude  int likeCount  boolean liked }
+  class HotplaceForm
+  class AttractionRestController
+  class AttractionService { <<interface>> }
+  class AttractionServiceImpl { +nearbyAttractions() +nearbyHotplaces() }
+  class AttractionMapper { <<Mapper>> +selectNearby() }
+  class Attraction { int no  String title  Double distanceKm }
+  class PhotoService { <<interface>> }
+  class PhotoServiceImpl
+  class Photo { String url  String source }
+  PlanRestController --> PlanService
+  PlanService <|.. PlanServiceImpl
+  PlanServiceImpl --> PlanMapper
+  PlanServiceImpl --> PlanItemMapper
+  PlanMapper ..> Plan
+  PlanItemMapper ..> PlanItem
+  PlanServiceImpl ..> PlanRequest
+  HotplaceRestController --> HotplaceService
+  HotplaceService <|.. HotplaceServiceImpl
+  HotplaceServiceImpl --> HotplaceMapper
+  HotplaceServiceImpl --> AttractionMapper
+  HotplaceMapper ..> Hotplace
+  HotplaceRestController ..> HotplaceForm
+  AttractionRestController --> AttractionService
+  AttractionRestController --> PhotoService
+  AttractionService <|.. AttractionServiceImpl
+  AttractionServiceImpl --> AttractionMapper
+  AttractionServiceImpl --> HotplaceMapper
+  PhotoService <|.. PhotoServiceImpl
+  PhotoServiceImpl --> AttractionMapper
+  PhotoServiceImpl --> HotplaceMapper
+  PhotoServiceImpl ..> Photo
+  AttractionMapper ..> Attraction

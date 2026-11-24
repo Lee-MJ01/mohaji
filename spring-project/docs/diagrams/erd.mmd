@@ -1,0 +1,82 @@
+erDiagram
+  sidos ||--o{ guguns : "시도 1:N 구군"
+  sidos ||--o{ attractions : "area_code"
+  guguns ||--o{ attractions : "(sido, gugun)"
+  contenttypes ||--o{ attractions : "유형"
+  contenttypes ||--o{ hotplaces : "유형"
+  sidos ||--o{ members : "관심 지역"
+  members ||--o{ boards : "작성"
+  boards ||--o{ comments : "댓글"
+  members ||--o{ comments : "작성"
+  members ||--o{ notices : "관리자 작성"
+  members ||--o{ plans : "소유"
+  plans ||--o{ plan_items : "Day·순서"
+  attractions ||--o{ plan_items : "담김"
+  members ||--o{ hotplaces : "등록"
+  hotplaces ||--o{ hotplace_likes : "좋아요"
+  members ||--o{ hotplace_likes : "누름"
+  members {
+    varchar user_id PK
+    varchar user_name
+    char user_pw "SHA-256"
+    varchar email_id
+    varchar email_domain
+    int sido_code FK
+    varchar role "USER | ADMIN"
+  }
+  attractions {
+    int no PK
+    varchar title
+    int content_type_id FK
+    int area_code FK
+    decimal latitude
+    decimal longitude
+  }
+  plans {
+    int plan_id PK
+    varchar user_id FK
+    varchar title
+    date start_date
+    date end_date
+    int budget
+    tinyint is_public
+  }
+  plan_items {
+    int item_id PK
+    int plan_id FK
+    int day_no
+    int seq
+    int attraction_no FK
+    time visit_time
+    int cost
+  }
+  hotplaces {
+    int hotplace_id PK
+    varchar user_id FK
+    varchar title
+    date visit_date
+    varchar image_path
+    decimal latitude
+    decimal longitude
+    int like_count
+  }
+  boards {
+    int board_id PK
+    varchar user_id FK
+    varchar title
+    text content
+    int hit
+  }
+  notices {
+    int notice_id PK
+    varchar user_id FK
+    tinyint pinned
+  }
+  news {
+    int news_id PK
+    char link_hash UK
+    varchar title
+    varchar source
+    int sido_code
+    datetime published_at
+  }
