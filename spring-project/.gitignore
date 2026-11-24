@@ -33,3 +33,6 @@ build/
 .vscode/
 
 uploads/
+
+# 로컬 환경변수 (비밀값)
+.env
