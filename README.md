@@ -5,6 +5,7 @@
 
 - 구현 범위 : 명세서 **전체 기능** (F101 ~ F114 + 관리자 관광지 등록)
 - 실행 주소 : http://localhost:8080
+- **12회차 Spring AI 특화 모듈** : "AI 여행 도우미"(`/ai`) — 관광지·날씨·충전소·뉴스·내 정보를 Tool 로 조회해 **조회한 자료로만** 답합니다. 단일 Tool / AI 자동(다중) / **서버 주도 Planner** 3모드, GMS 키가 없어도 Planner 규칙 모드로 동작합니다. → [13장](#13-spring-ai--ai-여행-도우미-12회차) · [`docs/AI_RESULTS.md`](spring-project/docs/AI_RESULTS.md) · [`docs/AI_REPORT.md`](spring-project/docs/AI_REPORT.md) · [`docs/SPRING_AI_DEV_PLAN.md`](spring-project/docs/SPRING_AI_DEV_PLAN.md)
 - 문서 : [`docs/API.md`](spring-project/docs/API.md) · [`docs/DB.md`](spring-project/docs/DB.md) · 개발 계획 [`docs/DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · 구현 가이드 [`docs/IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) · 디자인 시안 [`docs/mockups/`](spring-project/docs/mockups/index.html)
 
 ![메인](spring-project/docs/screenshots/01_main.jpg)
@@ -170,6 +171,8 @@ Mermaid 원본은 [`docs/diagrams/`](spring-project/docs/diagrams/) 에 있습�
 | `OPENWEATHER_KEY` | 날씨 (OpenWeatherMap 5일 예보) | 날씨 위젯에 "API 키 설정 후 볼 수 있어요" 안내 |
 | `DATA_GO_KR_KEY` | 충전소(한국환경공단)·관광공사 사진 — 공공데이터포털 **Encoding** 키 | 충전소는 `sample/ev-sample.json` 샘플 데이터("샘플 데이터" 표시), 사진은 기본 사진만 |
 | `ENJOYTRIP_MOCK=true` | 시연용 : 키가 없어도 샘플 날씨 5일 표시 | 안내 문구 |
+| `GMS_API_KEY` | AI 여행 도우미의 LLM (SSAFY GMS, OpenAI 호환) | `/ai` 는 Planner 규칙 모드로 조회 결과만 보여 주고, 단일·AI 자동 모드는 키 안내만 |
+| `AI_CHAT_MODEL` · `AI_REASONING_EFFORT` · `AI_BASE_URL` | GMS 모델명(기본 `gpt-6-luna`) · 추론 강도(기본 `none`, 거부되면 `low`) · 주소 | 기본값 |
 | `UPLOAD_DIR` | 업로드 사진 폴더 (기본 `./uploads`, Git 제외) | `./uploads` |
 | `DB_USERNAME` · `DB_PASSWORD` | DB 계정 | `ssafy` / `ssafy` |
 
@@ -261,3 +264,77 @@ cd spring-project
 - 날씨는 OpenWeatherMap 무료 5일 예보라 **5일 이내**의 여행 날짜만 표시합니다. 충전소 실시간 데이터는 `DATA_GO_KR_KEY` 가 있을 때만 실제 값입니다 (응답 구조는 키 발급 후 실데이터로 한 번 더 확인 필요).
 - 지도는 명세의 Kakao 대신 키가 필요 없는 Leaflet + OpenStreetMap 을 썼습니다 (지도 호출부가 한곳에 모여 있어 교체가 쉽습니다).
 - 플래너의 **터치 드래그**는 SortableJS 터치 설정(길게 눌러 시작)만 적용했고 실기기로는 확인하지 못했습니다 (데스크톱 드래그·모바일 폭 레이아웃은 확인).
+
+---
+
+## 13. Spring AI — AI 여행 도우미 (12회차)
+
+자연어 질문을 받아 **관광지·날씨·전기차 충전소·여행 뉴스·내 정보**를 Tool 로 조회하고, 조회한 자료로만 답하는 기능입니다 (`/ai`, 헤더 "AI 도우미"). 기존 Service 를 그대로 재사용하고 LLM 호출 코드는 `ai/` 패키지에 모았습니다.
+
+- 결과 : [`docs/AI_RESULTS.md`](spring-project/docs/AI_RESULTS.md) · 고찰(F1207~F1209) : [`docs/AI_REPORT.md`](spring-project/docs/AI_REPORT.md) · 계획 : [`docs/SPRING_AI_DEV_PLAN.md`](spring-project/docs/SPRING_AI_DEV_PLAN.md)
+
+### 기술 스택 (추가분)
+
+| 구분 | 사용 기술 |
+|---|---|
+| AI | Spring AI **2.0.2** (`spring-ai-starter-model-openai`), SSAFY **GMS**(OpenAI 호환) — 코드는 `ChatClient` 인터페이스만 사용 |
+| JSON | Jackson 3 (`tools.jackson.databind`, Spring Boot 4 기본) — 명세의 "Jackson-databind" |
+
+### 실행 방법
+
+```powershell
+$env:GMS_API_KEY="발급받은 키"   # 없으면 생략 — Planner 규칙 모드로 동작
+cd spring-project
+./mvnw spring-boot:run
+```
+
+http://localhost:8080/ai 에서 모드를 고르고 질문합니다. 키는 환경변수로만 받으며 저장소에 넣지 않습니다(`.env` 는 Git 제외).
+
+### 3가지 모드
+
+| 모드 | 호출 순서를 정하는 쪽 | 키 |
+|---|---|---|
+| 단일 Tool | LLM (고른 Tool 클래스 1개만 노출) | 필요 |
+| AI 자동(다중) | LLM (Tool 5개 전부 노출, 연쇄 호출) | 필요 |
+| 플래너(서버 주도) | 서버 `ToolPlanner` (앞 결과를 다음 입력으로 전달, LLM 은 분석·답변에만) | 없어도 동작 |
+
+### 기본 기능 / 심화 기능
+
+| 구분 | 번호 | 내용 |
+|---|---|---|
+| 기본 | F1201 | Client / Tool / Service / Resource / Prompt / Config / Planner 역할 분리 |
+| 기본 | F1202 | Spring AI 연동, 벤더 비종속(`springframework.ai.openai` import 0건) |
+| 기본 | F1203 | 단일 Tool : 5클래스·7메서드가 기존 Service 에 위임 |
+| 기본 | F1204 | 다중 Tool : 검색 → 좌표 → 날씨·충전소·주변 연쇄 |
+| 기본 | F1205 | Tool 결과(JSON)만 근거로 답변, 근거 없으면 "알 수 없어요", 서버 주도 실행 |
+| 심화 | F1206 | Planner : 순서·의존성·불필요 호출 건너뜀·최대 호출 수 |
+| 심화 | F1207~F1209 | 단일/다중 비교, Spring AI 장단점, AI Server(MCP) 분리 설계 → `docs/AI_REPORT.md` |
+
+### 명세 패키지 ↔ 실제 패키지
+
+| 명세 | 실제 |
+|---|---|
+| controller | `controller/api/AiRestController`, `controller/AiPageController`, `ai/client/TravelAssistant` |
+| tool | `ai/tool` |
+| service | 기존 `model/service` (그대로 재사용) |
+| dao | 기존 `model/mapper` (그대로 재사용) |
+| config | `ai/config`, `application.properties` 의 `spring.ai.*` · `enjoytrip.ai.*` |
+| planner | `ai/planner` |
+
+### API
+
+| 메서드 | URL | 설명 |
+|---|---|---|
+| POST | `/api/ai/chat` | `{message, mode: SINGLE\|AGENT\|PLANNER, tool}` → 답변 + `toolCalls` + `plannedSteps` + `skippedSteps` (400/429/502) |
+| GET | `/api/ai/tools` | Tool 목록과 설명 |
+| GET | `/api/ai/status` | `{aiAvailable, model}` |
+
+### 안전장치
+
+회원 Tool 은 세션의 로그인 아이디만 쓰고(LLM 파라미터 없음) 이메일·비밀번호는 응답에 없음 · 조회 전용 Tool · 질문 500자 제한 · 세션당 분당 10회 · Planner 최대 Tool 6회 · LLM 답변은 `textContent` 로만 출력.
+
+### 알려진 한계
+
+- 이 저장소의 결과 문서는 **GMS 키 없이** 만든 값입니다. LLM 을 실제로 부르는 모드(단일·AI 자동·Planner 의 LLM 분석/답변)의 실행 결과는 `AI_RESULTS.md` 5장에 `미실행`으로 표시했습니다.
+- 키 없는 규칙 분석은 키워드 규칙이라 표현이 다르면 놓칠 수 있습니다(예: "강릉"에서 강원도를 추론하지 않음).
+- 쓰기 Tool·RAG·대화 메모리는 범위 밖입니다.
