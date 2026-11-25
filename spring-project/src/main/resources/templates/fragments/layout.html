@@ -21,7 +21,7 @@
 <body>
 
 <!-- 공통 header : th:replace="~{fragments/layout :: header('attractions')}"
-     active : home, attractions, plans, hotplaces, community(공지·게시판·뉴스), chargers, member, admin -->
+     active : home, attractions, plans, hotplaces, community(공지·게시판·뉴스), chargers, ai, member, admin -->
 <header class="wrap site-header" th:fragment="header(active)">
   <div class="bar">
     <a class="logo" href="/" aria-label="EnjoyTrip 홈"><span>Enjoy</span>Trip</a>
@@ -36,6 +36,7 @@
         </div></div>
       </div>
       <a href="/chargers" th:classappend="${active == 'chargers'} ? 'active'">충전소</a>
+      <a href="/ai" th:classappend="${active == 'ai'} ? 'active'">AI 도우미</a>
       <a href="/admin" th:if="${session.loginMember != null and session.loginMember.role == 'ADMIN'}"
          th:classappend="${active == 'admin'} ? 'active'">관리</a>
     </nav>
@@ -56,6 +57,7 @@
     <nav aria-label="모바일 메뉴">
       <a href="/attractions">관광지</a><a href="/plans">여행 계획</a><a href="/hotplaces">핫플레이스</a>
       <a href="/notices">공지사항</a><a href="/boards">자유게시판</a><a href="/news">여행 뉴스</a><a href="/chargers">충전소</a>
+      <a href="/ai">AI 도우미</a>
       <a href="/admin" th:if="${session.loginMember != null and session.loginMember.role == 'ADMIN'}">관리</a>
       <a href="/members/mypage" th:unless="${session.loginMember == null}">내 정보</a>
       <a href="#" data-logout th:unless="${session.loginMember == null}">로그아웃</a>

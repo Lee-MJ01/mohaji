@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('AI 여행 도우미')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header('ai')}"></header>
+
+<main class="wrap" id="ai">
+  <div class="page-head">
+    <div>
+      <h1 class="title"><span class="hand">무엇이든 물어봐요</span>AI 여행 도우미</h1>
+      <p>관광지·날씨·충전소·여행 뉴스·내 정보를 도구로 조회해서, 조회한 자료로만 답해요</p>
+    </div>
+    <span class="stamp" id="ai-status" aria-live="polite">상태 확인 중…</span>
+  </div>
+
+  <section class="ai-panel" aria-label="질문하기">
+    <p class="label">어떻게 답할까요?</p>
+    <div class="stickers" id="mode-chips" role="radiogroup" aria-label="모드">
+      <button type="button" class="sticker" data-mode="SINGLE" role="radio" aria-checked="false">단일 Tool</button>
+      <button type="button" class="sticker" data-mode="AGENT" role="radio" aria-checked="false">AI 자동(다중)</button>
+      <button type="button" class="sticker on" data-mode="PLANNER" role="radio" aria-checked="true">플래너(서버 주도)</button>
+    </div>
+    <p class="muted ai-mode-desc" id="mode-desc"></p>
+    <div class="field hidden" id="tool-field">
+      <label for="tool-select">쓸 도구 하나를 골라요</label>
+      <select class="select" id="tool-select"></select>
+    </div>
+
+    <p class="label" style="margin-top:14px">이렇게 물어볼 수 있어요</p>
+    <div class="stickers" id="examples">
+      <button type="button" class="sticker" data-q="제주 숙박 추천해줘">제주 숙박 추천</button>
+      <button type="button" class="sticker" data-q="부산 해운대 근처 관광지랑 이번 주 날씨, 전기차 충전소 알려줘">해운대 날씨·충전소</button>
+      <button type="button" class="sticker" data-q="내 관심 지역에서 갈 만한 곳이랑 날씨 알려줘">내 관심 지역 (로그인)</button>
+      <button type="button" class="sticker" data-q="강릉 여행 소식이랑 추천 관광지">강릉 소식</button>
+      <button type="button" class="sticker" data-q="EnjoyTrip 대표 전화번호는?">근거 없는 질문</button>
+    </div>
+
+    <form id="ai-form" class="ai-form">
+      <label class="label" for="ai-message">질문</label>
+      <textarea class="textarea" id="ai-message" rows="3" maxlength="500" placeholder="예) 제주 숙박 추천해줘" required></textarea>
+      <div class="ai-form-foot">
+        <span class="muted"><span id="msg-count">0</span> / 500 · Ctrl+Enter 로 보내요</span>
+        <button class="btn btn-coral" type="submit" id="ai-send">물어보기</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ai-result hidden" id="ai-result" aria-live="polite">
+    <div class="ai-answer">
+      <div class="ai-answer-head">
+        <span class="tag coral" id="res-mode"></span>
+        <span class="muted" id="res-meta"></span>
+      </div>
+      <p class="ai-answer-text" id="res-answer"></p>
+    </div>
+
+    <div class="ai-trace">
+      <h2 class="ai-h">도구 실행 기록</h2>
+      <p class="muted" id="trace-empty">도구를 호출하지 않았어요.</p>
+      <ol class="ai-timeline" id="trace-list"></ol>
+
+      <div id="plan-box" class="hidden">
+        <h2 class="ai-h">계획한 단계</h2>
+        <ol class="ai-steps" id="plan-list"></ol>
+      </div>
+      <div id="skip-box" class="hidden">
+        <h2 class="ai-h">호출하지 않은 단계</h2>
+        <ul class="ai-skips" id="skip-list"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/common.js}" src="/js/common.js"></script>
+<script th:src="@{/js/ai-chat.js}" src="/js/ai-chat.js"></script>
+</body>
+</html>
