@@ -75,6 +75,20 @@
 
 `Board` : `boardId, userId, userName, title, content, hit, commentCount, createdAt, updatedAt` · `Comment` : `commentId, boardId, userId, userName, content, createdAt`
 
+## QnA 게시판 (F115)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&page=&size=` | 공개 | 목록. 비밀 질문은 작성자·관리자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
+| GET | `/api/qna/{id}` | 공개 (비밀글은 작성자·관리자) | 상세 + `answers`. 비밀글을 타인이 열면 403, 없으면 404 |
+| POST | `/api/qna` | 🔒 | `{ title(1~100), content(1~3000), secret }` → 201 `{ qnaId }` |
+| PUT | `/api/qna/{id}` | 작성자, 답변 전 | 답변이 달렸으면 409 "답변이 달린 질문은 수정할 수 없어요." |
+| DELETE | `/api/qna/{id}` | 작성자·관리자 | 답변도 함께 삭제 |
+| POST | `/api/qna/{id}/answers` | 관리자 | `{ content(1~3000) }` → 201 `{ answerId }`, 일반 회원은 403 |
+| PUT · DELETE | `/api/qna/answers/{answerId}` | 관리자 | |
+
+`QnaQuestion` : `qnaId, userId, userName, title, content, isSecret, hit, answerCount, status(WAITING\|ANSWERED), createdAt, updatedAt, answers[]` · `QnaAnswer` : `answerId, qnaId, userId, userName, content, createdAt, updatedAt`
+
 ## 공지사항 (F109)
 
 | Method | URL | 권한 | 설명 |

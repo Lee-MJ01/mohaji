@@ -67,6 +67,13 @@ news (독립, sido_code 로 느슨하게 연결)
 | hotplace_likes | (hotplace_id, user_id) PK | FK hotplaces·members CASCADE | 좋아요 (중복 불가) |
 | news | news_id PK, title, link, link_hash CHAR(64), source, summary, keyword, sido_code, published_at, crawled_at | UNIQUE(link_hash), INDEX(sido_code, published_at) | 관광 뉴스 F106 |
 
+### QnA 테이블 (06_qna.sql, 11회차)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| qna_questions | qna_id PK, user_id, title(100), content TEXT, is_secret, hit, created_at, updated_at | FK members CASCADE, INDEX(created_at) | QnA 질문 F115 (상태는 컬럼 없이 답변 수로 계산) |
+| qna_answers | answer_id PK, qna_id, user_id, content TEXT, created_at, updated_at | FK qna_questions·members CASCADE, INDEX(qna_id) | 관리자 답변 (질문당 여러 개 허용) |
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의
