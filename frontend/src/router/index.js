@@ -1,0 +1,43 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
+
+/*
+ * 모든 View 는 지연 로딩. meta : title(문서 제목), requiresAuth, requiresAdmin, nav(헤더 active 키)
+ * URL 은 기존 Thymeleaf 화면과 똑같이 유지한다.
+ */
+export const routes = [
+  { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { nav: 'home' } },
+  { path: '/403', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: '403' } },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '404' } },
+];
+
+/** 로그인 후 돌아갈 주소 : 내부 경로(/ 로 시작, // 아님)만 허용 — 오픈 리다이렉트 방지 */
+export function safeRedirect(value) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/';
+}
+
+/** 라우터 가드 (테스트하기 쉽게 따로 export) */
+export async function authGuard(to) {
+  const auth = useAuthStore();
+  if (!auth.loaded) await auth.fetchMe(); // 첫 진입 1회
+  if (to.meta.requiresAuth && !auth.user) {
+    return { name: 'login', query: { redirect: to.fullPath } };
+  }
+  if (to.meta.requiresAdmin && !auth.isAdmin) {
+    return auth.user ? { name: 'forbidden' } : { name: 'login', query: { redirect: to.fullPath } };
+  }
+  return true;
+}
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior: (to, from, saved) => saved || { top: 0 },
+});
+
+router.beforeEach(authGuard);
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · EnjoyTrip` : 'EnjoyTrip';
+});
+
+export default router;
