@@ -2,7 +2,7 @@
 
 > 실행일 2026-11-26 · 브랜치 `feat/spring-ai` · 계획서 [`SPRING_AI_DEV_PLAN.md`](SPRING_AI_DEV_PLAN.md)
 >
-> **실행 환경 메모** : 이 결과를 만든 환경에는 SSAFY GMS 키(`GMS_API_KEY`)가 없었다. 그래서 **LLM 을 실제로 부르는 부분(single·agent 모드, planner 의 LLM 의도 분석·LLM 답변)은 실행하지 못했고**, 아래 표에 `미실행`으로 적었다. 키 없이 도는 부분(planner 규칙 모드, Tool, 테스트, 화면)만 실제 값이다. 키를 넣은 뒤 [5. 키가 있을 때 확인할 것](#5-키가-있을-때-확인할-것)을 채워 넣는다.
+> **실행 환경 메모** : 3~4장과 6장은 **키 없이**(planner 규칙 모드) 얻은 값이고, LLM 을 실제로 부르는 실행(single·agent·planner LLM)은 [5장](#5-키가-있을-때-확인한-것)에 GMS 키를 넣고 실행한 값을 적었다.
 
 ## 1. 요약
 
@@ -11,8 +11,8 @@
 | F1201 | 구조 설계 | 역할별 패키지 `ai/{client,tool,resource,prompt,planner,config,dto}` + 기존 `model.service`·`model.mapper` 재사용 | 아래 2절, `AiRestControllerTest` |
 | F1202 | Spring AI 연동 | Spring AI 2.0.2 + `ChatClient` 인터페이스만 사용, 벤더 클래스 import 0건, 키 없이 기동 | `grep` 0건, `SpringProjectApplicationTests` 통과 |
 | F1203 | 단일 Tool | 5클래스·7메서드가 기존 Service 에만 위임 | `ToolTests` 11개, `ToolDefinitionTest` 4개 |
-| F1204 | 다중 Tool | planner(서버 주도) 연쇄 + agent(LLM 주도) | `PlanExecutorTest` 6개 + 화면 실행(아래 3절). agent 는 미실행 |
-| F1205 | AI 응답 | Tool 결과(JSON)만 근거로 답변, 근거 없으면 "알 수 없어요" | `AiRestControllerTest` S7. LLM 답변은 미실행 |
+| F1204 | 다중 Tool | planner(서버 주도) 연쇄 + agent(LLM 주도) | `PlanExecutorTest` 6개 + 화면 실행(3절) + agent 실행(5절) |
+| F1205 | AI 응답 | Tool 결과(JSON)만 근거로 답변, 근거 없으면 "알 수 없어요" | `AiRestControllerTest` S7, LLM 실행(5절) |
 | F1206 | Planner | 순서·의존성·건너뜀·최대 호출 수 | `ToolPlannerTest` 8개, `PlanExecutorTest` |
 | F1207~F1209 | 고찰 | [`AI_REPORT.md`](AI_REPORT.md) | 설계 문서 (실측 표는 키 필요 항목을 비워 둠) |
 
@@ -88,18 +88,22 @@ $ grep -rn "springframework.ai.openai" src/main/java | wc -l
 `ToolPlannerTest` : S3 순서 `[SEARCH, NEARBY, WEATHER, EV]`, 비로그인 건너뜀, 장소 없는 날씨 건너뜀, 최대 호출 수 초과분 건너뜀, S7 단계 0.
 `PlanExecutorTest` : 검색 0건이면 날씨·충전소·주변을 **호출하지 않음**(`never()`), 프로필의 시도 이름이 검색 인자가 됨, 관심 지역이 없으면 검색 건너뜀.
 
-## 5. 키가 있을 때 확인할 것
+## 5. 키가 있을 때 확인한 것
 
-`GMS_API_KEY` 를 넣고 `./mvnw spring-boot:run` 후 `/ai` 에서 실행해 값을 채운다. (이 환경에서는 **미실행**)
+GMS 키를 넣고(`gpt-6-luna`, `reasoning-effort=none` 기본값 그대로 — 거부 오류 없음) 서버를 띄워 `/ai` 화면의 API 로 2026-11-26 에 실행한 값이다. 이 실행에서는 날씨 키도 있어 날씨가 실제 예보로 나왔다. 응답 시간은 1회 측정값이다.
 
-| 시나리오 | 모드 | 확인할 것 | 결과 |
-|---|---|---|---|
-| S2 "경복궁 알려줘" | SINGLE(attraction) | LLM 이 `searchAttractions` 를 부르는지, 답변이 결과와 일치하는지 | 미실행 |
-| S3 | AGENT | LLM 이 검색 → 좌표 → 날씨 순으로 연쇄 호출하는지, 호출 수·시간 | 미실행 |
-| S3 | PLANNER | LLM 의도 분석 + LLM 답변(2회 고정), 답변이 Tool 결과만 쓰는지 | 미실행 |
-| S7 | PLANNER | LLM 이 모른다고 답하는지 | 미실행 |
+| 시나리오 | 모드 | Tool 호출 | 응답 시간 | 결과 |
+|---|---|---|---|---|
+| S2 "경복궁 알려줘" | SINGLE(attraction) | `searchAttractions` → `getNearbyPlaces` (LLM 이 2개 중 연쇄 선택) | 8,852ms | 주소·주변 건청궁·행사·핫플을 Tool 결과로 답하고, 입장료·운영시간은 "제공된 자료로는 알 수 없어요" |
+| S3 | AGENT | `searchAttractions` → `getWeatherForecast` → `findEvChargers` (주변 장소는 부르지 않음) | 7,359ms | 관광지·날씨·충전소 답변 |
+| S3 | PLANNER | 검색 → 주변 → 날씨 → 충전소 (계획대로 4회) | 4,712ms | 관광지·5일 예보·충전소 답변 |
+| S7 "EnjoyTrip 대표 전화번호는?" | PLANNER | 0회 | 2,327ms | "제공된 자료로는 알 수 없어요" (추측 없음) |
 
-`reasoning-effort=none` 을 모델이 거부하면(400) `AI_REASONING_EFFORT=low` 로 바꾼다.
+관찰
+- **호출 순서·횟수** : agent 는 LLM 이 주변 장소를 생략했고, planner 는 계획대로 4회 모두 호출했다. 같은 질문에 호출 집합이 모드마다 달랐다.
+- **정확성 차이(주의)** : 같은 S3 에서 agent 답변은 "최저 6~14도, 최고 10~18도", planner 답변은 날짜별 7~15℃ 등 서로 다른 값이다. 두 호출은 각자 Tool 결과를 받았으므로(날씨 캐시·좌표 선택 차이 가능성) 어느 쪽이 Tool 원본과 일치하는지는 이 실행에서 날짜별로 대조하지 못했다. agent 의 요약 문장이 날짜별 값을 뭉뚱그린 점은 확인된다.
+- **S7** : 소요 2.3초이므로 의도 분석에 LLM 을 1회 부른 것으로 보이며(답변 단계는 Tool 결과가 없어 LLM 없이 고정 문구), LLM 호출 수는 별도로 세지 않았다.
+- 응답 시간 기준으로 planner(4.7초)가 agent(7.4초)보다 빨랐지만 1회 측정이라 일반화하지 않는다.
 
 ## 6. 테스트 결과
 
