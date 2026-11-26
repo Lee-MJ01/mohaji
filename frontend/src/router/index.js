@@ -15,6 +15,11 @@ export const routes = [
   { path: '/plans/new', name: 'plan-new', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '새 여행 계획', nav: 'plans', requiresAuth: true } },
   { path: '/plans/:id(\\d+)', name: 'plan-view', component: () => import('@/views/plan/PlanView.vue'), meta: { title: '여행 계획', nav: 'plans' } },
   { path: '/plans/:id(\\d+)/edit', name: 'plan-edit', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '여행 계획 수정', nav: 'plans', requiresAuth: true } },
+  // 핫플레이스 (F105)
+  { path: '/hotplaces', name: 'hotplaces', component: () => import('@/views/hotplace/HotplaceListView.vue'), meta: { title: '핫플레이스', nav: 'hotplaces' } },
+  { path: '/hotplaces/new', name: 'hotplace-new', component: () => import('@/views/hotplace/HotplaceFormView.vue'), meta: { title: '핫플 붙이기', nav: 'hotplaces', requiresAuth: true } },
+  { path: '/hotplaces/:id(\\d+)', name: 'hotplace-detail', component: () => import('@/views/hotplace/HotplaceDetailView.vue'), meta: { title: '핫플레이스', nav: 'hotplaces' } },
+  { path: '/hotplaces/:id(\\d+)/edit', name: 'hotplace-edit', component: () => import('@/views/hotplace/HotplaceFormView.vue'), meta: { title: '핫플 수정', nav: 'hotplaces', requiresAuth: true } },
   // 커뮤니티 : 자유게시판(F110)·공지(F109, 쓰기는 관리자)·뉴스(F106)
   { path: '/boards', name: 'board', component: () => import('@/views/board/BoardListView.vue'), meta: { title: '자유게시판', nav: 'community' } },
   { path: '/boards/new', name: 'board-new', component: () => import('@/views/board/BoardFormView.vue'), meta: { title: '글쓰기', nav: 'community', requiresAuth: true } },

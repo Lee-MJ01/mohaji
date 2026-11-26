@@ -1,0 +1,103 @@
+<script setup>
+import { onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { hotplacesApi } from '@/api/hotplaces';
+import { regionsApi } from '@/api/regions';
+import { useToastStore } from '@/stores/toast';
+import { useListQuery } from '@/composables/useListQuery';
+import { usePopIn } from '@/composables/usePopIn';
+import { handleApiError } from '@/utils/apiError';
+import { fmtShort } from '@/utils/format';
+import { CONTENT_TYPES } from '@/utils/constants';
+import PagerNav from '@/components/common/PagerNav.vue';
+import EmptyBox from '@/components/common/EmptyBox.vue';
+
+const route = useRoute();
+const toast = useToastStore();
+const { query, apply } = useListQuery({ contentTypeId: '', sidoCode: '', sort: 'latest', page: 1 });
+const root = ref(null);
+usePopIn(root);
+
+const res = ref(null);
+const error = ref('');
+const sidos = ref([]);
+
+async function load() {
+  error.value = '';
+  const q = query.value;
+  try {
+    res.value = await hotplacesApi.list({
+      contentTypeId: q.contentTypeId || undefined, sidoCode: q.sidoCode || undefined,
+      sort: q.sort === 'popular' ? 'popular' : 'latest', page: q.page, size: 12,
+    });
+  } catch (e) {
+    error.value = e.message;
+  }
+}
+watch(query, () => { if (route.name === 'hotplaces') load(); });
+onMounted(() => {
+  load();
+  regionsApi.sidos().then((s) => { sidos.value = s; }).catch((e) => toast.show(e.message, 'err'));
+});
+
+const place = (h) => [h.sidoName, fmtShort(h.visitDate)].filter(Boolean).join(' · ');
+const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
+
+// 좋아요 토글 (로그인 필요 : 401 이면 로그인 화면으로)
+async function like(h) {
+  try {
+    const r = await (h.liked ? hotplacesApi.unlike(h.hotplaceId) : hotplacesApi.like(h.hotplaceId));
+    h.liked = r.liked;
+    h.likeCount = r.likeCount;
+  } catch (e) {
+    handleApiError(e);
+  }
+}
+</script>
+
+<template>
+  <main id="hot" ref="root" class="wrap">
+    <div class="page-head">
+      <div><h1 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스</h1></div>
+      <RouterLink class="btn btn-coral" to="/hotplaces/new">📷 내 핫플 붙이기</RouterLink>
+    </div>
+    <div class="list-tools">
+      <div class="stickers">
+        <button type="button" class="sticker" :class="{ on: !query.contentTypeId }" @click="apply({ contentTypeId: '', page: 1 })">전체</button>
+        <button v-for="t in CONTENT_TYPES" :key="t.id" type="button" class="sticker" :data-type="t.id"
+                :class="{ on: query.contentTypeId === String(t.id) }" @click="apply({ contentTypeId: String(t.id), page: 1 })">
+          <span class="dot"></span>{{ t.name }}
+        </button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <select class="select" aria-label="지역" style="height:40px;width:auto" :value="query.sidoCode" @change="apply({ sidoCode: $event.target.value, page: 1 })">
+          <option value="">전체 지역</option>
+          <option v-for="s in sidos" :key="s.sidoCode" :value="String(s.sidoCode)">{{ s.sidoName }}</option>
+        </select>
+        <select class="select" aria-label="정렬" style="height:40px;width:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+          <option value="latest">최신순</option><option value="popular">인기순</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="scrap">
+      <template v-if="!res && !error"><div v-for="n in 4" :key="n" class="sk-card skeleton" style="margin-bottom:26px;height:240px"></div></template>
+      <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
+      <EmptyBox v-else-if="!res.items.length" em="📷" title="아직 붙여 둔 사진이 없어요" desc="내가 다녀온 곳을 첫 번째로 붙여 보세요.">
+        <RouterLink class="btn btn-coral" to="/hotplaces/new">📷 내 핫플 붙이기</RouterLink>
+      </EmptyBox>
+      <template v-else>
+        <div v-for="h in res.items" :key="h.hotplaceId" class="sc" data-pop>
+          <RouterLink :to="`/hotplaces/${h.hotplaceId}`">
+            <img :src="h.imagePath" :alt="h.title" loading="lazy" @error="$event.target.style.minHeight = '140px'; $event.target.alt = '사진을 불러오지 못했어요'">
+          </RouterLink>
+          <div class="cap">
+            <div><b>{{ h.title }}</b><br><small>📍 {{ place(h) }}</small></div>
+            <button class="heart" :class="{ on: h.liked }" type="button" :aria-pressed="h.liked" aria-label="좋아요" @click="like(h)">♥ <span>{{ h.likeCount }}</span></button>
+          </div>
+        </div>
+      </template>
+    </div>
+    <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
+  </main>
+</template>
