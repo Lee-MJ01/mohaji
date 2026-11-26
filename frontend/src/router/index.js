@@ -7,6 +7,13 @@ import { useAuthStore } from '@/stores/auth';
  */
 export const routes = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { nav: 'home' } },
+  // 회원 (F107·F108)
+  { path: '/members/login', name: 'login', component: () => import('@/views/member/LoginView.vue'), meta: { title: '로그인' } },
+  { path: '/members/join', name: 'join', component: () => import('@/views/member/JoinView.vue'), meta: { title: '회원가입' } },
+  { path: '/members/find-id', name: 'find-id', component: () => import('@/views/member/FindIdView.vue'), meta: { title: '아이디 찾기' } },
+  { path: '/members/find-pw', name: 'find-pw', component: () => import('@/views/member/FindPwView.vue'), meta: { title: '비밀번호 찾기' } },
+  { path: '/members/mypage', name: 'mypage', component: () => import('@/views/member/MyPageView.vue'), meta: { title: '내 정보', requiresAuth: true } },
+  { path: '/members/modify', name: 'modify', component: () => import('@/views/member/ModifyView.vue'), meta: { title: '내 정보 수정', requiresAuth: true } },
   { path: '/403', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: '403' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '404' } },
 ];
