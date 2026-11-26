@@ -10,6 +10,16 @@ export const routes = [
   // 관광지 (F101~F103, F111~F114 위젯)
   { path: '/attractions', name: 'attractions', component: () => import('@/views/attraction/AttractionListView.vue'), meta: { title: '관광지 찾기', nav: 'attractions' } },
   { path: '/attractions/:no(\\d+)', name: 'attraction-detail', component: () => import('@/views/attraction/AttractionDetailView.vue'), meta: { title: '관광지', nav: 'attractions' } },
+  // 커뮤니티 : 자유게시판(F110)·공지(F109, 쓰기는 관리자)·뉴스(F106)
+  { path: '/boards', name: 'board', component: () => import('@/views/board/BoardListView.vue'), meta: { title: '자유게시판', nav: 'community' } },
+  { path: '/boards/new', name: 'board-new', component: () => import('@/views/board/BoardFormView.vue'), meta: { title: '글쓰기', nav: 'community', requiresAuth: true } },
+  { path: '/boards/:id(\\d+)', name: 'board-detail', component: () => import('@/views/board/BoardDetailView.vue'), meta: { title: '자유게시판', nav: 'community' } },
+  { path: '/boards/:id(\\d+)/edit', name: 'board-edit', component: () => import('@/views/board/BoardFormView.vue'), meta: { title: '글 수정', nav: 'community', requiresAuth: true } },
+  { path: '/notices', name: 'notice', component: () => import('@/views/notice/NoticeListView.vue'), meta: { title: '공지사항', nav: 'community' } },
+  { path: '/notices/new', name: 'notice-new', component: () => import('@/views/notice/NoticeFormView.vue'), meta: { title: '공지 쓰기', nav: 'community', requiresAdmin: true } },
+  { path: '/notices/:id(\\d+)', name: 'notice-detail', component: () => import('@/views/notice/NoticeDetailView.vue'), meta: { title: '공지사항', nav: 'community' } },
+  { path: '/notices/:id(\\d+)/edit', name: 'notice-edit', component: () => import('@/views/notice/NoticeFormView.vue'), meta: { title: '공지 수정', nav: 'community', requiresAdmin: true } },
+  { path: '/news', name: 'news', component: () => import('@/views/news/NewsView.vue'), meta: { title: '여행 뉴스', nav: 'community' } },
   // 회원 (F107·F108)
   { path: '/members/login', name: 'login', component: () => import('@/views/member/LoginView.vue'), meta: { title: '로그인' } },
   { path: '/members/join', name: 'join', component: () => import('@/views/member/JoinView.vue'), meta: { title: '회원가입' } },

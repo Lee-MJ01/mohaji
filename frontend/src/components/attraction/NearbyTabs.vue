@@ -22,7 +22,7 @@ const loading = ref(false);
 const error = ref('');
 const data = ref(null);
 
-// 소개의 HTML 은 DOMParser 로 텍스트만 뽑아 쓴다 (v-html 금지)
+// 소개의 HTML 은 DOMParser 로 텍스트만 뽑아 쓴다 (HTML 직접 삽입 금지)
 const overview = computed(() => {
   const html = (a.overview || '').replace(/<br\s*\/?>/gi, '\n');
   return new DOMParser().parseFromString(html, 'text/html').body.textContent.trim() || '등록된 소개가 없어요.';

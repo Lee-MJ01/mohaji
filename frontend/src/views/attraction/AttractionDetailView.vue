@@ -23,7 +23,7 @@ const tabsRef = ref(null);
 const no = computed(() => route.params.no);
 const hasPos = computed(() => !!(a.value?.latitude && a.value?.longitude));
 
-// 홈페이지 필드는 HTML 일 수 있어 DOMParser 로 링크·텍스트만 뽑는다 (v-html 금지)
+// 홈페이지 필드는 HTML 일 수 있어 DOMParser 로 링크·텍스트만 뽑는다 (HTML 직접 삽입 금지)
 const homepage = computed(() => {
   const raw = a.value?.homepage;
   if (!raw) return null;
