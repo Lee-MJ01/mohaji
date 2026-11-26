@@ -20,6 +20,12 @@ export const routes = [
   { path: '/hotplaces/new', name: 'hotplace-new', component: () => import('@/views/hotplace/HotplaceFormView.vue'), meta: { title: '핫플 붙이기', nav: 'hotplaces', requiresAuth: true } },
   { path: '/hotplaces/:id(\\d+)', name: 'hotplace-detail', component: () => import('@/views/hotplace/HotplaceDetailView.vue'), meta: { title: '핫플레이스', nav: 'hotplaces' } },
   { path: '/hotplaces/:id(\\d+)/edit', name: 'hotplace-edit', component: () => import('@/views/hotplace/HotplaceFormView.vue'), meta: { title: '핫플 수정', nav: 'hotplaces', requiresAuth: true } },
+  // 충전소(F114)·AI 도우미·관리자 — /admin 하위는 requiresAdmin
+  { path: '/chargers', name: 'chargers', component: () => import('@/views/charger/ChargerView.vue'), meta: { title: '전기차 충전소', nav: 'chargers' } },
+  { path: '/ai', name: 'ai', component: () => import('@/views/ai/AiChatView.vue'), meta: { title: 'AI 여행 도우미', nav: 'ai' } },
+  { path: '/admin', name: 'admin', component: () => import('@/views/admin/AdminView.vue'), meta: { title: '관리자', nav: 'admin', requiresAdmin: true } },
+  { path: '/admin/attractions/new', name: 'admin-attraction-new', component: () => import('@/views/admin/AdminAttractionFormView.vue'), meta: { title: '관광지 등록', nav: 'admin', requiresAdmin: true } },
+  { path: '/admin/attractions/:no(\\d+)/edit', name: 'admin-attraction-edit', component: () => import('@/views/admin/AdminAttractionFormView.vue'), meta: { title: '관광지 수정', nav: 'admin', requiresAdmin: true } },
   // 커뮤니티 : 자유게시판(F110)·공지(F109, 쓰기는 관리자)·뉴스(F106)
   { path: '/boards', name: 'board', component: () => import('@/views/board/BoardListView.vue'), meta: { title: '자유게시판', nav: 'community' } },
   { path: '/boards/new', name: 'board-new', component: () => import('@/views/board/BoardFormView.vue'), meta: { title: '글쓰기', nav: 'community', requiresAuth: true } },
