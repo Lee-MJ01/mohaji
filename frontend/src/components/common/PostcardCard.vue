@@ -1,0 +1,31 @@
+<script setup>
+import { ref } from 'vue';
+import { usePlanPickerStore } from '@/stores/planPicker';
+import { areaText } from '@/utils/format';
+import { typeName } from '@/utils/constants';
+
+// 관광지 엽서 카드 (.pc) — 목록·메인·근처 관광지 공통. addable 이면 ＋(계획에 담기) 버튼
+const props = defineProps({
+  a: { type: Object, required: true },
+  addable: { type: Boolean, default: false },
+  active: { type: Boolean, default: false },
+});
+const emit = defineEmits(['hover']);
+
+const picker = usePlanPickerStore();
+const broken = ref(false);
+</script>
+
+<template>
+  <RouterLink class="pc" :class="{ 'is-active': active }" :to="`/attractions/${a.no}`" :data-no="a.no" data-pop
+              @mouseover="emit('hover', a.no, true)" @mouseout="emit('hover', a.no, false)">
+    <span class="tag" :data-type="a.contentTypeId">{{ typeName(a.contentTypeId) }}</span>
+    <button v-if="addable" class="add" type="button" title="여행 계획에 담기" aria-label="여행 계획에 담기"
+            @click.prevent.stop="picker.show(a.no)">＋</button>
+    <div class="ph">
+      <img v-if="a.firstImage1 && !broken" :src="a.firstImage1" :alt="a.title" loading="lazy" @error="broken = true">
+      <div v-else class="noimg">NO IMAGE</div>
+    </div>
+    <div class="bd"><div><b>{{ a.title }}</b><small>📍 {{ areaText(a) || a.addr1 || '' }}</small></div></div>
+  </RouterLink>
+</template>
