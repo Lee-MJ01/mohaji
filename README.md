@@ -1,24 +1,27 @@
 # EnjoyTrip — 공공데이터 기반 여행 서비스
 
-한국관광공사 국문 관광정보를 바탕으로 **지역 관광지를 찾고, 여행 계획을 세우고, 다녀온 곳을 나누는** 서비스입니다.
-Spring Boot + MyBatis REST API 서버 위에 **Vue 3 SPA** 화면을 얹었고, **Spring AI** 로 "조회한 자료로만 답하는" AI 여행 도우미를 붙였습니다. 화면은 여행 엽서를 모티프로 한 **"포스트카드" 디자인**입니다.
+> 한국관광공사 관광정보로 **지역 관광지를 찾고 → 여행 계획을 세우고 → 다녀온 곳을 나누는** 웹 서비스입니다.
 
-| 회차 | 내용 | 문서 |
-|---|---|---|
-| 7회차 Web Spring PJT | Servlet/JSP → **Spring Boot + MyBatis + REST API**, 명세 기능 F101~F114 + 관리자 Usecase 전부 | [`DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · [`IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) |
-| 11회차 Web Vuejs PJT | Thymeleaf 화면 → **Vue 3 SPA (Vite)**, 새 필수 기능 **QnA 게시판 (F115)** | [`VUE_DEV_PLAN.md`](spring-project/docs/VUE_DEV_PLAN.md) |
-| 12회차 Spring AI 특화 | **AI 여행 도우미** — Tool 호출, 서버 주도 Planner (F1201~F1209) | [`SPRING_AI_DEV_PLAN.md`](spring-project/docs/SPRING_AI_DEV_PLAN.md) · [`AI_RESULTS.md`](spring-project/docs/AI_RESULTS.md) · [`AI_REPORT.md`](spring-project/docs/AI_REPORT.md) |
-
-- 실행 주소 : http://localhost:8080 (빌드 후) · 개발 중 화면 http://localhost:5173
-- 외부 API 키가 **하나도 없어도** 서버와 모든 화면이 동작합니다 (날씨는 안내 문구, 충전소는 샘플 데이터, AI 는 Planner 규칙 모드).
-- 테스트 : 백엔드 **125개**, 프론트 **25개** 모두 통과 (2026-11-26, [9.4](#94-테스트))
+- **서버** : Spring Boot 4 + MyBatis 로 만든 REST API (JSON)
+- **화면** : Vue 3 SPA (Vite) — 새로고침 없이 화면이 바뀌고, 빌드 결과를 Spring 서버가 함께 서빙합니다
+- **AI 여행 도우미** : Spring AI 로 관광지·날씨·충전소·뉴스를 조회한 뒤 **조회한 자료로만** 답합니다
+- **외부 API 키가 하나도 없어도** 서버와 모든 화면이 동작합니다 (날씨는 안내 문구, 충전소는 샘플 데이터, AI 는 규칙 기반 모드)
 
 ![메인](spring-project/docs/screenshots/vue_01_main.jpg)
+
+| 회차 | 한 일 | 상세 문서 |
+|---|---|---|
+| 7회차 Web Spring PJT | Servlet/JSP → **Spring Boot + MyBatis + REST API**, 명세 기능 F101~F114 + 관리자 Usecase | [`DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · [`IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) |
+| **11회차 Web Vuejs PJT** | 화면 전체를 **Vue 3 SPA (Vite)** 로 전환, 필수 기능 **QnA 게시판 (F115)** 추가 | [`VUE_DEV_PLAN.md`](spring-project/docs/VUE_DEV_PLAN.md) |
+| 12회차 Spring AI | **AI 여행 도우미** — Tool 호출, 서버 주도 Planner (F1201~F1209) | [`SPRING_AI_DEV_PLAN.md`](spring-project/docs/SPRING_AI_DEV_PLAN.md) · [`AI_RESULTS.md`](spring-project/docs/AI_RESULTS.md) · [`AI_REPORT.md`](spring-project/docs/AI_REPORT.md) |
+
+**명세서 산출물(1.5) 대응** : ① README.md — 이 문서 · ② 개선된 요구사항 목록 — [2장](#2-요구사항-목록) · ③ 소스코드 — `frontend/`, `spring-project/` · 실행 화면 캡처 — [10장](#10-실행-화면)
 
 ---
 
 ## 목차
 
+0. [빠르게 실행하기 (Quick Start)](#0-빠르게-실행하기-quick-start)
 1. [기술 스택](#1-기술-스택)
 2. [요구사항 목록](#2-요구사항-목록)
 3. [아키텍처](#3-아키텍처)
@@ -27,12 +30,114 @@ Spring Boot + MyBatis REST API 서버 위에 **Vue 3 SPA** 화면을 얹었고, 
 6. [REST API 요약](#6-rest-api-요약)
 7. [DB](#7-db)
 8. [주요 기능 상세](#8-주요-기능-상세) — QnA · 여행 계획 · AI 여행 도우미
-9. [실행 방법](#9-실행-방법)
+9. [실행 상세 · 환경변수 · 테스트 · 문제 해결](#9-실행-상세)
 10. [실행 화면](#10-실행-화면)
 11. [디자인 — "포스트카드"](#11-디자인--포스트카드)
 12. [구현하며 신경 쓴 점](#12-구현하며-신경-쓴-점)
 13. [알려진 한계](#13-알려진-한계)
 14. [문서 목록](#14-문서-목록)
+
+---
+
+## 0. 빠르게 실행하기 (Quick Start)
+
+처음 받은 사람이 http://localhost:8080 에서 화면을 보기까지의 순서입니다. 명령은 Windows PowerShell 기준이고, macOS·Linux 는 [9.1](#91-macos--linux-에서-db-구축) 을 보세요.
+
+### 0.1 준비물
+
+| 도구 | 버전 | 확인 명령 | 비고 |
+|---|---|---|---|
+| JDK | **21** | `java -version` | Maven 은 설치하지 않아도 됩니다 (저장소의 Maven Wrapper `mvnw` 사용) |
+| Node.js | **20.19 이상** (22 LTS 권장) | `node -v` | Vite 8 의 최소 버전 |
+| MySQL | **8.x** | MySQL Workbench 또는 `mysql --version` | `localhost:3306` 에서 실행 중이어야 합니다 |
+| Git | 아무 버전 | `git --version` | |
+
+외부 API 키는 **필요 없습니다.** (있으면 날씨·실시간 충전소·AI 답변이 켜집니다 → [9.3](#93-환경변수-모두-선택))
+
+### 0.2 내려받기
+
+```powershell
+git clone <이 저장소 주소> enjoytrip
+cd enjoytrip
+```
+
+저장소 루트에는 `frontend/`(Vue) 와 `spring-project/`(Spring Boot) 두 폴더가 있습니다. 이후 명령은 모두 **저장소 루트**에서 시작합니다.
+
+### 0.3 DB 만들기
+
+`spring-project/src/main/resources/sql/` 의 스크립트 7개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+
+| 순서 | 파일 | 실행 계정 | 내용 |
+|---|---|---|---|
+| 1 | `00_create_user.sql` | **root** | DB 계정 `ssafy` / `ssafy` 생성 (이미 있으면 건너뜀) |
+| 2 | `01_schema.sql` | ssafy | `ssafy_trip` DB 와 제공 테이블 (시도·구군·유형·관광지) |
+| 3 | `02_dump.sql` | ssafy | 관광지 데이터 50,915건 (**15MB**, 1~2분) |
+| 4 | `03_enjoytrip.sql` | ssafy | 회원 테이블, 검색 인덱스, 테스트 계정 `ssafy` |
+| 5 | `04_features.sql` | ssafy | 관리자 계정 `admin`, 게시판·공지·여행 계획·핫플·뉴스 테이블 |
+| 6 | `05_sample_data.sql` | ssafy | 화면 확인용 샘플 (회원 2명, 글·댓글·공지·계획·핫플) |
+| 7 | `06_qna.sql` | ssafy | **QnA 테이블** + 샘플 질문 3건 (답변 완료·대기·비밀) |
+
+**방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
+
+**방법 B — 명령줄** : `mysql` 이 PATH 에 없으면 첫 줄로 추가합니다(설치 경로가 다르면 바꾸세요). 한글이 깨지지 않도록 `cmd /c "... < 파일"` 로 넣고 `--default-character-set=utf8mb4` 를 붙입니다 (PowerShell 파이프 `|` 는 한글을 깨뜨릴 수 있습니다).
+
+```powershell
+$env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
+cd spring-project\src\main\resources\sql
+cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+cd ..\..\..\..\..
+```
+
+**확인** — 아래 결과가 `50915` 면 성공입니다.
+
+```powershell
+cmd /c "mysql -ussafy -pssafy -e ""SELECT COUNT(*) FROM ssafy_trip.attractions"""
+```
+
+> 다시 설치할 때는 `DROP DATABASE ssafy_trip;` 후 `01` 부터 다시 실행하세요. 계획·핫플이 관광지를 참조하고 있어서 `01` 만 다시 돌리면 외래 키 오류가 납니다.
+> 계정을 `ssafy` 가 아닌 다른 이름으로 쓰려면 [9.3](#93-환경변수-모두-선택) 의 `DB_USERNAME` · `DB_PASSWORD` 를 지정합니다.
+
+### 0.4 화면 빌드
+
+```powershell
+cd frontend
+npm install
+npm run build
+cd ..
+```
+
+`frontend/dist/` 가 만들어집니다. 서버는 이 폴더를 화면으로 서빙하므로 **이 단계를 빼면 8080 에 빈 화면/404 가 나옵니다.** (`dist` 는 Git 에 올리지 않습니다.)
+
+### 0.5 서버 실행
+
+```powershell
+cd spring-project
+.\mvnw spring-boot:run
+```
+
+처음에는 Maven 과 의존성을 내려받느라 몇 분 걸립니다. 로그에 `Started SpringProjectApplication` 이 보이면 준비 완료입니다 (종료는 `Ctrl + C`).
+STS / IntelliJ 를 쓴다면 `spring-project` 폴더를 Maven 프로젝트로 import 한 뒤 `SpringProjectApplication` 을 실행해도 됩니다 (작업 폴더가 `spring-project/` 여야 `../frontend/dist` 를 찾습니다).
+
+### 0.6 접속 · 둘러보기
+
+http://localhost:8080 에 접속합니다.
+
+| 구분 | 아이디 / 비밀번호 |
+|---|---|
+| 일반 회원 | `ssafy` / `ssafy` · `traveler1` / `traveler1234` · `seaview` / `seaview1234` |
+| 관리자 | `admin` / `admin1234` |
+
+처음이라면 이 순서로 눌러 보면 주요 기능을 모두 볼 수 있습니다.
+
+1. **관광지 찾기** — 시·도 "부산" → 유형 스티커 "숙박" → 카드를 누르면 상세(날씨·일출일몰·사진·근처 탭)
+2. `ssafy` 로 로그인 → **여행 계획** 새로 만들기 → 관광지 검색해 Day 에 추가 → 장소를 **드래그**해 순서·Day 변경 → 저장
+3. **QnA** → 질문 작성 (🔒 비밀 질문 체크 가능) → 로그아웃 후 `admin` 으로 로그인 → 같은 질문에 **답변 등록** → 상태가 "답변 완료"로 바뀜
+4. `seaview` 로 로그인해 🔒 표시된 남의 비밀 질문을 열면 "작성자와 관리자만 볼 수 있어요" 안내 후 목록으로 돌아감
+5. **AI 도우미** — "부산 해운대 근처 관광지랑 날씨, 충전소 알려줘" (키가 없으면 플래너 규칙 모드로 조회 결과를 정리)
+6. `admin` 의 **관리자** 메뉴 — 통계, 관광지 등록, 뉴스 수동 수집
+
+실행이 안 되면 [9.6 문제 해결](#96-문제-해결) 을 보세요.
 
 ---
 
@@ -53,6 +158,8 @@ Spring Boot + MyBatis REST API 서버 위에 **Vue 3 SPA** 화면을 얹었고, 
 ---
 
 ## 2. 요구사항 목록
+
+명세서의 요구사항 예시(F101~F114, NF101~NF104)를 검토해 상세를 구체화하고, 11회차 필수 기능 **QnA 게시판(F115)** 과 SPA 내비게이션(F117), 12회차 AI 도우미(F116), 보안·안정성 비기능 요구사항(NF105·NF106)을 추가했습니다.
 
 ### 2.1 기능적 요구사항
 
@@ -126,7 +233,7 @@ flowchart LR
 ## 4. 프로젝트 구조
 
 ```
-spring-project/                         ← Git 저장소 루트 (이 README)
+(저장소 루트)                           ← 이 README
 ├─ frontend/                            ← Vue 3 SPA (npm)
 │  ├─ index.html · vite.config.js · package.json
 │  ├─ src/
@@ -140,9 +247,11 @@ spring-project/                         ← Git 저장소 루트 (이 README)
 │  │  └─ assets/css/   tokens.css · app.css · home.css (포스트카드 디자인)
 │  └─ tests/           format · PagerNav · router-guard · plan (Vitest)
 └─ spring-project/                      ← Spring Boot 애플리케이션 (Maven)
+   ├─ mvnw · mvnw.cmd · pom.xml · .env.example
    ├─ docs/            계획서·결과·API·DB 문서, 클래스 다이어그램·ERD, diagrams/*.mmd, screenshots/, mockups/
    └─ src/main
       ├─ java/com/ssafy/bu0305
+      │  ├─ SpringProjectApplication   (실행 클래스)
       │  ├─ config      WebConfig, LoginInterceptor, AdminInterceptor, EnjoyTripProperties, RestClientConfig
       │  ├─ auth        @LoginMember, LoginMemberArgumentResolver
       │  ├─ controller  SpaForwardController  └─ api  *RestController (REST)
@@ -317,6 +426,8 @@ classDiagram
 | 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]`, `POST /api/admin/attractions/image` 🔐 |
 | **AI** | `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
 
+서버가 살아 있는지 확인하려면 브라우저로 http://localhost:8080/api/regions/sidos 를 열어 시·도 목록 JSON 이 나오는지 보면 됩니다.
+
 ---
 
 ## 7. DB
@@ -352,14 +463,7 @@ erDiagram
   }
 ```
 
-| 파일 (`spring-project/src/main/resources/sql/`) | 내용 |
-|---|---|
-| `00_create_user.sql` | (선택) DB 계정 `ssafy` / `ssafy` 생성 |
-| `01_schema.sql` · `02_dump.sql` | 제공 스키마 · 데이터 (관광지 50,915건) |
-| `03_enjoytrip.sql` | 유형 39 명칭 보정, `members`, 검색 인덱스, 테스트 계정 |
-| `04_features.sql` | `members.role` + 관리자 계정, boards · comments · notices · plans · plan_items · hotplaces · hotplace_likes · news |
-| `05_sample_data.sql` | 화면 확인용 샘플 (회원, 글·댓글, 공지, 계획, 핫플) |
-| `06_qna.sql` | QnA : `qna_questions` · `qna_answers` + 시연용 샘플 3건 (답변 완료·대기·비밀) |
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `06`).
 
 ---
 
@@ -428,36 +532,33 @@ erDiagram
 
 ---
 
-## 9. 실행 방법
+## 9. 실행 상세
 
-### 9.1 처음 실행
+[0장](#0-빠르게-실행하기-quick-start) 의 보충입니다.
 
-1. **DB 구축** – MySQL 에서 `spring-project/src/main/resources/sql/` 의 스크립트를 `00`(선택) → `01` → `02` → `03` → `04` → `05` → `06` 순서로 **한 번씩** 실행합니다.
-   `02_dump.sql` 은 15MB 라 Workbench 의 *File → Run SQL Script* 나 CLI 를 쓰세요. CLI 예 (한글이 깨지지 않게 `--default-character-set=utf8mb4`):
-   ```powershell
-   cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spring-project\src\main\resources\sql\06_qna.sql"
-   ```
-2. **프론트 빌드** – 처음 한 번, 그리고 화면을 고칠 때마다
-   ```powershell
-   cd frontend
-   npm install
-   npm run build
-   ```
-3. **서버 실행** – STS 에서 `SpringProjectApplication` 실행, 또는
-   ```powershell
-   cd spring-project
-   ./mvnw spring-boot:run
-   ```
-4. **접속** – http://localhost:8080 (서버가 `frontend/dist` 를 함께 서빙합니다)
+### 9.1 macOS · Linux 에서 DB 구축
 
-### 9.2 화면 개발 모드
+```bash
+cd spring-project/src/main/resources/sql
+mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna; do
+  mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
+done
+cd -
+```
 
-서버를 켜 둔 채로 다른 터미널에서 실행하면 수정 즉시 반영됩니다 → http://localhost:5173
+화면 빌드는 같고, 서버 실행만 `./mvnw spring-boot:run` 입니다.
+
+### 9.2 화면 개발 모드 (선택)
+
+화면을 고치면서 바로 보고 싶을 때만 씁니다. 서버(8080)를 켜 둔 채로 **다른 터미널**에서 실행하면 수정 즉시 반영됩니다 → http://localhost:5173
+
 ```powershell
 cd frontend
 npm run dev
 ```
-서버가 읽는 빌드 폴더는 `application.properties` 의 `spring.web.resources.static-locations` (`classpath:/static/` + `file:${FRONTEND_DIST:../frontend/dist/}`) 입니다. 작업 폴더가 `spring-project/` 가 아닌 곳에서 서버를 띄우면 `FRONTEND_DIST` 로 경로를 지정하세요.
+
+Vite 가 `/api` · `/uploads` · `/sample` 요청을 8080 으로 넘겨 줍니다. 서버가 읽는 빌드 폴더는 `application.properties` 의 `spring.web.resources.static-locations` (`classpath:/static/` + `file:${FRONTEND_DIST:../frontend/dist/}`) 이며, 작업 폴더가 `spring-project/` 가 아닌 곳에서 서버를 띄우면 `FRONTEND_DIST` 로 경로를 지정합니다.
 
 ### 9.3 환경변수 (모두 선택)
 
@@ -475,19 +576,21 @@ Spring Boot 는 `.env` 를 자동으로 읽지 않습니다. [`spring-project/.e
 | `UPLOAD_DIR` | 업로드 사진 폴더 (Git 제외) | `./uploads` |
 | `DB_USERNAME` · `DB_PASSWORD` | DB 계정 | `ssafy` / `ssafy` |
 
+PowerShell 에서는 같은 창에서 변수를 넣고 바로 실행합니다 (창을 닫으면 사라집니다).
+
 ```powershell
 $env:GMS_API_KEY="발급받은 키"; $env:OPENWEATHER_KEY="발급받은 키"
 cd spring-project
-./mvnw spring-boot:run
+.\mvnw spring-boot:run
 ```
 
 ### 9.4 테스트
 
 ```powershell
 cd spring-project
-./mvnw test          # 백엔드 (로컬 MySQL 필요)
-cd ../frontend
-npm test             # 프론트 (Vitest)
+.\mvnw test          # 백엔드 (0.3 의 DB 가 있어야 함, 테스트 데이터는 롤백)
+cd ..\frontend
+npm test             # 프론트 (Vitest, DB·서버 불필요)
 ```
 
 | 구분 | 결과 (2026-11-26) | 범위 |
@@ -497,10 +600,31 @@ npm test             # 프론트 (Vitest)
 
 ### 9.5 테스트 계정
 
-| 구분 | 아이디 / 비밀번호 |
-|---|---|
-| 일반 회원 | `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` |
-| 관리자 | `admin / admin1234` |
+| 구분 | 아이디 / 비밀번호 | 만드는 스크립트 |
+|---|---|---|
+| 일반 회원 | `ssafy / ssafy` | `03_enjoytrip.sql` |
+| 일반 회원 | `traveler1 / traveler1234`, `seaview / seaview1234` | `05_sample_data.sql` |
+| 관리자 | `admin / admin1234` | `04_features.sql` |
+
+### 9.6 문제 해결
+
+| 증상 (로그·화면) | 원인 | 해결 |
+|---|---|---|
+| 서버 시작 시 `Communications link failure` / `Connection refused` | MySQL 이 꺼져 있음 | MySQL 서비스 시작 (Windows : 서비스 `MySQL80`) 후 다시 실행 |
+| `Access denied for user 'ssafy'@'localhost'` | DB 계정 없음·비밀번호 다름 | `00_create_user.sql` 을 root 로 실행하거나, 내 계정으로 `$env:DB_USERNAME`·`$env:DB_PASSWORD` 지정 |
+| `Unknown database 'ssafy_trip'` | `01_schema.sql` 미실행 | [0.3](#03-db-만들기) 순서대로 실행 |
+| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`06` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| `admin` 로그인 실패 | `04_features.sql` 미실행 | `04` 실행 |
+| 한글이 `???` 나 깨진 글자로 보임 | 스크립트를 utf8mb4 가 아닌 문자셋으로 넣음 | `DROP DATABASE ssafy_trip;` 후 `--default-character-set=utf8mb4` 로 `01` 부터 다시 |
+| `01_schema.sql` 재실행 시 외래 키 오류 | 다른 테이블이 관광지를 참조 중 | `DROP DATABASE ssafy_trip;` 후 `01` 부터 다시 |
+| http://localhost:8080 이 404 / 빈 화면 | `frontend/dist` 없음, 또는 서버 작업 폴더가 `spring-project/` 가 아님 | [0.4](#04-화면-빌드) 빌드 후 재시작, 다른 폴더에서 띄웠다면 `FRONTEND_DIST` 지정 |
+| 화면을 고쳤는데 8080 에 반영 안 됨 | 8080 은 빌드 결과만 서빙 | `npm run build` 다시, 또는 개발 모드(5173) 사용 |
+| `Port 8080 was already in use` | 다른 프로그램이 8080 사용 | 그 프로그램 종료 (확인 : `Get-NetTCPConnection -LocalPort 8080`) |
+| `release version 21 not supported` / `invalid target release: 21` | JDK 가 21 미만 | JDK 21 설치 후 `JAVA_HOME` 지정 |
+| `mvnw` 를 찾을 수 없음 | 폴더 위치 / 셸 차이 | `spring-project` 폴더에서 PowerShell 은 `.\mvnw`, cmd 는 `mvnw.cmd`, macOS·Linux 는 `./mvnw` |
+| `npm run build` 가 Node 버전 오류로 실패 | Node 20.19 미만 | Node 22 LTS 설치 |
+| 시작 로그에 뉴스 수집 경고 | 인터넷이 막힌 환경 | 무시해도 됨, 또는 `$env:ENJOYTRIP_NEWS_AUTO_CRAWL="false"` |
+| 날씨에 "API 키 설정 후 볼 수 있어요" | 정상 (키 없음) | 키를 넣거나 시연용 `$env:ENJOYTRIP_MOCK="true"` |
 
 ---
 
@@ -578,12 +702,11 @@ npm test             # 프론트 (Vitest)
 
 - **경로 거리는 직선거리(하버사인)** 합계입니다. 실제 도로 경로·소요시간은 지원하지 않습니다 (확장 : OSRM / 카카오 모빌리티).
 - 날씨는 OpenWeatherMap 무료 5일 예보라 **5일 이내**의 날짜만 표시합니다. 충전소 실시간 데이터는 `DATA_GO_KR_KEY` 가 있을 때만 실제 값입니다.
-- 지도는 명세의 Kakao 대신 키가 필요 없는 Leaflet + OpenStreetMap 을 썼습니다 (지도 호출부가 `useLeafletMap` 한곳에 모여 있어 교체가 쉽습니다).
+- 지도는 명세에 나온 지도 API 대신 키가 필요 없는 Leaflet + OpenStreetMap 을 썼습니다 (지도 호출부가 `useLeafletMap` 한곳에 모여 있어 교체가 쉽습니다).
 - 플래너의 **터치 드래그**와 모바일 하단 시트 펼침은 실기기로 확인하지 못했습니다. 사진 업로드는 입력 요소에 파일을 넣어 확인했고 실제 파일 선택 창으로는 눌러 보지 않았습니다.
 - 프론트 단위 테스트는 유틸·`PagerNav`·라우터 가드·계획 유틸에 한정되고, 목록·상세·폼 화면은 브라우저에서 직접 확인했습니다.
 - AI 실측은 시나리오별 1회 측정이며 LLM 호출 수는 세지 않았습니다. agent 모드는 같은 질문에서도 Tool 을 생략하거나 수치를 다르게 요약할 수 있습니다. 키 없는 규칙 분석은 키워드 기반이라 "강릉"에서 강원도를 추론하지 못하는 식으로 표현을 놓칠 수 있습니다. 쓰기 Tool·RAG·대화 메모리는 범위 밖입니다.
 - 실행 화면 캡처는 날씨·AI 키 없이 찍었습니다 (날씨 안내 문구, AI 플래너 규칙 모드).
-- 서버를 `frontend/dist` 없이 띄우면 화면이 비어 있습니다 — 먼저 `npm run build` 가 필요합니다.
 - 5장의 PNG 클래스 다이어그램과 7장의 ERD 이미지는 7회차 기준이라 QnA·AI 가 없습니다 (Mermaid 다이어그램으로 보충).
 
 ---
