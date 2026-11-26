@@ -10,6 +10,11 @@ export const routes = [
   // 관광지 (F101~F103, F111~F114 위젯)
   { path: '/attractions', name: 'attractions', component: () => import('@/views/attraction/AttractionListView.vue'), meta: { title: '관광지 찾기', nav: 'attractions' } },
   { path: '/attractions/:no(\\d+)', name: 'attraction-detail', component: () => import('@/views/attraction/AttractionDetailView.vue'), meta: { title: '관광지', nav: 'attractions' } },
+  // 여행 계획 (F104) — /plans/new 가 /plans/:id 보다 먼저
+  { path: '/plans', name: 'plans', component: () => import('@/views/plan/PlanListView.vue'), meta: { title: '여행 계획', nav: 'plans', requiresAuth: true } },
+  { path: '/plans/new', name: 'plan-new', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '새 여행 계획', nav: 'plans', requiresAuth: true } },
+  { path: '/plans/:id(\\d+)', name: 'plan-view', component: () => import('@/views/plan/PlanView.vue'), meta: { title: '여행 계획', nav: 'plans' } },
+  { path: '/plans/:id(\\d+)/edit', name: 'plan-edit', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '여행 계획 수정', nav: 'plans', requiresAuth: true } },
   // 커뮤니티 : 자유게시판(F110)·공지(F109, 쓰기는 관리자)·뉴스(F106)
   { path: '/boards', name: 'board', component: () => import('@/views/board/BoardListView.vue'), meta: { title: '자유게시판', nav: 'community' } },
   { path: '/boards/new', name: 'board-new', component: () => import('@/views/board/BoardFormView.vue'), meta: { title: '글쓰기', nav: 'community', requiresAuth: true } },

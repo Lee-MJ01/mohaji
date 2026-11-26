@@ -1,0 +1,93 @@
+<script setup>
+import { onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { plansApi } from '@/api/plans';
+import { useListQuery } from '@/composables/useListQuery';
+import { usePopIn } from '@/composables/usePopIn';
+import { handleApiError } from '@/utils/apiError';
+import { fmtShort, won } from '@/utils/format';
+import { DAY_MS, toDate } from '@/utils/plan';
+import PagerNav from '@/components/common/PagerNav.vue';
+import EmptyBox from '@/components/common/EmptyBox.vue';
+
+const route = useRoute();
+const { query, apply } = useListQuery({ tab: 'mine', page: 1 });
+const root = ref(null);
+usePopIn(root);
+
+const items = ref(null);
+const res = ref(null); // 공개 탭의 PageResponse
+const error = ref('');
+const isMine = () => query.value.tab !== 'public';
+
+function dday(p) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (toDate(p.endDate) < today) return { text: '다녀옴', muted: true };
+  if (toDate(p.startDate) <= today) return { text: '여행 중' };
+  return { text: `D-${Math.round((toDate(p.startDate) - today) / DAY_MS)}` };
+}
+
+async function load() {
+  items.value = null;
+  res.value = null;
+  error.value = '';
+  try {
+    if (isMine()) items.value = await plansApi.mine();
+    else { res.value = await plansApi.publicList({ page: query.value.page, size: 8 }); items.value = res.value.items; }
+  } catch (e) {
+    if (e.status === 401) { handleApiError(e); return; }
+    error.value = e.message;
+  }
+}
+watch(query, () => { if (route.name === 'plans') load(); });
+onMounted(load);
+
+const setTab = (tab) => apply({ tab: tab === 'mine' ? '' : tab, page: 1 });
+const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
+</script>
+
+<template>
+  <main id="plans" ref="root" class="wrap">
+    <div class="page-head">
+      <div>
+        <h1 class="title">
+          <span class="hand">{{ isMine() ? '떠날 날을 세어 봐요' : '다른 여행자의 일정' }}</span>{{ isMine() ? '내 여행 계획' : '공개된 여행 계획' }}
+        </h1>
+      </div>
+      <RouterLink class="btn btn-coral" to="/plans/new">+ 새 여행 계획</RouterLink>
+    </div>
+    <div class="stickers" style="margin-bottom:22px">
+      <button class="sticker" :class="{ on: isMine() }" type="button" @click="setTab('mine')">내 계획</button>
+      <button class="sticker" :class="{ on: !isMine() }" type="button" @click="setTab('public')">공개된 계획 둘러보기</button>
+    </div>
+
+    <div class="tickets">
+      <template v-if="!items && !error"><div v-for="n in 4" :key="n" class="sk-card skeleton" style="height:150px"></div></template>
+      <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
+      <EmptyBox v-else-if="!items.length && isMine()" em="🧳" title="아직 여행 계획이 없어요" desc="관광지를 담아 첫 번째 계획을 만들어 보세요.">
+        <RouterLink class="btn btn-coral" to="/plans/new">+ 첫 계획 만들기</RouterLink>
+      </EmptyBox>
+      <EmptyBox v-else-if="!items.length" em="🔎" title="공개된 계획이 아직 없어요" desc="내 계획을 공개로 바꿔 먼저 공유해 보세요." />
+      <RouterLink v-for="p in items || []" v-else :key="p.planId" class="ticket" :to="`/plans/${p.planId}`" data-pop>
+        <div class="ph">
+          <img v-if="p.thumbnail" :src="p.thumbnail" :alt="p.title" loading="lazy">
+          <div v-else class="noimg">NO IMAGE</div>
+        </div>
+        <div class="bd">
+          <span class="dday" :style="dday(p).muted ? 'color:var(--muted)' : ''">{{ dday(p).text }}</span>
+          <b>{{ p.title }}</b>
+          <div class="meta">
+            <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }}</span><span>📍 {{ p.itemCount }}곳</span>
+            <span v-if="p.totalCost > 0">💰 {{ won(p.totalCost) }}</span>
+          </div>
+          <div>
+            <span v-if="!isMine()" class="tag sky">✍ {{ p.userName }}</span>
+            <span v-else-if="p.isPublic" class="tag forest">공개</span>
+            <span v-else class="tag plain">비공개</span>
+          </div>
+        </div>
+      </RouterLink>
+    </div>
+    <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
+  </main>
+</template>
