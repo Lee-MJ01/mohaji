@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import L from 'leaflet';
 import { hotplacesApi } from '@/api/hotplaces';
+import { NO_VIEW } from '@/api/views';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -82,7 +83,7 @@ onMounted(async () => {
   });
   if (!id.value) return;
   try {
-    const h = await hotplacesApi.get(id.value);
+    const h = await hotplacesApi.get(id.value, NO_VIEW);
     if (h.userId !== auth.user?.userId) {
       toast.show('작성자만 수정할 수 있어요.', 'err');
       router.replace(`/hotplaces/${id.value}`);

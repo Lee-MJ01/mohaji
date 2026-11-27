@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import L from 'leaflet';
 import { plansApi } from '@/api/plans';
+import { NO_VIEW } from '@/api/views';
 import { attractionsApi } from '@/api/attractions';
 import { feedsApi } from '@/api/feeds';
 import { useConfirmStore } from '@/stores/confirm';
@@ -215,7 +216,7 @@ onMounted(async () => {
 
   if (state.planId) {
     try {
-      const res = await plansApi.get(state.planId);
+      const res = await plansApi.get(state.planId, NO_VIEW);
       if (!res.mine) {
         toast.show('내 계획만 고칠 수 있어요', 'err');
         router.replace(`/plans/${state.planId}`);

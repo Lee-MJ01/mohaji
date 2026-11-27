@@ -28,7 +28,7 @@ async function load() {
   try {
     res.value = await hotplacesApi.list({
       contentTypeId: q.contentTypeId || undefined, sidoCode: q.sidoCode || undefined,
-      sort: q.sort === 'popular' ? 'popular' : 'latest', page: q.page, size: 12,
+      sort: ['popular', 'views'].includes(q.sort) ? q.sort : 'latest', page: q.page, size: 12,
     });
   } catch (e) {
     error.value = e.message;
@@ -75,7 +75,7 @@ async function like(h) {
           <option v-for="s in sidos" :key="s.sidoCode" :value="String(s.sidoCode)">{{ s.sidoName }}</option>
         </select>
         <select class="select" aria-label="정렬" style="height:40px;width:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
-          <option value="latest">최신순</option><option value="popular">인기순</option>
+          <option value="latest">최신순</option><option value="popular">좋아요순</option><option value="views">많이 본 순</option>
         </select>
       </div>
     </div>
@@ -92,7 +92,7 @@ async function like(h) {
             <img :src="h.imagePath" :alt="h.title" loading="lazy" @error="$event.target.style.minHeight = '140px'; $event.target.alt = '사진을 불러오지 못했어요'">
           </RouterLink>
           <div class="cap">
-            <div><b>{{ h.title }}</b><br><small>📍 {{ place(h) }}</small></div>
+            <div><b>{{ h.title }}</b><br><small>📍 {{ place(h) }} · 👀 {{ (h.hit ?? 0).toLocaleString() }}</small></div>
             <button class="heart" :class="{ on: h.liked }" type="button" :aria-pressed="h.liked" aria-label="좋아요" @click="like(h)">♥ <span>{{ h.likeCount }}</span></button>
           </div>
         </div>

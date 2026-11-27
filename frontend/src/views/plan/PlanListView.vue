@@ -11,7 +11,7 @@ import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
-const { query, apply } = useListQuery({ tab: 'mine', page: 1 });
+const { query, apply } = useListQuery({ tab: 'mine', sort: 'latest', page: 1 });
 const root = ref(null);
 usePopIn(root);
 
@@ -33,7 +33,11 @@ async function load() {
   error.value = '';
   try {
     if (isMine()) items.value = await plansApi.mine();
-    else { res.value = await plansApi.publicList({ page: query.value.page, size: 8 }); items.value = res.value.items; }
+    else {
+      const sort = query.value.sort === 'views' ? 'views' : 'latest';
+      res.value = await plansApi.publicList({ page: query.value.page, size: 8, sort });
+      items.value = res.value.items;
+    }
   } catch (e) {
     if (e.status === 401) { handleApiError(e); return; }
     error.value = e.message;
@@ -59,6 +63,9 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
     <div class="stickers" style="margin-bottom:22px">
       <button class="sticker" :class="{ on: isMine() }" type="button" @click="setTab('mine')">내 계획</button>
       <button class="sticker" :class="{ on: !isMine() }" type="button" @click="setTab('public')">공개된 계획 둘러보기</button>
+      <select v-if="!isMine()" class="select" aria-label="정렬" style="height:36px;width:auto;margin-left:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+        <option value="latest">최신순</option><option value="views">많이 본 순</option>
+      </select>
     </div>
 
     <div class="tickets">
@@ -79,6 +86,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           <div class="meta">
             <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }}</span><span>📍 {{ p.itemCount }}곳</span>
             <span v-if="p.totalCost > 0">💰 {{ won(p.totalCost) }}</span>
+            <span v-if="!isMine()">👀 {{ (p.hit ?? 0).toLocaleString() }}</span>
           </div>
           <div>
             <span v-if="!isMine()" class="tag sky">✍ {{ p.userName }}</span>

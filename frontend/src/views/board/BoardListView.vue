@@ -14,7 +14,7 @@ const FIELDS = ['TITLE', 'CONTENT', 'WRITER'];
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', page: 1 });
+const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', sort: 'latest', page: 1 });
 
 const res = ref(null);
 const error = ref('');
@@ -26,7 +26,8 @@ async function load() {
   const q = query.value;
   try {
     res.value = await boardsApi.list({
-      field: FIELDS.includes(q.field) ? q.field : 'TITLE', keyword: q.keyword || undefined, page: q.page, size: SIZE,
+      field: FIELDS.includes(q.field) ? q.field : 'TITLE', keyword: q.keyword || undefined,
+      sort: q.sort === 'views' ? 'views' : 'latest', page: q.page, size: SIZE,
     });
   } catch (e) {
     error.value = e.message;
@@ -54,6 +55,9 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
     <CommunityTabs />
     <div class="list-tools">
       <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
+        <select class="select" aria-label="정렬" style="height:40px;width:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+          <option value="latest">최신순</option><option value="views">많이 본 순</option>
+        </select>
       <form class="searchbar" @submit.prevent="search">
         <select v-model="fieldInput" aria-label="검색 대상">
           <option value="TITLE">제목</option><option value="CONTENT">내용</option><option value="WRITER">작성자</option>

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { plansApi } from '@/api/plans';
+import { useEngagedView } from '@/composables/useEngagedView';
 import { feedsApi } from '@/api/feeds';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -95,6 +96,7 @@ async function load() {
   }
 }
 watch(id, () => { if (route.name === 'plan-view') load(); }, { immediate: true });
+useEngagedView('plans', id, computed(() => res.value?.plan?.planId === id.value));
 
 function selectDay(d) {
   curDay.value = d;
@@ -133,7 +135,7 @@ async function remove() {
       <div class="page-head">
         <div>
           <h1 class="title"><span class="hand">{{ res.mine ? '내 여행 계획' : `${plan.userName} 님의 여행` }}</span>{{ plan.title }}</h1>
-          <p>{{ fmtDate(plan.startDate) }} ~ {{ fmtDate(plan.endDate) }} · {{ n }}일</p>
+          <p>{{ fmtDate(plan.startDate) }} ~ {{ fmtDate(plan.endDate) }} · {{ n }}일 · 👀 {{ (plan.hit ?? 0).toLocaleString() }}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn" type="button" @click="share">🔗 공유 링크 복사</button>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { noticesApi } from '@/api/community';
+import { NO_VIEW } from '@/api/views';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
 import PostForm from '@/components/common/PostForm.vue';
@@ -18,7 +19,7 @@ const form = ref(null);
 onMounted(async () => {
   if (!id.value) return;
   try {
-    const n = await noticesApi.get(id.value);
+    const n = await noticesApi.get(id.value, NO_VIEW);
     initial.value = { title: n.title, content: n.content, pinned: n.pinned };
   } catch (e) {
     handleApiError(e);

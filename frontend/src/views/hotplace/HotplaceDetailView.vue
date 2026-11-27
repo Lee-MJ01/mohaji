@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { hotplacesApi } from '@/api/hotplaces';
+import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -46,6 +47,7 @@ async function load() {
   }
 }
 watch(id, () => { if (route.name === 'hotplace-detail') load(); }, { immediate: true });
+useEngagedView('hotplaces', id, computed(() => h.value?.hotplaceId === id.value));
 
 async function toggleLike() {
   try {
@@ -89,6 +91,7 @@ async function remove() {
           <p style="white-space:pre-wrap;margin:16px 0;line-height:1.8">{{ h.description || '' }}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="heart" :class="{ on: h.liked }" type="button" @click="toggleLike">♥ {{ h.likeCount }}</button>
+            <span class="muted" title="조회수">👀 {{ (h.hit ?? 0).toLocaleString() }}</span>
             <span style="display:flex;gap:8px">
               <RouterLink v-if="mine" class="btn btn-sm" :to="`/hotplaces/${id}/edit`">수정</RouterLink>
               <button v-if="mine || auth.isAdmin" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { boardsApi } from '@/api/community';
+import { NO_VIEW } from '@/api/views';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
@@ -20,7 +21,7 @@ const form = ref(null);
 onMounted(async () => {
   if (!id.value) return;
   try {
-    const b = await boardsApi.get(id.value);
+    const b = await boardsApi.get(id.value, NO_VIEW);
     if (b.userId !== auth.user?.userId) {
       toast.show('작성자만 수정할 수 있어요.', 'err');
       router.replace(`/boards/${id.value}`);

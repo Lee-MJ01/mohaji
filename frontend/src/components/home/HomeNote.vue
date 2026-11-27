@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { plansApi } from '@/api/plans';
+import { NO_VIEW } from '@/api/views';
 import { feedsApi } from '@/api/feeds';
 import { useAuthStore } from '@/stores/auth';
 import { useLeafletMap } from '@/composables/useLeafletMap';
@@ -94,7 +95,7 @@ onMounted(async () => {
   try {
     const p = await pickPlan();
     if (!p) { emptyDesc.value = '관광지를 담아 나만의 일정을 만들어 보세요.'; return; }
-    detail.value = await plansApi.get(p.planId);
+    detail.value = await plansApi.get(p.planId, NO_VIEW); // 홈 미리보기는 조회로 세지 않는다
     map.whenReady(drawMap);
     loadWeather();
   } catch (e) {

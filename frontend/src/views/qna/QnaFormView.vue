@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { qnaApi } from '@/api/qna';
+import { NO_VIEW } from '@/api/views';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -25,7 +26,7 @@ const submitting = ref(false);
 onMounted(async () => {
   if (!id.value) return;
   try {
-    const q = await qnaApi.get(id.value);
+    const q = await qnaApi.get(id.value, NO_VIEW);
     if (q.userId !== auth.user?.userId) {
       toast.show('작성자만 수정할 수 있어요.', 'err');
       router.replace(`/qna/${id.value}`);

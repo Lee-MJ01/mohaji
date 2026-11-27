@@ -4,7 +4,7 @@ const data = (r) => r.data;
 
 export const boardsApi = {
   list: (params) => http.get('/boards', { params }).then(data),
-  get: (id) => http.get(`/boards/${id}`).then(data),
+  get: (id, config) => http.get(`/boards/${id}`, config).then(data),
   create: (body) => http.post('/boards', body).then(data),
   update: (id, body) => http.put(`/boards/${id}`, body).then(data),
   remove: (id) => http.delete(`/boards/${id}`).then(data),
@@ -15,7 +15,7 @@ export const boardsApi = {
 
 export const noticesApi = {
   list: (params) => http.get('/notices', { params }).then(data),
-  get: (id) => http.get(`/notices/${id}`).then(data),
+  get: (id, config) => http.get(`/notices/${id}`, config).then(data),
   create: (body) => http.post('/notices', body).then(data),
   update: (id, body) => http.put(`/notices/${id}`, body).then(data),
   remove: (id) => http.delete(`/notices/${id}`).then(data),

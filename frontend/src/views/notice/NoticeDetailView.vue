@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { noticesApi } from '@/api/community';
+import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -30,6 +31,7 @@ async function load() {
   }
 }
 watch(id, () => { if (route.name === 'notice-detail') load(); }, { immediate: true });
+useEngagedView('notices', id, computed(() => n.value?.noticeId === id.value));
 
 async function remove() {
   const ok = await confirm.ask({ title: '공지를 삭제할까요?', message: '삭제하면 되돌릴 수 없어요.', okText: '삭제', danger: true });

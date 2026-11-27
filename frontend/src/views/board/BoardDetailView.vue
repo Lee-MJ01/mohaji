@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { boardsApi } from '@/api/community';
+import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -32,6 +33,7 @@ async function load() {
   }
 }
 watch(id, () => { if (route.name === 'board-detail') load(); }, { immediate: true });
+useEngagedView('boards', id, computed(() => b.value?.boardId === id.value));
 
 async function remove() {
   const ok = await confirm.ask({ title: '글을 삭제할까요?', message: '삭제하면 댓글도 함께 사라지고 되돌릴 수 없어요.', okText: '삭제', danger: true });

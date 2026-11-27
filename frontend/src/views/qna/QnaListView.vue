@@ -20,7 +20,7 @@ const STATUS_TABS = [
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const { query, apply } = useListQuery({ key: 'title', word: '', status: '', page: 1 });
+const { query, apply } = useListQuery({ key: 'title', word: '', status: '', sort: 'latest', page: 1 });
 
 const res = ref(null);
 const error = ref('');
@@ -36,7 +36,7 @@ async function load() {
   try {
     res.value = await qnaApi.list({
       key: KEYS.includes(q.key) ? q.key : 'title', word: q.word || undefined,
-      status: q.status || undefined, page: q.page, size: SIZE,
+      status: q.status || undefined, sort: q.sort === 'views' ? 'views' : 'latest', page: q.page, size: SIZE,
     });
   } catch (e) {
     error.value = e.message;
@@ -78,6 +78,9 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
 
     <div class="list-tools">
       <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
+        <select class="select" aria-label="정렬" style="height:40px;width:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+          <option value="latest">최신순</option><option value="views">많이 본 순</option>
+        </select>
       <form class="searchbar" @submit.prevent="search">
         <select v-model="keyInput" aria-label="검색 대상">
           <option value="title">제목</option><option value="content">내용</option><option value="writer">작성자</option>

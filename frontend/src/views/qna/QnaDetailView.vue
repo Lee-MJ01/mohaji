@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { qnaApi } from '@/api/qna';
+import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -48,6 +49,7 @@ async function load() {
 
 // /qna/1 → /qna/2 처럼 같은 화면에서 파라미터만 바뀌어도 다시 불러온다
 watch(id, () => { if (route.name === 'qna-detail') load(); }, { immediate: true });
+useEngagedView('qna', id, computed(() => q.value?.qnaId === id.value));
 
 async function remove() {
   const ok = await confirm.ask({
