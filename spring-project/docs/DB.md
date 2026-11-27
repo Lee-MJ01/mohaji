@@ -74,6 +74,16 @@ news (독립, sido_code 로 느슨하게 연결)
 | qna_questions | qna_id PK, user_id, title(100), content TEXT, is_secret, hit, created_at, updated_at | FK members CASCADE, INDEX(created_at) | QnA 질문 F115 (상태는 컬럼 없이 답변 수로 계산) |
 | qna_answers | answer_id PK, qna_id, user_id, content TEXT, created_at, updated_at | FK qna_questions·members CASCADE, INDEX(qna_id) | 관리자 답변 (질문당 여러 개 허용) |
 
+### 조회수 (07_view_count.sql, 2단계)
+
+| 테이블·컬럼 | 핵심 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| view_logs | log_id PK, target_type(BOARD/NOTICE/QNA/HOTPLACE/PLAN), target_id, viewer_key(`m:회원ID`/`s:세션ID`), slot_start(30분 구간 시작), viewed_at, engaged | UNIQUE(target_type, target_id, viewer_key, slot_start), INDEX(viewed_at) | 조회 기록. 같은 줄이 있으면 `INSERT IGNORE` 가 0 → 세지 않음. 7일 지나면 매일 04:10 삭제 |
+| boards·notices·qna_questions | + engaged_hit | | 참여 조회수 (`hit` 는 기존 컬럼) |
+| hotplaces·plans | + hit, engaged_hit | | 공개 조회수 · 참여 조회수 |
+
+`view_logs.target_id` 는 대상이 여러 테이블이라 FK 를 걸지 않는다 (대상이 지워져도 기록은 7일 뒤 자연 삭제).
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의

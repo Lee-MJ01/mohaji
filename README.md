@@ -29,7 +29,7 @@
 5. [클래스 다이어그램](#5-클래스-다이어그램)
 6. [REST API 요약](#6-rest-api-요약)
 7. [DB](#7-db)
-8. [주요 기능 상세](#8-주요-기능-상세) — QnA · 여행 계획 · AI 여행 도우미
+8. [주요 기능 상세](#8-주요-기능-상세) — QnA · 여행 계획 · 조회수 · AI 여행 도우미
 9. [실행 상세 · 환경변수 · 테스트 · 문제 해결](#9-실행-상세)
 10. [실행 화면](#10-실행-화면)
 11. [디자인 — "포스트카드"](#11-디자인--포스트카드)
@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 7개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 8개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -76,6 +76,7 @@ cd enjoytrip
 | 5 | `04_features.sql` | ssafy | 관리자 계정 `admin`, 게시판·공지·여행 계획·핫플·뉴스 테이블 |
 | 6 | `05_sample_data.sql` | ssafy | 화면 확인용 샘플 (회원 2명, 글·댓글·공지·계획·핫플) |
 | 7 | `06_qna.sql` | ssafy | **QnA 테이블** + 샘플 질문 3건 (답변 완료·대기·비밀) |
+| 8 | `07_view_count.sql` | ssafy | **조회수** : 조회 기록 테이블 `view_logs` + 게시판·공지·QnA·핫플·계획의 `hit`·`engaged_hit` 컬럼 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -85,7 +86,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -180,11 +181,12 @@ http://localhost:8080 에 접속합니다.
 | F113 | 기타 | 일출·일몰 | 외부 API 없이 좌표로 계산(NOAA 근사, ±2분), 해 위치 아크 | – | ✅ |
 | F114 | 기타 | 전기차 충전소 | 시도·내 위치 기준 충전소 지도·목록, 대기·충전중·점검 상태 핀, 5분 캐시 | – | ✅ |
 | **F115** | 커뮤니티 | **QnA 게시판** (11회차) | 회원 질문 등록·수정·삭제, **관리자 답변**, 답변 대기/완료 상태, **비밀 질문**, 검색·상태 필터·페이징·조회수 → [8.1](#81-qna-게시판-f115) | **필수** | ✅ |
-| F116 | 기타 | AI 여행 도우미 (12회차) | 관광지·날씨·충전소·뉴스·내 정보를 Tool 로 조회해 자료로만 답변, 3가지 실행 모드 → [8.3](#83-ai-여행-도우미-12회차) | 추가 | ✅ |
+| F116 | 기타 | AI 여행 도우미 (12회차) | 관광지·날씨·충전소·뉴스·내 정보를 Tool 로 조회해 자료로만 답변, 3가지 실행 모드 → [8.4](#84-ai-여행-도우미-12회차) | 추가 | ✅ |
 | F117 | 공통 | SPA 내비게이션 (11회차) | 새로고침 없는 화면 이동, 뒤로가기·주소 공유, 로그인·관리자 화면 가드, 로그인 후 원래 화면 복귀 | 필수 | ✅ |
+| F118 | 커뮤니티 | 조회수 (2단계) | 유튜브식 2단계 집계 : 공개 조회수(30분 중복 제거·봇 제외) + 10초 이상 읽은 참여 조회수, 게시판·공지·QnA·핫플·공개 계획, 많이 본 순 정렬 → [8.3](#83-조회수--유튜브식-2단계-집계) | 추가 | ✅ |
 | 관리자 | Usecase | 관광지 등록 | 관리자만 관광지 등록·수정·삭제(계획에 담긴 곳은 삭제 불가), 사진 URL 또는 업로드, 지도 클릭 좌표, 통계 대시보드 | – | ✅ |
 
-12회차 Spring AI 요구사항(F1201~F1209)은 [8.3](#83-ai-여행-도우미-12회차) 에 따로 정리했습니다.
+12회차 Spring AI 요구사항(F1201~F1209)은 [8.4](#84-ai-여행-도우미-12회차) 에 따로 정리했습니다.
 
 ### 2.2 비기능적 요구사항
 
@@ -425,6 +427,7 @@ classDiagram
 | 회원 | `POST /api/members`, `/exists`, `/me` 🔒 (`GET/PUT/DELETE`, `/me/stats`), `/find-id`, `/find-pw`, `/api/auth/login·logout·me` |
 | 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]`, `POST /api/admin/attractions/image` 🔐 |
 | **AI** | `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
+| 조회수 | 상세 API 가 자동으로 셈, `POST /api/views/{boards\|notices\|qna\|hotplaces\|plans}/{id}/engaged` (10초 이상 읽음), 목록 `sort=views` |
 
 서버가 살아 있는지 확인하려면 브라우저로 http://localhost:8080/api/regions/sidos 를 열어 시·도 목록 JSON 이 나오는지 보면 됩니다.
 
@@ -463,7 +466,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `06`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `07`).
 
 ---
 
@@ -490,7 +493,15 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 - 1024px 이하에서는 지도 전체 + 하단 시트(손잡이로 펼침)로 바뀝니다.
 - Vue 에서는 SortableJS 가 옮긴 DOM 을 원위치로 되돌린 뒤 데이터 배열을 재정렬해서, 화면은 항상 Vue 가 다시 그립니다 (`useSortable`, `utils/plan.js` — 단위 테스트 있음).
 
-### 8.3 AI 여행 도우미 (12회차)
+### 8.3 조회수 — 유튜브식 2단계 집계
+
+- **공개 조회수(`hit`)** : 상세 내용이 실제로 응답될 때 1 증가 (비밀 질문·비공개 계획을 403 으로 막으면 세지 않음).
+- **중복 제거** : 같은 시청자(로그인 회원 ID, 비로그인은 세션) + 같은 글 + 같은 30분 구간은 1회. `view_logs` 의 UNIQUE 키 + `INSERT IGNORE` 라 탭을 여러 개 동시에 열어도 1회.
+- **사람이 아닌 요청 제외** : 봇·크롤러·스크립트 User-Agent, 브라우저 미리 가져오기, 홈 미리보기·수정 폼처럼 "보기"가 아닌 읽기(`X-No-View` 헤더).
+- **참여 조회수(`engaged_hit`)** : 화면이 보이는 상태로 10초 이상 머물면 프런트(`useEngagedView`)가 알림 → 조회 기록당 1회. 목록의 **많이 본 순** 은 참여 조회 → 공개 조회 → 최신 순.
+- 작성자 본인 조회도 셉니다. 조회 기록은 7일 보관 후 매일 04:10 삭제. 설계 근거는 YouTube 고객센터의 조회수 집계 설명(재생 시작 = 조회, 참여 조회 분리, 품질 낮은 재생 제외)입니다.
+
+### 8.4 AI 여행 도우미 (12회차)
 
 자연어 질문을 받아 **관광지·날씨·전기차 충전소·여행 뉴스·내 정보**를 Tool 로 조회하고, **조회한 자료로만** 답합니다 (`/ai`, 헤더 "AI 도우미"). 자료에 없는 것은 "제공된 자료로는 알 수 없어요"라고 답합니다.
 
@@ -541,7 +552,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -
@@ -593,10 +604,10 @@ cd ..\frontend
 npm test             # 프론트 (Vitest, DB·서버 불필요)
 ```
 
-| 구분 | 결과 (2026-11-26) | 범위 |
+| 구분 | 결과 (2026-11-27) | 범위 |
 |---|---|---|
-| 백엔드 | **125개 통과** (실패 0, 22개 테스트 클래스) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
-| 프론트 | **25개 통과** (4개 파일) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인·비관리자), 계획 유틸(드래그 재정렬·기간 변경·저장 본문) |
+| 백엔드 | **143개 통과** (실패 0, 25개 테스트 클래스) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
+| 프론트 | **29개 통과** (5개 파일) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인·비관리자), 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
 
 ### 9.5 테스트 계정
 
@@ -613,7 +624,8 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 | 서버 시작 시 `Communications link failure` / `Connection refused` | MySQL 이 꺼져 있음 | MySQL 서비스 시작 (Windows : 서비스 `MySQL80`) 후 다시 실행 |
 | `Access denied for user 'ssafy'@'localhost'` | DB 계정 없음·비밀번호 다름 | `00_create_user.sql` 을 root 로 실행하거나, 내 계정으로 `$env:DB_USERNAME`·`$env:DB_PASSWORD` 지정 |
 | `Unknown database 'ssafy_trip'` | `01_schema.sql` 미실행 | [0.3](#03-db-만들기) 순서대로 실행 |
-| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`06` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`07` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| 로그에 `Unknown column 'engaged_hit'` / `view_logs doesn't exist` | 예전 DB 에 `07_view_count.sql` 미실행 | `07_view_count.sql` 한 번 실행 (두 번 실행하면 `Duplicate column` 오류 — 이미 적용된 것) |
 | `admin` 로그인 실패 | `04_features.sql` 미실행 | `04` 실행 |
 | 한글이 `???` 나 깨진 글자로 보임 | 스크립트를 utf8mb4 가 아닌 문자셋으로 넣음 | `DROP DATABASE ssafy_trip;` 후 `--default-character-set=utf8mb4` 로 `01` 부터 다시 |
 | `01_schema.sql` 재실행 시 외래 키 오류 | 다른 테이블이 관광지를 참조 중 | `DROP DATABASE ssafy_trip;` 후 `01` 부터 다시 |

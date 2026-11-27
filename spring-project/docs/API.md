@@ -66,20 +66,20 @@
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트) |
-| GET | `/api/boards/{id}` | 공개 | 상세 (같은 세션에서는 조회수 1회만 증가) |
+| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순) |
+| GET | `/api/boards/{id}` | 공개 | 상세 + 조회수 (규칙은 아래 "조회수" 절) |
 | POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000) }` → 201 `{ id }` |
 | PUT · DELETE | `/api/boards/{id}` | 작성자 (삭제는 관리자도) | 타인이면 403 |
 | GET · POST | `/api/boards/{id}/comments` | 조회 공개 · 등록 🔒 | `{ content(1~500) }` → 201 `Comment` |
 | DELETE | `/api/comments/{commentId}` | 작성자·관리자 | |
 
-`Board` : `boardId, userId, userName, title, content, hit, commentCount, createdAt, updatedAt` · `Comment` : `commentId, boardId, userId, userName, content, createdAt`
+`Board` : `boardId, userId, userName, title, content, hit, engagedHit, commentCount, createdAt, updatedAt` · `Comment` : `commentId, boardId, userId, userName, content, createdAt`
 
 ## QnA 게시판 (F115)
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&page=&size=` | 공개 | 목록. 비밀 질문은 작성자·관리자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
+| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&sort=latest\|views&page=&size=` | 공개 | 목록. 비밀 질문은 작성자·관리자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
 | GET | `/api/qna/{id}` | 공개 (비밀글은 작성자·관리자) | 상세 + `answers`. 비밀글을 타인이 열면 403, 없으면 404 |
 | POST | `/api/qna` | 🔒 | `{ title(1~100), content(1~3000), secret }` → 201 `{ qnaId }` |
 | PUT | `/api/qna/{id}` | 작성자, 답변 전 | 답변이 달렸으면 409 "답변이 달린 질문은 수정할 수 없어요." |
@@ -87,7 +87,7 @@
 | POST | `/api/qna/{id}/answers` | 관리자 | `{ content(1~3000) }` → 201 `{ answerId }`, 일반 회원은 403 |
 | PUT · DELETE | `/api/qna/answers/{answerId}` | 관리자 | |
 
-`QnaQuestion` : `qnaId, userId, userName, title, content, isSecret, hit, answerCount, status(WAITING\|ANSWERED), createdAt, updatedAt, answers[]` · `QnaAnswer` : `answerId, qnaId, userId, userName, content, createdAt, updatedAt`
+`QnaQuestion` : `qnaId, userId, userName, title, content, isSecret, hit, engagedHit, answerCount, status(WAITING\|ANSWERED), createdAt, updatedAt, answers[]` · `QnaAnswer` : `answerId, qnaId, userId, userName, content, createdAt, updatedAt`
 
 ## 공지사항 (F109)
 
@@ -102,7 +102,7 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
-| GET | `/api/plans/public?page=&size=` | 공개 | 공개 계획 목록 |
+| GET | `/api/plans/public?sort=latest\|views&page=&size=` | 공개 | 공개 계획 목록 (`hit` 포함) |
 | GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, items: [PlanItem], mine }` — 비공개 타인이면 403 |
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
@@ -116,13 +116,15 @@
 ```
 
 검증 : 제목 1~100자 · 도착일 ≥ 출발일 · 기간 ≤ 30일 · 장소 ≤ 100개 · `dayNo` ≤ 일수 · 존재하는 관광지 · `seq` 는 서버가 Day 별로 1부터 다시 매김.
+`Plan` 요약 : `planId, userId, userName, title, startDate, endDate, budget, memo, isPublic, hit, engagedHit, itemCount, totalCost, thumbnail, createdAt, updatedAt` · 상세를 열면 조회수를 센다(비공개 403 이면 안 셈)
+
 `PlanItem` : `itemId, planId, dayNo, seq, attractionNo, visitTime, cost, memo` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, sidoName`)
 
 ## 핫플레이스 (F105)
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/hotplaces?contentTypeId=&sidoCode=&sort=latest\|popular&page=&size=` | 공개 | 목록 (로그인하면 `liked` 포함) |
+| GET | `/api/hotplaces?contentTypeId=&sidoCode=&sort=latest\|popular\|views&page=&size=` | 공개 | 목록 (로그인하면 `liked` 포함, `popular` = 좋아요순, `views` = 많이 본 순, `hit` 포함) |
 | GET | `/api/hotplaces/{id}` | 공개 | 상세 |
 | GET | `/api/hotplaces/{id}/nearby?size=3` | 공개 | 근처 관광지 |
 | POST | `/api/hotplaces` | 🔒 | multipart : `image`(필수) + 폼 필드 `title, contentTypeId, visitDate, description, latitude, longitude, address` → 201 `{ hotplaceId }` |
@@ -148,6 +150,19 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }] }` |
 
 시도별 데이터를 5분 캐시. API 키(`DATA_GO_KR_KEY`)가 없거나 `ENJOYTRIP_MOCK=true` 면 `resources/sample/ev-sample.json` 샘플(`mock:true`).
+
+## 조회수 (2단계, 유튜브식 2단계 집계)
+
+| 무엇 | 언제 오르나 |
+|---|---|
+| `hit` (공개 조회수) | 게시판·공지·QnA·핫플·여행 계획 **상세 API 가 정상 응답할 때** 서버가 자동으로 센다. 403·404 면 안 셈 |
+| `engagedHit` (참여 조회수) | 프런트가 화면을 보이는 상태로 10초 이상 본 뒤 `POST /api/views/{target}/{id}/engaged` → 204. 최근 30분 안의 조회 기록 하나당 1회 |
+
+- `target` : `boards`, `notices`, `qna`, `hotplaces`, `plans` (그 밖은 404)
+- 같은 시청자(로그인 = 회원 ID, 비로그인 = 세션) + 같은 대상 + 같은 30분 구간(:00·:30 시작)은 1회 — `view_logs` UNIQUE + `INSERT IGNORE`
+- 세지 않는 요청 : User-Agent 없음 또는 봇·크롤러·스크립트(`bot`, `crawl`, `spider`, `curl`, `wget`, `python`, `java/` 등), `Sec-Purpose: prefetch`, **`X-No-View: 1`** (프런트가 홈 미리보기·수정 폼에서 붙임)
+- 작성자 본인 조회도 센다. 응답의 `hit` 는 이번 조회를 반영한 값
+- 많이 본 순(`sort=views`) = `engaged_hit DESC, hit DESC, id DESC`
 
 ## 관리자
 
