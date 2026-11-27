@@ -23,8 +23,6 @@ public interface NoticeMapper {
 
     int delete(int noticeId);
 
-    int increaseHit(int noticeId);
-
     /** 메인 화면 : 최근 공지 */
     List<Notice> selectRecent(@Param("size") int size);
 }

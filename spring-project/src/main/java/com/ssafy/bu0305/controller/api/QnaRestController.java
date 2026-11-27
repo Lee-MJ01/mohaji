@@ -1,8 +1,6 @@
 package com.ssafy.bu0305.controller.api;
 
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,15 +15,17 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.QnaAnswerForm;
 import com.ssafy.bu0305.model.dto.QnaForm;
 import com.ssafy.bu0305.model.dto.QnaQuestion;
 import com.ssafy.bu0305.model.dto.QnaSearch;
+import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.QnaService;
+import com.ssafy.bu0305.model.service.ViewCountService;
 
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -35,25 +35,22 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class QnaRestController {
 
-    private static final String VIEWED = "viewedQna";
-
     private final QnaService qnaService;
+    private final ViewCountService viewCountService;
 
     @GetMapping
     public PageResponse<QnaQuestion> list(@ModelAttribute QnaSearch cond, @LoginMember(required = false) Member login) {
         return qnaService.list(cond, login);
     }
 
-    /** 상세 : 같은 세션에서는 조회수를 한 번만 올린다 */
+    /** 상세 : 비밀 질문 권한을 통과한 경우에만 조회수를 센다 (같은 시청자 30분 1회, 봇 제외) */
     @GetMapping("/{id:\\d+}")
-    public QnaQuestion detail(@PathVariable int id, @LoginMember(required = false) Member login, HttpSession session) {
-        @SuppressWarnings("unchecked")
-        Set<Integer> viewed = (Set<Integer>) session.getAttribute(VIEWED);
-        if (viewed == null) {
-            viewed = new HashSet<>();
-            session.setAttribute(VIEWED, viewed);
+    public QnaQuestion detail(@PathVariable int id, @LoginMember(required = false) Member login, Viewer viewer) {
+        QnaQuestion q = qnaService.get(id, login);
+        if (viewCountService.countView(ViewTarget.QNA, id, viewer)) {
+            q.setHit(q.getHit() + 1);
         }
-        return qnaService.get(id, login, viewed.add(id));
+        return q;
     }
 
     @PostMapping

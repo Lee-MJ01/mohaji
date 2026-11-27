@@ -42,10 +42,6 @@
         DELETE FROM notices WHERE notice_id = #{noticeId}
     </delete>
 
-    <update id="increaseHit" parameterType="int">
-        UPDATE notices SET hit = hit + 1 WHERE notice_id = #{noticeId}
-    </update>
-
     <select id="selectRecent" resultType="Notice">
         SELECT n.notice_id, n.user_id, m.user_name, n.title, n.pinned, n.hit, n.created_at
         FROM notices n JOIN members m ON m.user_id = n.user_id

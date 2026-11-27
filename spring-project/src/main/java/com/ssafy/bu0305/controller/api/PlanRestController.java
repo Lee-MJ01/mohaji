@@ -16,13 +16,16 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.PlanService;
+import com.ssafy.bu0305.model.service.ViewCountService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 public class PlanRestController {
 
     private final PlanService planService;
+    private final ViewCountService viewCountService;
 
     @GetMapping("/me")
     public List<Plan> mine(@LoginMember Member login) {
@@ -42,13 +46,17 @@ public class PlanRestController {
 
     @GetMapping("/public")
     public PageResponse<Plan> publicPlans(@RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "12") int size) {
-        return planService.publicPlans(page, size);
+            @RequestParam(defaultValue = "12") int size, @RequestParam(defaultValue = "latest") String sort) {
+        return planService.publicPlans(page, size, sort);
     }
 
     @GetMapping("/{id:\\d+}")
-    public PlanDetail detail(@LoginMember(required = false) Member login, @PathVariable int id) {
-        return planService.get(id, login);
+    public PlanDetail detail(@LoginMember(required = false) Member login, @PathVariable int id, Viewer viewer) {
+        PlanDetail detail = planService.get(id, login); // 비공개 계획을 남이 열면 여기서 403 → 세지 않음
+        if (viewCountService.countView(ViewTarget.PLAN, id, viewer)) {
+            detail.getPlan().setHit(detail.getPlan().getHit() + 1);
+        }
+        return detail;
     }
 
     @PostMapping

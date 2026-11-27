@@ -15,6 +15,8 @@ public class QnaQuestion {
     private String content;
     private Boolean isSecret;
     private int hit;
+    /** 참여 조회수 (10초 이상 읽음) */
+    private int engagedHit;
     private int answerCount;
     private String status;
     private LocalDateTime createdAt;

@@ -10,7 +10,7 @@ public interface NoticeService {
 
     PageResponse<Notice> list(NoticeSearch cond);
 
-    Notice get(int noticeId, boolean countHit);
+    Notice get(int noticeId);
 
     int write(Member login, Notice notice);
 

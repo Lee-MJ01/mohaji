@@ -1,9 +1,7 @@
 package com.ssafy.bu0305.controller.api;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -18,14 +16,16 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Board;
 import com.ssafy.bu0305.model.dto.BoardSearch;
 import com.ssafy.bu0305.model.dto.Comment;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.BoardService;
+import com.ssafy.bu0305.model.service.ViewCountService;
 
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -35,25 +35,22 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BoardRestController {
 
-    private static final String VIEWED = "viewedBoards";
-
     private final BoardService boardService;
+    private final ViewCountService viewCountService;
 
     @GetMapping
     public PageResponse<Board> list(@ModelAttribute BoardSearch cond) {
         return boardService.list(cond);
     }
 
-    /** 상세 : 같은 세션에서는 조회수를 한 번만 올린다 */
+    /** 상세 : 조회수는 ViewCountService 규칙(같은 시청자 30분 1회, 봇 제외)으로 센다 */
     @GetMapping("/{id:\\d+}")
-    public Board detail(@PathVariable int id, HttpSession session) {
-        @SuppressWarnings("unchecked")
-        Set<Integer> viewed = (Set<Integer>) session.getAttribute(VIEWED);
-        if (viewed == null) {
-            viewed = new HashSet<>();
-            session.setAttribute(VIEWED, viewed);
+    public Board detail(@PathVariable int id, Viewer viewer) {
+        Board board = boardService.get(id);
+        if (viewCountService.countView(ViewTarget.BOARD, id, viewer)) {
+            board.setHit(board.getHit() + 1);
         }
-        return boardService.get(id, viewed.add(id));
+        return board;
     }
 
     @PostMapping

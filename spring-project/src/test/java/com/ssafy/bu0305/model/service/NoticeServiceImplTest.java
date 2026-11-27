@@ -69,6 +69,6 @@ class NoticeServiceImplTest {
     void 없는_공지는_404() {
         when(noticeMapper.selectById(9)).thenReturn(null);
 
-        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.get(9, false)).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.get(9)).getStatus());
     }
 }

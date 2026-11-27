@@ -17,6 +17,9 @@ public class Plan {
     private Integer budget;
     private String memo;
     private Boolean isPublic;
+    /** 공개 조회수 / 참여 조회수 */
+    private int hit;
+    private int engagedHit;
 
     // 목록용 요약 (조인·집계)
     private int itemCount;

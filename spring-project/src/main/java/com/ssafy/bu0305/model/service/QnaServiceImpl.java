@@ -55,14 +55,10 @@ public class QnaServiceImpl implements QnaService {
 
     @Override
     @Transactional
-    public QnaQuestion get(int qnaId, Member login, boolean countHit) {
+    public QnaQuestion get(int qnaId, Member login) {
         QnaQuestion q = find(qnaId);
         if (Boolean.TRUE.equals(q.getIsSecret()) && !canRead(q, login)) {
             throw ApiException.forbidden("비밀 질문은 작성자와 관리자만 볼 수 있어요.");
-        }
-        if (countHit) {
-            qnaMapper.increaseHit(qnaId);
-            q.setHit(q.getHit() + 1);
         }
         q.setAnswers(qnaMapper.findAnswers(qnaId));
         return q;

@@ -8,6 +8,8 @@ public class QnaSearch {
     private String key = "title";
     private String word;
     private String status;
+    /** latest(기본) / views(참여 조회 → 공개 조회 순) */
+    private String sort = "latest";
     private int page = 1;
     private int size = 10;
 

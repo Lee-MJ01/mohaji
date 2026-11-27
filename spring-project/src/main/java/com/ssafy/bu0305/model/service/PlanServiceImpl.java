@@ -40,11 +40,11 @@ public class PlanServiceImpl implements PlanService {
     }
 
     @Override
-    public PageResponse<Plan> publicPlans(int page, int size) {
+    public PageResponse<Plan> publicPlans(int page, int size, String sort) {
         int p = Math.max(page, 1);
         int s = Math.min(Math.max(size, 1), MAX_SIZE);
         int total = planMapper.countPublic();
-        List<Plan> items = total == 0 ? List.of() : planMapper.selectPublic((p - 1) * s, s);
+        List<Plan> items = total == 0 ? List.of() : planMapper.selectPublic((p - 1) * s, s, "views".equals(sort) ? "views" : "latest");
         return new PageResponse<>(items, total, p, s);
     }
 

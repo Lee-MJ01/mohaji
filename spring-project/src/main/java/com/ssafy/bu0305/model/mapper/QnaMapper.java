@@ -23,8 +23,6 @@ public interface QnaMapper {
 
     int delete(int qnaId);
 
-    int increaseHit(int qnaId);
-
     List<QnaAnswer> findAnswers(int qnaId);
 
     QnaAnswer findAnswerById(int answerId);

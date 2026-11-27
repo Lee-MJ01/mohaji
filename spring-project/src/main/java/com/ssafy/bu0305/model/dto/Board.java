@@ -22,6 +22,8 @@ public class Board {
     private String content;
 
     private int hit;
+    /** 참여 조회수 (10초 이상 읽음) */
+    private int engagedHit;
     private int commentCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -10,6 +10,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import com.ssafy.bu0305.auth.LoginMemberArgumentResolver;
+import com.ssafy.bu0305.auth.ViewerArgumentResolver;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,6 +30,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(new LoginMemberArgumentResolver());
+        resolvers.add(new ViewerArgumentResolver());
     }
 
     /** 업로드 사진 : 프로젝트 밖 폴더를 /uploads/** 로 노출 */

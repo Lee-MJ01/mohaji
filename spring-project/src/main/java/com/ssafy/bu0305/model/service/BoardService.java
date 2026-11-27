@@ -13,8 +13,8 @@ public interface BoardService {
 
     PageResponse<Board> list(BoardSearch cond);
 
-    /** 상세. countHit 이 true 면 조회수를 1 올린 뒤 조회 */
-    Board get(int boardId, boolean countHit);
+    /** 상세 (조회수는 ViewCountService 가 센다) */
+    Board get(int boardId);
 
     int write(Member login, Board board);
 

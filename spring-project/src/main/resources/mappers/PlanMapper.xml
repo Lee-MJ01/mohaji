@@ -5,6 +5,7 @@
     <!-- 목록 요약 컬럼 : 장소 수, 총 경비, 대표 사진(사진이 있는 첫 번째 장소) -->
     <sql id="summaryColumns">
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
+        p.hit, p.engaged_hit,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
         (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id) AS total_cost,
@@ -24,7 +25,10 @@
         SELECT <include refid="summaryColumns"/>
         FROM plans p JOIN members m ON m.user_id = p.user_id
         WHERE p.is_public = 1
-        ORDER BY p.plan_id DESC
+        <choose>
+            <when test="sort == 'views'">ORDER BY p.engaged_hit DESC, p.hit DESC, p.plan_id DESC</when>
+            <otherwise>ORDER BY p.plan_id DESC</otherwise>
+        </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
 

@@ -83,16 +83,15 @@ class QnaServiceImplTest {
     void 비밀글_상세는_타인에게_403() {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", true, 0));
 
-        ApiException e = assertThrows(ApiException.class, () -> service.get(1, member("other", "USER"), true));
+        ApiException e = assertThrows(ApiException.class, () -> service.get(1, member("other", "USER")));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
-        verify(qnaMapper, never()).increaseHit(1);
     }
 
     @Test
     void 비로그인도_비밀글_상세는_403() {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", true, 0));
 
-        ApiException e = assertThrows(ApiException.class, () -> service.get(1, null, false));
+        ApiException e = assertThrows(ApiException.class, () -> service.get(1, null));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
     }
 
@@ -101,10 +100,9 @@ class QnaServiceImplTest {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", true, 0));
         when(qnaMapper.findAnswers(1)).thenReturn(List.of());
 
-        QnaQuestion q = service.get(1, member("admin", "ADMIN"), true);
+        QnaQuestion q = service.get(1, member("admin", "ADMIN"));
 
         assertEquals("제목", q.getTitle());
-        verify(qnaMapper).increaseHit(1);
     }
 
     @Test
@@ -112,7 +110,7 @@ class QnaServiceImplTest {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", false, 0));
         when(qnaMapper.findAnswers(1)).thenReturn(List.of());
 
-        assertEquals("제목", service.get(1, null, false).getTitle());
+        assertEquals("제목", service.get(1, null).getTitle());
     }
 
     @Test
@@ -187,7 +185,7 @@ class QnaServiceImplTest {
     void 없는_질문은_404() {
         when(qnaMapper.findById(9)).thenReturn(null);
 
-        ApiException e = assertThrows(ApiException.class, () -> service.get(9, null, false));
+        ApiException e = assertThrows(ApiException.class, () -> service.get(9, null));
         assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
     }
 

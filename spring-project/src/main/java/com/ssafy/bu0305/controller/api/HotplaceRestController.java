@@ -19,13 +19,16 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Hotplace;
 import com.ssafy.bu0305.model.dto.HotplaceForm;
 import com.ssafy.bu0305.model.dto.HotplaceSearch;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.HotplaceService;
+import com.ssafy.bu0305.model.service.ViewCountService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 public class HotplaceRestController {
 
     private final HotplaceService hotplaceService;
+    private final ViewCountService viewCountService;
 
     @GetMapping
     public PageResponse<Hotplace> list(@ModelAttribute HotplaceSearch cond, @LoginMember(required = false) Member login) {
@@ -43,8 +47,12 @@ public class HotplaceRestController {
     }
 
     @GetMapping("/{id:\\d+}")
-    public Hotplace detail(@PathVariable int id, @LoginMember(required = false) Member login) {
-        return hotplaceService.get(id, login);
+    public Hotplace detail(@PathVariable int id, @LoginMember(required = false) Member login, Viewer viewer) {
+        Hotplace h = hotplaceService.get(id, login);
+        if (viewCountService.countView(ViewTarget.HOTPLACE, id, viewer)) {
+            h.setHit(h.getHit() + 1);
+        }
+        return h;
     }
 
     @GetMapping("/{id:\\d+}/nearby")

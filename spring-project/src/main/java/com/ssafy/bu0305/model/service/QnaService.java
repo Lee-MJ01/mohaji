@@ -12,8 +12,8 @@ public interface QnaService {
     /** 목록 : 비밀 질문은 본인·관리자 외에게 제목을 가린다 (login 은 null 가능) */
     PageResponse<QnaQuestion> list(QnaSearch cond, Member login);
 
-    /** 상세 : 비밀 질문은 작성자·관리자만 (그 외 403). countHit 가 true 면 조회수 +1 */
-    QnaQuestion get(int qnaId, Member login, boolean countHit);
+    /** 상세 : 비밀 질문은 작성자·관리자만 (그 외 403). 조회수는 ViewCountService 가 센다 */
+    QnaQuestion get(int qnaId, Member login);
 
     int write(Member login, QnaForm form);
 

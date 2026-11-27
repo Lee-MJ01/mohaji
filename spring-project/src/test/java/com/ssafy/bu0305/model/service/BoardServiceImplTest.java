@@ -90,7 +90,7 @@ class BoardServiceImplTest {
     void 없는_글은_404() {
         when(boardMapper.selectById(anyInt())).thenReturn(null);
 
-        ApiException e = assertThrows(ApiException.class, () -> service.get(99, false));
+        ApiException e = assertThrows(ApiException.class, () -> service.get(99));
         assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
         assertEquals(HttpStatus.NOT_FOUND,
                 assertThrows(ApiException.class, () -> service.remove(member("ssafy", "USER"), 99)).getStatus());

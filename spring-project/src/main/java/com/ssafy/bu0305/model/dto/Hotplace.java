@@ -24,6 +24,9 @@ public class Hotplace {
     private Integer sidoCode;
     private String sidoName;
     private int likeCount;
+    /** 공개 조회수 / 참여 조회수 */
+    private int hit;
+    private int engagedHit;
     /** 로그인 회원이 좋아요를 눌렀는지 (비로그인이면 false) */
     private boolean liked;
     private LocalDateTime createdAt;

@@ -38,10 +38,7 @@ public class NoticeServiceImpl implements NoticeService {
 
     @Override
     @Transactional
-    public Notice get(int noticeId, boolean countHit) {
-        if (countHit) {
-            noticeMapper.increaseHit(noticeId);
-        }
+    public Notice get(int noticeId) {
         Notice n = noticeMapper.selectById(noticeId);
         if (n == null) {
             throw ApiException.notFound("공지를 찾을 수 없어요.");

@@ -13,7 +13,8 @@ public interface PlanService {
 
     List<Plan> mine(Member login);
 
-    PageResponse<Plan> publicPlans(int page, int size);
+    /** sort : latest(기본) / views(참여 조회 → 공개 조회 순) */
+    PageResponse<Plan> publicPlans(int page, int size, String sort);
 
     /** 공개 계획이거나 내 계획(관리자 포함)만 볼 수 있다. login 은 null 가능 */
     PlanDetail get(int planId, Member login);

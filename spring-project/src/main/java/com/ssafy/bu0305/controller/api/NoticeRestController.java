@@ -1,8 +1,6 @@
 package com.ssafy.bu0305.controller.api;
 
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,13 +15,15 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.Notice;
 import com.ssafy.bu0305.model.dto.NoticeSearch;
 import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.NoticeService;
+import com.ssafy.bu0305.model.service.ViewCountService;
 
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -33,9 +33,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class NoticeRestController {
 
-    private static final String VIEWED = "viewedNotices";
-
     private final NoticeService noticeService;
+    private final ViewCountService viewCountService;
 
     /** 제목+본문 검색, 상단 고정 공지가 먼저 */
     @GetMapping
@@ -44,14 +43,12 @@ public class NoticeRestController {
     }
 
     @GetMapping("/{id:\\d+}")
-    public Notice detail(@PathVariable int id, HttpSession session) {
-        @SuppressWarnings("unchecked")
-        Set<Integer> viewed = (Set<Integer>) session.getAttribute(VIEWED);
-        if (viewed == null) {
-            viewed = new HashSet<>();
-            session.setAttribute(VIEWED, viewed);
+    public Notice detail(@PathVariable int id, Viewer viewer) {
+        Notice notice = noticeService.get(id);
+        if (viewCountService.countView(ViewTarget.NOTICE, id, viewer)) {
+            notice.setHit(notice.getHit() + 1);
         }
-        return noticeService.get(id, viewed.add(id));
+        return notice;
     }
 
     @PostMapping

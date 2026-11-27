@@ -45,10 +45,7 @@ public class BoardServiceImpl implements BoardService {
 
     @Override
     @Transactional
-    public Board get(int boardId, boolean countHit) {
-        if (countHit) {
-            boardMapper.increaseHit(boardId);
-        }
+    public Board get(int boardId) {
         Board board = boardMapper.selectById(boardId);
         if (board == null) {
             throw ApiException.notFound("게시글을 찾을 수 없어요.");

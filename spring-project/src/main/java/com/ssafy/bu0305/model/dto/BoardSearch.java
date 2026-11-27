@@ -7,6 +7,8 @@ import lombok.Data;
 public class BoardSearch {
     private SearchField field = SearchField.TITLE;
     private String keyword;
+    /** latest(기본) / views(참여 조회 → 공개 조회 순) */
+    private String sort = "latest";
     private int page = 1;
     private int size = 10;
 

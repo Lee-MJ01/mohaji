@@ -26,12 +26,15 @@
     </sql>
 
     <select id="search" parameterType="QnaSearch" resultType="QnaQuestion">
-        SELECT q.qna_id, q.user_id, m.user_name, q.title, q.is_secret, q.hit, q.created_at,
+        SELECT q.qna_id, q.user_id, m.user_name, q.title, q.is_secret, q.hit, q.engaged_hit, q.created_at,
                IFNULL(a.cnt, 0) AS answer_count,
                IF(IFNULL(a.cnt, 0) &gt; 0, 'ANSWERED', 'WAITING') AS status
         <include refid="from"/>
         <include refid="where"/>
-        ORDER BY q.qna_id DESC
+        <choose>
+            <when test="sort == 'views'">ORDER BY q.engaged_hit DESC, q.hit DESC, q.qna_id DESC</when>
+            <otherwise>ORDER BY q.qna_id DESC</otherwise>
+        </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
 
@@ -62,10 +65,6 @@
     <delete id="delete" parameterType="int">
         DELETE FROM qna_questions WHERE qna_id = #{qnaId}
     </delete>
-
-    <update id="increaseHit" parameterType="int">
-        UPDATE qna_questions SET hit = hit + 1 WHERE qna_id = #{qnaId}
-    </update>
 
     <select id="findAnswers" parameterType="int" resultType="QnaAnswer">
         SELECT a.answer_id, a.qna_id, a.user_id, m.user_name, a.content, a.created_at, a.updated_at

@@ -22,8 +22,6 @@ public interface BoardMapper {
 
     int delete(int boardId);
 
-    int increaseHit(int boardId);
-
     /** 마이페이지 : 내가 쓴 글 수 */
     int countByUser(String userId);
 }

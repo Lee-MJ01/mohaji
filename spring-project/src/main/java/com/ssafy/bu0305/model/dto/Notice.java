@@ -23,6 +23,8 @@ public class Notice {
 
     private Boolean pinned = false;
     private int hit;
+    /** 참여 조회수 (10초 이상 읽음) */
+    private int engagedHit;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

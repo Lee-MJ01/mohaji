@@ -13,7 +13,7 @@ public interface PlanMapper {
     /** 내 계획 요약 (장소 수·총 경비·대표 사진) */
     List<Plan> selectMine(String userId);
 
-    List<Plan> selectPublic(@Param("offset") int offset, @Param("size") int size);
+    List<Plan> selectPublic(@Param("offset") int offset, @Param("size") int size, @Param("sort") String sort);
 
     int countPublic();
 

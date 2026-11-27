@@ -5,7 +5,7 @@
     <sql id="baseColumns">
         h.hotplace_id, h.user_id, m.user_name, h.title, h.content_type_id, c.content_type_name, h.visit_date,
         h.description, h.image_path, h.original_name, h.latitude, h.longitude, h.address, h.sido_code, s.sido_name,
-        h.like_count, h.created_at
+        h.like_count, h.hit, h.engaged_hit, h.created_at
     </sql>
 
     <sql id="fromJoin">
@@ -22,7 +22,7 @@
         </where>
     </sql>
 
-    <!-- 정렬은 값(popular / 그 외)으로만 분기 : ${} 를 쓰지 않는다 -->
+    <!-- 정렬은 값(popular=좋아요 / views=참여 조회 → 공개 조회 / 그 외=최신)으로만 분기 : ${} 를 쓰지 않는다 -->
     <select id="selectList" parameterType="HotplaceSearch" resultType="Hotplace">
         SELECT <include refid="baseColumns"/>,
                <choose>
@@ -35,6 +35,7 @@
         <include refid="where"/>
         <choose>
             <when test="sort == 'popular'">ORDER BY h.like_count DESC, h.hotplace_id DESC</when>
+            <when test="sort == 'views'">ORDER BY h.engaged_hit DESC, h.hit DESC, h.hotplace_id DESC</when>
             <otherwise>ORDER BY h.hotplace_id DESC</otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}
