@@ -3,6 +3,8 @@ package com.ssafy.bu0305.ai.chat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -63,5 +65,26 @@ class DraftStoreTest {
         assertEquals(d, dbStore.find(d.draftId()).orElseThrow());
         assertTrue(dbStore.find("no-such-draft").isEmpty());
         assertEquals(List.of(d.draftId()), mapper.listDraftIds(conversationId));
+    }
+
+    @Test
+    void dbStore_roundTripsFullDraftWithDates() {
+        jdbc.update("INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain) "
+                + "VALUES ('aidraft_u2', '초안2', 'x', 'aidraft2', 'test.com')");
+        String conversationId = UUID.randomUUID().toString();
+        mapper.insertConversation(new AiConversation(conversationId, "aidraft_u2", "제목", null, null));
+        ItineraryDraft d = new ItineraryDraft(UUID.randomUUID().toString(), conversationId, "부산 2일",
+                new ItineraryDraft.Region(6, 2, "부산 해운대구"), LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21),
+                2, List.of("2명으로 가정했어요"), "AI",
+                List.of(new ItineraryDraft.Day(1, LocalDate.of(2026, 12, 20), new ItineraryDraft.Weather("맑음", "sun"),
+                        List.of(new ItineraryDraft.Item(1, 10, "해운대", "관광지", "10:00", 90, "바다",
+                                new ItineraryDraft.Alt(11, "아쿠아리움"))))),
+                List.of(new ItineraryDraft.Issue("AVOID", "송정", "공사",
+                        new ItineraryDraft.Source("NEWS", 5, "http://x", "뉴스"))),
+                List.of("확인 필요"), LocalDateTime.of(2026, 11, 30, 9, 0));
+
+        dbStore.save(d);
+
+        assertEquals(d, dbStore.find(d.draftId()).orElseThrow());
     }
 }
