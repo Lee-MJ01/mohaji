@@ -263,7 +263,7 @@ flowchart LR
       │  ├─ exception   ApiException, ApiExceptionHandler, UploadExceptionHandler, ExternalApiException
       │  ├─ external    EvChargerClient, NewsCrawler, TourPhotoClient
       │  ├─ model       dto · mapper(@Mapper) · service(인터페이스 + Impl)
-      │  ├─ ai          client · config · dto · planner · prompt · resource · tool  (12회차)
+      │  ├─ ai          agent · chat · client · config · dto · itinerary · planner · prompt · resource · tool  (12회차 + 6단계)
       │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
          ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 09
@@ -511,14 +511,14 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 | 모드 | 호출 순서를 정하는 쪽 | LLM 호출 | 키 |
 |---|---|---|---|
 | 단일 Tool | LLM (고른 Tool 클래스 1개만 노출) | 1 + Tool 라운드 | 필요 |
-| AI 자동(다중) | LLM (Tool 5개 전부 노출, 연쇄 호출) | 1 + Tool 라운드 | 필요 |
+| AI 자동(다중) | LLM (등록된 Tool 전부 노출 — 현재 9클래스·11메서드, 연쇄 호출) | 1 + Tool 라운드 | 필요 |
 | **플래너(서버 주도)** | 서버 `ToolPlanner` — 앞 결과(지역·좌표·번호)를 다음 Tool 입력으로 전달, LLM 은 의도 분석·답변에만 | 고정 2 | 없어도 동작 (규칙 분석 + 템플릿 답변) |
 
 | 구분 | 번호 | 내용 |
 |---|---|---|
 | 기본 | F1201 | Client / Tool / Service / Resource / Prompt / Config / Planner 역할 분리 |
 | 기본 | F1202 | Spring AI 연동, 벤더 비종속 (`springframework.ai.openai` import 0건, 키 없이 기동) |
-| 기본 | F1203 | 단일 Tool : 5클래스·7메서드가 기존 Service 에만 위임 |
+| 기본 | F1203 | 단일 Tool : 5클래스·7메서드가 기존 Service 에만 위임 (12회차 기준, 현재 9클래스·11메서드) |
 | 기본 | F1204 | 다중 Tool : 관광지 검색 → 좌표 → 날씨·충전소·주변 장소 연쇄, 회원 관심지역 → 검색 |
 | 기본 | F1205 | Tool 결과(JSON)만 근거로 답변, 근거 없으면 "알 수 없어요", 서버 주도 실행 |
 | 심화 | F1206 | Planner : 순서·의존성·불필요 호출 건너뜀(로그인 필요·장소 없음)·최대 호출 수 |
@@ -528,8 +528,8 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 
 | 명세 | 실제 |
 |---|---|
-| controller | `controller/api/AiRestController`, `ai/client/TravelAssistant` (Client 역할) |
-| tool | `ai/tool` (Tool 5클래스 + `ToolRegistry`) |
+| controller | `controller/api/AiRestController`, `controller/api/AiChatRestController` (6단계 대화·SSE), `ai/client/TravelAssistant` (Client 역할) |
+| tool | `ai/tool` (Tool 9클래스·11메서드 + `ToolRegistry`; 12회차 때는 5클래스) |
 | service · dao | 기존 `model/service` · `model/mapper` 그대로 재사용 |
 | config · prompt | `ai/config`, `ai/prompt` + `resources/prompts/*.st`, `application.properties` 의 `spring.ai.*` · `enjoytrip.ai.*` |
 | planner · resource | `ai/planner`, `ai/resource` (Tool 결과·실행 기록) |
