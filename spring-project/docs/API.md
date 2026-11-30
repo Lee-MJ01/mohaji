@@ -147,7 +147,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }] }` |
+| GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }], notice }` — 키가 있으면 시도별 마지막 실제 데이터를 바로 돌려주고 5분이 지났으면 뒤에서 새로 받음. 처음 받는 시도는 8초까지 기다리고, 늦거나 실패하면 샘플(`mock: true`) + `notice` 안내 |
 
 시도별 데이터를 5분 캐시. API 키(`DATA_GO_KR_KEY`)가 없거나 `ENJOYTRIP_MOCK=true` 면 `resources/sample/ev-sample.json` 샘플(`mock:true`).
 

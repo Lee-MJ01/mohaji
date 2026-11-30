@@ -65,6 +65,94 @@ class EvChargerServiceImplTest {
         assertEquals("경복궁 주변 공영주차장", res.stations().get(0).statNm());
     }
 
+    // ------------------------------------------------------------------ 실시간 (키 있음)
+
+    private EvChargerServiceImpl live(EvChargerClient c) {
+        EnjoyTripProperties props = new EnjoyTripProperties(
+                new EnjoyTripProperties.Api("", "key", false), new EnjoyTripProperties.Upload("./uploads"));
+        com.ssafy.bu0305.model.mapper.HotplaceMapper mapper = org.mockito.Mockito.mock(com.ssafy.bu0305.model.mapper.HotplaceMapper.class);
+        org.mockito.Mockito.when(mapper.nearestSido(org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble())).thenReturn(1);
+        EvChargerServiceImpl s = new EvChargerServiceImpl(c, props, mapper);
+        s.firstWaitMs = 300;
+        return s;
+    }
+
+    private EvChargerClient fakeClient(java.util.function.Supplier<List<RawCharger>> fetch) {
+        EvChargerClient c = org.mockito.Mockito.mock(EvChargerClient.class);
+        org.mockito.Mockito.when(c.loadSample()).thenReturn(sample);
+        org.mockito.Mockito.when(c.fetch(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> fetch.get());
+        return c;
+    }
+
+    /** 샘플에서 서울 충전기 하나만 남긴 "실제" 응답 흉내 */
+    private List<RawCharger> realOne() {
+        return sample.stream().filter(r -> "경복궁 주변 공영주차장".equals(r.statNm())).toList();
+    }
+
+    @Test
+    void 실시간_첫_조회가_제때_오면_실제_데이터() {
+        EvChargerResponse res = live(fakeClient(this::realOne)).stations(37.5775, 126.9769, 5);
+
+        assertFalse(res.mock());
+        assertEquals(1, res.stations().size());
+        assertEquals(null, res.notice());
+    }
+
+    @Test
+    void 실시간_첫_조회가_실패하면_샘플과_안내() {
+        EvChargerResponse res = live(fakeClient(() -> {
+            throw new com.ssafy.bu0305.exception.ExternalApiException("x");
+        })).stations(37.5775, 126.9769, 5);
+
+        assertTrue(res.mock());
+        assertFalse(res.stations().isEmpty());
+        assertEquals(EvChargerServiceImpl.FAILED_NOTICE, res.notice());
+    }
+
+    @Test
+    void 실시간_첫_조회가_늦으면_샘플을_보여_주고_다_받으면_다음부터_실제() throws Exception {
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        EvChargerServiceImpl s = live(fakeClient(() -> {
+            try {
+                gate.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return realOne();
+        }));
+
+        EvChargerResponse first = s.stations(37.5775, 126.9769, 5);
+        assertTrue(first.mock());
+        assertEquals(EvChargerServiceImpl.LOADING_NOTICE, first.notice());
+
+        gate.countDown();
+        s.refresh("11", "key").get(2, java.util.concurrent.TimeUnit.SECONDS); // 진행 중인 같은 요청을 기다린다
+        EvChargerResponse second = s.stations(37.5775, 126.9769, 5);
+        assertFalse(second.mock());
+        assertEquals(1, second.stations().size());
+    }
+
+    @Test
+    void 오래된_데이터는_바로_보여_주고_뒤에서_새로_받는다() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        EvChargerClient c = fakeClient(() -> {
+            calls.incrementAndGet();
+            return realOne();
+        });
+        EvChargerServiceImpl s = live(c);
+        s.stations(37.5775, 126.9769, 5);   // 1회 : 처음 받기
+        s.stations(37.5775, 126.9769, 5);   // 신선함 → 다시 안 받음
+        assertEquals(1, calls.get());
+
+        s.freshMs = 0;
+        Thread.sleep(5);
+        EvChargerResponse stale = s.stations(37.5775, 126.9769, 5); // 오래됨 → 바로 응답 + 뒤에서 받기
+        assertFalse(stale.mock());
+        s.refresh("11", "key").get(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(calls.get() >= 2);
+    }
+
     @Test
     void 반경은_1에서_20_사이로_보정된다() {
         EnjoyTripProperties props = new EnjoyTripProperties(

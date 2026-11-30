@@ -31,6 +31,7 @@ const sido = ref(initial);
 const onlyAvail = ref(false);
 const stations = ref(null);
 const mock = ref(false);
+const notice = ref('');
 const error = ref('');
 let center = CENTER[initial];
 let radius = 20;
@@ -59,6 +60,7 @@ async function load() {
     const res = await feedsApi.chargers({ lat: center[0], lng: center[1], radiusKm: radius });
     stations.value = res.stations;
     mock.value = !!res.mock;
+    notice.value = res.notice || '';
     map.whenReady(draw);
   } catch (e) {
     error.value = e.message;
@@ -101,6 +103,7 @@ onMounted(() => {
       <div>
         <h1 class="title"><span class="hand">가는 길에 충전 한 번</span>전기차 충전소</h1>
         <p>상태는 5분마다 새로 받아요 <span v-if="mock" class="tag plain">샘플 데이터</span></p>
+        <p v-if="notice" class="muted" style="font-size:13px">{{ notice }}</p>
       </div>
       <button class="btn" type="button" @click="locate">📍 내 위치</button>
     </div>
