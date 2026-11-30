@@ -15,7 +15,7 @@ public class SpaForwardController {
     @GetMapping({
             "/", "/attractions", "/attractions/**", "/plans", "/plans/**", "/hotplaces", "/hotplaces/**",
             "/boards", "/boards/**", "/notices", "/notices/**", "/qna", "/qna/**", "/news", "/chargers",
-            "/members/**", "/ai", "/403" })
+            "/members/**", "/ai" })
     public String spa() {
         return "forward:/index.html";
     }
