@@ -102,9 +102,9 @@ public class ChatStreamService {
         }
     }
 
-    /** 동시 대화 8개까지 실행, 32개까지 대기. 넘치면 요청을 거절한다 */
+    /** 스레드 8개로 동시 대화 8개를 실행하고, 32개까지 대기한다. 넘치면 요청을 거절한다 (대기열이 차기 전엔 core 를 넘어 늘지 않으므로 core = max) */
     private static ThreadPoolExecutor newPool() {
-        return new ThreadPoolExecutor(4, 8, 60, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), new PoolThreads(),
+        return new ThreadPoolExecutor(8, 8, 60, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), new PoolThreads(),
                 new ThreadPoolExecutor.AbortPolicy());
     }
 

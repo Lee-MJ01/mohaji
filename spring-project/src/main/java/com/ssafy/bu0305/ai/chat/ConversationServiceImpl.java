@@ -96,12 +96,30 @@ public class ConversationServiceImpl implements ConversationService {
                     .orElse(null);
             mapper.insertConversation(new AiConversation(guest.conversationId(), userId, title(first), null, null));
             for (String[] m : guest.messages()) {
-                mapper.insertMessage(new AiMessage(null, guest.conversationId(), m[0], m[1], null, null));
+                String linked = "ASSISTANT".equals(m[0]) ? draftIdIn(m[1], drafts) : null;
+                mapper.insertMessage(new AiMessage(null, guest.conversationId(), m[0], m[1], linked, null));
             }
             drafts.values().forEach(dbDrafts::save);
         }
         sessionChat.remove(session);
         session.removeAttribute(SessionDraftStore.ATTR);
+    }
+
+    private static final java.util.regex.Pattern DRAFT_TAG = java.util.regex.Pattern.compile("\\[초안 ([0-9a-fA-F-]{36})\\]");
+
+    /** 도우미 메시지 끝의 "[초안 id]" 가 이전할 초안 중 하나면 그 id, 아니면 null */
+    private static String draftIdIn(String text, Map<String, ItineraryDraft> drafts) {
+        if (text == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = DRAFT_TAG.matcher(text);
+        while (m.find()) {
+            String id = m.group(1);
+            if (drafts.values().stream().anyMatch(d -> id.equals(d.draftId()))) {
+                return id;
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

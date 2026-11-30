@@ -182,4 +182,23 @@ class ConversationServiceImplTest {
 
         assertEquals(0, service.list("aicv_u1").size());
     }
+
+    @Test
+    void migrateGuest_linksAssistantMessageToItsDraft() {
+        MockHttpSession session = new MockHttpSession();
+        String conversationId = sessionChat.conversationId(session);
+        ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conversationId);
+        new SessionDraftStore(session).save(draft);
+        String other = UUID.randomUUID().toString();
+        sessionChat.forSession(session).saveAll(conversationId, List.of(new UserMessage("부산 일정 짜줘요"),
+                new AssistantMessage("짰어요.\n\n[초안 " + draft.draftId() + "] 부산 12/20~12/21"),
+                new AssistantMessage("[초안 " + other + "] 없는 초안")));
+
+        service.migrateGuest(session, "aicv_u1");
+
+        List<AiMessage> messages = mapper.allMessages(conversationId);
+        assertEquals(draft.draftId(), messages.get(1).draftId());
+        assertNull(messages.get(2).draftId());
+        assertNull(messages.get(0).draftId());
+    }
 }

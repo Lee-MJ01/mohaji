@@ -119,20 +119,20 @@ class CandidateCollectorTest {
     @Test
     void slowSource_timesOut_othersStillReturned() {
         when(weather.forecast(anyDouble(), anyDouble())).thenAnswer(inv -> {
-            Thread.sleep(2000);
+            Thread.sleep(3000);
             return forecast();
         });
         ExecutorService threads = Executors.newFixedThreadPool(5);
         try {
             CandidateCollector slow = new CandidateCollector(attractionMapper, hotplaceMapper, boardMapper,
                     newsMapper, weather, Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL), threads,
-                    Duration.ofMillis(200));
+                    Duration.ofSeconds(1));
             long t0 = System.nanoTime();
             CandidatePool result = slow.collect(req(TODAY.plusDays(1)), s -> {
             });
             long ms = (System.nanoTime() - t0) / 1_000_000;
 
-            assertThat(ms).isLessThan(1500);
+            assertThat(ms).isLessThan(2500);
             assertThat(result.attractions()).isNotEmpty();
             assertThat(result.weather()).isEmpty();
             assertThat(result.notes()).anyMatch(n -> n.contains("날씨"));

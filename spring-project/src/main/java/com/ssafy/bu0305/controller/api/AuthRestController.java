@@ -17,10 +17,12 @@ import com.ssafy.bu0305.model.service.MemberService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 로그인 / 로그아웃 (F108) */
 @RestController
 @RequestMapping("/api/auth")
+@Slf4j
 @RequiredArgsConstructor
 public class AuthRestController {
 
@@ -39,7 +41,11 @@ public class AuthRestController {
         request.changeSessionId();
         session.setAttribute(SessionConst.LOGIN_MEMBER, member);
         // 로그인 전에 나눈 대화·일정 초안을 계정으로 옮긴다
-        conversationService.migrateGuest(session, member.getUserId());
+        try {
+            conversationService.migrateGuest(session, member.getUserId());
+        } catch (Exception e) {
+            log.warn("비회원 대화 이전에 실패했어요 (로그인은 그대로 진행): {}", e.getClass().getSimpleName());
+        }
         return member;
     }
 
