@@ -1,0 +1,128 @@
+package com.ssafy.bu0305.model.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.ssafy.bu0305.config.RouteProperties;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.exception.ExternalApiException;
+import com.ssafy.bu0305.external.KakaoRouteClient;
+import com.ssafy.bu0305.model.dto.RouteDtos.LegRequest;
+import com.ssafy.bu0305.model.dto.RouteDtos.LegsRequest;
+import com.ssafy.bu0305.model.dto.RouteDtos.LegsResponse;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeRequest;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeResult;
+import com.ssafy.bu0305.model.dto.RouteDtos.Point;
+import com.ssafy.bu0305.model.dto.RouteDtos.RouteLeg;
+import com.ssafy.bu0305.model.dto.RouteDtos.Stop;
+
+class RouteServiceImplTest {
+
+    // 서울시청 → 광화문 (약 0.9km), 서울시청 → 강남역 (약 8.8km)
+    private static final Point CITY_HALL = new Point(37.5663, 126.9779);
+    private static final Point GWANGHWAMUN = new Point(37.5759, 126.9769);
+    private static final Point GANGNAM = new Point(37.4979, 127.0276);
+
+    private final KakaoRouteClient kakao = mock(KakaoRouteClient.class);
+
+    private RouteServiceImpl service(String key) {
+        return new RouteServiceImpl(kakao, new RouteProperties(key));
+    }
+
+    private LegsRequest legs(LegRequest... l) {
+        return new LegsRequest(List.of(l));
+    }
+
+    private RouteLeg live(String mode, int min) {
+        return new RouteLeg(mode, min, 1000, null, List.of(), false);
+    }
+
+    @Test
+    void 키가_없으면_카카오를_부르지_않고_추정값() {
+        LegsResponse r = service("").legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR")));
+
+        assertFalse(r.live());
+        assertTrue(r.legs().get(0).estimated());
+        assertEquals(2, r.legs().get(0).path().size());
+        verifyNoInteractions(kakao);
+    }
+
+    @Test
+    void 키가_있으면_카카오_결과를_쓰고_같은_구간은_캐시() {
+        when(kakao.route(eq("CAR"), any(), any(), eq("k"))).thenReturn(live("CAR", 21));
+        RouteServiceImpl s = service("k");
+
+        LegsResponse r = s.legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR")));
+        s.legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR")));
+
+        assertTrue(r.live());
+        assertEquals(21, r.legs().get(0).minutes());
+        assertFalse(r.legs().get(0).estimated());
+        verify(kakao, times(1)).route(eq("CAR"), any(), any(), eq("k"));
+    }
+
+    @Test
+    void 가까운데_대중교통_경로가_없으면_도보로_다시_찾는다() {
+        when(kakao.route(eq("TRANSIT"), any(), any(), any())).thenReturn(null);
+        when(kakao.route(eq("WALK"), any(), any(), any())).thenReturn(live("WALK", 14));
+
+        RouteLeg r = service("k").legs(legs(new LegRequest(CITY_HALL, GWANGHWAMUN, "TRANSIT"))).legs().get(0);
+
+        assertEquals("WALK", r.mode());
+        assertEquals(14, r.minutes());
+    }
+
+    @Test
+    void 카카오_호출이_실패하면_추정값() {
+        when(kakao.route(any(), any(), any(), any())).thenThrow(new ExternalApiException("x"));
+
+        RouteLeg r = service("k").legs(legs(new LegRequest(CITY_HALL, GANGNAM, "TRANSIT"))).legs().get(0);
+
+        assertTrue(r.estimated());
+        assertEquals("TRANSIT", r.mode());
+    }
+
+    @Test
+    void 좌표나_수단이_잘못되면_400() {
+        RouteServiceImpl s = service("");
+        assertThrows(ApiException.class, () -> s.legs(legs(new LegRequest(new Point(0, 0), GANGNAM, "CAR"))));
+        assertThrows(ApiException.class, () -> s.legs(legs(new LegRequest(CITY_HALL, GANGNAM, "BIKE"))));
+    }
+
+    @Test
+    void 순서_최적화는_첫_장소를_고정하고_가까운_순서로() {
+        // 시청(시작) → 강남 → 광화문 을 시청 → 광화문 → 강남 으로
+        List<Stop> stops = List.of(stop(CITY_HALL, false, null), stop(GANGNAM, false, null), stop(GWANGHWAMUN, false, null));
+
+        OptimizeResult r = service("").optimize(new OptimizeRequest("CAR", true, stops));
+
+        assertEquals(List.of(0, 2, 1), r.order());
+        assertTrue(r.afterMin() < r.beforeMin());
+        assertTrue(r.exact());
+    }
+
+    @Test
+    void 방문_시각이_있으면_시각_순서를_지킨다() {
+        // 강남 09:00, 광화문 15:00 이면 가까운 광화문이 먼저일 수 없다
+        List<Stop> stops = List.of(stop(CITY_HALL, false, null), stop(GANGNAM, false, "09:00"), stop(GWANGHWAMUN, false, "15:00:00"));
+
+        assertEquals(List.of(0, 1, 2), service("").optimize(new OptimizeRequest("CAR", true, stops)).order());
+    }
+
+    private Stop stop(Point p, boolean pinned, String time) {
+        return new Stop(p.lat(), p.lng(), pinned, time);
+    }
+}
