@@ -77,6 +77,40 @@ class SimpleComposerTest {
     }
 
     @Test
+    void province_restaurantsAlsoFromDaysGugun() {
+        List<Candidate> cands = new ArrayList<>(sample(8, 0));
+        // 구군 2 식당이 관광지 바로 옆, 구군 1 식당은 멀리 : 구군 1 날에는 구군 1 식당만 써야 한다
+        cands.add(new Candidate(600, "다른구식당", 39, 35.0005, 129.0, 2, "a", 10));
+        cands.add(new Candidate(601, "다른구식당2", 39, 35.0006, 129.0, 2, "a", 10));
+        cands.add(new Candidate(602, "같은구식당", 39, 35.3, 129.0, 1, "a", 10));
+        List<ItineraryDraft.Day> days = composer.compose(req(Kind.PROVINCE, 1), pool(cands));
+
+        Map<Integer, Integer> gugunByNo = new HashMap<>();
+        cands.forEach(c -> gugunByNo.put(c.attractionNo(), c.gugunCode()));
+        List<ItineraryDraft.Item> meals = days.get(0).items().stream().filter(i -> i.contentType().equals("음식점"))
+                .toList();
+        assertThat(meals).extracting(ItineraryDraft.Item::attractionNo).containsExactly(602);
+        assertThat(meals.stream().map(i -> gugunByNo.get(i.attractionNo())).distinct()).containsExactly(1);
+    }
+
+    @Test
+    void picksThreeNearestToSeed_notGreedyChain() {
+        // 시드 S(35.0). 북쪽 A(+0.10) B(+0.20), 남쪽 C(-0.15) E(-0.18), 멀리 D(-0.50)
+        // 시드와 가까운 3개 = A, C, E / 연쇄(A 다음 B) 방식이면 A, B, C
+        List<Candidate> cands = List.of(
+                new Candidate(1, "S", 12, 35.0, 129.0, 1, "a", 100),
+                new Candidate(2, "A", 12, 35.10, 129.0, 1, "a", 50),
+                new Candidate(3, "B", 12, 35.20, 129.0, 1, "a", 40),
+                new Candidate(4, "C", 12, 34.85, 129.0, 1, "a", 30),
+                new Candidate(5, "E", 12, 34.82, 129.0, 1, "a", 20),
+                new Candidate(6, "D", 12, 34.50, 129.0, 1, "a", 10));
+        List<ItineraryDraft.Day> days = composer.compose(req(Kind.GUGUN, 1), pool(cands));
+
+        assertThat(days.get(0).items()).extracting(ItineraryDraft.Item::attractionNo)
+                .containsExactlyInAnyOrder(1, 2, 4, 5);
+    }
+
+    @Test
     void fewCandidates_returnsShorterDays() {
         List<ItineraryDraft.Day> days = composer.compose(req(Kind.GUGUN, 3), pool(sample(5, 1)));
 

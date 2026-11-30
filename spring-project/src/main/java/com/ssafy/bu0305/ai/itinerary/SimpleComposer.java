@@ -33,24 +33,20 @@ public class SimpleComposer {
             Candidate seed = attractions.remove(0);
             List<Candidate> picked = new ArrayList<>();
             picked.add(seed);
-            Candidate cur = seed;
-            while (picked.size() < PER_DAY) {
-                Candidate from = cur;
-                Candidate next = attractions.stream()
-                        .filter(c -> !province || Objects.equals(c.gugunCode(), seed.gugunCode()))
-                        .min(Comparator.comparingDouble(c -> dist(from, c))).orElse(null);
-                if (next == null) {
-                    break;
-                }
-                attractions.remove(next);
-                picked.add(next);
-                cur = next;
-            }
-            Candidate lunch = nearest(restaurants, picked);
+            attractions.stream()
+                    .filter(c -> !province || Objects.equals(c.gugunCode(), seed.gugunCode()))
+                    .sorted(Comparator.comparingDouble(c -> dist(seed, c))).limit(PER_DAY - 1)
+                    .forEach(picked::add);
+            attractions.removeAll(picked);
+            List<Candidate> meals = province
+                    ? restaurants.stream().filter(r -> Objects.equals(r.gugunCode(), seed.gugunCode())).toList()
+                    : restaurants;
+            Candidate lunch = nearest(meals, picked);
             if (lunch != null) {
                 restaurants.remove(lunch);
+                meals = meals.stream().filter(r -> r != lunch).toList();
             }
-            Candidate dinner = nearest(restaurants, picked);
+            Candidate dinner = nearest(meals, picked);
             if (dinner != null) {
                 restaurants.remove(dinner);
             }

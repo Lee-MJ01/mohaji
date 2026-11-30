@@ -78,16 +78,27 @@ class ItineraryComposerTest {
 
     @Test
     void promptContainsOnlyCandidateIds() {
+        // 기존 일정(base)에는 후보 밖 번호 7777 이 있다 : 프롬프트 어딘가에는 나오지만 후보 줄에는 없어야 한다
+        ItineraryDraft base = new ItineraryDraft("d1", "c1", "t", null, START, START, 2, List.of(), "AI",
+                List.of(new ItineraryDraft.Day(1, START, null, List.of(new ItineraryDraft.Item(1, 7777, "외부장소",
+                        "관광지", "10:00", 90, "r", null)))),
+                List.of(), List.of(), LocalDateTime.now());
         ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
-        composer(model).compose(REQ, pool(Map.of()), List.of(), null, null);
+        composer(model).compose(REQ, pool(Map.of()), List.of(), base, null);
 
         ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
         verify(model).call(cap.capture());
         String text = cap.getValue().getContents();
 
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (String line : text.split("\n")) {
+            if (line.matches("\\d+\\|[^|]*\\|[^|]*\\|[^|]*")) {
+                ids.add(line.substring(0, line.indexOf('|')));
+            }
+        }
+        assertThat(ids).containsExactlyInAnyOrder("1001", "1002", "1003");
         assertThat(text).contains("1001|해운대|관광지|1", "1002|감천마을|관광지|2", "1003|돼지국밥집|음식점|1");
-        assertThat(text).doesNotContain("999999");
-        assertThat(text).contains("날씨 정보 없음");
+        assertThat(text).contains("7777").contains("날씨 정보 없음");
     }
 
     @Test
