@@ -3,19 +3,23 @@
 <mapper namespace="com.ssafy.bu0305.model.mapper.PlanItemMapper">
 
     <select id="selectByPlan" parameterType="int" resultType="PlanItem">
-        SELECT i.item_id, i.plan_id, i.day_no, i.seq, i.attraction_no, i.visit_time, i.cost, i.memo,
-               a.title, a.first_image1, a.latitude, a.longitude, a.content_type_id, s.sido_name
+        SELECT i.item_id, i.plan_id, i.region_id, i.day_no, i.seq, i.attraction_no, i.visit_time, i.stay_minutes, i.cost, i.memo,
+               i.pinned, i.leg_mode,
+               a.title, a.first_image1, a.latitude, a.longitude, a.content_type_id, a.area_code, a.si_gun_gu_code,
+               s.sido_name, g.gugun_name
         FROM plan_items i
         JOIN attractions a ON a.no = i.attraction_no
         LEFT JOIN sidos s ON s.sido_code = a.area_code
+        LEFT JOIN guguns g ON g.sido_code = a.area_code AND g.gugun_code = a.si_gun_gu_code
         WHERE i.plan_id = #{planId}
         ORDER BY i.day_no, i.seq
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
+        INSERT INTO plan_items (plan_id, region_id, day_no, seq, attraction_no, visit_time, stay_minutes, cost, memo, pinned, leg_mode) VALUES
         <foreach collection="items" item="it" separator=",">
-            (#{planId}, #{it.dayNo}, #{it.seq}, #{it.attractionNo}, #{it.visitTime}, #{it.cost}, #{it.memo})
+            (#{planId}, #{it.regionId}, #{it.dayNo}, #{it.seq}, #{it.attractionNo}, #{it.visitTime}, #{it.stayMinutes}, #{it.cost}, #{it.memo},
+             #{it.pinned}, #{it.legMode})
         </foreach>
     </insert>
 
@@ -32,8 +36,13 @@
         WHERE plan_id = #{planId} AND day_no = #{dayNo} AND attraction_no = #{attractionNo}
     </select>
 
-    <select id="countExisting" resultType="int">
-        SELECT COUNT(*) FROM attractions WHERE no IN
+    <!-- 지역 블록 검증용 : 관광지의 시도·구군 코드와 이름 -->
+    <select id="selectAreas" resultType="Attraction">
+        SELECT a.no, a.area_code, a.si_gun_gu_code, s.sido_name, g.gugun_name
+        FROM attractions a
+        LEFT JOIN sidos s ON s.sido_code = a.area_code
+        LEFT JOIN guguns g ON g.sido_code = a.area_code AND g.gugun_code = a.si_gun_gu_code
+        WHERE a.no IN
         <foreach collection="nos" item="n" open="(" separator="," close=")">#{n}</foreach>
     </select>
 </mapper>

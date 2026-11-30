@@ -33,7 +33,25 @@ public class PlanRequest {
 
     private Boolean isPublic = false;
 
+    /** 기본 이동 수단 CAR, TRANSIT, WALK (없으면 TRANSIT) */
+    private String defaultMode;
+
+    private Boolean autoWalk = true;
+
+    /** 하루 일정 시작 시각 "HH:mm" (없으면 09:00) */
+    private java.time.LocalTime dayStart;
+
+    /** 지역 블록 (Day·순서대로). 비어 있으면 서버가 같은 Day 안 연속한 같은 지역 장소를 묶는다 */
+    @Valid
+    @Size(max = 60, message = "지역 블록은 60개까지 만들 수 있어요.")
+    private List<PlanRegion> regions = new ArrayList<>();
+
     @Valid
     @Size(max = 100, message = "장소는 100개까지 담을 수 있어요.")
     private List<PlanItem> items = new ArrayList<>();
+
+    /** 지역 블록 사이 교통편 (toRegionIdx = 도착 블록 위치) */
+    @Valid
+    @Size(max = 60, message = "교통편은 60개까지예요.")
+    private List<PlanTransit> transits = new ArrayList<>();
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.PlanTransitMapper">
+
+    <select id="selectByPlan" parameterType="int" resultType="PlanTransit">
+        SELECT transit_id, plan_id, to_region_id, mode, from_key, to_key, from_id, from_name, to_id, to_name,
+               carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng
+        FROM plan_transits
+        WHERE plan_id = #{planId}
+        ORDER BY transit_id
+    </select>
+
+    <insert id="insertBatch">
+        INSERT INTO plan_transits (plan_id, to_region_id, mode, from_key, to_key, from_id, from_name, to_id, to_name,
+                                   carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng) VALUES
+        <foreach collection="transits" item="t" separator=",">
+            (#{planId}, #{t.toRegionId}, #{t.mode}, #{t.fromKey}, #{t.toKey}, #{t.fromId}, #{t.fromName}, #{t.toId}, #{t.toName},
+             #{t.carrier}, #{t.vehicleNo}, #{t.depTime}, #{t.arrTime}, #{t.minutes}, #{t.fare},
+             #{t.fromLat}, #{t.fromLng}, #{t.toLat}, #{t.toLng})
+        </foreach>
+    </insert>
+
+    <delete id="deleteByPlan" parameterType="int">
+        DELETE FROM plan_transits WHERE plan_id = #{planId}
+    </delete>
+</mapper>

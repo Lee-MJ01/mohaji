@@ -2,6 +2,8 @@ package com.ssafy.bu0305.model.dto;
 
 import java.time.LocalTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import lombok.Data;
 
 /** 여행 계획의 장소 한 곳 (Day 별 순서 seq) */
@@ -9,18 +11,32 @@ import lombok.Data;
 public class PlanItem {
     private Integer itemId;
     private Integer planId;
+    /** DB 지역 블록 번호 (응답에는 regionIdx 로 대신 알려 준다) */
+    @JsonIgnore
+    private Integer regionId;
+    /** 요청·응답의 regions 배열 위치 */
+    private Integer regionIdx;
     private int dayNo;
     private int seq;
     private int attractionNo;
     private LocalTime visitTime;
+    /** 머무는 시간(분), null = 장소 유형별 기본값 (화면에서 계산) */
+    private Integer stayMinutes;
     private Integer cost;
     private String memo;
+    /** 순서 최적화 때 제자리 고정 */
+    private boolean pinned;
+    /** 앞 장소 → 이 장소 이동 수단, null = 블록 상속 */
+    private String legMode;
 
-    // 조인 컬럼 (attractions + sidos)
+    // 조인 컬럼 (attractions + sidos + guguns)
     private String title;
     private String firstImage1;
     private Double latitude;
     private Double longitude;
     private Integer contentTypeId;
     private String sidoName;
+    private String gugunName;
+    private Integer areaCode;
+    private Integer siGunGuCode;
 }

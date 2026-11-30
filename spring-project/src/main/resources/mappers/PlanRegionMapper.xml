@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.PlanRegionMapper">
+
+    <select id="selectByPlan" parameterType="int" resultType="PlanRegion">
+        SELECT r.region_id, r.plan_id, r.day_no, r.seq, r.sido_code, r.gugun_code, r.mode,
+               COALESCE(g.gugun_name, s.sido_name, '지역 미상') AS name
+        FROM plan_regions r
+        LEFT JOIN sidos s ON s.sido_code = r.sido_code
+        LEFT JOIN guguns g ON g.sido_code = r.sido_code AND g.gugun_code = r.gugun_code
+        WHERE r.plan_id = #{planId}
+        ORDER BY r.day_no, r.seq
+    </select>
+
+    <insert id="insert" parameterType="PlanRegion" useGeneratedKeys="true" keyProperty="regionId">
+        INSERT INTO plan_regions (plan_id, day_no, seq, sido_code, gugun_code, mode)
+        VALUES (#{planId}, #{dayNo}, #{seq}, #{sidoCode}, #{gugunCode}, #{mode})
+    </insert>
+
+    <delete id="deleteByPlan" parameterType="int">
+        DELETE FROM plan_regions WHERE plan_id = #{planId}
+    </delete>
+</mapper>

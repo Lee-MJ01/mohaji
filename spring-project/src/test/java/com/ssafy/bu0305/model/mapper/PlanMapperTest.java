@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanItem;
+import com.ssafy.bu0305.model.dto.PlanRegion;
 
 /** 로컬 DB 필요 (테스트 후 롤백) : 배치 저장 후 Day·순서대로 조회되는지 */
 @SpringBootTest(properties = "enjoytrip.news.auto-crawl=false")
@@ -23,6 +24,10 @@ class PlanMapperTest {
     PlanMapper planMapper;
     @Autowired
     PlanItemMapper planItemMapper;
+    @Autowired
+    PlanRegionMapper regionMapper;
+    @Autowired
+    PlanTransitMapper transitMapper;
 
     @Test
     void insertBatch_후_selectByPlan은_Day와_순서대로_돌려준다() {
@@ -46,8 +51,73 @@ class PlanMapperTest {
         assertEquals(List.of(c, b, a), saved.stream().map(PlanItem::getAttractionNo).toList());
         assertEquals(1, planItemMapper.maxSeq(plan.getPlanId(), 2));
         assertEquals(0, planItemMapper.maxSeq(plan.getPlanId(), 5));
-        assertEquals(3, planItemMapper.countExisting(List.of(a, b, c)));
+        assertEquals(3, planItemMapper.selectAreas(List.of(a, b, c)).size());
         assertEquals(3, planMapper.selectById(plan.getPlanId()).getItemCount());
+    }
+
+    @Test
+    void 지역_블록을_저장하면_장소가_regionId로_이어지고_이름이_조인된다() {
+        Plan plan = new Plan();
+        plan.setUserId("ssafy");
+        plan.setTitle("블록 테스트");
+        plan.setStartDate(LocalDate.of(2026, 12, 20));
+        plan.setEndDate(LocalDate.of(2026, 12, 20));
+        plan.setIsPublic(false);
+        planMapper.insert(plan); // defaultMode·autoWalk 가 null 이어도 기본값으로 들어간다
+        assertEquals("TRANSIT", planMapper.selectById(plan.getPlanId()).getDefaultMode());
+
+        int no = planItemMapper.selectByPlan(1).get(0).getAttractionNo();
+        var area = planItemMapper.selectAreas(List.of(no)).get(0);
+        var key = com.ssafy.bu0305.model.dto.RegionKey.of(area.getAreaCode(), area.getSiGunGuCode());
+        PlanRegion r = new PlanRegion();
+        r.setPlanId(plan.getPlanId());
+        r.setDayNo(1);
+        r.setSeq(1);
+        r.setSidoCode(key.sidoCode());
+        r.setGugunCode(key.gugunCode());
+        r.setMode("WALK");
+        regionMapper.insert(r);
+
+        PlanItem it = item(1, 1, no);
+        it.setRegionId(r.getRegionId());
+        it.setPinned(true);
+        it.setLegMode("CAR");
+        it.setStayMinutes(45);
+        planItemMapper.insertBatch(plan.getPlanId(), List.of(it));
+
+        List<PlanRegion> regions = regionMapper.selectByPlan(plan.getPlanId());
+        assertEquals(1, regions.size());
+        assertEquals("WALK", regions.get(0).getMode());
+        assertEquals(com.ssafy.bu0305.model.dto.RegionKey.name(area.getAreaCode(), area.getSidoName(), area.getGugunName()),
+                regions.get(0).getName());
+        PlanItem saved = planItemMapper.selectByPlan(plan.getPlanId()).get(0);
+        assertEquals(r.getRegionId(), saved.getRegionId());
+        assertEquals(true, saved.isPinned());
+        assertEquals("CAR", saved.getLegMode());
+        assertEquals(45, saved.getStayMinutes());
+        assertEquals(area.getAreaCode(), saved.getAreaCode());
+
+        // 교통편 : 도착 블록에 붙고, 요금은 목록 요약 총 경비에 더해진다
+        com.ssafy.bu0305.model.dto.PlanTransit t = new com.ssafy.bu0305.model.dto.PlanTransit();
+        t.setToRegionId(r.getRegionId());
+        t.setMode("TRAIN");
+        t.setFromName("서울");
+        t.setToName("부산");
+        t.setDepTime(java.time.LocalDateTime.of(2026, 12, 20, 9, 0));
+        t.setFare(59800);
+        t.setFromLat(37.554);
+        t.setFromLng(126.970);
+        transitMapper.insertBatch(plan.getPlanId(), List.of(t));
+        var savedT = transitMapper.selectByPlan(plan.getPlanId());
+        assertEquals("TRAIN", savedT.get(0).getMode());
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 20, 9, 0), savedT.get(0).getDepTime());
+        assertEquals(59800, planMapper.selectById(plan.getPlanId()).getTotalCost());
+        assertEquals(37.554, savedT.get(0).getFromLat());
+        assertEquals(java.time.LocalTime.of(9, 0), planMapper.selectById(plan.getPlanId()).getDayStart()); // 기본 09:00
+
+        regionMapper.deleteByPlan(plan.getPlanId()); // 블록을 지우면 장소·교통편도 함께 (ON DELETE CASCADE)
+        assertEquals(0, planItemMapper.selectByPlan(plan.getPlanId()).size());
+        assertEquals(0, transitMapper.selectByPlan(plan.getPlanId()).size());
     }
 
     private PlanItem item(int day, int seq, int no) {

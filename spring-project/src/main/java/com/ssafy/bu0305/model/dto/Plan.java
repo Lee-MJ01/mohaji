@@ -2,6 +2,7 @@ package com.ssafy.bu0305.model.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import lombok.Data;
 
@@ -17,6 +18,11 @@ public class Plan {
     private Integer budget;
     private String memo;
     private Boolean isPublic;
+    /** 기본 이동 수단 (TravelMode) · 가까운 구간은 도보 */
+    private String defaultMode;
+    private Boolean autoWalk;
+    /** 하루 일정 시작 시각 (기본 09:00) */
+    private LocalTime dayStart;
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;
