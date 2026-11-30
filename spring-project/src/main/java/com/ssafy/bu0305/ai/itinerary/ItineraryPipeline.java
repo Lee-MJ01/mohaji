@@ -1,0 +1,131 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.stereotype.Component;
+
+import com.ssafy.bu0305.ai.chat.DraftStore;
+import com.ssafy.bu0305.ai.itinerary.DraftValidator.Validation;
+import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
+
+import lombok.RequiredArgsConstructor;
+
+/** 요청 정리 → 자료 수집 → 이슈 판단 → 일정 작성 → 검증 → 저장 */
+@Component
+@RequiredArgsConstructor
+public class ItineraryPipeline {
+
+    public sealed interface PipelineResult
+            permits PipelineResult.Done, PipelineResult.NeedDate, PipelineResult.Rejected {
+
+        record Done(ItineraryDraft draft) implements PipelineResult {
+        }
+
+        record NeedDate() implements PipelineResult {
+        }
+
+        record Rejected(String message) implements PipelineResult {
+        }
+    }
+
+    private static final int MIN_PER_DAY = 3;
+
+    private final RequestNormalizer normalizer;
+    private final CandidateCollector collector;
+    private final IssueJudge judge;
+    private final ItineraryComposer composer;
+    private final SimpleComposer simpleComposer;
+    private final DraftValidator validator;
+    private final Clock clock;
+
+    public PipelineResult run(ItineraryRequest request, String conversationId, DraftStore store,
+            StepListener steps) {
+        NormalizeResult normalized = normalizer.normalize(request);
+        if (normalized instanceof NormalizeResult.NeedDate) {
+            return new PipelineResult.NeedDate();
+        }
+        if (normalized instanceof NormalizeResult.Rejected rejected) {
+            return new PipelineResult.Rejected(rejected.message());
+        }
+        NormalizedRequest req = ((NormalizeResult.Ok) normalized).request();
+        int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
+        String title = req.region().name() + (dayCount == 1 ? " 당일치기" : " " + (dayCount - 1) + "박 " + dayCount + "일");
+        steps.step(title + "로 정리했어요");
+
+        CandidatePool pool = collector.collect(req, steps);
+
+        List<JudgedIssue> judged;
+        try {
+            judged = judge.judge(req, pool);
+        } catch (AiStepException e) {
+            judged = List.of();
+        }
+        steps.step("통제·행사 소식을 확인했어요");
+
+        ItineraryDraft base = req.baseDraftId() == null ? null : store.find(req.baseDraftId()).orElse(null);
+        steps.step("동선을 짜고 있어요");
+        List<String> own = new ArrayList<>();
+        boolean simple = false;
+        List<ItineraryDraft.Day> days;
+        try {
+            days = composer.compose(req, pool, judged, base, null);
+        } catch (AiStepException e) {
+            simple = true;
+            days = simpleComposer.compose(req, pool);
+            own.add("간단 모드로 만들었어요");
+        }
+        Validation v = validator.validate(days, judged, pool, req.region());
+
+        if (v.overLimitDay() != null && !simple) {
+            int n = v.overLimitDay();
+            String reason = n + "일차 이동이 " + km(v, n, pool) + "km로 길어요";
+            try {
+                List<ItineraryDraft.Day> retried = composer.compose(req, pool, judged, base, reason);
+                v = validator.validate(retried, judged, pool, req.region());
+            } catch (AiStepException e) {
+                // 첫 결과를 그대로 쓴다
+            }
+        }
+        if (v.overLimitDay() != null) {
+            own.add(v.overLimitDay() + "일차 이동이 길어요");
+        }
+        steps.step("일정을 점검했어요");
+
+        boolean few = v.days().size() < dayCount || v.days().stream().anyMatch(d -> d.items().size() < MIN_PER_DAY);
+        if (few) {
+            own.add("후보가 적어 일정이 짧아요");
+        }
+
+        Set<String> warnings = new LinkedHashSet<>();
+        if (pool.notes() != null) {
+            warnings.addAll(pool.notes());
+        }
+        warnings.addAll(own);
+
+        List<ItineraryDraft.Day> filled = new ArrayList<>();
+        for (ItineraryDraft.Day d : v.days()) {
+            ItineraryDraft.Weather w = pool.weather() == null ? null : pool.weather().get(d.date());
+            filled.add(new ItineraryDraft.Day(d.dayNo(), d.date(), w, d.items()));
+        }
+
+        RegionScope s = req.region();
+        ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conversationId, title,
+                new ItineraryDraft.Region(s.sidoCode(), s.gugunCode(), s.name()), req.start(), req.end(),
+                req.people(), req.assumptions() == null ? List.of() : req.assumptions(), simple ? "SIMPLE" : "AI",
+                filled, v.issues(), new ArrayList<>(warnings), LocalDateTime.now(clock));
+        store.save(draft);
+        return new PipelineResult.Done(draft);
+    }
+
+    private long km(Validation v, int dayNo, CandidatePool pool) {
+        return v.days().stream().filter(d -> d.dayNo() == dayNo).findFirst()
+                .map(d -> Math.round(validator.dayKm(d, pool))).orElse(0L);
+    }
+}
