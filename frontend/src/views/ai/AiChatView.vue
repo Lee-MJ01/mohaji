@@ -44,7 +44,15 @@ async function loadConversations() {
 }
 
 onMounted(loadConversations);
-watch(() => auth.isLoggedIn, loadConversations);
+watch(() => auth.isLoggedIn, (on) => {
+  loadConversations();
+  if (!on) { // 로그아웃하면 이전 사용자의 대화를 화면에서 치운다
+    controller?.abort();
+    sending.value = false;
+    conversationId.value = '';
+    turns.value = [];
+  }
+});
 onBeforeUnmount(() => controller?.abort());
 
 function newConversation() {
@@ -63,7 +71,7 @@ async function selectConversation(id) {
     turns.value = (detail.messages || []).map((m) => {
       if (m.role === 'user') return { role: 'user', text: m.content };
       const draft = (m.draftId && drafts.get(m.draftId)) || null;
-      return { role: 'assistant', text: draft ? m.content.replace(DRAFT_TAIL, '') : m.content, steps: [], draft, running: false };
+      return { role: 'assistant', text: m.content.replace(DRAFT_TAIL, ''), steps: [], draft, running: false };
     });
     await scrollToEnd();
   } catch (e) {

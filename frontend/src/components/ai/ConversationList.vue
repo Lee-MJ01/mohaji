@@ -10,7 +10,7 @@ defineEmits(['select', 'remove', 'create']);
 
 <template>
   <aside class="ai-side" aria-label="지난 대화">
-    <button type="button" class="btn btn-coral ai-new" :disabled="disabled" @click="$emit('create')">+ 새 대화</button>
+    <button v-if="loggedIn" type="button" class="btn btn-coral ai-new" :disabled="disabled" @click="$emit('create')">+ 새 대화</button>
     <ul v-if="loggedIn && items.length" class="ai-conv-list">
       <li v-for="c in items" :key="c.conversationId" class="ai-conv" :class="{ on: c.conversationId === activeId }">
         <button type="button" class="ai-conv-title" :disabled="disabled" @click="$emit('select', c.conversationId)">{{ c.title || '새 대화' }}</button>
