@@ -30,18 +30,7 @@ public class QnaServiceImpl implements QnaService {
 
     @Override
     public PageResponse<QnaQuestion> list(QnaSearch cond, Member login) {
-        cond.setPage(Math.max(cond.getPage(), 1));
-        cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
-        if (cond.getKey() == null) {
-            cond.setKey("title");
-        }
-        if (!"WAITING".equals(cond.getStatus()) && !"ANSWERED".equals(cond.getStatus())) {
-            cond.setStatus(null);
-        }
-        String word = cond.getWord() == null ? "" : cond.getWord().trim();
-        cond.setWord(word.isEmpty() ? null
-                : word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
-
+        normalize(cond);
         int total = qnaMapper.count(cond);
         List<QnaQuestion> items = total == 0 ? List.of() : qnaMapper.search(cond);
         // 비밀 질문 제목 가림 (본문은 목록 쿼리에서 아예 가져오지 않는다)
@@ -53,13 +42,47 @@ public class QnaServiceImpl implements QnaService {
         return new PageResponse<>(items, total, cond.getPage(), cond.getSize());
     }
 
+    /** 관리자 목록 : 비밀 질문도 제목을 가리지 않는다. sort 가 latest 면 미답변이 먼저 */
+    @Override
+    public PageResponse<QnaQuestion> adminList(QnaSearch cond) {
+        normalize(cond);
+        if (!"views".equals(cond.getSort())) {
+            cond.setSort("admin");
+        }
+        int total = qnaMapper.count(cond);
+        List<QnaQuestion> items = total == 0 ? List.of() : qnaMapper.search(cond);
+        return new PageResponse<>(items, total, cond.getPage(), cond.getSize());
+    }
+
+    private void normalize(QnaSearch cond) {
+        cond.setPage(Math.max(cond.getPage(), 1));
+        cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
+        if (cond.getKey() == null) {
+            cond.setKey("title");
+        }
+        if (!"WAITING".equals(cond.getStatus()) && !"ANSWERED".equals(cond.getStatus())) {
+            cond.setStatus(null);
+        }
+        String word = cond.getWord() == null ? "" : cond.getWord().trim();
+        cond.setWord(word.isEmpty() ? null
+                : word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
+    }
+
     @Override
     @Transactional
     public QnaQuestion get(int qnaId, Member login) {
         QnaQuestion q = find(qnaId);
         if (Boolean.TRUE.equals(q.getIsSecret()) && !canRead(q, login)) {
-            throw ApiException.forbidden("비밀 질문은 작성자와 관리자만 볼 수 있어요.");
+            throw ApiException.forbidden("비밀 질문은 작성자만 볼 수 있어요.");
         }
+        q.setAnswers(qnaMapper.findAnswers(qnaId));
+        return q;
+    }
+
+    /** 관리자 상세 : 비밀 질문도 볼 수 있다 */
+    @Override
+    public QnaQuestion adminGet(int qnaId) {
+        QnaQuestion q = find(qnaId);
         q.setAnswers(qnaMapper.findAnswers(qnaId));
         return q;
     }
@@ -96,16 +119,23 @@ public class QnaServiceImpl implements QnaService {
     @Transactional
     public void remove(Member login, int qnaId) {
         QnaQuestion q = find(qnaId);
-        if (!q.getUserId().equals(login.getUserId()) && !login.isAdmin()) {
-            throw ApiException.forbidden("작성자 또는 관리자만 할 수 있어요.");
+        if (!q.getUserId().equals(login.getUserId())) {
+            throw ApiException.forbidden("작성자만 할 수 있어요.");
         }
         qnaMapper.delete(qnaId); // 답변은 ON DELETE CASCADE
     }
 
     @Override
     @Transactional
+    public QnaQuestion removeByAdmin(int qnaId) {
+        QnaQuestion q = find(qnaId);
+        qnaMapper.delete(qnaId); // 답변은 ON DELETE CASCADE
+        return q;
+    }
+
+    @Override
+    @Transactional
     public int addAnswer(Member login, int qnaId, QnaAnswerForm form) {
-        requireAdmin(login);
         find(qnaId);
         QnaAnswer a = new QnaAnswer();
         a.setQnaId(qnaId);
@@ -118,7 +148,6 @@ public class QnaServiceImpl implements QnaService {
     @Override
     @Transactional
     public void modifyAnswer(Member login, int answerId, QnaAnswerForm form) {
-        requireAdmin(login);
         QnaAnswer a = findAnswer(answerId);
         a.setContent(form.content().trim());
         qnaMapper.updateAnswer(a);
@@ -127,7 +156,6 @@ public class QnaServiceImpl implements QnaService {
     @Override
     @Transactional
     public void removeAnswer(Member login, int answerId) {
-        requireAdmin(login);
         findAnswer(answerId);
         qnaMapper.deleteAnswer(answerId);
     }
@@ -135,13 +163,7 @@ public class QnaServiceImpl implements QnaService {
     // ------------------------------------------------------------------
 
     private boolean canRead(QnaQuestion q, Member login) {
-        return login != null && (login.isAdmin() || q.getUserId().equals(login.getUserId()));
-    }
-
-    private void requireAdmin(Member login) {
-        if (!login.isAdmin()) {
-            throw ApiException.forbidden("관리자만 답변할 수 있어요.");
-        }
+        return login != null && q.getUserId().equals(login.getUserId());
     }
 
     private QnaQuestion find(int qnaId) {

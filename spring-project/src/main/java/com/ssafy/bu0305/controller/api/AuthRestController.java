@@ -28,7 +28,8 @@ public class AuthRestController {
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
         Member member = memberService.login(req.getUserId(), req.getUserPw());
-        if (member == null) {
+        // 관리자 계정은 사용자 사이트로 로그인할 수 없다 (계정 종류를 노출하지 않으려고 같은 메시지)
+        if (member == null || member.isAdmin()) {
             throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
         }
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
@@ -42,7 +43,8 @@ public class AuthRestController {
     public Map<String, String> logout(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
-            session.invalidate();
+            // 쿠키(JSESSIONID)를 관리자 세션과 같이 쓰므로 invalidate() 하지 않고 자기 키만 지운다
+            session.removeAttribute(SessionConst.LOGIN_MEMBER);
         }
         return Map.of("message", "로그아웃했어요.");
     }

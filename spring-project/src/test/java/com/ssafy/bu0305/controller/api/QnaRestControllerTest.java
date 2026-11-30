@@ -59,11 +59,11 @@ class QnaRestControllerTest {
     }
 
     @Test
-    void 일반_회원의_답변_등록은_403() throws Exception {
-        mockMvc.perform(post("/api/qna/1/answers").sessionAttr(SessionConst.LOGIN_MEMBER, login("ssafy", "USER"))
+    void 사용자_API에는_답변_엔드포인트가_없다_관리자_역할_세션이어도_마찬가지() throws Exception {
+        mockMvc.perform(post("/api/qna/1/answers").sessionAttr(SessionConst.LOGIN_MEMBER, login("admin", "ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"답변\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().is4xxClientError());
     }
 
     @Test

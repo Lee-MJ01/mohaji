@@ -1,0 +1,70 @@
+package com.ssafy.bu0305.controller.api;
+
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.bu0305.auth.LoginAdmin;
+import com.ssafy.bu0305.config.SessionConst;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.AdminPasswordForm;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.service.AdminService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 관리자 전용 로그인·로그아웃·내 정보·비밀번호 변경.
+ * 사용자 세션(LOGIN_MEMBER)과 키가 다르고, 쿠키(JSESSIONID)는 하나라 로그아웃은 invalidate() 하지 않고 자기 키만 지운다.
+ * /login 외에는 AdminInterceptor 가 관리자 세션을 확인한다.
+ */
+@RestController
+@RequestMapping("/api/admin/auth")
+@RequiredArgsConstructor
+public class AdminAuthRestController {
+
+    private final AdminService adminService;
+
+    @PostMapping("/login")
+    public Member login(@RequestBody Member req, HttpServletRequest request) {
+        Member admin = adminService.login(req.getUserId(), req.getUserPw());
+        if (admin == null) {
+            // 없는 아이디·틀린 비밀번호·일반 회원 모두 같은 메시지 (계정 종류를 노출하지 않는다)
+            throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
+        }
+        // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+        session.setAttribute(SessionConst.LOGIN_ADMIN, admin);
+        return admin;
+    }
+
+    @PostMapping("/logout")
+    public Map<String, String> logout(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.removeAttribute(SessionConst.LOGIN_ADMIN);
+        }
+        return Map.of("message", "로그아웃했어요.");
+    }
+
+    /** 현재 로그인한 관리자 */
+    @GetMapping("/me")
+    public Member me(@LoginAdmin Member admin) {
+        return admin;
+    }
+
+    @PutMapping("/password")
+    public Map<String, String> changePassword(@LoginAdmin Member admin, @Valid @RequestBody AdminPasswordForm form) {
+        adminService.changePassword(admin, form.currentPassword(), form.newPassword());
+        return Map.of("message", "비밀번호를 바꿨어요.");
+    }
+}

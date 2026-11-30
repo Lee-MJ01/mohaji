@@ -49,7 +49,6 @@ public class NoticeServiceImpl implements NoticeService {
     @Override
     @Transactional
     public int write(Member login, Notice notice) {
-        requireAdmin(login);
         validate(notice);
         notice.setUserId(login.getUserId());
         noticeMapper.insert(notice);
@@ -59,7 +58,6 @@ public class NoticeServiceImpl implements NoticeService {
     @Override
     @Transactional
     public void modify(Member login, int noticeId, Notice notice) {
-        requireAdmin(login);
         if (noticeMapper.selectById(noticeId) == null) {
             throw ApiException.notFound("공지를 찾을 수 없어요.");
         }
@@ -71,15 +69,8 @@ public class NoticeServiceImpl implements NoticeService {
     @Override
     @Transactional
     public void remove(Member login, int noticeId) {
-        requireAdmin(login);
         if (noticeMapper.delete(noticeId) == 0) {
             throw ApiException.notFound("공지를 찾을 수 없어요.");
-        }
-    }
-
-    private void requireAdmin(Member login) {
-        if (login == null || !login.isAdmin()) {
-            throw ApiException.forbidden("관리자만 할 수 있어요.");
         }
     }
 

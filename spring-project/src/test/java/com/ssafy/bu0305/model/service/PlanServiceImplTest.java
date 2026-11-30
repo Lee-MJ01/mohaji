@@ -152,6 +152,16 @@ class PlanServiceImplTest {
     }
 
     @Test
+    void 비공개_계획은_관리자라도_사용자_API로는_403() {
+        when(planMapper.selectById(2)).thenReturn(plan(2, "ssafy", false));
+        Member admin = member("admin");
+        admin.setRole("ADMIN");
+
+        ApiException e = assertThrows(ApiException.class, () -> service.get(2, admin));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+    }
+
+    @Test
     void 공개_계획은_비로그인도_조회할_수_있다() {
         when(planMapper.selectById(3)).thenReturn(plan(3, "ssafy", true));
 
