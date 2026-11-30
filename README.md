@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 9개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 10개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -78,6 +78,7 @@ cd enjoytrip
 | 7 | `06_qna.sql` | ssafy | **QnA 테이블** + 샘플 질문 3건 (답변 완료·대기·비밀) |
 | 8 | `07_view_count.sql` | ssafy | **조회수** : 조회 기록 테이블 `view_logs` + 게시판·공지·QnA·핫플·계획의 `hit`·`engaged_hit` 컬럼 |
 | 9 | `08_admin.sql` | ssafy | **관리자 분리** : 관리 기록 테이블 `admin_logs` |
+| 10 | `09_ai_chat.sql` | ssafy | **AI 도우미 2.0** : 대화·메시지·일정 초안 테이블 (`ai_conversations`·`ai_messages`·`ai_itinerary_drafts`) |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -87,7 +88,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -265,7 +266,7 @@ flowchart LR
       │  ├─ ai          client · config · dto · planner · prompt · resource · tool  (12회차)
       │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
-         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 08
+         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 09
          ├─ prompts/*.st (AI 프롬프트)  ├─ sample/ev-sample.json
          └─ static/sample/hotplaces   (샘플 핫플 사진 — 화면 자체는 frontend/dist 에서 서빙)
 ```
@@ -428,7 +429,7 @@ classDiagram
 | 뉴스 | `GET /api/news`, `POST /api/admin/news/crawl` 🔐 |
 | 회원 | `POST /api/members`, `/exists`, `/me` 🔒 (`GET/PUT/DELETE`, `/me/stats`), `/find-id`, `/find-pw`, `/api/auth/login·logout·me` |
 | 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]`, `POST /api/admin/attractions/image` 🔐 |
-| **AI** | `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
+| **AI** | `POST /api/ai/chat/stream` (SSE), `GET /api/ai/conversations[/{id}]` 🔒, `DELETE /api/ai/conversations/{id}` 🔒, `GET /api/ai/drafts/{id}` · 관리·시연용 `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
 | 조회수 | 상세 API 가 자동으로 셈, `POST /api/views/{boards\|notices\|qna\|hotplaces\|plans}/{id}/engaged` (10초 이상 읽음), 목록 `sort=views` |
 
 서버가 살아 있는지 확인하려면 브라우저로 http://localhost:8080/api/regions/sidos 를 열어 시·도 목록 JSON 이 나오는지 보면 됩니다.
@@ -468,7 +469,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `08`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `09`).
 
 ---
 
@@ -541,6 +542,8 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 | planner (키 있음) | 4 | 4,712ms | 날짜별 예보·충전소를 Tool 결과로 정리 |
 | agent | 3 (주변 장소 생략) | 7,359ms | 요약 수치가 planner 와 다름 |
 
+6단계 **AI 도우미 2.0** : 대화 에이전트(Tool 11개)가 일정 요청이면 일정 초안(날짜별 코스·날씨·근거 있는 피할 곳/추천)을 만들고, 진행 단계와 답변을 SSE 로 보냅니다 (`POST /api/ai/chat/stream`). 로그인 회원의 대화는 `09_ai_chat.sql` 테이블에 보관·목록·삭제되고, 비회원 대화는 로그인 시 옮겨집니다. 위 3가지 모드(`/api/ai/chat`)는 관리·시연용으로 남아 있습니다. 명세는 [`API.md`](spring-project/docs/API.md) · [`DB.md`](spring-project/docs/DB.md).
+
 안전장치 : 회원 Tool 은 세션의 로그인 아이디만 쓰고(LLM 이 아이디를 넘기는 파라미터 없음) 이메일·비밀번호는 응답에 없음 · 조회 전용 Tool · 질문 500자 · 세션당 분당 10회 · Planner 최대 Tool 6회 · 자료 안의 지시는 따르지 않도록 시스템 프롬프트로 고정 · 답변은 텍스트로만 출력.
 
 ---
@@ -554,7 +557,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -

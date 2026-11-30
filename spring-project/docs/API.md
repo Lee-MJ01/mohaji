@@ -239,6 +239,44 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | 비밀 질문을 관리자가 `/api/qna/{id}` 로 열기 | **불가** — 작성자만. 관리자는 `/api/admin/qna/{id}` |
 | 관리자 계정으로 `/api/auth/login` | 401 (같은 "아이디 또는 비밀번호가 맞지 않아요." 메시지) |
 
+## AI 여행 도우미 2.0 (6단계 — 대화·일정 초안)
+
+대화 에이전트가 Tool 11개(관광지·주변·날씨·충전소·뉴스·내 정보·내 계획·핫플·후기·뉴스 이슈·일정 초안)를 골라 쓰고, 일정 요청이면 **일정 초안**을 만든다. 로그인 회원의 대화는 DB(`ai_*` 테이블)에, 비회원 대화는 세션 메모리에 둔다. 로그인하면 세션의 비회원 대화가 회원 대화로 옮겨진다. 컨트롤러 : `controller/api/AiChatRestController`.
+
+| Method | URL | 요청 → 응답 |
+|---|---|---|
+| POST | `/api/ai/chat/stream` | `{ conversationId?, message }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 |
+| GET 🔒 | `/api/ai/conversations` | 내 대화 목록 `[{ conversationId, userId, title, createdAt, updatedAt }]` (최근 수정 순). `title` 은 첫 사용자 메시지 앞 30자 |
+| GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
+| DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
+| GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
+
+대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
+
+**스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
+
+| 이벤트 | data (JSON) | 설명 |
+|---|---|---|
+| `conversation` | `{ id, title }` | 새 대화일 때 맨 처음 1회 |
+| `step` | `{ text }` | 진행 단계 문구 (여러 번) |
+| `draft` | `ItineraryDraft` | 일정 초안을 만들었을 때 `answer` 앞에 1회 |
+| `answer` | `{ text }` | 최종 답변 |
+| `done` | `{}` | 정상 종료 |
+| `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
+
+`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt`
+- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name } }`
+- `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
+- `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
+
+### 관리·시연용 (12회차, 그대로 유지)
+
+| Method | URL | 설명 |
+|---|---|---|
+| POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
+| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
+| GET | `/api/ai/status` | `{ aiAvailable, model }` |
+
 ## 입력 규칙
 
 - 아이디 : 영문 소문자·숫자 4~20자 · 비밀번호 : 8자 이상, SHA-256 해시로 저장 (`PasswordUtil`, MySQL `SHA2(pw, 256)` 과 같은 값)
