@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -84,6 +85,22 @@ class DbChatMemoryRepositoryTest {
         List<AiMessage> saved = mapper.allMessages(conversationId);
         assertEquals(5, saved.size());
         assertEquals("새 질문", saved.get(4).content());
+    }
+
+    @Test
+    void windowedChatMemory_persistsEveryMessageOnceInOrder() {
+        MessageWindowChatMemory memory = MessageWindowChatMemory.builder().chatMemoryRepository(repository)
+                .maxMessages(20).build();
+        for (Message m : numbered(34)) {
+            memory.add(conversationId, m);
+        }
+
+        List<AiMessage> saved = mapper.allMessages(conversationId);
+        assertEquals(34, saved.size());
+        for (int i = 0; i < 34; i++) {
+            assertEquals("메시지 " + (i + 1), saved.get(i).content());
+        }
+        assertEquals(20, repository.findByConversationId(conversationId).size());
     }
 
     @Test

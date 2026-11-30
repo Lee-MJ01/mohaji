@@ -41,18 +41,37 @@ public class DbChatMemoryRepository implements ChatMemoryRepository {
         return result;
     }
 
-    /** 이미 저장된 개수보다 뒤에 있는 메시지만 새로 저장한다 */
+    /**
+     * 새로 생긴 메시지만 저장한다. 저장된 최근 메시지의 뒤쪽 k개가 들어온 목록의 앞쪽 k개와 같은
+     * 가장 큰 k 를 찾아, 그 뒤(incoming[k:])만 넣는다. 전체 기록이든 최근 20개 창이든 똑같이 동작한다.
+     */
     @Override
     public void saveAll(String conversationId, List<Message> messages) {
-        List<String[]> texts = textMessages(messages);
-        int stored = mapper.allMessages(conversationId).size();
-        if (texts.size() <= stored) {
+        List<String[]> incoming = textMessages(messages);
+        List<AiMessage> stored = mapper.recentMessages(conversationId, WINDOW);
+        int overlap = 0;
+        for (int k = Math.min(stored.size(), incoming.size()); k > 0; k--) {
+            if (matches(stored.subList(stored.size() - k, stored.size()), incoming.subList(0, k))) {
+                overlap = k;
+                break;
+            }
+        }
+        if (overlap == incoming.size()) {
             return;
         }
-        for (String[] t : texts.subList(stored, texts.size())) {
+        for (String[] t : incoming.subList(overlap, incoming.size())) {
             mapper.insertMessage(new AiMessage(null, conversationId, t[0], t[1], null, null));
         }
         mapper.touchConversation(conversationId);
+    }
+
+    private static boolean matches(List<AiMessage> stored, List<String[]> incoming) {
+        for (int i = 0; i < stored.size(); i++) {
+            if (!stored.get(i).role().equals(incoming.get(i)[0]) || !stored.get(i).content().equals(incoming.get(i)[1])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
