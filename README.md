@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 8개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 10개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -77,6 +77,8 @@ cd enjoytrip
 | 6 | `05_sample_data.sql` | ssafy | 화면 확인용 샘플 (회원 2명, 글·댓글·공지·계획·핫플) |
 | 7 | `06_qna.sql` | ssafy | **QnA 테이블** + 샘플 질문 3건 (답변 완료·대기·비밀) |
 | 8 | `07_view_count.sql` | ssafy | **조회수** : 조회 기록 테이블 `view_logs` + 게시판·공지·QnA·핫플·계획의 `hit`·`engaged_hit` 컬럼 |
+| 9 | `08_plan_regions.sql` | ssafy | **지역 블록** : `plan_regions` + 계획 기본 이동 수단·장소 고정·구간 수단 컬럼 |
+| 10 | `09_plan_transits.sql` | ssafy | **교통편·일정** : 지역 블록 사이 열차·버스·항공·자동차 (`plan_transits`, 역 좌표) + 하루 시작 시각·장소별 머무는 시간 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -86,7 +88,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_plan_regions","09_plan_transits") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -552,7 +554,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_plan_regions 09_plan_transits; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -
@@ -573,12 +575,18 @@ Vite 가 `/api` · `/uploads` · `/sample` 요청을 8080 으로 넘겨 줍니�
 
 ### 9.3 환경변수 (모두 선택)
 
-Spring Boot 는 `.env` 를 자동으로 읽지 않습니다. [`spring-project/.env.example`](spring-project/.env.example) 를 참고해 터미널 환경변수나 STS *Run Configuration → Environment* 에 넣습니다. 키는 저장소에 올리지 않습니다(`.env` 는 Git 제외). 프론트에는 키가 하나도 없습니다.
+[`spring-project/.env.example`](spring-project/.env.example) 을 같은 폴더에 `.env` 로 복사해 값을 채우면 서버가 시작할 때 읽습니다 (`spring.config.import=optional:file:.env[.properties]` — 작업 폴더가 `spring-project/` 일 때). 값에 따옴표는 붙이지 않고, 같은 이름의 OS 환경변수·STS *Run Configuration → Environment* 가 있으면 그쪽이 우선합니다. 키는 저장소에 올리지 않습니다(`.env` 는 Git 제외). 프론트에는 키가 하나도 없습니다.
+
+```powershell
+cd spring-project
+Copy-Item .env.example .env   # 메모장 등으로 열어 키 입력 후 서버 재시작
+```
 
 | 변수 | 용도 · 발급 | 없을 때 |
 |---|---|---|
 | `OPENWEATHER_KEY` | 날씨 (OpenWeatherMap 5일 예보) — openweathermap.org 가입 후 *My API keys* (활성화까지 최대 2시간) | 날씨 위젯에 "API 키 설정 후 볼 수 있어요" 안내 |
-| `DATA_GO_KR_KEY` | 충전소·관광공사 사진 — data.go.kr 에서 *한국환경공단 전기자동차 충전소 정보(15076352)*, *한국관광공사 국문 관광정보(15101578)* 활용신청 후 마이페이지의 **일반 인증키(Encoding)** | 충전소는 `sample/ev-sample.json` 샘플("샘플 데이터" 표시), 사진은 기본 사진만 |
+| `DATA_GO_KR_KEY` | 충전소·관광공사 사진·**교통편 시간표** — data.go.kr 에서 *한국환경공단 전기자동차 충전소 정보(15076352)*, *한국관광공사 국문 관광정보(15101578)*, *국토교통부_(TAGO) 열차정보(15098552)·고속버스정보(15098522)·시외버스정보(15098541)·국내항공운항정보(15098526)* 활용신청 후 마이페이지의 **일반 인증키** | 충전소는 `sample/ev-sample.json` 샘플("샘플 데이터" 표시), 사진은 기본 사진만, 교통편은 시간표 없이 수단·역 이름만 저장 |
+| `KAKAO_REST_KEY` | 길 최적화 — developers.kakao.com *내 애플리케이션 → 앱 키 → REST API 키* (카카오맵 사용 설정). 자동차(카카오모빌리티)·대중교통·도보(카카오맵) 경로 | 이동 시간·경로선은 직선거리 기반 **추정값**("약" 표시), 순서 최적화는 그대로 동작 |
 | `GMS_API_KEY` | AI 여행 도우미의 LLM (SSAFY GMS) | `/ai` 는 플래너 규칙 모드만, 단일·AI 자동 모드는 키 안내 |
 | `AI_CHAT_MODEL` · `AI_REASONING_EFFORT` · `AI_BASE_URL` | GMS 모델명(기본 `gpt-6-luna`) · 추론 강도(기본 `none`, 거부되면 `low`) · GMS 주소 | 기본값 |
 | `ENJOYTRIP_MOCK=true` | 시연용 : 키가 없어도 샘플 날씨 5일 표시 | 안내 문구 |
@@ -624,8 +632,10 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 | 서버 시작 시 `Communications link failure` / `Connection refused` | MySQL 이 꺼져 있음 | MySQL 서비스 시작 (Windows : 서비스 `MySQL80`) 후 다시 실행 |
 | `Access denied for user 'ssafy'@'localhost'` | DB 계정 없음·비밀번호 다름 | `00_create_user.sql` 을 root 로 실행하거나, 내 계정으로 `$env:DB_USERNAME`·`$env:DB_PASSWORD` 지정 |
 | `Unknown database 'ssafy_trip'` | `01_schema.sql` 미실행 | [0.3](#03-db-만들기) 순서대로 실행 |
-| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`07` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`09` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
 | 로그에 `Unknown column 'engaged_hit'` / `view_logs doesn't exist` | 예전 DB 에 `07_view_count.sql` 미실행 | `07_view_count.sql` 한 번 실행 (두 번 실행하면 `Duplicate column` 오류 — 이미 적용된 것) |
+| 로그에 `plan_transits doesn't exist` | 예전 DB 에 `09_plan_transits.sql` 미실행 | `09_plan_transits.sql` 한 번 실행 |
+| 로그에 `Unknown column 'default_mode'` / `plan_regions doesn't exist` | 예전 DB 에 `08_plan_regions.sql` 미실행 | `08_plan_regions.sql` 한 번 실행 (기존 계획은 그대로 열리고, 저장하면 지역 블록으로 저장됨) |
 | `admin` 로그인 실패 | `04_features.sql` 미실행 | `04` 실행 |
 | 한글이 `???` 나 깨진 글자로 보임 | 스크립트를 utf8mb4 가 아닌 문자셋으로 넣음 | `DROP DATABASE ssafy_trip;` 후 `--default-character-set=utf8mb4` 로 `01` 부터 다시 |
 | `01_schema.sql` 재실행 시 외래 키 오류 | 다른 테이블이 관광지를 참조 중 | `DROP DATABASE ssafy_trip;` 후 `01` 부터 다시 |

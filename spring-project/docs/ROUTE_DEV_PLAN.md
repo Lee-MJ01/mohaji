@@ -1,0 +1,182 @@
+# EnjoyTrip 길 최적화 개발 계획서 (로드맵 2 — 길 최적화)
+
+> 작성일 2026-11-30 · 브랜치 `feat/route-region` → 이후 `feat/route-optimize`, `feat/transit`
+> **전제 : 조회수(2단계)까지 끝난 상태** (`07_view_count.sql` 까지 실행된 DB)
+> 이 문서와 코드가 다르면 **코드를 먼저 읽고** 코드에 맞춘다.
+
+여행 계획 에디터에 ① **지역 블록**(도시 단위 묶음)과 ② 블록을 잇는 **도시 간 교통편 카드**(KTX·고속·시외·항공)를 넣고,
+③ 블록 안 **방문 순서 최적화**와 ④ 드래그 후 **실시간 이동 시간 재계산**(자동차·대중교통·도보)을 붙인다.
+
+---
+
+## 0. 한눈에 보기 (확정된 결정)
+
+| # | 항목 | 결정 |
+|---|---|---|
+| 1 | 계획 구조 | **Day › 지역 블록 › 장소**. 지역이 바뀌는 자리에만 **연결 카드**(교통편). 첫 출발 지역은 연결 카드 없음 |
+| A | 지역 단위 | **혼합** : 특별·광역시·세종(시도코드 1~8)은 **시 단위**, 도(31~39)는 **시·군 단위** |
+| B | 블록 밖 장소 추가 | "새 '경주' 블록을 만들어 추가할까요?" 확인 후 Day 끝에 새 블록 |
+| C | 블록 순서가 바뀌어 연결 카드가 어긋날 때 | 카드 유지 + "⚠ 다시 선택 필요". 출발·도착 지역이 그대로면 그대로 유지 |
+| D | 연결 카드 수단 | 도시 간 교통(KTX·열차 / 고속버스 / 시외버스 / 항공) + 자동차 + 대중교통(근교) |
+| 2·E | 이동 수단 지정 | **3단계 상속** : 계획 기본값 → 블록(▾) → 구간 칩. **"가까우면 도보"**(800m 이하) 자동 규칙 |
+| 3·G | 경로 API | **카카오로 통일** (자동차 = 카카오모빌리티, 대중교통·도보 = 카카오맵 REST). `RouteProvider` 로 감싸 두고, 샘플 구간 스파이크 후 부족하면 대중교통만 ODsay 검토 |
+| 4 | 최적화 적용 | 버튼 → 즉시 반영 + **되돌리기** |
+| 5·H | 고정 장소 | 블록 첫 장소 고정 + 📌 로 원하는 장소 추가 고정 + **숙소(유형 32)는 자동 📌** |
+| 6 | 방문 시각 | 시각이 있는 장소는 시각 순서를 지키고 나머지만 최적화 |
+| 7 | 지도 동선 | API 가 준 실제 도로·도보 경로선 (키 없으면 직선) |
+| 8 | 도시 간 교통 | KTX·**고속버스**·시외버스·항공, 모든 교통편 **시간표 자세히 보기** |
+| F | 시간표에서 편 고르기 | 그날 편 전체를 보여 주고 하나 고르면 시각·요금 채움. 안 고르면 "시간 미정"으로 수단만 저장 |
+| 9 | 출발·도착역 | 블록 장소 위치로 가까운 역 자동 추천, 사용자가 변경 가능 |
+| 10 | 교통비 | **교통비 소계를 따로 표시** + 경비 합계에 포함 |
+| 11 | 키가 없을 때 | 거리 기반 **추정값**에 "추정" 표시 (프로젝트 원칙 : 키 없어도 모든 화면 동작) |
+| I | 순서 | ① 지역 블록 → ② 블록 안 최적화·이동 시간 → ③ 드래그 재계산 → ④ 연결 카드·TAGO |
+
+---
+
+## 1. 지역 블록 (단계 ①)
+
+### 1.1 화면
+
+```
+Day 1 · 12/20 (토)
+ ┌ 📍 서울 ─────────── 🚇 대중교통 ▾ ┐
+ │ 1. 경복궁                         │
+ │    🚶 12분                         │   ← 구간 칩 (단계 ②)
+ │ 2. 광장시장                       │
+ └───────────────────────────────────┘
+ 🚄 KTX 15:00 서울역 → 17:40 부산역 · 59,800원 [시간표]   ← 연결 카드 (단계 ④)
+ ┌ 📍 부산 ─────────── 🚗 자동차 ▾ ──┐
+ │ 1. 해운대 (숙소) 📌                │
+ └───────────────────────────────────┘
+Day 2 · 12/21 (일)
+ ┌ 📍 부산 (이어서) ──────────────────┐   ← 전날 마지막 지역과 같으면 연결 카드 없이 이어짐
+```
+
+- 블록 머리를 잡고 **블록째 드래그** (같은 Day 안 / 다른 Day 로). 장소는 **같은 지역 블록 사이에서만** 옮길 수 있다 (Sortable `put` 검사).
+- 같은 지역에 다시 돌아오는 일정(서울 → 수원 → 서울)은 **같은 지역 블록을 하나 더** 만들어 표현한다.
+- 장소를 담을 때 대상은 **활성 블록**(마지막으로 누른 블록, 기본은 현재 Day 의 마지막 블록).
+  지역이 같으면 그 블록에, 다르면 결정 B 확인 후 새 블록. 빈 Day 에는 확인 없이 블록을 만든다.
+- 검색 패널은 기본으로 **활성 블록의 시·도**로 필터한다 (사용자가 바꿀 수 있음).
+- 같은 Day 에 같은 관광지는 한 번만 (기존 규칙 유지).
+
+### 1.2 지역 키
+
+```
+regionKey(areaCode, siGunGuCode) = areaCode <= 8 ? "areaCode"          // 서울·부산·…·세종 : 시 단위
+                                                 : "areaCode-siGunGuCode" // 도 : 시·군 단위
+```
+- 이름 : 시 단위는 `sidos.sido_name`, 시·군 단위는 `guguns.gugun_name` (예 "경주시").
+- 서버 `RegionKey` 와 프론트 `regionKey()` 가 **같은 규칙**을 쓴다 (테스트로 고정).
+
+### 1.3 DB (`08_plan_regions.sql`)
+
+```sql
+ALTER TABLE plans
+  ADD COLUMN default_mode VARCHAR(10) NOT NULL DEFAULT 'TRANSIT' COMMENT 'CAR, TRANSIT, WALK',
+  ADD COLUMN auto_walk    TINYINT(1)  NOT NULL DEFAULT 1        COMMENT '가까운 구간은 도보';
+
+CREATE TABLE plan_regions (            -- 지역 블록
+  region_id   INT AUTO_INCREMENT PRIMARY KEY,
+  plan_id     INT NOT NULL,
+  day_no      INT NOT NULL,
+  seq         INT NOT NULL,            -- Day 안 블록 순서
+  sido_code   INT NOT NULL,
+  gugun_code  INT NULL,                -- 시 단위 지역이면 NULL
+  mode        VARCHAR(10) NULL,        -- NULL = 계획 기본값 상속
+  UNIQUE (plan_id, day_no, seq), FK plan_id → plans ON DELETE CASCADE
+);
+
+ALTER TABLE plan_items
+  ADD COLUMN region_id INT NULL,       -- FK → plan_regions ON DELETE CASCADE
+  ADD COLUMN pinned    TINYINT(1) NOT NULL DEFAULT 0,   -- 최적화 때 고정 (단계 ②)
+  ADD COLUMN leg_mode  VARCHAR(10) NULL;                -- 앞 장소 → 이 장소 구간 수단 (NULL = 블록 상속, 단계 ②)
+```
+
+- `plan_items.day_no`·`seq`(Day 안 전체 순서)는 **그대로 둔다** — 목록 요약·AI 도구·기존 쿼리가 그대로 동작한다.
+- **기존 계획 이관은 SQL 로 하지 않는다.** `region_id` 가 없는 계획을 읽으면 서버가 같은 Day 안 **연속한 같은 지역 장소**를 묶어
+  가상 블록을 만들어 돌려주고(`RegionGrouper`), 에디터에서 저장하면 실제 블록으로 저장된다.
+  `POST /api/plans/{id}/items`(상세 화면 "계획에 담기")도 같은 규칙으로 마지막 Day 의 마지막 블록에 붙이거나 새 블록을 만든다.
+
+### 1.4 API (기존 엔드포인트 확장, 하위 호환)
+
+`GET /api/plans/{id}` 응답에 `regions` 추가, 각 장소에 `regionIdx`·`pinned`·`legMode`·`areaCode`·`siGunGuCode` 추가.
+
+```json
+{
+  "plan": { "...": "...", "defaultMode": "TRANSIT", "autoWalk": true },
+  "regions": [ { "dayNo": 1, "seq": 1, "sidoCode": 1, "gugunCode": null, "name": "서울", "mode": null } ],
+  "items":   [ { "dayNo": 1, "seq": 1, "regionIdx": 0, "attractionNo": 123, "pinned": false, "legMode": null, "...": "..." } ],
+  "mine": true
+}
+```
+
+`POST/PUT /api/plans` 요청도 같은 모양 (`regions[]` + `items[].regionIdx`). `regions` 가 비어 있으면 서버가 자동으로 묶는다(예전 클라이언트 호환).
+
+검증 (400) : 모드 값은 `CAR|TRANSIT|WALK`, `regionIdx` 범위, 블록과 장소의 `dayNo` 일치, **장소의 실제 지역 = 블록 지역**("지역 블록과 다른 지역의 장소가 있어요."), 블록 60개까지.
+
+---
+
+## 진행 상황
+
+| 단계 | 상태 |
+|---|---|
+| ① 지역 블록 | ✅ 08_plan_regions.sql · 블록 검증·자동 묶기 · 에디터 블록 드래그 |
+| ② 최적화·이동 시간 | ✅ `/api/routes/legs`·`/optimize`, 구간 칩(수단 변경), 📌·숙소 자동 고정, 되돌리기, 지도 실제 경로선, `.env` 자동 읽기 |
+| ③ 드래그 재계산 | 🔶 ②에서 기본 동작 포함 (추정값 즉시 → 300ms 디바운스 → 모르는 구간만 요청 → 이전 요청 취소). 남은 것 : 실제 키로 체감 확인·튜닝, 보기 화면 구간 표시 |
+| ⑤ 역까지 가는 길·일정 | ✅ 교통편 고를 때 역 좌표(카카오 키워드 검색) 저장 → 앞 장소(전날 숙소)→출발역·도착역→첫 장소 구간 · 하루 시작 시각 + 유형별 기본 체류(관광지 90·음식점 60·축제 120분 …) 로 도착 시각 계산, 방문 시각 = 도착 고정, 교통편 출발 시각에서 "떠날 시각"·지역 여유 시간 역산 |
+| ④ 연결 카드·TAGO | ✅ 09_plan_transits.sql · `/api/transit/stations`·`timetable` · 연결 카드 + 교통편 고르기 모달(시간표 표에서 한 편 선택 / 편 없이 저장 / 근교 자동차·대중교통) · 다시 선택 필요 표시 · 교통비 경비 포함 |
+
+## 2. 블록 안 순서 최적화 · 이동 시간 (단계 ②)
+
+- `POST /api/routes/optimize` `{ mode, autoWalk, stops:[{lat,lng,pinned,visitTime}] }` → `{ order:[...], beforeMin, afterMin, estimated }`
+- **행렬은 추정값**(직선거리 × 보정계수 ÷ 수단별 속도)으로 만든다. 카카오에는 거리 행렬 API 가 없어 n×(n−1) 호출이 필요하기 때문.
+  실제 API 는 **확정된 순서의 인접 구간 n−1개**에만 호출한다.
+
+| 수단 | 보정계수 | 속도 | 비고 |
+|---|---|---|---|
+| WALK | 1.25 | 4.5 km/h | |
+| CAR | 1.35 | 거리별 25~60 km/h | 주차·출발 +5분 |
+| TRANSIT | 1.3 | 18 km/h | 대기·환승 +8분 |
+
+- 알고리즘 : 장소 ≤ 10 → Held-Karp DP(정확해), 그 이상 → 최근접 이웃 + 2-opt. 첫 장소·📌·숙소는 제자리 고정, 방문 시각이 있는 장소끼리는 시각 순서 유지.
+- `POST /api/routes/legs` `{ legs:[{from,to,mode}] }` → 구간별 `{ minutes, meters, path[[lat,lng]], estimated }`.
+  서버 `TtlCache`(구간 키 = 좌표 5자리 + 수단, 1일) + 클라이언트 Map 캐시.
+- 프론트 : 장소 사이 구간 칩("🚶 12분", 누르면 수단 변경), 블록 머리 수단 ▾, 하단 "이동 2시간 10분", 블록 머리 "✨ 순서 최적화" → 즉시 반영 + 토스트 "되돌리기".
+- 키 : `KAKAO_REST_KEY` 하나 (카카오모빌리티 자동차 `apis-navi.kakaomobility.com/v1/directions` · 카카오맵 `dapi.kakao.com/v2/routing/publictraffic`·`walk`, 모두 `Authorization: KakaoAK {키}`). 없으면 추정값만.
+
+## 3. 드래그 후 재계산 (단계 ③)
+
+`onMoved` → 즉시 추정값으로 화면 갱신 → 300ms 디바운스 → **바뀐 블록의 구간만** `/api/routes/legs` →
+`AbortController` 로 이전 요청 취소(늦은 응답이 최신 결과를 덮지 않게) → 실제 값·경로선으로 교체.
+
+## 4. 연결 카드 · TAGO 교통편 (단계 ④)
+
+- 엔드포인트 (2026-11-30 실제 키로 확인, 모두 `https://apis.data.go.kr/1613000/…`, `_type=json`, `serviceKey` 는 키를 그대로) :
+  **서비스 경로에 `Service` 접미사가 없고, 오퍼레이션은 대문자 `Get…` 으로 시작한다.** 예전 `TrainInfoService/getCtyCodeList` 형태는 `NO_OPENAPI_SERVICE_ERROR`(12).
+
+  | 수단 | 서비스 | 목록 | 시간표 | 확인한 응답 필드 |
+  |---|---|---|---|---|
+  | 열차 | `TrainInfo` | `GetCtyCodeList`, `GetCtyAcctoTrainSttnList(cityCode)`, `GetVhcleKndList` | `GetStrtpntAlocFndTrainInfo(depPlaceId, arrPlaceId, depPlandTime=YYYYMMDD, trainGradeCode)` | `trainno, traingradename, depplacename, arrplacename, depplandtime(yyyyMMddHHmmss), arrplandtime, adultcharge` (서울→부산 75편) |
+  | 고속버스 | `ExpBusInfo` | `GetExpBusTrminlList`(457), `GetExpBusGradList` | `GetStrtpntAlocFndExpbusInfo(depTerminalId, arrTerminalId, depPlandTime, busGradeId)` | `routeId, depPlaceNm, arrPlaceNm, depPlandTime(yyyyMMddHHmm, 숫자), arrPlandTime, charge, gradeNm` |
+  | 시외버스 | `SuburbsBusInfo` | `GetSuberbsBusTrminlList`(2189, `terminalNm` 검색은 0건 → 전체 목록 캐시 후 서버에서 검색) | `GetStrtpntAlocFndSuberbsBusInfo(depTerminalId, arrTerminalId)` — **당일 배차만** | `routeId, depPlandTime, arrPlandTime, charge, gradeNm` |
+  | 항공 | `DmstcFlightNvgInfo` | `GetArprtList`, `GetAirmanList` | `GetFlightOpratInfoList(depAirportId, arrAirportId, depPlandTime, airlineId)` | `airlineNm, vihicleId, depAirportNm, arrAirportNm, depPlandTime, arrPlandTime, economyCharge, prestigeCharge` |
+
+  필드 이름 대소문자가 서비스마다 다르다 (열차는 소문자). 시각은 문자열·숫자가 섞여 온다.
+- `external/TagoTransitClient` → `TransitOption {mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, durationMin, fare}`. 역·터미널·공항 목록은 `TtlCache` 장기 캐시, 키가 없으면 `sample/transit-*.json`.
+- API : `GET /api/transit/stations?mode=&lat=&lng=`(가까운 역 추천), `GET /api/transit/timetable?mode=&from=&to=&date=`(그날 전체 편).
+- DB `09_plan_transits.sql` : `plan_transits(plan_id, day_no, after_region_seq, mode, from_region, to_region, 역·편명·시각·요금 스냅샷)`.
+- 화면 : 지역이 바뀌는 자리에 "＋ 이동 수단 고르기" 카드 → 수단 탭 → 시간표 표 → 선택. 교통비 소계 + 경비 합계 포함.
+- TAGO 는 **시간표·요금 참고용** (잔여 좌석·예매 없음) — 화면에 안내.
+
+---
+
+## 5. 테스트
+
+| 단계 | 서버 | 프론트 |
+|---|---|---|
+| ① | `RegionKeyTest`, `RegionGrouperTest`, `PlanServiceImplTest`(블록 검증·자동 묶기), `PlanMapperTest`(블록 저장·조회) | `plan.spec.js` : regionKey, 블록 묶기·저장 본문·블록 이동·기간 축소 |
+| ② | `RouteOptimizerTest`(DP 정확해 = 완전탐색, 고정·시각 제약), `TravelEstimatorTest` | 구간 칩 수단 상속 |
+| ③ | — | 디바운스·취소 (가짜 타이머) |
+| ④ | `TagoTransitClientTest`(샘플 파싱) | 연결 카드 어긋남 판정 |
+
+검증 명령 : `cd spring-project; .\mvnw test` · `cd frontend; npm test; npm run build`
