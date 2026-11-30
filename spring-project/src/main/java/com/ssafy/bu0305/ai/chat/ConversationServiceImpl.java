@@ -116,6 +116,16 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
+    public void recordUser(String conversationId, String text) {
+        if (mapper.findConversation(conversationId) == null) {
+            return;
+        }
+        mapper.insertMessage(new AiMessage(null, conversationId, "USER", text, null, null));
+        mapper.touchConversation(conversationId);
+    }
+
+    @Override
+    @Transactional
     public void recordAssistant(String conversationId, String text, String draftId) {
         if (mapper.findConversation(conversationId) == null) {
             return;

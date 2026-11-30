@@ -26,6 +26,9 @@ public interface ConversationService {
     /** 로그인 직후, 세션에 있던 비회원 대화·초안을 계정으로 옮기고 세션에서 지운다 */
     void migrateGuest(HttpSession session, String userId);
 
+    /** 사용자 메시지를 저장한다 (회원 대화만. 답을 기다리는 동안 끊겨도 남도록 답변 전에 부른다) */
+    void recordUser(String conversationId, String text);
+
     /** 도우미 답변을 저장한다 (일정 초안과 함께 만든 경우 draftId). 회원 대화만 저장한다 */
     void recordAssistant(String conversationId, String text, String draftId);
 
