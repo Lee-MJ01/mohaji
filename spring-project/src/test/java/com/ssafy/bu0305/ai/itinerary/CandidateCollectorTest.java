@@ -8,10 +8,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +63,7 @@ class CandidateCollectorTest {
         weather = mock(WeatherService.class);
         Clock clock = Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL);
         collector = new CandidateCollector(attractionMapper, hotplaceMapper, boardMapper, newsMapper, weather, clock,
-                Runnable::run);
+                Runnable::run, Duration.ofSeconds(8));
     }
 
     private NormalizedRequest req(LocalDate start) {
@@ -100,15 +103,42 @@ class CandidateCollectorTest {
 
     @Test
     void newsLast14DaysOnly() {
+        // 실제 부산 기사가 10건 상한을 채워 결과가 흔들리지 않도록, 이 트랜잭션 안에서만 비운다 (롤백됨)
+        jdbc.update("DELETE FROM news WHERE sido_code = 6");
         insertNews("old", TODAY.minusDays(15).atTime(12, 0));
+        insertNews("edge", TODAY.minusDays(13).atTime(12, 0));
         insertNews("fresh", TODAY.minusDays(3).atTime(12, 0));
 
         CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), s -> {
         });
 
-        assertThat(pool.news()).extracting(n -> n.getLink()).contains("https://test.example/fresh")
-                .doesNotContain("https://test.example/old");
-        assertThat(pool.news()).hasSizeLessThanOrEqualTo(10);
+        assertThat(pool.news()).extracting(n -> n.getLink())
+                .containsExactly("https://test.example/fresh", "https://test.example/edge");
+    }
+
+    @Test
+    void slowSource_timesOut_othersStillReturned() {
+        when(weather.forecast(anyDouble(), anyDouble())).thenAnswer(inv -> {
+            Thread.sleep(2000);
+            return forecast();
+        });
+        ExecutorService threads = Executors.newFixedThreadPool(5);
+        try {
+            CandidateCollector slow = new CandidateCollector(attractionMapper, hotplaceMapper, boardMapper,
+                    newsMapper, weather, Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL), threads,
+                    Duration.ofMillis(200));
+            long t0 = System.nanoTime();
+            CandidatePool result = slow.collect(req(TODAY.plusDays(1)), s -> {
+            });
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+
+            assertThat(ms).isLessThan(1500);
+            assertThat(result.attractions()).isNotEmpty();
+            assertThat(result.weather()).isEmpty();
+            assertThat(result.notes()).anyMatch(n -> n.contains("날씨"));
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.ai.itinerary;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -39,6 +42,8 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class CandidateCollector {
 
+    /** 자료 하나를 기다리는 최대 시간 */
+    static final Duration SOURCE_TIMEOUT = Duration.ofSeconds(8);
     static final int WEATHER_DAYS = 5;
     static final int NEWS_DAYS = 14;
     static final int NEWS_LIMIT = 10;
@@ -56,23 +61,27 @@ public class CandidateCollector {
     private final WeatherService weatherService;
     private final Clock clock;
     private final Executor executor;
+    private final Duration timeout;
     private final ExecutorService ownedPool; // 직접 만든 풀일 때만 종료한다
 
     @Autowired
     public CandidateCollector(AttractionMapper attractionMapper, HotplaceMapper hotplaceMapper,
             BoardMapper boardMapper, NewsMapper newsMapper, WeatherService weatherService, Clock clock) {
-        this(attractionMapper, hotplaceMapper, boardMapper, newsMapper, weatherService, clock, newPool(), true);
+        this(attractionMapper, hotplaceMapper, boardMapper, newsMapper, weatherService, clock, newPool(), SOURCE_TIMEOUT,
+                true);
     }
 
     /** 테스트용 : 실행기를 직접 넣는다 (같은 스레드 실행기 등) */
     CandidateCollector(AttractionMapper attractionMapper, HotplaceMapper hotplaceMapper, BoardMapper boardMapper,
-            NewsMapper newsMapper, WeatherService weatherService, Clock clock, Executor executor) {
-        this(attractionMapper, hotplaceMapper, boardMapper, newsMapper, weatherService, clock, executor, false);
+            NewsMapper newsMapper, WeatherService weatherService, Clock clock, Executor executor,
+            Duration timeout) {
+        this(attractionMapper, hotplaceMapper, boardMapper, newsMapper, weatherService, clock, executor, timeout,
+                false);
     }
 
     private CandidateCollector(AttractionMapper attractionMapper, HotplaceMapper hotplaceMapper,
             BoardMapper boardMapper, NewsMapper newsMapper, WeatherService weatherService, Clock clock,
-            Executor executor, boolean owned) {
+            Executor executor, Duration timeout, boolean owned) {
         this.attractionMapper = attractionMapper;
         this.hotplaceMapper = hotplaceMapper;
         this.boardMapper = boardMapper;
@@ -80,6 +89,7 @@ public class CandidateCollector {
         this.weatherService = weatherService;
         this.clock = clock;
         this.executor = executor;
+        this.timeout = timeout;
         this.ownedPool = owned ? (ExecutorService) executor : null;
     }
 
@@ -107,16 +117,16 @@ public class CandidateCollector {
         List<String> notes = new ArrayList<>();
 
         CompletableFuture<List<Candidate>> attractionsF = guarded(() -> findAttractions(region), List.of(),
-                "여행지 후보를 가져오지 못했어요", notes);
+                "여행지 후보를 가져오지 못했어요", "여행지 후보를 제때 가져오지 못했어요", notes);
         CompletableFuture<List<Hotplace>> hotplacesF = guarded(() -> findHotplaces(region), List.of(),
-                "핫플레이스 정보를 가져오지 못했어요", notes);
+                "핫플레이스 정보를 가져오지 못했어요", "핫플레이스 정보를 제때 가져오지 못했어요", notes);
         CompletableFuture<List<Board>> reviewsF = guarded(() -> findReviews(region), List.of(),
-                "여행 후기를 가져오지 못했어요", notes);
+                "여행 후기를 가져오지 못했어요", "여행 후기를 제때 가져오지 못했어요", notes);
         CompletableFuture<List<News>> newsF = guarded(() -> findNews(region, today), List.of(),
-                "관련 뉴스를 가져오지 못했어요", notes);
+                "관련 뉴스를 가져오지 못했어요", "관련 뉴스를 제때 가져오지 못했어요", notes);
         CompletableFuture<Map<LocalDate, ItineraryDraft.Weather>> weatherF = attractionsF
                 .thenCompose(list -> guarded(() -> findWeather(req, list, today), Map.of(),
-                        "날씨 정보를 가져오지 못했어요", notes));
+                        "날씨 정보를 가져오지 못했어요", "날씨 정보를 제때 가져오지 못했어요", notes));
 
         List<Candidate> attractions = attractionsF.join();
         listener.step(region.name() + " 여행지 " + attractions.size() + "곳을 살펴봤어요");
@@ -132,15 +142,19 @@ public class CandidateCollector {
         return new CandidatePool(attractions, hotplaces, reviews, weather, news, List.copyOf(notes));
     }
 
-    /** 실패하면 빈 값 + 사용자용 메모. notes 는 여러 스레드가 쓰므로 동기화한다. */
-    private <T> CompletableFuture<T> guarded(Supplier<T> source, T fallback, String note, List<String> notes) {
-        return CompletableFuture.supplyAsync(source, executor).exceptionally(e -> {
-            log.warn("일정 자료 수집 실패: {} ({})", note, e.toString());
-            synchronized (notes) {
-                notes.add(note);
-            }
-            return fallback;
-        });
+    /** 실패하거나 시간이 지나면 빈 값 + 사용자용 메모. notes 는 여러 스레드가 쓰므로 동기화한다. */
+    private <T> CompletableFuture<T> guarded(Supplier<T> source, T fallback, String note, String timeoutNote,
+            List<String> notes) {
+        return CompletableFuture.supplyAsync(source, executor).orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
+                .exceptionally(e -> {
+                    boolean timedOut = e instanceof TimeoutException || e.getCause() instanceof TimeoutException;
+                    String text = timedOut ? timeoutNote : note;
+                    log.warn("일정 자료 수집 실패: {} ({})", text, e.toString());
+                    synchronized (notes) {
+                        notes.add(text);
+                    }
+                    return fallback;
+                });
     }
 
     private List<Candidate> findAttractions(RegionScope region) {
