@@ -16,8 +16,10 @@ import com.ssafy.bu0305.ai.itinerary.DraftValidator.Validation;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 요청 정리 → 자료 수집 → 이슈 판단 → 일정 작성 → 검증 → 저장 */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ItineraryPipeline {
@@ -70,6 +72,10 @@ public class ItineraryPipeline {
         steps.step("통제·행사 소식을 확인했어요");
 
         ItineraryDraft base = req.baseDraftId() == null ? null : store.find(req.baseDraftId()).orElse(null);
+        if (base != null && !java.util.Objects.equals(base.conversationId(), conversationId)) {
+            log.info("다른 대화의 초안은 기준으로 쓰지 않아요");
+            base = null; // 모델이 채운 id 로 남의 초안을 읽지 못하게 한다
+        }
         steps.step("동선을 짜고 있어요");
         List<String> own = new ArrayList<>();
         boolean simple = false;

@@ -91,6 +91,30 @@ class ItineraryPipelineTest {
         return c;
     }
 
+    private void runWithBase(String baseConversationId) {
+        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null);
+        NormalizedRequest n = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), "base1",
+                null);
+        when(normalizer.normalize(withBase)).thenReturn(new NormalizeResult.Ok(n));
+        when(store.find("base1")).thenReturn(java.util.Optional.of(new ItineraryDraft("base1", baseConversationId)));
+        when(collector.collect(any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(goodDays());
+        pipeline.run(withBase, "c1", store, steps);
+    }
+
+    @Test
+    void baseDraft_fromAnotherConversation_isIgnored() {
+        runWithBase("other-conversation");
+        verify(composer).compose(any(), any(), any(), isNull(), any());
+    }
+
+    @Test
+    void baseDraft_fromSameConversation_isUsed() {
+        runWithBase("c1");
+        verify(composer).compose(any(), any(), any(), argThat((ItineraryDraft b) -> b != null && "base1".equals(b.draftId())),
+                any());
+    }
+
     @Test
     void pipeline_needDate_passthrough() {
         when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.NeedDate());
