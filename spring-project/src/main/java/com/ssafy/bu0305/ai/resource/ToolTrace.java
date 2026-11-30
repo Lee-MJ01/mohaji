@@ -12,12 +12,26 @@ public class ToolTrace {
 
     private final List<ToolCallRecord> records = new CopyOnWriteArrayList<>();
     private final AtomicInteger seq = new AtomicInteger();
+    private final int maxCalls;
+
+    public ToolTrace() {
+        this(0);
+    }
+
+    /** maxCalls 가 0 이하면 상한 없음. 넘으면 body 를 실행하지 않고 fallback 만 돌려준다 */
+    public ToolTrace(int maxCalls) {
+        this.maxCalls = maxCalls;
+    }
 
     /** body 를 실행하며 시간·성공 여부·요약을 기록. 예외는 잡아서 실패로 기록하고 fallback 결과를 돌려준다 */
     public <T> T record(String tool, Map<String, Object> input, Supplier<T> body, Function<T, String> summarizer,
             Function<Exception, T> fallback) {
         int order = seq.incrementAndGet();
         long start = System.nanoTime();
+        if (maxCalls > 0 && order > maxCalls) {
+            records.add(new ToolCallRecord(order, tool, input, false, "한 요청에서 쓸 수 있는 조회 횟수를 넘었어요", 0));
+            return fallback.apply(new IllegalStateException("tool call limit"));
+        }
         try {
             T result = body.get();
             String summary = summarizer == null ? "" : summarizer.apply(result);

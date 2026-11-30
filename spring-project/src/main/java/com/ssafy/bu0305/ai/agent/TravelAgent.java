@@ -10,6 +10,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.chat.DraftStore;
+import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.ai.itinerary.StepListener;
 import com.ssafy.bu0305.ai.prompt.Prompts;
@@ -35,11 +36,12 @@ public class TravelAgent {
     private final ChatClient chatClient;
     private final ToolRegistry toolRegistry;
     private final Prompts prompts;
+    private final AiProperties aiProps;
 
     /** history 는 이번 메시지 이전의 사용자·도우미 메시지(최근 20개). 예외는 호출한 쪽이 처리한다 */
     public AgentReply reply(String conversationId, String message, Member login, List<Message> history,
             DraftStore drafts, StepListener steps) {
-        ToolTrace trace = new ToolTrace();
+        ToolTrace trace = new ToolTrace(aiProps.maxToolCalls());
         AtomicReference<ItineraryDraft> draftHolder = new AtomicReference<>();
         Map<String, Object> ctx = new HashMap<>();
         ctx.put(AiToolSupport.TRACE, trace);
