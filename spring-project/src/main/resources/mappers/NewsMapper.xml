@@ -37,4 +37,14 @@
     <delete id="deleteOlderThan">
         DELETE FROM news WHERE COALESCE(published_at, crawled_at) &lt; NOW() - INTERVAL #{days} DAY
     </delete>
+
+    <select id="selectRecentBySido" resultType="News">
+        SELECT n.news_id, n.title, n.link, n.source, n.summary, n.thumbnail, n.keyword, n.sido_code, s.sido_name,
+               n.published_at, n.crawled_at
+        FROM news n
+        LEFT JOIN sidos s ON s.sido_code = n.sido_code
+        WHERE n.sido_code = #{sidoCode} AND n.published_at >= #{since}
+        ORDER BY n.published_at DESC, n.news_id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

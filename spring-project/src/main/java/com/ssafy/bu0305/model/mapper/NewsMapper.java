@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.model.mapper;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -22,4 +23,8 @@ public interface NewsMapper {
 
     /** 보관 기간(일)이 지난 기사 삭제 */
     int deleteOlderThan(@Param("days") int days);
+
+    /** 해당 시도의 since 이후 발행 기사, 최신순 */
+    List<News> selectRecentBySido(@Param("sidoCode") int sidoCode, @Param("since") LocalDateTime since,
+            @Param("limit") int limit);
 }
