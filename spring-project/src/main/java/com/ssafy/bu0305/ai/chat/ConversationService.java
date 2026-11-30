@@ -1,0 +1,37 @@
+package com.ssafy.bu0305.ai.chat;
+
+import java.util.List;
+
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
+import com.ssafy.bu0305.model.dto.Member;
+
+import jakarta.servlet.http.HttpSession;
+
+/** AI 대화 목록·조회·삭제와 로그인 시 비회원 대화 이전 */
+public interface ConversationService {
+
+    /**
+     * 로그인: id 가 없으면 새 대화(제목은 첫 메시지 앞 30자), 있으면 본인 대화인지 확인한다.
+     * 비로그인: 세션의 대화를 돌려준다.
+     */
+    AiConversation startOrGet(Member login, HttpSession session, String conversationId, String firstMessage);
+
+    List<AiConversation> list(String userId);
+
+    /** 본인 대화가 아니거나 없으면 같은 403 */
+    ConversationDetail get(String userId, String conversationId);
+
+    void delete(String userId, String conversationId);
+
+    /** 로그인 직후, 세션에 있던 비회원 대화·초안을 계정으로 옮기고 세션에서 지운다 */
+    void migrateGuest(HttpSession session, String userId);
+
+    /** 사용자 메시지를 저장한다 (회원 대화만. 답을 기다리는 동안 끊겨도 남도록 답변 전에 부른다) */
+    void recordUser(String conversationId, String text);
+
+    /** 도우미 답변을 저장한다 (일정 초안과 함께 만든 경우 draftId). 회원 대화만 저장한다 */
+    void recordAssistant(String conversationId, String text, String draftId);
+
+    /** 로그인: 본인 대화의 초안 / 비로그인: 세션 초안. 아니면 403 */
+    ItineraryDraft getDraft(Member login, HttpSession session, String draftId);
+}

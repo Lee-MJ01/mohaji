@@ -26,6 +26,7 @@ public class EvChargerTool {
             @ToolParam(description = "위도") double latitude,
             @ToolParam(description = "경도") double longitude,
             ToolContext ctx) {
+        AiToolSupport.step(ctx, "충전소를 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("findEvChargers",
                 AiToolSupport.args("latitude", latitude, "longitude", longitude),
                 () -> ChargerSummary.from(evChargerService.stations(latitude, longitude, RADIUS_KM)),

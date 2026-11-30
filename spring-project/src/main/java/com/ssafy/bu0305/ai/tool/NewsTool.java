@@ -29,6 +29,7 @@ public class NewsTool {
             @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주", required = false) String region,
             @ToolParam(description = "제목 키워드. 예: 강릉, 축제", required = false) String keyword,
             ToolContext ctx) {
+        AiToolSupport.step(ctx, "여행 소식을 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("searchTravelNews",
                 AiToolSupport.args("region", region, "keyword", keyword),
                 () -> {

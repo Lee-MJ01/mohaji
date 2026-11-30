@@ -28,4 +28,7 @@ public class Attraction {
 
     /** 근처 조회 시 기준 지점까지의 직선거리(km) */
     private Double distanceKm;
+
+    /** 공개 여행 계획에 담긴 횟수 (일정 후보 조회에서만 채운다) */
+    private Integer popularity;
 }

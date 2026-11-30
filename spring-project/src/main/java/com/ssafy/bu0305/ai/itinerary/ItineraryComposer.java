@@ -1,0 +1,126 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.stereotype.Component;
+
+import com.ssafy.bu0305.ai.config.AiProperties;
+import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
+import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
+import com.ssafy.bu0305.ai.prompt.Prompts;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/** ④ 일정 짜기 : 후보·이슈·날씨를 근거로 LLM 이 날짜별 일정을 만든다. 이름·유형은 후보에서 다시 채운다. */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ItineraryComposer {
+
+    /** LLM 구조화 출력 */
+    public record Out(List<DayOut> days) {
+    }
+
+    public record DayOut(int dayNo, List<ItemOut> items) {
+    }
+
+    public record ItemOut(int attractionNo, String time, int stayMin, String reason, Integer indoorAltNo) {
+    }
+
+    private final ChatClient chatClient;
+    private final Prompts prompts;
+    private final AiProperties aiProps;
+
+    public List<ItineraryDraft.Day> compose(NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
+            ItineraryDraft base, String retryReason) {
+        if (!aiProps.available()) {
+            throw new AiStepException("AI를 사용할 수 없어요");
+        }
+        Map<Integer, Candidate> byNo = new HashMap<>();
+        StringBuilder cands = new StringBuilder();
+        for (Candidate c : pool.attractions()) {
+            byNo.put(c.attractionNo(), c);
+            cands.append(c.attractionNo()).append('|').append(c.name().replace('|', '/')).append('|')
+                    .append(ContentTypeLabel.of(c.contentTypeId())).append('|')
+                    .append(c.gugunCode() == null ? "-" : c.gugunCode()).append('\n');
+        }
+        int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
+        StringBuilder weather = new StringBuilder();
+        for (int i = 0; i < dayCount; i++) {
+            LocalDate d = req.start().plusDays(i);
+            ItineraryDraft.Weather w = pool.weather() == null ? null : pool.weather().get(d);
+            weather.append(i + 1).append("일차 ").append(d).append('|')
+                    .append(w == null ? "날씨 정보 없음" : w.summary()).append('\n');
+        }
+        StringBuilder iss = new StringBuilder();
+        if (issues != null) {
+            for (JudgedIssue i : issues) {
+                iss.append(i.kind()).append('|').append(i.target()).append('|').append(i.reason()).append('\n');
+            }
+        }
+        String request = req.region().name() + ", " + req.start() + " ~ " + req.end() + " (" + dayCount + "일), "
+                + req.people() + "명"
+                + (req.companions() == null ? "" : ", 동행 " + req.companions())
+                + (req.style() == null ? "" : ", 스타일 " + req.style())
+                + (req.refineNote() == null ? "" : ", 수정 요청: " + req.refineNote());
+        StringBuilder baseText = new StringBuilder();
+        if (base != null && base.days() != null) {
+            for (ItineraryDraft.Day d : base.days()) {
+                for (ItineraryDraft.Item it : d.items()) {
+                    baseText.append(d.dayNo()).append("일차|").append(it.attractionNo()).append('|').append(it.name())
+                            .append('|').append(it.time()).append('\n');
+                }
+            }
+        }
+        Out out;
+        try {
+            out = chatClient.prompt()
+                    .user(u -> u.text(prompts.itineraryComposer())
+                            .param("request", request)
+                            .param("candidates", cands.length() == 0 ? "없음" : cands.toString())
+                            .param("issues", iss.length() == 0 ? "없음" : iss.toString())
+                            .param("weather", weather.toString())
+                            .param("base", baseText.length() == 0 ? "없음" : baseText.toString())
+                            .param("retry", retryReason == null || retryReason.isBlank() ? "없음" : retryReason))
+                    .call().entity(Out.class);
+        } catch (RuntimeException e) {
+            log.warn("일정 작성 실패", e);
+            throw new AiStepException("일정 작성에 실패했어요", e);
+        }
+        if (out == null || out.days() == null || out.days().isEmpty()) {
+            throw new AiStepException("일정 작성 결과가 비어 있어요");
+        }
+        List<ItineraryDraft.Day> days = new ArrayList<>();
+        for (DayOut d : out.days()) {
+            if (days.size() >= dayCount) {
+                break;
+            }
+            int dayNo = days.size() + 1;
+            List<ItineraryDraft.Item> items = new ArrayList<>();
+            if (d != null && d.items() != null) {
+                for (ItemOut o : d.items()) {
+                    if (o == null) {
+                        continue;
+                    }
+                    Candidate c = byNo.get(o.attractionNo());
+                    ItineraryDraft.Alt alt = null;
+                    if (o.indoorAltNo() != null && byNo.containsKey(o.indoorAltNo())) {
+                        alt = new ItineraryDraft.Alt(o.indoorAltNo(), byNo.get(o.indoorAltNo()).name());
+                    }
+                    items.add(new ItineraryDraft.Item(items.size() + 1, o.attractionNo(),
+                            c == null ? "" : c.name(), c == null ? "" : ContentTypeLabel.of(c.contentTypeId()),
+                            o.time(), o.stayMin(), o.reason(), alt));
+                }
+            }
+            days.add(new ItineraryDraft.Day(dayNo, req.start().plusDays(dayNo - 1), null, items));
+        }
+        return days;
+    }
+}

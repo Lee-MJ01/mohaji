@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Board;
+import com.ssafy.bu0305.model.dto.Comment;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.mapper.BoardMapper;
 import com.ssafy.bu0305.model.mapper.CommentMapper;
@@ -64,14 +65,56 @@ class BoardServiceImplTest {
     }
 
     @Test
-    void 관리자라도_남의_글_수정은_403_삭제는_허용() {
+    void 사용자_API로는_관리자라도_남의_글_수정과_삭제가_403() {
         when(boardMapper.selectById(1)).thenReturn(board(1, "ssafy"));
         Member admin = member("admin", "ADMIN");
 
-        assertThrows(ApiException.class, () -> service.modify(admin, 1, edit()));
-        service.remove(admin, 1);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.modify(admin, 1, edit())).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.remove(admin, 1)).getStatus());
 
+        verify(boardMapper, never()).delete(anyInt());
+    }
+
+    @Test
+    void 관리자_삭제는_소유자_검사_없이_지우고_지운_글을_돌려준다() {
+        when(boardMapper.selectById(1)).thenReturn(board(1, "ssafy"));
+
+        Board removed = service.removeByAdmin(1);
+
+        assertEquals("ssafy", removed.getUserId());
         verify(boardMapper).delete(1);
+    }
+
+    @Test
+    void 관리자_삭제도_없는_글은_404() {
+        when(boardMapper.selectById(99)).thenReturn(null);
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.removeByAdmin(99)).getStatus());
+        verify(boardMapper, never()).delete(anyInt());
+    }
+
+    @Test
+    void 남의_댓글은_관리자라도_사용자_API로_못_지운다() {
+        Comment c = new Comment();
+        c.setCommentId(5);
+        c.setUserId("ssafy");
+        when(commentMapper.selectById(5)).thenReturn(c);
+
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ApiException.class, () -> service.removeComment(member("admin", "ADMIN"), 5)).getStatus());
+        verify(commentMapper, never()).delete(anyInt());
+    }
+
+    @Test
+    void 관리자는_댓글을_소유자_검사_없이_지운다() {
+        Comment c = new Comment();
+        c.setCommentId(5);
+        c.setBoardId(1);
+        c.setUserId("ssafy");
+        when(commentMapper.selectById(5)).thenReturn(c);
+
+        assertEquals(1, service.removeCommentByAdmin(5).getBoardId());
+        verify(commentMapper).delete(5);
     }
 
     @Test

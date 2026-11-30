@@ -68,7 +68,7 @@ async function remove() {
           <RouterLink class="btn btn-sm" to="/boards">목록</RouterLink>
           <div style="display:flex;gap:8px">
             <RouterLink v-if="mine" class="btn btn-sm" :to="`/boards/${id}/edit`">수정</RouterLink>
-            <button v-if="mine || auth.isAdmin" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>
+            <button v-if="mine" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>
           </div>
         </div>
       </article>

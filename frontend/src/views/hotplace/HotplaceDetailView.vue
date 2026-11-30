@@ -94,7 +94,7 @@ async function remove() {
             <span class="muted" title="조회수">👀 {{ (h.hit ?? 0).toLocaleString() }}</span>
             <span style="display:flex;gap:8px">
               <RouterLink v-if="mine" class="btn btn-sm" :to="`/hotplaces/${id}/edit`">수정</RouterLink>
-              <button v-if="mine || auth.isAdmin" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>
+              <button v-if="mine" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>
             </span>
           </div>
           <MiniMap :key="h.hotplaceId" :lat="h.latitude" :lng="h.longitude" :type="h.contentTypeId" />

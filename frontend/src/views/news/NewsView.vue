@@ -3,11 +3,9 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { newsApi } from '@/api/community';
 import { regionsApi } from '@/api/regions';
-import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useListQuery } from '@/composables/useListQuery';
 import { usePopIn } from '@/composables/usePopIn';
-import { handleApiError } from '@/utils/apiError';
 import { fmtRelative } from '@/utils/format';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
@@ -15,7 +13,6 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const MAJOR = [[1, '서울'], [6, '부산'], [39, '제주'], [32, '강원'], [31, '경기'], [2, '인천']];
 const route = useRoute();
-const auth = useAuthStore();
 const toast = useToastStore();
 const { query, apply } = useListQuery({ sidoCode: '', keyword: '', page: 1 });
 
@@ -23,7 +20,6 @@ const root = ref(null);
 usePopIn(root);
 const res = ref(null);
 const error = ref('');
-const crawling = ref(false);
 const sidos = ref([]);
 const sidoInput = ref(query.value.sidoCode);
 const keywordInput = ref(query.value.keyword);
@@ -52,29 +48,12 @@ const meta = (n) => [n.source, n.publishedAt ? fmtRelative(n.publishedAt) : '', 
 const cut = (s) => (s.length > 90 ? s.slice(0, 90) + '…' : s);
 const search = () => apply({ sidoCode: sidoInput.value, keyword: keywordInput.value.trim(), page: 1 });
 const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
-
-async function crawl() {
-  crawling.value = true;
-  try {
-    const r = await newsApi.crawl();
-    toast.show(`새 기사 ${r.inserted}건을 담았어요`, 'ok');
-    apply({ page: 1 });
-    load();
-  } catch (e) {
-    handleApiError(e);
-  } finally {
-    crawling.value = false;
-  }
-}
 </script>
 
 <template>
   <main id="news" ref="root" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">따끈한 여행 소식</span>여행 뉴스</h1><p>6시간마다 자동으로 모아요 · 기사 제목을 누르면 원문으로 이동해요</p></div>
-      <button v-if="auth.isAdmin" class="btn btn-yellow" type="button" :disabled="crawling" @click="crawl">
-        {{ crawling ? '수집 중… (1분쯤 걸려요)' : '↻ 지금 수집 (관리자)' }}
-      </button>
     </div>
     <CommunityTabs />
     <div class="list-tools">

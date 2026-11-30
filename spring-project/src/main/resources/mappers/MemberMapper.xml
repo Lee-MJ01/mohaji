@@ -3,8 +3,8 @@
 <mapper namespace="com.ssafy.bu0305.model.mapper.MemberMapper">
 
     <insert id="insert" parameterType="Member">
-        INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain, sido_code, gugun_code)
-        VALUES (#{userId}, #{userName}, #{userPw}, #{emailId}, #{emailDomain}, #{sidoCode}, #{gugunCode})
+        INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain, sido_code, gugun_code, role)
+        VALUES (#{userId}, #{userName}, #{userPw}, #{emailId}, #{emailDomain}, #{sidoCode}, #{gugunCode}, #{role})
     </insert>
 
     <select id="selectById" parameterType="string" resultType="Member">
@@ -14,6 +14,10 @@
         LEFT JOIN sidos s ON s.sido_code = m.sido_code
         LEFT JOIN guguns g ON g.sido_code = m.sido_code AND g.gugun_code = m.gugun_code
         WHERE m.user_id = #{userId}
+    </select>
+
+    <select id="selectPasswordHash" parameterType="string" resultType="string">
+        SELECT user_pw FROM members WHERE user_id = #{userId}
     </select>
 
     <select id="countById" parameterType="string" resultType="int">

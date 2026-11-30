@@ -37,6 +37,17 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional
     public void join(Member member) {
+        register(member, "USER");
+    }
+
+    @Override
+    @Transactional
+    public void createAdmin(Member member) {
+        register(member, "ADMIN");
+    }
+
+    /** 가입·관리자 계정 발급 공통 : 같은 검증, 같은 해시. role 은 요청값이 아니라 서버가 정한다 */
+    private void register(Member member, String role) {
         trim(member);
         if (member.getUserId() == null || !ID_RULE.matcher(member.getUserId()).matches()) {
             throw ApiException.badRequest("아이디는 영문 소문자와 숫자로 4~20자여야 해요.");
@@ -51,7 +62,22 @@ public class MemberServiceImpl implements MemberService {
             throw ApiException.conflict("이미 가입된 이메일이에요.");
         }
         member.setUserPw(PasswordUtil.hash(member.getUserPw()));
+        member.setRole(role);
         memberMapper.insert(member);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(String userId, String currentPw, String newPw) {
+        String hash = memberMapper.selectPasswordHash(userId);
+        if (hash == null) {
+            throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
+        }
+        if (!PasswordUtil.matches(currentPw, hash)) {
+            throw ApiException.badRequest("현재 비밀번호가 맞지 않아요.");
+        }
+        validatePassword(newPw);
+        memberMapper.updatePassword(userId, PasswordUtil.hash(newPw));
     }
 
     @Override

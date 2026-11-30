@@ -10,4 +10,56 @@
                (SELECT COUNT(*) FROM news)      AS news,
                (SELECT MAX(crawled_at) FROM news) AS last_crawled_at
     </select>
+
+    <!-- 만든 사람 : admin_logs 의 ACCOUNT_CREATE 기록 (SQL 로 넣은 초기 계정은 기록이 없어 null) -->
+    <select id="selectAdminAccounts" resultType="AdminAccount">
+        SELECT m.user_id, m.user_name, CONCAT(m.email_id, '@', m.email_domain) AS email, m.join_date,
+               (SELECT l.admin_id FROM admin_logs l
+                 WHERE l.action = 'ACCOUNT_CREATE' AND l.target_id = m.user_id
+                 ORDER BY l.log_id LIMIT 1) AS created_by
+        FROM members m
+        WHERE m.role = 'ADMIN'
+        ORDER BY m.join_date, m.user_id
+    </select>
+
+    <!-- 공통 행(id, title, user_id, created_at, parent_id) + 검색용 body. type 은 화이트리스트(<choose>)로만 고른다 -->
+    <sql id="rows">
+        <choose>
+            <when test="type == 'comment'">
+                SELECT comment_id AS id, LEFT(content, 50) AS title, user_id, created_at, board_id AS parent_id,
+                       content AS body FROM comments
+            </when>
+            <when test="type == 'hotplace'">
+                SELECT hotplace_id AS id, title, user_id, created_at, NULL AS parent_id, title AS body FROM hotplaces
+            </when>
+            <when test="type == 'qna'">
+                SELECT qna_id AS id, title, user_id, created_at, NULL AS parent_id, title AS body FROM qna_questions
+            </when>
+            <otherwise>
+                SELECT board_id AS id, title, user_id, created_at, NULL AS parent_id, title AS body FROM boards
+            </otherwise>
+        </choose>
+    </sql>
+
+    <sql id="contentWhere">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (c.body LIKE CONCAT('%', #{keyword}, '%') OR c.user_id LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectContents" parameterType="AdminContentSearch" resultType="AdminContentRow">
+        SELECT c.id, c.title, c.user_id, c.created_at, c.parent_id
+        FROM ( <include refid="rows"/> ) c
+        <include refid="contentWhere"/>
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countContents" parameterType="AdminContentSearch" resultType="int">
+        SELECT COUNT(*)
+        FROM ( <include refid="rows"/> ) c
+        <include refid="contentWhere"/>
+    </select>
 </mapper>

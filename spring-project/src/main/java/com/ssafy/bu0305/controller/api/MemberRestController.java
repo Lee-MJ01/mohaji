@@ -71,7 +71,7 @@ public class MemberRestController {
     public Map<String, String> withdraw(@SessionAttribute(SessionConst.LOGIN_MEMBER) Member login,
             HttpSession session) {
         memberService.withdraw(login.getUserId());
-        session.invalidate();
+        session.removeAttribute(SessionConst.LOGIN_MEMBER); // 관리자 세션은 건드리지 않는다
         return Map.of("message", "탈퇴했어요. 이용해 주셔서 고마워요.");
     }
 

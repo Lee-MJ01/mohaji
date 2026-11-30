@@ -65,7 +65,7 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional
     public void modify(Member login, int boardId, Board board) {
-        getOwned(boardId, login, false);
+        getOwned(boardId, login);
         validate(board);
         board.setBoardId(boardId);
         boardMapper.update(board);
@@ -74,8 +74,16 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional
     public void remove(Member login, int boardId) {
-        getOwned(boardId, login, true);
+        getOwned(boardId, login);
         boardMapper.delete(boardId); // 댓글은 ON DELETE CASCADE
+    }
+
+    @Override
+    @Transactional
+    public Board removeByAdmin(int boardId) {
+        Board b = get(boardId);
+        boardMapper.delete(boardId);
+        return b;
     }
 
     @Override
@@ -107,22 +115,32 @@ public class BoardServiceImpl implements BoardService {
         if (c == null) {
             throw ApiException.notFound("댓글을 찾을 수 없어요.");
         }
-        if (!c.getUserId().equals(login.getUserId()) && !login.isAdmin()) {
+        if (!c.getUserId().equals(login.getUserId())) {
             throw ApiException.forbidden("작성자만 할 수 있어요.");
         }
         commentMapper.delete(commentId);
     }
 
+    @Override
+    @Transactional
+    public Comment removeCommentByAdmin(int commentId) {
+        Comment c = commentMapper.selectById(commentId);
+        if (c == null) {
+            throw ApiException.notFound("댓글을 찾을 수 없어요.");
+        }
+        commentMapper.delete(commentId);
+        return c;
+    }
+
     // ------------------------------------------------------------------
 
-    /** 글 조회 + 권한 확인. 수정은 작성자만, 삭제는 작성자 또는 관리자(adminAllowed=true) */
-    private Board getOwned(int boardId, Member login, boolean adminAllowed) {
+    /** 글 조회 + 작성자 확인 */
+    private Board getOwned(int boardId, Member login) {
         Board b = boardMapper.selectById(boardId);
         if (b == null) {
             throw ApiException.notFound("게시글을 찾을 수 없어요.");
         }
-        boolean owner = b.getUserId().equals(login.getUserId());
-        if (!owner && !(adminAllowed && login.isAdmin())) {
+        if (!b.getUserId().equals(login.getUserId())) {
             throw ApiException.forbidden("작성자만 할 수 있어요.");
         }
         return b;

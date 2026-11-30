@@ -10,6 +10,12 @@ public interface MemberService {
     // F107 회원 관리
     void join(Member member);
 
+    /** 관리자 계정 발급 : 가입과 같은 검증·해시, role 은 ADMIN. 아이디·이메일 중복은 409 */
+    void createAdmin(Member member);
+
+    /** 현재 비밀번호를 확인하고 새 비밀번호(8자 이상)로 바꾼다. 틀리면 400 */
+    void changePassword(String userId, String currentPw, String newPw);
+
     boolean existsUserId(String userId);
 
     Member getMember(String userId);

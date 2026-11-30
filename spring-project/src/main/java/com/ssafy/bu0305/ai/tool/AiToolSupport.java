@@ -14,6 +14,10 @@ public final class AiToolSupport {
 
     public static final String TRACE = "trace";
     public static final String LOGIN_USER_ID = "loginUserId";
+    public static final String STEPS = "steps";
+    public static final String DRAFTS = "drafts";
+    public static final String CONVERSATION_ID = "conversationId";
+    public static final String DRAFT_HOLDER = "draftHolder";
 
     private AiToolSupport() {
     }
@@ -24,6 +28,17 @@ public final class AiToolSupport {
             return t;
         }
         return new ToolTrace();
+    }
+
+    /** 사용자 화면용 진행 문구 ("~요"). 대화 스트림이 아니면 아무 일도 하지 않는다. 내부 기록은 ToolTrace 가 따로 한다 */
+    public static void step(ToolContext ctx, String text) {
+        if (ctx != null && ctx.getContext().get(STEPS) instanceof com.ssafy.bu0305.ai.itinerary.StepListener s) {
+            try {
+                s.step(text);
+            } catch (RuntimeException e) {
+                // 진행 알림 실패가 도구 실행을 막지 않는다
+            }
+        }
     }
 
     /** 세션의 로그인 아이디 (LLM 이 정하는 값이 아니다). 없으면 null */

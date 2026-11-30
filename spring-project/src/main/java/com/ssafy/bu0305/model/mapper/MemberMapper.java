@@ -13,6 +13,9 @@ public interface MemberMapper {
     /** 비밀번호 해시를 포함한 회원 정보 (로그인 검증용) */
     Member selectById(String userId);
 
+    /** 비밀번호 해시만 (비밀번호 변경 시 현재 비밀번호 확인용. 회원이 없으면 null) */
+    String selectPasswordHash(String userId);
+
     int countById(String userId);
 
     int countByEmail(@Param("emailId") String emailId, @Param("emailDomain") String emailDomain);
