@@ -31,8 +31,12 @@ class RequestNormalizerTest {
     void setUp() {
         RegionMapper mapper = mock(RegionMapper.class);
         when(mapper.selectSidos()).thenReturn(List.of(sido(1, "서울"), sido(6, "부산"), sido(32, "강원특별자치도"),
-                sido(39, "제주특별자치도")));
+                sido(39, "제주특별자치도"),
+                sido(33, "충청북도"), sido(34, "충청남도"), sido(35, "경상북도"), sido(36, "경상남도"),
+                sido(38, "전라남도")));
         when(mapper.selectGuguns(anyInt())).thenReturn(List.of());
+        when(mapper.selectGuguns(36)).thenReturn(List.of(gugun(36, 1, "창원시"), gugun(36, 2, "통영시")));
+        when(mapper.selectGuguns(34)).thenReturn(List.of(gugun(34, 1, "공주시")));
         when(mapper.selectGuguns(6)).thenReturn(List.of(gugun(6, 1, "강서구"), gugun(6, 2, "해운대구")));
         Clock clock = Clock.fixed(LocalDate.of(2026, 11, 30).atStartOfDay(SEOUL).toInstant(), SEOUL);
         normalizer = new RequestNormalizer(mapper, clock);
@@ -136,5 +140,34 @@ class RequestNormalizerTest {
         NormalizeResult r = run("아틀란티스", "12/20", "12/22");
         assertThat(r).isInstanceOf(Rejected.class);
         assertThat(((Rejected) r).message()).startsWith("어느 지역인지 못 찾았어요");
+    }
+
+    @Test
+    void region_gyeongnamTongyeong_notGyeongbuk() {
+        NormalizedRequest n = ok(run("경상남도 통영시", "12/20", "12/21"));
+        assertThat(n.region().sidoCode()).isEqualTo(36);
+        assertThat(n.region().kind()).isEqualTo(Kind.GUGUN);
+        assertThat(n.region().name()).isEqualTo("경상남도 통영시");
+    }
+
+    @Test
+    void region_chungnamGongju_notChungbuk() {
+        NormalizedRequest n = ok(run("충청남도 공주시", "12/20", "12/21"));
+        assertThat(n.region().sidoCode()).isEqualTo(34);
+    }
+
+    @Test
+    void region_shortAlias_gyeongnam() {
+        NormalizedRequest n = ok(run("경남", "12/20", "12/21"));
+        assertThat(n.region().sidoCode()).isEqualTo(36);
+        assertThat(n.region().kind()).isEqualTo(Kind.PROVINCE);
+    }
+
+    @Test
+    void region_unknownGugun_keepsSidoAndAssumes() {
+        NormalizedRequest n = ok(run("경상남도 없는시", "12/20", "12/21"));
+        assertThat(n.region().sidoCode()).isEqualTo(36);
+        assertThat(n.region().kind()).isEqualTo(Kind.PROVINCE);
+        assertThat(n.assumptions()).anyMatch(a -> a.contains("없는시") && a.contains("경상남도 전체"));
     }
 }
