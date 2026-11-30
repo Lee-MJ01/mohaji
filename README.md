@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 8개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 9개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -73,10 +73,11 @@ cd enjoytrip
 | 2 | `01_schema.sql` | ssafy | `ssafy_trip` DB 와 제공 테이블 (시도·구군·유형·관광지) |
 | 3 | `02_dump.sql` | ssafy | 관광지 데이터 50,915건 (**15MB**, 1~2분) |
 | 4 | `03_enjoytrip.sql` | ssafy | 회원 테이블, 검색 인덱스, 테스트 계정 `ssafy` |
-| 5 | `04_features.sql` | ssafy | 관리자 계정 `admin`, 게시판·공지·여행 계획·핫플·뉴스 테이블 |
+| 5 | `04_features.sql` | ssafy | 초기 관리자 계정, 게시판·공지·여행 계획·핫플·뉴스 테이블 |
 | 6 | `05_sample_data.sql` | ssafy | 화면 확인용 샘플 (회원 2명, 글·댓글·공지·계획·핫플) |
 | 7 | `06_qna.sql` | ssafy | **QnA 테이블** + 샘플 질문 3건 (답변 완료·대기·비밀) |
 | 8 | `07_view_count.sql` | ssafy | **조회수** : 조회 기록 테이블 `view_logs` + 게시판·공지·QnA·핫플·계획의 `hit`·`engaged_hit` 컬럼 |
+| 9 | `08_admin.sql` | ssafy | **관리자 분리** : 관리 기록 테이블 `admin_logs` |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -86,7 +87,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -127,16 +128,16 @@ http://localhost:8080 에 접속합니다.
 | 구분 | 아이디 / 비밀번호 |
 |---|---|
 | 일반 회원 | `ssafy` / `ssafy` · `traveler1` / `traveler1234` · `seaview` / `seaview1234` |
-| 관리자 | `admin` / `admin1234` |
+| 관리자 | `04_features.sql` 의 초기 관리자 계정 — **사용자 사이트(`/members/login`)가 아니라 `http://localhost:8080/admin/login`** 에서 로그인 (첫 로그인 후 비밀번호 변경 권장) |
 
 처음이라면 이 순서로 눌러 보면 주요 기능을 모두 볼 수 있습니다.
 
 1. **관광지 찾기** — 시·도 "부산" → 유형 스티커 "숙박" → 카드를 누르면 상세(날씨·일출일몰·사진·근처 탭)
 2. `ssafy` 로 로그인 → **여행 계획** 새로 만들기 → 관광지 검색해 Day 에 추가 → 장소를 **드래그**해 순서·Day 변경 → 저장
-3. **QnA** → 질문 작성 (🔒 비밀 질문 체크 가능) → 로그아웃 후 `admin` 으로 로그인 → 같은 질문에 **답변 등록** → 상태가 "답변 완료"로 바뀜
-4. `seaview` 로 로그인해 🔒 표시된 남의 비밀 질문을 열면 "작성자와 관리자만 볼 수 있어요" 안내 후 목록으로 돌아감
+3. **QnA** → 질문 작성 (🔒 비밀 질문 체크 가능) → 로그아웃 후 `/admin/login` 에서 관리자로 로그인 → **QnA 답변** 메뉴에서 같은 질문에 답변 등록 → 상태가 "답변 완료"로 바뀜
+4. `seaview` 로 로그인해 🔒 표시된 남의 비밀 질문을 열면 "작성자만 볼 수 있어요" 안내 후 목록으로 돌아감
 5. **AI 도우미** — "부산 해운대 근처 관광지랑 날씨, 충전소 알려줘" (키가 없으면 플래너 규칙 모드로 조회 결과를 정리)
-6. `admin` 의 **관리자** 메뉴 — 통계, 관광지 등록, 뉴스 수동 수집
+6. **관리자 화면** (`/admin/login`) — 대시보드(통계·최근 관리 기록), 공지 관리, 콘텐츠 관리, 관광지 관리, 뉴스 수집, 관리자 계정 추가
 
 실행이 안 되면 [9.6 문제 해결](#96-문제-해결) 을 보세요.
 
@@ -217,7 +218,7 @@ flowchart LR
 ```
 
 - **서버** : `RestController → Service(Impl) → Mapper(XML) → MySQL`. 화면은 서버가 그리지 않고, 모든 데이터는 REST API(JSON)로 오갑니다. 실패 응답은 `{ "message": "..." }` 로 통일됩니다.
-- **화면** : 빌드한 `frontend/dist` 를 Spring 이 정적 리소스로 서빙하고, 화면 주소(`/attractions`, `/qna/3` …)는 `SpaForwardController` 가 `index.html` 로 넘깁니다. 개발 중에는 Vite(5173)가 `/api`·`/uploads`·`/sample` 을 8080 으로 프록시합니다 — 같은 출처라 CORS 설정이 필요 없습니다.
+- **화면** : 빌드한 `frontend/dist` 를 Spring 이 정적 리소스로 서빙하고, 화면 주소(`/attractions`, `/qna/3` …)는 `SpaForwardController` 가 `index.html` 로, 관리자 화면 주소(`/admin`, `/admin/**`)는 `admin.html` 로 넘깁니다 (같은 `dist` 안의 별도 빌드 엔트리 — 사용자 번들에는 관리자 코드가 없습니다). 개발 중에는 Vite(5173)가 `/api`·`/uploads`·`/sample` 을 8080 으로 프록시하고, `/admin/...` 주소는 `admin.html` 로 돌려 줍니다 (관리자 화면은 http://localhost:5173/admin/login) — 같은 출처라 CORS 설정이 필요 없습니다.
 - **인증** : 세션 쿠키(HttpOnly). Vue 는 첫 진입에 `/api/auth/me` 로 로그인 상태를 확인하고 라우터 가드로 화면을 막으며, API 는 인터셉터와 서비스가 최종 판단합니다.
 
 ### 회차별 변화
@@ -237,17 +238,18 @@ flowchart LR
 ```
 (저장소 루트)                           ← 이 README
 ├─ frontend/                            ← Vue 3 SPA (npm)
-│  ├─ index.html · vite.config.js · package.json
+│  ├─ index.html (사용자) · admin.html (관리자) · vite.config.js (멀티 페이지) · package.json
 │  ├─ src/
-│  │  ├─ main.js · App.vue · router/index.js (라우트 36개 + 404)
-│  │  ├─ views/        home · attraction · plan · hotplace · board · notice · qna · news · charger · member · admin · ai
+│  │  ├─ main.js · App.vue · router/index.js (라우트 31개 + 404)
+│  │  ├─ views/        home · attraction · plan · hotplace · board · notice · qna · news · charger · member · ai
 │  │  ├─ components/   layout(AppHeader·AppFooter) · common(PagerNav·ConfirmModal·ToastHost·PostForm…) · attraction(위젯) · plan · board
 │  │  ├─ stores/       auth · toast · confirm · planPicker (Pinia)
+│  │  ├─ admin/        관리자 앱 (main.js · App.vue · router.js · stores · api · layout · views) — 사용자 번들에 들어가지 않음
 │  │  ├─ api/          http.js(axios) + 도메인별 함수 — 화면은 URL 을 직접 쓰지 않음
 │  │  ├─ composables/  useLeafletMap · useSortable · useListQuery · useDebounce · usePopIn
 │  │  ├─ utils/        format · constants · geo · mapIcons · plan · validate · apiError
 │  │  └─ assets/css/   tokens.css · app.css · home.css (포스트카드 디자인)
-│  └─ tests/           format · PagerNav · router-guard · plan (Vitest)
+│  └─ tests/           format · PagerNav · router-guard · admin-guard · plan (Vitest)
 └─ spring-project/                      ← Spring Boot 애플리케이션 (Maven)
    ├─ mvnw · mvnw.cmd · pom.xml · .env.example
    ├─ docs/            계획서·결과·API·DB 문서, 클래스 다이어그램·ERD, diagrams/*.mmd, screenshots/, mockups/
@@ -255,7 +257,7 @@ flowchart LR
       ├─ java/com/ssafy/bu0305
       │  ├─ SpringProjectApplication   (실행 클래스)
       │  ├─ config      WebConfig, LoginInterceptor, AdminInterceptor, EnjoyTripProperties, RestClientConfig
-      │  ├─ auth        @LoginMember, LoginMemberArgumentResolver
+      │  ├─ auth        @LoginMember · @LoginAdmin, 각 ArgumentResolver
       │  ├─ controller  SpaForwardController  └─ api  *RestController (REST)
       │  ├─ exception   ApiException, ApiExceptionHandler, UploadExceptionHandler, ExternalApiException
       │  ├─ external    EvChargerClient, NewsCrawler, TourPhotoClient
@@ -263,7 +265,7 @@ flowchart LR
       │  ├─ ai          client · config · dto · planner · prompt · resource · tool  (12회차)
       │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
-         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 06
+         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 08
          ├─ prompts/*.st (AI 프롬프트)  ├─ sample/ev-sample.json
          └─ static/sample/hotplaces   (샘플 핫플 사진 — 화면 자체는 frontend/dist 에서 서빙)
 ```
@@ -466,7 +468,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `07`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `08`).
 
 ---
 
@@ -552,7 +554,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -
@@ -606,8 +608,8 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 
 | 구분 | 결과 (2026-11-27) | 범위 |
 |---|---|---|
-| 백엔드 | **143개 통과** (실패 0, 25개 테스트 클래스) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
-| 프론트 | **29개 통과** (5개 파일) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인·비관리자), 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
+| 백엔드 | **186개 통과** (3단계 관리자 분리 반영) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
+| 프론트 | 테스트 파일 6개 (Node 22.19 이상에서 `npm test`) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인), **관리자 라우터 가드·로그인 저장소**, 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
 
 ### 9.5 테스트 계정
 
@@ -615,7 +617,7 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 |---|---|---|
 | 일반 회원 | `ssafy / ssafy` | `03_enjoytrip.sql` |
 | 일반 회원 | `traveler1 / traveler1234`, `seaview / seaview1234` | `05_sample_data.sql` |
-| 관리자 | `admin / admin1234` | `04_features.sql` |
+| 관리자 | `04_features.sql` 의 초기 관리자 계정 (`/admin/login` 으로만 로그인) | `04_features.sql` |
 
 ### 9.6 문제 해결
 
@@ -624,9 +626,10 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 | 서버 시작 시 `Communications link failure` / `Connection refused` | MySQL 이 꺼져 있음 | MySQL 서비스 시작 (Windows : 서비스 `MySQL80`) 후 다시 실행 |
 | `Access denied for user 'ssafy'@'localhost'` | DB 계정 없음·비밀번호 다름 | `00_create_user.sql` 을 root 로 실행하거나, 내 계정으로 `$env:DB_USERNAME`·`$env:DB_PASSWORD` 지정 |
 | `Unknown database 'ssafy_trip'` | `01_schema.sql` 미실행 | [0.3](#03-db-만들기) 순서대로 실행 |
-| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`07` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`08` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
 | 로그에 `Unknown column 'engaged_hit'` / `view_logs doesn't exist` | 예전 DB 에 `07_view_count.sql` 미실행 | `07_view_count.sql` 한 번 실행 (두 번 실행하면 `Duplicate column` 오류 — 이미 적용된 것) |
-| `admin` 로그인 실패 | `04_features.sql` 미실행 | `04` 실행 |
+| 관리자 로그인 실패 | `04_features.sql` 미실행, 또는 사용자 로그인 화면(`/members/login`)에서 시도 | `04` 실행 후 `/admin/login` 으로 로그인 (관리자 계정은 사용자 사이트에서 로그인되지 않는다) |
+| 관리 기록·대시보드 오류, `admin_logs doesn't exist` | 예전 DB 에 `08_admin.sql` 미실행 | `08_admin.sql` 한 번 실행 |
 | 한글이 `???` 나 깨진 글자로 보임 | 스크립트를 utf8mb4 가 아닌 문자셋으로 넣음 | `DROP DATABASE ssafy_trip;` 후 `--default-character-set=utf8mb4` 로 `01` 부터 다시 |
 | `01_schema.sql` 재실행 시 외래 키 오류 | 다른 테이블이 관광지를 참조 중 | `DROP DATABASE ssafy_trip;` 후 `01` 부터 다시 |
 | http://localhost:8080 이 404 / 빈 화면 | `frontend/dist` 없음, 또는 서버 작업 폴더가 `spring-project/` 가 아님 | [0.4](#04-화면-빌드) 빌드 후 재시작, 다른 폴더에서 띄웠다면 `FRONTEND_DIST` 지정 |
