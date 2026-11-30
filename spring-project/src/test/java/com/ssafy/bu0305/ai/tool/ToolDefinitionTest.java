@@ -12,19 +12,29 @@ import org.springframework.ai.tool.ToolCallback;
 class ToolDefinitionTest {
 
     private final List<Object> tools = List.of(new MemberTool(null, null), new AttractionTool(null, null),
-            new WeatherTool(null), new EvChargerTool(null), new NewsTool(null, null));
+            new WeatherTool(null), new EvChargerTool(null), new NewsTool(null, null), new ItineraryTool(null),
+            new HotplaceTool(null, null), new ReviewTool(null), new NewsIssueTool(null, null, null));
 
     @Test
     void 모든_Tool은_이름과_설명이_있다() {
-        int count = 0;
+        List<String> names = new java.util.ArrayList<>();
         for (Object tool : tools) {
             for (ToolCallback cb : ToolCallbacks.from(tool)) {
-                count++;
+                names.add(cb.getToolDefinition().name());
                 assertThat(cb.getToolDefinition().name()).isNotBlank();
                 assertThat(cb.getToolDefinition().description()).isNotBlank();
             }
         }
-        assertThat(count).isEqualTo(7);
+        assertThat(names).hasSize(11).containsExactlyInAnyOrder("getMyProfile", "getMyPlans", "searchAttractions",
+                "getNearbyPlaces", "getWeatherForecast", "findEvChargers", "searchTravelNews", "planItinerary",
+                "findHotplaces", "searchReviews", "findNewsIssues");
+    }
+
+    @Test
+    void 일정_Tool_설명은_시도_구군과_날짜_되묻기를_안내한다() {
+        ToolCallback cb = ToolCallbacks.from(new ItineraryTool(null))[0];
+        assertThat(cb.getToolDefinition().description()).contains("시도 + 구군").contains("강원 강릉시")
+                .contains("한 번만").contains("지어내지");
     }
 
     @Test

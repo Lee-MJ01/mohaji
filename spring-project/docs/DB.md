@@ -10,6 +10,10 @@
 | 3 | `03_enjoytrip.sql` | 콘텐츠 유형 39 이름 보정(음식점), 회원 테이블 `members`, 검색 인덱스, 테스트 계정 `ssafy` |
 | 4 | `04_features.sql` | `members.role` + 관리자 계정, 게시판·댓글·공지·여행 계획·핫플레이스·좋아요·뉴스 테이블 |
 | 5 | `05_sample_data.sql` | 화면 확인용 샘플 (회원 2, 게시글 6, 댓글 8, 공지 3, 계획 3, 핫플 6, 좋아요) |
+| 6 | `06_qna.sql` | QnA 질문·답변 테이블 + 샘플 질문 3건 |
+| 7 | `07_view_count.sql` | 조회수 : `view_logs` 테이블 + `hit`·`engaged_hit` 컬럼 |
+| 8 | `08_admin.sql` | **관리자 분리(3단계)** : 관리 기록 테이블 `admin_logs` |
+| 9 | `09_ai_chat.sql` | **AI 도우미 2.0(6단계)** : 대화·메시지·일정 초안 테이블 `ai_conversations`·`ai_messages`·`ai_itinerary_drafts` (총 10개 스크립트 `00`~`09`) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -19,7 +23,7 @@ cmd /c "`"$m`" -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spri
 
 - `04`, `05` 는 **한 번만** 실행한다 (다시 실행하면 이미 있는 테이블·계정 오류). 처음부터 다시 하려면 `ssafy_trip` 을 지우고 `01`부터 실행한다.
 - 접속 정보 : `application.properties` → `jdbc:mysql://localhost:3306/ssafy_trip`, `ssafy` / `ssafy` (`DB_USERNAME`, `DB_PASSWORD` 환경변수로 바꿀 수 있음)
-- 테스트 계정 : `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` (일반) · `admin / admin1234` (관리자)
+- 테스트 계정 : `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` (일반) · 관리자는 `04_features.sql` 의 초기 관리자 계정 (사용자 사이트가 아니라 `/admin/login` 으로 로그인)
 
 ## ERD
 
@@ -97,6 +101,28 @@ news (독립, sido_code 로 느슨하게 연결)
 기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.
 
 `view_logs.target_id` 는 대상이 여러 테이블이라 FK 를 걸지 않는다 (대상이 지워져도 기록은 7일 뒤 자연 삭제).
+
+### 관리 기록 (08_admin.sql, 3단계)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| admin_logs | log_id PK, admin_id(VARCHAR(20), `members.user_id` 와 같은 타입), action(30), target_type(20), target_id(40), summary(200), created_at | FK `admin_id` → `members(user_id)` (PK 만 참조), INDEX(created_at) | 관리자 쓰기 작업 감사 로그. 공지·답변·삭제·관광지·뉴스 수집·계정 추가·비밀번호 변경이 서비스에서 같은 트랜잭션으로 1행씩 기록. 대시보드 "최근 관리 기록" 에 10건 |
+
+- 관리자 계정은 별도 테이블 없이 **`members` 의 `role='ADMIN'`** 을 그대로 쓴다 (`notices`·`qna_answers` 가 `members(user_id)` 를 FK 로 참조하므로). `members` 스키마는 바꾸지 않는다.
+- 관리자 목록의 "만든 사람" 은 `admin_logs` 에서 `action='ACCOUNT_CREATE' AND target_id=<아이디>` 로 찾는다 (SQL 로 만든 초기 계정은 없음 → 빈 값).
+- `08_admin.sql` 은 `CREATE TABLE IF NOT EXISTS` 라 다시 실행해도 안전하다. 관리자 계정은 `notices.user_id` FK 때문에 지울 수 없다 (삭제·비활성은 이후 단계).
+
+### AI 대화 (09_ai_chat.sql, 6단계)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| ai_conversations | conversation_id CHAR(36) PK(UUID), user_id VARCHAR(20), title(100), created_at, updated_at | FK `user_id` → `members(user_id)` ON DELETE CASCADE, INDEX(user_id, updated_at) | 로그인 회원의 AI 대화. 제목은 첫 사용자 메시지 앞 30자 |
+| ai_messages | message_id BIGINT PK AI, conversation_id, role ENUM(USER/ASSISTANT), content TEXT, draft_id CHAR(36) NULL, created_at | FK `conversation_id` → `ai_conversations` ON DELETE CASCADE, INDEX(conversation_id, message_id) | 사용자·도우미 글만 저장. `draft_id` 는 그 답변과 함께 만든 일정 초안 |
+| ai_itinerary_drafts | draft_id CHAR(36) PK(UUID), conversation_id, body JSON, created_at | FK `conversation_id` → `ai_conversations` ON DELETE CASCADE, INDEX(conversation_id) | 일정 초안 본문(JSON) |
+
+- 로그인 회원의 대화만 저장한다. 비로그인 대화·초안은 HttpSession 에만 있고, 로그인하면 회원 대화로 옮겨 저장된다.
+- 회원이 탈퇴하면 대화 → 메시지·초안이 CASCADE 로 함께 지워진다. `ai_messages.draft_id` 는 FK 를 걸지 않는다.
+- `09_ai_chat.sql` 은 `CREATE TABLE IF NOT EXISTS` 라 다시 실행해도 안전하다 (00 ~ 08 다음에 실행).
 
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 

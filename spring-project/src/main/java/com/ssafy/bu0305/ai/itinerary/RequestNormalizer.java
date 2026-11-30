@@ -1,0 +1,202 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.springframework.stereotype.Component;
+
+import com.ssafy.bu0305.ai.itinerary.NormalizeResult.NeedDate;
+import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Ok;
+import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Rejected;
+import com.ssafy.bu0305.model.dto.Gugun;
+import com.ssafy.bu0305.model.dto.Sido;
+import com.ssafy.bu0305.model.mapper.RegionMapper;
+
+/** 일정 요청의 지역 범위·날짜·기본값을 정리한다. */
+@Component
+public class RequestNormalizer {
+
+    static final int MAX_DAYS = 10;
+    static final int MAX_AHEAD_DAYS = 365;
+    private static final Set<String> METRO = Set.of("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종");
+    private static final java.util.Map<String, String> SIDO_ALIAS = java.util.Map.of("경남", "경상남도", "경북", "경상북도",
+            "충남", "충청남도", "충북", "충청북도", "전남", "전라남도", "전북", "전북특별자치도", "전라북도", "전북특별자치도",
+            "강원도", "강원특별자치도");
+    private static final Pattern ISO = Pattern.compile("(\\d{4})\\s*[-./]\\s*(\\d{1,2})\\s*[-./]\\s*(\\d{1,2})");
+    private static final Pattern MD = Pattern.compile("(\\d{1,2})\\s*(?:/|월)\\s*(\\d{1,2})\\s*일?");
+
+    private final RegionMapper regionMapper;
+    private final Clock clock;
+
+    public RequestNormalizer(RegionMapper regionMapper, Clock clock) {
+        this.regionMapper = regionMapper;
+        this.clock = clock;
+    }
+
+    public NormalizeResult normalize(ItineraryRequest r) {
+        List<String> assumptions = new ArrayList<>();
+        RegionScope scope = resolveRegion(r.region(), assumptions);
+        if (scope == null) {
+            return new Rejected("어느 지역인지 못 찾았어요. 서울, 부산 해운대구처럼 지역 이름을 알려주세요.");
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (isBlank(r.startDate())) {
+            return new NeedDate();
+        }
+        LocalDate start = parse(r.startDate(), today);
+        if (start == null) {
+            return new Rejected("날짜를 알아듣지 못했어요. 12/20 또는 2026-12-20처럼 알려주세요.");
+        }
+        LocalDate end;
+        if (isBlank(r.endDate())) {
+            end = start;
+            assumptions.add("당일 여행으로 가정했어요");
+        } else {
+            end = parse(r.endDate(), start);
+            if (end == null) {
+                return new Rejected("끝나는 날짜를 알아듣지 못했어요. 12/22 또는 2026-12-22처럼 알려주세요.");
+            }
+        }
+        if (start.isBefore(today)) {
+            return new Rejected("이미 지난 날짜예요. 오늘 이후 날짜로 알려주세요.");
+        }
+        if (start.isAfter(today.plusDays(MAX_AHEAD_DAYS))) {
+            return new Rejected("너무 먼 날짜예요. 오늘부터 1년 안의 날짜로 알려주세요.");
+        }
+        if (end.isBefore(start)) {
+            return new Rejected("끝나는 날짜가 시작일보다 빨라요. 날짜를 다시 알려주세요.");
+        }
+        if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) {
+            return new Rejected("일정은 최대 " + MAX_DAYS + "일까지 만들 수 있어요. 기간을 줄여서 알려주세요.");
+        }
+        int people = 2;
+        if (r.people() != null && r.people() >= 1) {
+            people = r.people();
+        } else {
+            assumptions.add("2명으로 가정했어요");
+        }
+        String style = "보통";
+        if (!isBlank(r.style())) {
+            style = r.style().trim();
+        } else {
+            assumptions.add("보통 속도로 가정했어요");
+        }
+        return new Ok(new NormalizedRequest(scope, start, end, people, r.companions(), style,
+                List.copyOf(assumptions), r.baseDraftId(), r.refineNote()));
+    }
+
+    /** 연도가 없으면 기준일 이후 가장 가까운 날로 본다. 못 읽으면 null */
+    private LocalDate parse(String text, LocalDate base) {
+        String t = text.trim();
+        try {
+            Matcher iso = ISO.matcher(t);
+            if (iso.find()) {
+                return LocalDate.of(Integer.parseInt(iso.group(1)), Integer.parseInt(iso.group(2)),
+                        Integer.parseInt(iso.group(3)));
+            }
+            Matcher md = MD.matcher(t);
+            if (md.find()) {
+                LocalDate c = LocalDate.of(base.getYear(), Integer.parseInt(md.group(1)),
+                        Integer.parseInt(md.group(2)));
+                return c.isBefore(base) ? c.plusYears(1) : c;
+            }
+        } catch (DateTimeException | NumberFormatException e) {
+            return null;
+        }
+        return null;
+    }
+
+    private RegionScope resolveRegion(String region, List<String> assumptions) {
+        if (isBlank(region)) {
+            return null;
+        }
+        String text = region.trim();
+        List<Sido> sidos = regionMapper.selectSidos();
+        String[] tokens = text.split("\\s+");
+        Sido sido = findSido(tokens[0], sidos);
+        if (sido == null) {
+            return null;
+        }
+        int sidoCode = sido.getSidoCode();
+        Gugun gugun = findGugun(sidoCode, tokens);
+        if (gugun != null) {
+            return new RegionScope(sidoCode, gugun.getGugunCode(), sido.getSidoName() + " " + gugun.getGugunName(),
+                    RegionScope.Kind.GUGUN);
+        }
+        if (tokens.length > 1 && assumptions != null) {
+            assumptions.add(tokens[tokens.length - 1] + "을(를) 찾지 못해 " + sido.getSidoName() + " 전체로 짰어요");
+        }
+        return new RegionScope(sidoCode, null, sido.getSidoName(),
+                isMetro(sido.getSidoName()) ? RegionScope.Kind.METRO_CITY : RegionScope.Kind.PROVINCE);
+    }
+
+    /** 시도 찾기: 이름 그대로 → 별칭(경남 등) → 이름의 앞부분(제주) → 시도 이름으로 시작하는 말(부산해운대구). 모호하면 null */
+    private Sido findSido(String token, List<Sido> sidos) {
+        if (sidos == null) {
+            return null;
+        }
+        for (Sido s : sidos) {
+            if (s.getSidoName().equals(token)) {
+                return s;
+            }
+        }
+        String alias = SIDO_ALIAS.get(token);
+        if (alias != null) {
+            for (Sido s : sidos) {
+                if (s.getSidoName().equals(alias)) {
+                    return s;
+                }
+            }
+        }
+        if (token.length() >= 2) {
+            List<Sido> prefixed = sidos.stream().filter(s -> s.getSidoName().startsWith(token)).toList();
+            if (prefixed.size() == 1) {
+                return prefixed.get(0);
+            }
+        }
+        Sido longest = null;
+        for (Sido s : sidos) {
+            String n = s.getSidoName();
+            if (n.length() >= 2 && token.startsWith(n) && (longest == null || n.length() > longest.getSidoName().length())) {
+                longest = s;
+            }
+        }
+        return longest;
+    }
+
+    /** 시도 뒤에 붙은 말 중 구군 이름과 같거나(해운대구) 앞부분이 같은(해운대) 것 */
+    private Gugun findGugun(int sidoCode, String[] tokens) {
+        List<Gugun> guguns = regionMapper.selectGuguns(sidoCode);
+        if (guguns == null) {
+            return null;
+        }
+        for (int i = tokens.length - 1; i >= 1; i--) {
+            String t = tokens[i];
+            if (t.length() < 2) {
+                continue;
+            }
+            for (Gugun g : guguns) {
+                if (g.getGugunName().equals(t) || g.getGugunName().startsWith(t)) {
+                    return g;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMetro(String sidoName) {
+        return sidoName.contains("특별시") || sidoName.contains("광역시")
+                || METRO.stream().anyMatch(sidoName::startsWith);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+}

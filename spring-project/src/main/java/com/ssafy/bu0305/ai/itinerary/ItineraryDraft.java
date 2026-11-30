@@ -1,0 +1,53 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import java.io.Serializable;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/** 일정 초안 (스펙 5.3). 비회원 초안은 HttpSession 에 담기므로 Serializable 이다. */
+public record ItineraryDraft(
+        String draftId,
+        String conversationId,
+        String title,
+        Region region,
+        LocalDate startDate,
+        LocalDate endDate,
+        int people,
+        List<String> assumptions,
+        String mode, // "AI" | "SIMPLE"
+        List<Day> days,
+        List<Issue> issues,
+        List<String> warnings,
+        LocalDateTime createdAt) implements Serializable {
+
+    /** 식별자만 있는 초안 (저장소 테스트용) */
+    public ItineraryDraft(String draftId, String conversationId) {
+        this(draftId, conversationId, null, null, null, null, 0, List.of(), null, List.of(), List.of(), List.of(),
+                null);
+    }
+
+    public record Region(int sidoCode, Integer gugunCode, String name) implements Serializable {
+    }
+
+    public record Day(int dayNo, LocalDate date, Weather weather, List<Item> items) implements Serializable {
+    }
+
+    public record Weather(String summary, String icon) implements Serializable {
+    }
+
+    public record Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,
+            String reason, Alt indoorAlt) implements Serializable {
+    }
+
+    public record Alt(int attractionNo, String name) implements Serializable {
+    }
+
+    /** kind: AVOID | RECOMMEND */
+    public record Issue(String kind, String target, String reason, Source source) implements Serializable {
+    }
+
+    /** type: NEWS | WEATHER */
+    public record Source(String type, Integer newsId, String link, String title) implements Serializable {
+    }
+}

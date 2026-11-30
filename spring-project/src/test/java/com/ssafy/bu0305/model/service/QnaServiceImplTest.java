@@ -71,12 +71,24 @@ class QnaServiceImplTest {
     }
 
     @Test
-    void 비밀글은_작성자와_관리자에게는_제목이_보인다() {
+    void 비밀글은_작성자에게만_제목이_보인다_사용자_API에서는_관리자도_가린다() {
         when(qnaMapper.count(any())).thenReturn(1);
         when(qnaMapper.search(any())).thenAnswer(i -> List.of(question(1, "writer", true, 0)));
 
         assertEquals("제목", service.list(new QnaSearch(), member("writer", "USER")).getItems().get(0).getTitle());
-        assertEquals("제목", service.list(new QnaSearch(), member("admin", "ADMIN")).getItems().get(0).getTitle());
+        assertEquals("비밀 질문이에요", service.list(new QnaSearch(), member("admin", "ADMIN")).getItems().get(0).getTitle());
+    }
+
+    @Test
+    void 관리자_목록은_비밀글_제목도_보이고_미답변이_먼저_정렬된다() {
+        when(qnaMapper.count(any())).thenReturn(1);
+        when(qnaMapper.search(any())).thenAnswer(i -> List.of(question(1, "writer", true, 0)));
+        QnaSearch cond = new QnaSearch();
+
+        PageResponse<QnaQuestion> r = service.adminList(cond);
+
+        assertEquals("제목", r.getItems().get(0).getTitle());
+        assertEquals("admin", cond.getSort());
     }
 
     @Test
@@ -96,11 +108,19 @@ class QnaServiceImplTest {
     }
 
     @Test
-    void 관리자는_비밀글_상세를_볼_수_있다() {
+    void 사용자_API에서는_관리자도_비밀글_상세가_403() {
+        when(qnaMapper.findById(1)).thenReturn(question(1, "writer", true, 0));
+
+        ApiException e = assertThrows(ApiException.class, () -> service.get(1, member("admin", "ADMIN")));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+    }
+
+    @Test
+    void 관리자_상세는_비밀글도_볼_수_있다() {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", true, 0));
         when(qnaMapper.findAnswers(1)).thenReturn(List.of());
 
-        QnaQuestion q = service.get(1, member("admin", "ADMIN"));
+        QnaQuestion q = service.adminGet(1);
 
         assertEquals("제목", q.getTitle());
     }
@@ -141,10 +161,12 @@ class QnaServiceImplTest {
     }
 
     @Test
-    void 일반_회원이_답변하면_403() {
+    void 없는_질문에_답변하면_404() {
+        when(qnaMapper.findById(9)).thenReturn(null);
+
         ApiException e = assertThrows(ApiException.class,
-                () -> service.addAnswer(member("writer", "USER"), 1, new QnaAnswerForm("답변")));
-        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+                () -> service.addAnswer(member("admin", "ADMIN"), 9, new QnaAnswerForm("답변")));
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
         verify(qnaMapper, never()).insertAnswer(any());
     }
 
@@ -173,12 +195,38 @@ class QnaServiceImplTest {
     }
 
     @Test
-    void 관리자는_삭제할_수_있다() {
+    void 사용자_API로는_관리자도_남의_질문을_못_지운다() {
         when(qnaMapper.findById(1)).thenReturn(question(1, "writer", false, 0));
 
-        service.remove(member("admin", "ADMIN"), 1);
+        ApiException e = assertThrows(ApiException.class, () -> service.remove(member("admin", "ADMIN"), 1));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        verify(qnaMapper, never()).delete(1);
+    }
+
+    @Test
+    void 작성자는_삭제할_수_있다() {
+        when(qnaMapper.findById(1)).thenReturn(question(1, "writer", false, 0));
+
+        service.remove(member("writer", "USER"), 1);
 
         verify(qnaMapper).delete(1);
+    }
+
+    @Test
+    void 관리자_삭제는_소유자_검사_없이_지운다() {
+        when(qnaMapper.findById(1)).thenReturn(question(1, "writer", false, 0));
+
+        QnaQuestion removed = service.removeByAdmin(1);
+
+        assertEquals("writer", removed.getUserId());
+        verify(qnaMapper).delete(1);
+    }
+
+    @Test
+    void 관리자_삭제도_없는_질문은_404() {
+        when(qnaMapper.findById(9)).thenReturn(null);
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.removeByAdmin(9)).getStatus());
     }
 
     @Test

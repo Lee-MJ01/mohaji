@@ -1,0 +1,243 @@
+package com.ssafy.bu0305.ai.agent;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import org.springframework.ai.chat.memory.ChatMemoryRepository;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.ssafy.bu0305.ai.chat.AiConversation;
+import com.ssafy.bu0305.ai.chat.ConversationService;
+import com.ssafy.bu0305.ai.chat.DbChatMemoryRepository;
+import com.ssafy.bu0305.ai.chat.DbDraftStore;
+import com.ssafy.bu0305.ai.chat.DraftStore;
+import com.ssafy.bu0305.ai.chat.SessionChatStore;
+import com.ssafy.bu0305.ai.chat.SessionDraftStore;
+import com.ssafy.bu0305.ai.client.AiRateLimiter;
+import com.ssafy.bu0305.ai.config.AiProperties;
+import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+
+import jakarta.annotation.PreDestroy;
+import jakarta.servlet.http.HttpSession;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 대화 스트림 : 요청 스레드에서는 제한(분당 10회)·대화 소유 확인·사용자 메시지 저장까지만 하고,
+ * 에이전트 실행과 이벤트 전송은 별도 스레드에서 한다. 클라이언트가 끊기면 이후에는 send 하지 않는다.
+ * 기억 저장 경로는 메시지당 한 곳뿐이다 (사용자 메시지는 답변 전, 도우미 답변은 답변 뒤 한 번).
+ */
+@Slf4j
+@Service
+public class ChatStreamService {
+
+    static final long TIMEOUT_MS = 90_000L;
+    static final String UNAVAILABLE = "지금은 AI를 쓸 수 없어요. 관광지 찾기나 여행 계획에서 직접 둘러볼 수 있어요.";
+    static final String ERROR = "답을 만들다 문제가 생겼어요. 잠시 후 다시 해 주세요.";
+    static final String BUSY = "지금은 요청이 많아요. 잠시 후 다시 해 주세요.";
+
+    private final ConversationService conversations;
+    private final TravelAgent agent;
+    private final DbChatMemoryRepository dbMemory;
+    private final DbDraftStore dbDrafts;
+    private final SessionChatStore sessionChat;
+    private final AiProperties aiProps;
+    private final AiRateLimiter rateLimiter;
+    private final JsonMapper json;
+    private final Executor executor;
+    private final Supplier<SseEmitter> emitters;
+    private final ThreadPoolExecutor ownedPool; // 직접 만든 풀일 때만 종료한다
+
+    @Autowired
+    public ChatStreamService(ConversationService conversations, TravelAgent agent, DbChatMemoryRepository dbMemory,
+            DbDraftStore dbDrafts, SessionChatStore sessionChat, AiProperties aiProps, AiRateLimiter rateLimiter,
+            JsonMapper json) {
+        this(conversations, agent, dbMemory, dbDrafts, sessionChat, aiProps, rateLimiter, json, newPool(),
+                () -> new SseEmitter(TIMEOUT_MS));
+    }
+
+    /** 테스트용 : 실행기와 emitter 공급자를 직접 넣는다 */
+    ChatStreamService(ConversationService conversations, TravelAgent agent, DbChatMemoryRepository dbMemory,
+            DbDraftStore dbDrafts, SessionChatStore sessionChat, AiProperties aiProps, AiRateLimiter rateLimiter,
+            JsonMapper json, Executor executor, Supplier<SseEmitter> emitters) {
+        this.conversations = conversations;
+        this.agent = agent;
+        this.dbMemory = dbMemory;
+        this.dbDrafts = dbDrafts;
+        this.sessionChat = sessionChat;
+        this.aiProps = aiProps;
+        this.rateLimiter = rateLimiter;
+        this.json = json;
+        this.executor = executor;
+        this.emitters = emitters;
+        this.ownedPool = executor instanceof ThreadPoolExecutor p && p.getThreadFactory() instanceof PoolThreads ? p : null;
+    }
+
+    private static final class PoolThreads implements java.util.concurrent.ThreadFactory {
+        private final AtomicInteger n = new AtomicInteger();
+
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "ai-chat-" + n.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        }
+    }
+
+    /** 스레드 8개로 동시 대화 8개를 실행하고, 32개까지 대기한다. 넘치면 요청을 거절한다 (대기열이 차기 전엔 core 를 넘어 늘지 않으므로 core = max) */
+    private static ThreadPoolExecutor newPool() {
+        return new ThreadPoolExecutor(8, 8, 60, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), new PoolThreads(),
+                new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (ownedPool != null) {
+            ownedPool.shutdownNow();
+        }
+    }
+
+    public SseEmitter stream(ChatStreamRequest req, Member login, HttpSession session) {
+        // 아래 세 단계는 emitter 를 만들기 전이라 실패하면 보통의 JSON 오류 응답이 된다
+        rateLimiter.check(session.getId());
+        AiConversation conv = conversations.startOrGet(login, session, req.conversationId(), req.message());
+        String conversationId = conv.conversationId();
+        boolean existing = login != null && req.conversationId() != null && !req.conversationId().isBlank();
+
+        List<Message> history = login == null ? sessionChat.forSession(session).findByConversationId(conversationId)
+                : existing ? dbMemory.findByConversationId(conversationId) : List.of();
+        boolean isNew = login == null ? history.isEmpty() : !existing;
+        saveUser(login, session, conversationId, req.message());
+        DraftStore drafts = login == null ? new SessionDraftStore(session) : dbDrafts;
+
+        SseEmitter emitter = emitters.get();
+        Run run = new Run(emitter);
+        emitter.onCompletion(run::cancel);
+        emitter.onTimeout(() -> {
+            run.cancel();
+            run.complete();
+        });
+        emitter.onError(e -> run.cancel());
+        try {
+            executor.execute(() -> work(run, req.message(), login, session, conv, isNew, history, drafts));
+        } catch (RejectedExecutionException e) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
+        }
+        return emitter;
+    }
+
+    private void work(Run run, String message, Member login, HttpSession session, AiConversation conv, boolean isNew,
+            List<Message> history, DraftStore drafts) {
+        try {
+            if (isNew) {
+                run.send(new ChatEvent.Conversation(conv.conversationId(), conv.title()));
+            }
+            if (!aiProps.available()) {
+                saveAssistant(login, session, conv.conversationId(), UNAVAILABLE, null);
+                run.send(new ChatEvent.Answer(UNAVAILABLE));
+                run.send(new ChatEvent.Done());
+                return;
+            }
+            if (run.cancelled) {
+                return; // 이미 끊겼으면 에이전트를 돌리지 않는다 (사용자 메시지는 저장돼 있다)
+            }
+            AgentReply reply = agent.reply(conv.conversationId(), message, login, history, drafts,
+                    text -> run.send(new ChatEvent.Step(text)));
+            ItineraryDraft draft = reply.draftId() == null ? null : drafts.find(reply.draftId()).orElse(null);
+            String stored = draft == null ? reply.answer() : reply.answer() + "\n\n" + DraftSummary.of(draft);
+            saveAssistant(login, session, conv.conversationId(), stored, draft == null ? null : draft.draftId());
+            if (draft != null) {
+                run.send(new ChatEvent.Draft(draft));
+            }
+            run.send(new ChatEvent.Answer(reply.answer()));
+            run.send(new ChatEvent.Done());
+        } catch (Exception e) {
+            log.warn("대화 스트림 처리 중 오류", e);
+            run.send(new ChatEvent.Error(ERROR));
+        } finally {
+            run.complete();
+        }
+    }
+
+    private void saveUser(Member login, HttpSession session, String conversationId, String text) {
+        if (login != null) {
+            conversations.recordUser(conversationId, text);
+        } else {
+            appendGuest(session, conversationId, new UserMessage(text));
+        }
+    }
+
+    /** 저장 실패가 답변 전달을 막지 않게 로그만 남긴다 */
+    private void saveAssistant(Member login, HttpSession session, String conversationId, String text,
+            String draftId) {
+        try {
+            if (login != null) {
+                conversations.recordAssistant(conversationId, text, draftId);
+            } else {
+                appendGuest(session, conversationId, new AssistantMessage(text));
+            }
+        } catch (RuntimeException e) {
+            log.warn("도우미 답변 저장 실패", e);
+        }
+    }
+
+    private void appendGuest(HttpSession session, String conversationId, Message message) {
+        ChatMemoryRepository repo = sessionChat.forSession(session);
+        List<Message> all = new ArrayList<>(repo.findByConversationId(conversationId));
+        all.add(message);
+        repo.saveAll(conversationId, all);
+    }
+
+    /** 스트림 하나의 전송 상태. 끊김이 확인되면 이후 send 는 하지 않고, 예외도 밖으로 내보내지 않는다 */
+    private final class Run {
+        private final SseEmitter emitter;
+        volatile boolean cancelled;
+
+        Run(SseEmitter emitter) {
+            this.emitter = emitter;
+        }
+
+        void cancel() {
+            cancelled = true;
+        }
+
+        synchronized void send(ChatEvent event) {
+            if (cancelled) {
+                return;
+            }
+            try {
+                emitter.send(SseEmitter.event().name(event.name())
+                        .data(json.writeValueAsString(event.payload()), MediaType.TEXT_PLAIN));
+            } catch (IOException | RuntimeException e) {
+                cancelled = true;
+                log.debug("대화 스트림 전송 중단: {}", e.toString());
+            }
+        }
+
+        synchronized void complete() {
+            try {
+                emitter.complete();
+            } catch (RuntimeException e) {
+                log.debug("대화 스트림 종료 중 오류: {}", e.toString());
+            }
+        }
+    }
+}

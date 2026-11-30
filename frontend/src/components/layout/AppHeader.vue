@@ -44,7 +44,6 @@ async function logout() {
         </div>
         <RouterLink to="/chargers" :class="{ active: active('chargers') }">충전소</RouterLink>
         <RouterLink to="/ai" :class="{ active: active('ai') }">AI 도우미</RouterLink>
-        <RouterLink v-if="auth.isAdmin" to="/admin" :class="{ active: active('admin') }">관리</RouterLink>
       </nav>
       <div class="user">
         <template v-if="!auth.isLoggedIn">
@@ -70,7 +69,6 @@ async function logout() {
         <RouterLink to="/news">여행 뉴스</RouterLink>
         <RouterLink to="/chargers">충전소</RouterLink>
         <RouterLink to="/ai">AI 도우미</RouterLink>
-        <RouterLink v-if="auth.isAdmin" to="/admin">관리</RouterLink>
         <template v-if="auth.isLoggedIn">
           <RouterLink to="/members/mypage">내 정보</RouterLink>
           <a href="#" @click.prevent="logout">로그아웃</a>

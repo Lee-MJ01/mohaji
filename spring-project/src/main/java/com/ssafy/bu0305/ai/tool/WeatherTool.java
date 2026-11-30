@@ -22,6 +22,7 @@ public class WeatherTool {
             @ToolParam(description = "위도") double latitude,
             @ToolParam(description = "경도") double longitude,
             ToolContext ctx) {
+        AiToolSupport.step(ctx, "날씨를 확인하는 중이에요");
         return AiToolSupport.trace(ctx).record("getWeatherForecast",
                 AiToolSupport.args("latitude", latitude, "longitude", longitude),
                 () -> WeatherInfo.from(weatherService.forecast(latitude, longitude)),

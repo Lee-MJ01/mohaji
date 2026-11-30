@@ -2,12 +2,12 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import L from 'leaflet';
-import { adminApi } from '@/api/admin';
+import { adminApi } from '../api/adminApi';
 import { attractionsApi } from '@/api/attractions';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { useLeafletMap } from '@/composables/useLeafletMap';
-import { handleApiError } from '@/utils/apiError';
+import { handleAdminError } from '../utils';
 import { pinIcon } from '@/utils/mapIcons';
 import { CONTENT_TYPES } from '@/utils/constants';
 import RegionSelect from '@/components/common/RegionSelect.vue';
@@ -70,7 +70,7 @@ onMounted(async () => {
     ready.value = true;
     if (a.latitude && a.longitude) map.whenReady(() => { setPoint(a.latitude, a.longitude); map.setView([a.latitude, a.longitude], 14); });
   } catch (e) {
-    handleApiError(e);
+    handleAdminError(e);
   }
 });
 
@@ -89,10 +89,10 @@ async function submit() {
   try {
     const res = await (no.value ? adminApi.updateAttraction(no.value, body) : adminApi.createAttraction(body));
     toast.show(no.value ? '저장했어요' : '등록했어요', 'ok');
-    router.replace(`/attractions/${res.no}`);
+    router.replace('/attractions');
   } catch (e) {
     busy.value = false;
-    handleApiError(e);
+    handleAdminError(e);
   }
 }
 
@@ -104,16 +104,16 @@ async function remove() {
     toast.show('삭제했어요', 'ok');
     router.replace('/attractions');
   } catch (e) {
-    handleApiError(e);
+    handleAdminError(e);
   }
 }
 </script>
 
 <template>
-  <main id="hotnew" class="wrap">
+  <div id="hotnew" class="adm-body">
     <div class="page-head"><div>
       <h1 class="title"><span class="hand">관리실</span>{{ no ? '관광지 수정' : '관광지 등록' }}</h1>
-      <p>이름·유형·지역·위치는 꼭 필요해요. 사진은 주소를 넣거나 파일을 올려도 돼요.</p>
+      <p>이름·유형·지역·위치는 꼭 필요해요. 사진은 주소를 넣거나 파일을 올려도 돼요.<template v-if="no"> <a :href="`/attractions/${no}`" target="_blank" rel="noopener">사용자 화면에서 보기 ↗</a></template></p>
     </div></div>
     <form class="panel" novalidate @submit.prevent="submit">
       <div class="form-grid">
@@ -158,9 +158,9 @@ async function remove() {
       </div>
       <div class="form-actions">
         <button v-if="no" class="btn btn-danger" type="button" style="margin-right:auto" @click="remove">삭제</button>
-        <RouterLink class="btn btn-ghost" :to="no ? `/attractions/${no}` : '/admin'">취소</RouterLink>
+        <RouterLink class="btn btn-ghost" to="/attractions">취소</RouterLink>
         <button class="btn btn-coral" type="submit" :disabled="busy">{{ no ? '저장하기' : '등록하기' }}</button>
       </div>
     </form>
-  </main>
+  </div>
 </template>

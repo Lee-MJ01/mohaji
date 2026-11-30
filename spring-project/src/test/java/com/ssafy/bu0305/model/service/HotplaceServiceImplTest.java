@@ -112,4 +112,39 @@ class HotplaceServiceImplTest {
         verify(hotplaceMapper).delete(1);
         verify(fileStorage).delete("/uploads/hotplaces/x.jpg");
     }
+
+    @Test
+    void 사용자_API로는_관리자도_남의_핫플을_못_지운다() {
+        Hotplace h = new Hotplace();
+        h.setHotplaceId(1);
+        h.setUserId("ssafy");
+        when(hotplaceMapper.selectById(eq(1), isNull())).thenReturn(h);
+        Member admin = member("admin");
+        admin.setRole("ADMIN");
+
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.remove(admin, 1)).getStatus());
+        verify(hotplaceMapper, never()).delete(anyInt());
+    }
+
+    @Test
+    void 관리자_삭제는_소유자_검사_없이_지우고_사진도_지운다() {
+        Hotplace h = new Hotplace();
+        h.setHotplaceId(1);
+        h.setUserId("ssafy");
+        h.setImagePath("/uploads/hotplaces/x.jpg");
+        when(hotplaceMapper.selectById(eq(1), isNull())).thenReturn(h);
+
+        assertEquals("ssafy", service.removeByAdmin(1).getUserId());
+
+        verify(hotplaceMapper).delete(1);
+        verify(fileStorage).delete("/uploads/hotplaces/x.jpg");
+    }
+
+    @Test
+    void 관리자_삭제도_없는_핫플은_404() {
+        when(hotplaceMapper.selectById(eq(9), isNull())).thenReturn(null);
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.removeByAdmin(9)).getStatus());
+        verify(fileStorage, never()).delete(any());
+    }
 }

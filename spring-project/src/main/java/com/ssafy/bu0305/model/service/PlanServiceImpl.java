@@ -67,7 +67,7 @@ public class PlanServiceImpl implements PlanService {
     public PlanDetail get(int planId, Member login) {
         Plan plan = findPlan(planId);
         boolean owner = login != null && plan.getUserId().equals(login.getUserId());
-        boolean visible = Boolean.TRUE.equals(plan.getIsPublic()) || owner || (login != null && login.isAdmin());
+        boolean visible = Boolean.TRUE.equals(plan.getIsPublic()) || owner;
         if (!visible) {
             throw ApiException.forbidden("비공개 계획이에요.");
         }

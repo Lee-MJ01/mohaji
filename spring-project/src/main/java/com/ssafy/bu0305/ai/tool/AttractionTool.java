@@ -33,6 +33,7 @@ public class AttractionTool {
             @ToolParam(description = "관광지 이름 키워드. 예: 해운대, 경복궁", required = false) String keyword,
             @ToolParam(description = "유형: 관광지, 문화시설, 축제공연행사, 여행코스, 레포츠, 숙박, 쇼핑, 음식점", required = false) String contentType,
             ToolContext ctx) {
+        AiToolSupport.step(ctx, "관광지를 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("searchAttractions",
                 AiToolSupport.args("region", region, "keyword", keyword, "contentType", contentType),
                 () -> search(region, keyword, contentType),
@@ -44,6 +45,7 @@ public class AttractionTool {
     public NearbyPlaces getNearbyPlaces(
             @ToolParam(description = "기준 관광지 번호(no)") int attractionNo,
             ToolContext ctx) {
+        AiToolSupport.step(ctx, "주변 장소를 살펴보는 중이에요");
         return AiToolSupport.trace(ctx).record("getNearbyPlaces", AiToolSupport.args("attractionNo", attractionNo),
                 () -> new NearbyPlaces(
                         attractionService.nearbyAttractions(attractionNo, LIMIT).stream().map(AttractionInfo::from)

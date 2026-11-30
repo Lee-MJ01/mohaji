@@ -89,4 +89,20 @@
         ORDER BY POW(a.latitude - #{lat}, 2) + POW(a.longitude - #{lng}, 2)
         LIMIT #{size}
     </select>
+
+    <!-- 공개 계획(is_public=1)의 plan_items 에 담긴 횟수가 많은 순 -->
+    <select id="selectPopularCandidates" resultType="Attraction">
+        SELECT <include refid="listColumns"/>, COALESCE(p.cnt, 0) AS popularity
+        <include refid="fromJoin"/>
+        LEFT JOIN (SELECT pi.attraction_no, COUNT(*) AS cnt
+                   FROM plan_items pi JOIN plans pl ON pl.plan_id = pi.plan_id AND pl.is_public = 1
+                   GROUP BY pi.attraction_no) p ON p.attraction_no = a.no
+        WHERE a.area_code = #{sidoCode}
+          AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+          <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+          AND a.content_type_id IN
+          <foreach collection="contentTypeIds" item="t" open="(" separator="," close=")">#{t}</foreach>
+        ORDER BY COALESCE(p.cnt, 0) DESC, (a.first_image1 IS NULL OR a.first_image1 = ''), a.no
+        LIMIT #{limit}
+    </select>
 </mapper>

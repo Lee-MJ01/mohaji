@@ -18,12 +18,17 @@ public class ToolRegistry {
     private final Map<String, Object> tools = new LinkedHashMap<>();
 
     public ToolRegistry(MemberTool member, AttractionTool attraction, WeatherTool weather, EvChargerTool charger,
-            NewsTool news) {
+            NewsTool news, ItineraryTool itinerary, HotplaceTool hotplace, ReviewTool review,
+            NewsIssueTool newsIssue) {
         tools.put("member", member);
         tools.put("attraction", attraction);
         tools.put("weather", weather);
         tools.put("charger", charger);
         tools.put("news", news);
+        tools.put("itinerary", itinerary);
+        tools.put("hotplace", hotplace);
+        tools.put("review", review);
+        tools.put("newsIssue", newsIssue);
     }
 
     /** 모르는 키 → 400 */

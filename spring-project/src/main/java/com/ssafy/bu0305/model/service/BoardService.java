@@ -22,9 +22,15 @@ public interface BoardService {
 
     void remove(Member login, int boardId);
 
+    /** 관리자 삭제 (소유자 검사 없음) : 지운 글을 돌려준다. 없으면 404 */
+    Board removeByAdmin(int boardId);
+
     List<Comment> comments(int boardId);
 
     Comment addComment(Member login, int boardId, Comment comment);
 
     void removeComment(Member login, int commentId);
+
+    /** 관리자 삭제 (소유자 검사 없음) : 지운 댓글을 돌려준다. 없으면 404 */
+    Comment removeCommentByAdmin(int commentId);
 }

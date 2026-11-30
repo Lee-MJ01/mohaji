@@ -28,22 +28,6 @@ describe('라우터 가드', () => {
     expect(await authGuard(to({ requiresAuth: true }))).toBe(true);
   });
 
-  it('일반 회원이 관리자 화면에 가면 403 화면', async () => {
-    authApi.me.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
-    expect(await authGuard(to({ requiresAdmin: true }, '/admin'))).toEqual({ name: 'forbidden' });
-  });
-
-  it('비로그인이 관리자 화면에 가면 로그인 화면', async () => {
-    authApi.me.mockRejectedValue(new Error('401'));
-    const r = await authGuard(to({ requiresAdmin: true }, '/admin'));
-    expect(r.name).toBe('login');
-  });
-
-  it('관리자는 관리자 화면에 들어간다', async () => {
-    authApi.me.mockResolvedValue({ userId: 'admin', role: 'ADMIN' });
-    expect(await authGuard(to({ requiresAdmin: true }, '/admin'))).toBe(true);
-  });
-
   it('로그인 상태 확인은 첫 진입에서 한 번만', async () => {
     authApi.me.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
     await authGuard(to({}));

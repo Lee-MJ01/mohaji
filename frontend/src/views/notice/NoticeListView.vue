@@ -2,7 +2,6 @@
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { noticesApi } from '@/api/community';
-import { useAuthStore } from '@/stores/auth';
 import { useListQuery } from '@/composables/useListQuery';
 import { fmtShort } from '@/utils/format';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
@@ -12,7 +11,6 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
 const SIZE = 10;
 const route = useRoute();
 const router = useRouter();
-const auth = useAuthStore();
 const { query, apply } = useListQuery({ keyword: '', page: 1 });
 
 const res = ref(null);
@@ -47,7 +45,6 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
   <main id="board" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">놓치면 아쉬운 소식</span>공지사항</h1></div>
-      <RouterLink v-if="auth.isAdmin" class="btn btn-coral" to="/notices/new">✎ 공지 쓰기</RouterLink>
     </div>
     <CommunityTabs />
     <div class="list-tools">

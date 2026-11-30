@@ -119,11 +119,23 @@ public class HotplaceServiceImpl implements HotplaceService {
         if (current == null) {
             throw ApiException.notFound("핫플레이스를 찾을 수 없어요.");
         }
-        if (!current.getUserId().equals(login.getUserId()) && !login.isAdmin()) {
+        if (!current.getUserId().equals(login.getUserId())) {
             throw ApiException.forbidden("작성자만 할 수 있어요.");
         }
         hotplaceMapper.delete(hotplaceId);
         fileStorage.delete(current.getImagePath());
+    }
+
+    @Override
+    @Transactional
+    public Hotplace removeByAdmin(int hotplaceId) {
+        Hotplace current = hotplaceMapper.selectById(hotplaceId, null);
+        if (current == null) {
+            throw ApiException.notFound("핫플레이스를 찾을 수 없어요.");
+        }
+        hotplaceMapper.delete(hotplaceId);
+        fileStorage.delete(current.getImagePath());
+        return current;
     }
 
     @Override

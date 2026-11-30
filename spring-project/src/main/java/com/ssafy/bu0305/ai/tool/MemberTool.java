@@ -26,6 +26,7 @@ public class MemberTool {
     @Tool(name = "getMyProfile", description = "로그인한 회원의 이름과 관심 지역(시도·구군)을 조회한다. 내 관심 지역을 알아야 할 때 쓴다. 로그인하지 않았으면 실패한다.")
     public MemberProfile getMyProfile(ToolContext ctx) {
         String userId = AiToolSupport.loginUserId(ctx);
+        AiToolSupport.step(ctx, "내 정보를 확인하는 중이에요");
         return AiToolSupport.trace(ctx).record("getMyProfile", AiToolSupport.args(),
                 () -> {
                     Member m = requireMember(userId);
@@ -38,6 +39,7 @@ public class MemberTool {
     @Tool(name = "getMyPlans", description = "로그인한 회원의 여행 계획을 최근 5개까지 조회한다. 로그인하지 않았으면 실패한다.")
     public List<PlanSummary> getMyPlans(ToolContext ctx) {
         String userId = AiToolSupport.loginUserId(ctx);
+        AiToolSupport.step(ctx, "내 여행 계획을 살펴보는 중이에요");
         return AiToolSupport.trace(ctx).record("getMyPlans", AiToolSupport.args(),
                 () -> {
                     Member m = requireMember(userId);

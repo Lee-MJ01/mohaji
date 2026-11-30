@@ -27,6 +27,9 @@ public interface HotplaceService {
 
     void remove(Member login, int hotplaceId);
 
+    /** 관리자 삭제 (소유자 검사 없음, 사진 파일도 지움) : 지운 핫플을 돌려준다. 없으면 404 */
+    Hotplace removeByAdmin(int hotplaceId);
+
     /** 좋아요 켜기 또는 끄기 : liked, likeCount 를 돌려준다 */
     Map<String, Object> like(Member login, int hotplaceId, boolean on);
 

@@ -42,16 +42,6 @@ class NoticeServiceImplTest {
     }
 
     @Test
-    void 일반_회원은_등록_수정_삭제가_모두_403() {
-        Member user = member("ssafy", "USER");
-
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.write(user, notice())).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.modify(user, 1, notice())).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.remove(user, 1)).getStatus());
-        verify(noticeMapper, never()).insert(any());
-    }
-
-    @Test
     void 관리자는_등록하고_pinned_기본값은_false() {
         Notice n = notice();
         n.setPinned(null);
@@ -63,6 +53,23 @@ class NoticeServiceImplTest {
         assertEquals(3, service.write(member("admin", "ADMIN"), n));
         assertEquals(false, n.getPinned());
         assertEquals("admin", n.getUserId());
+    }
+
+    @Test
+    void 없는_공지를_수정하면_404() {
+        when(noticeMapper.selectById(9)).thenReturn(null);
+
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ApiException.class, () -> service.modify(member("admin", "ADMIN"), 9, notice())).getStatus());
+        verify(noticeMapper, never()).update(any());
+    }
+
+    @Test
+    void 없는_공지를_삭제하면_404() {
+        when(noticeMapper.delete(9)).thenReturn(0);
+
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ApiException.class, () -> service.remove(member("admin", "ADMIN"), 9)).getStatus());
     }
 
     @Test

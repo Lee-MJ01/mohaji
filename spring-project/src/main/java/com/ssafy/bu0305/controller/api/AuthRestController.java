@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ssafy.bu0305.ai.chat.ConversationService;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
@@ -16,25 +17,35 @@ import com.ssafy.bu0305.model.service.MemberService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 로그인 / 로그아웃 (F108) */
 @RestController
 @RequestMapping("/api/auth")
+@Slf4j
 @RequiredArgsConstructor
 public class AuthRestController {
 
     private final MemberService memberService;
+    private final ConversationService conversationService;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
         Member member = memberService.login(req.getUserId(), req.getUserPw());
-        if (member == null) {
+        // 관리자 계정은 사용자 사이트로 로그인할 수 없다 (계정 종류를 노출하지 않으려고 같은 메시지)
+        if (member == null || member.isAdmin()) {
             throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
         }
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
         HttpSession session = request.getSession();
         request.changeSessionId();
         session.setAttribute(SessionConst.LOGIN_MEMBER, member);
+        // 로그인 전에 나눈 대화·일정 초안을 계정으로 옮긴다
+        try {
+            conversationService.migrateGuest(session, member.getUserId());
+        } catch (Exception e) {
+            log.warn("비회원 대화 이전에 실패했어요 (로그인은 그대로 진행): {}", e.getClass().getSimpleName());
+        }
         return member;
     }
 
@@ -42,7 +53,8 @@ public class AuthRestController {
     public Map<String, String> logout(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
-            session.invalidate();
+            // 쿠키(JSESSIONID)를 관리자 세션과 같이 쓰므로 invalidate() 하지 않고 자기 키만 지운다
+            session.removeAttribute(SessionConst.LOGIN_MEMBER);
         }
         return Map.of("message", "로그아웃했어요.");
     }

@@ -27,6 +27,10 @@ public interface AttractionMapper {
     List<Attraction> selectNearby(@Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
             @Param("size") int size, @Param("excludeNo") Integer excludeNo);
 
+    /** 일정 후보 : 공개 계획에 많이 담긴 순 → 이미지 있는 순 → no. gugunCode 가 null 이면 시도 전체 */
+    List<Attraction> selectPopularCandidates(@Param("sidoCode") int sidoCode, @Param("gugunCode") Integer gugunCode,
+            @Param("contentTypeIds") List<Integer> contentTypeIds, @Param("limit") int limit);
+
     // ---------- 관리자 : 관광지 등록·수정·삭제 ----------
 
     int insert(Attraction attraction);

@@ -5,8 +5,8 @@
 - 요청/응답 본문 : JSON (UTF-8). 사진 업로드만 `multipart/form-data`
 - 실패 응답 : `{ "message": "사용자에게 보여줄 문구" }` + HTTP 상태 코드
   `400` 검증 · `401` 로그인 필요 · `403` 권한 없음 · `404` 없음 · `409` 충돌 · `413` 파일 용량 · `502` 외부 API 장애
-- 로그인 상태 : HttpSession 의 `loginMember` (비밀번호 제외 `Member`, `role` = `USER` | `ADMIN`)
-- 🔒 로그인 필요 · 🔐 관리자 전용 (`AdminInterceptor` 가 `/admin/**`, `/api/admin/**` 를 보호, 비관리자 403)
+- 로그인 상태 : 사용자는 HttpSession 의 `loginMember`, 관리자는 **별도 키 `loginAdmin`** (둘 다 비밀번호 제외 `Member`). 관리자 계정(`role=ADMIN`)은 사용자 로그인 불가, 일반 회원은 관리자 로그인 불가
+- 🔒 사용자 로그인 필요 · 🔐 관리자 세션 필요 (`AdminInterceptor` 가 `/api/admin/**` 를 보호, 관리자 세션이 없으면 401 — 로그인 API 제외). 관리자 API 는 아래 [관리자](#관리자-3단계--관리자-분리) 절
 - 목록 응답 : `{ items: [...], total, page, size, totalPages }`
 
 ## 화면 URL
@@ -18,11 +18,11 @@
 | `/plans` 🔒, `/plans/new` 🔒, `/plans/{id}/edit` 🔒, `/plans/{id}` | plan/list·editor·view | 여행 계획 (F104) — 보기는 공개 계획이면 누구나 |
 | `/hotplaces`, `/hotplaces/{id}`, `/hotplaces/new` 🔒, `/hotplaces/{id}/edit` 🔒 | hotplace/* | 핫플레이스 (F105) |
 | `/boards`, `/boards/{id}`, `/boards/new` 🔒, `/boards/{id}/edit` 🔒 | board/* | 공유게시판 (F110) |
-| `/notices`, `/notices/{id}`, `/notices/new` 🔐, `/notices/{id}/edit` 🔐 | notice/* | 공지사항 (F109) |
+| `/notices`, `/notices/{id}` | notice/* | 공지사항 (F109) — 쓰기·수정·삭제는 관리자 화면 |
 | `/news` | news/list.html | 관광 뉴스 (F106) |
 | `/chargers` | charger/list.html | 전기차 충전소 (F114) |
 | `/members/join` · `login` · `find-id` · `find-pw` · `mypage` 🔒 · `modify` 🔒 | member/* | 회원 (F107, F108) |
-| `/admin` 🔐, `/admin/attractions/new` 🔐, `/admin/attractions/{no}/edit` 🔐 | admin/* | 관리자 |
+| `/admin/login`, `/admin`, `/admin/notices`, `/admin/qna`, `/admin/contents`, `/admin/attractions`, `/admin/news`, `/admin/accounts` … | `admin.html` (별도 SPA) | 관리자 화면 — 사용자 화면과 다른 빌드 엔트리. Spring 이 `/admin`, `/admin/**` 를 `admin.html` 로 포워딩 |
 
 ## 코드
 
@@ -69,7 +69,7 @@
 | GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순) |
 | GET | `/api/boards/{id}` | 공개 | 상세 + 조회수 (규칙은 아래 "조회수" 절) |
 | POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000) }` → 201 `{ id }` |
-| PUT · DELETE | `/api/boards/{id}` | 작성자 (삭제는 관리자도) | 타인이면 403 |
+| PUT · DELETE | `/api/boards/{id}` | 작성자 | 타인이면 403 (관리자 삭제는 `/api/admin/boards/{id}`) |
 | GET · POST | `/api/boards/{id}/comments` | 조회 공개 · 등록 🔒 | `{ content(1~500) }` → 201 `Comment` |
 | DELETE | `/api/comments/{commentId}` | 작성자·관리자 | |
 
@@ -79,13 +79,13 @@
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&sort=latest\|views&page=&size=` | 공개 | 목록. 비밀 질문은 작성자·관리자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
-| GET | `/api/qna/{id}` | 공개 (비밀글은 작성자·관리자) | 상세 + `answers`. 비밀글을 타인이 열면 403, 없으면 404 |
+| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&sort=latest\|views&page=&size=` | 공개 | 목록. 비밀 질문은 작성자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
+| GET | `/api/qna/{id}` | 공개 (비밀글은 작성자만) | 상세 + `answers`. 비밀글을 타인이 열면 403, 없으면 404 |
 | POST | `/api/qna` | 🔒 | `{ title(1~100), content(1~3000), secret }` → 201 `{ qnaId }` |
 | PUT | `/api/qna/{id}` | 작성자, 답변 전 | 답변이 달렸으면 409 "답변이 달린 질문은 수정할 수 없어요." |
-| DELETE | `/api/qna/{id}` | 작성자·관리자 | 답변도 함께 삭제 |
-| POST | `/api/qna/{id}/answers` | 관리자 | `{ content(1~3000) }` → 201 `{ answerId }`, 일반 회원은 403 |
-| PUT · DELETE | `/api/qna/answers/{answerId}` | 관리자 | |
+| DELETE | `/api/qna/{id}` | 작성자 | 답변도 함께 삭제 (타인이면 403) |
+
+> 답변 등록·수정·삭제는 사용자 API 에서 **삭제됨** → `/api/admin/qna/**`.
 
 `QnaQuestion` : `qnaId, userId, userName, title, content, isSecret, hit, engagedHit, answerCount, status(WAITING\|ANSWERED), createdAt, updatedAt, answers[]` · `QnaAnswer` : `answerId, qnaId, userId, userName, content, createdAt, updatedAt`
 
@@ -95,7 +95,8 @@
 |---|---|---|---|
 | GET | `/api/notices?keyword=&page=&size=` | 공개 | 제목+본문 검색, 상단 고정(`pinned`) 먼저 |
 | GET | `/api/notices/{id}` | 공개 | 상세 + 조회수 |
-| POST · PUT · DELETE | `/api/notices[/{id}]` | 🔐 | `{ title, content, pinned }` (일반 회원 403) |
+
+> 공지 작성·수정·삭제(`POST · PUT · DELETE /api/notices`)는 사용자 API 에서 **삭제됨** → `/api/admin/notices`.
 
 ## 여행 계획 (F104)
 
@@ -173,7 +174,7 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/news?sidoCode=&keyword=&page=&size=` | 공개 | 목록 (`published_at` 최신순) |
-| POST | `/api/admin/news/crawl` | 🔐 | 지금 수집 → `{ inserted }` (수집 중이면 409) |
+| POST | `/api/admin/news/crawl` | 🔐 | 지금 수집 → `{ inserted }` (수집 중이면 409). 관리자 화면 "뉴스 수집" 에서만 쓴다 |
 
 Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도, 요청 간 1초), `link_hash` 로 중복 방지, 90일 지난 기사는 매일 03:30 삭제.
 
@@ -198,14 +199,117 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 - 작성자 본인 조회도 센다. 응답의 `hit` 는 이번 조회를 반영한 값
 - 많이 본 순(`sort=views`) = `engaged_hit DESC, hit DESC, id DESC`
 
-## 관리자
+## 관리자 (3단계 — 관리자 분리)
+
+관리자는 사용자와 **별도 입구(`/admin/login`)·별도 세션 키(`loginAdmin`)** 를 쓴다. 같은 브라우저에서 사용자 로그인(`loginMember`)과 섞이지 않고, 사용자 세션으로 `/api/admin/**` 를 부르면 401 이다. `/api/admin/auth/login` 외에는 모두 관리자 세션이 필요하다 (없으면 401 `{ "message": "관리자 로그인이 필요해요." }`). 관리자 쓰기 작업은 `admin_logs`(관리 기록)에 1행씩 남는다.
+
+### 관리자 인증 `/api/admin/auth`
+
+| Method | URL | 설명 |
+|---|---|---|
+| POST | `/api/admin/auth/login` | `{ userId, userPw }` → `Member`. 없는 아이디·틀린 비밀번호·일반 회원 모두 401 "아이디 또는 비밀번호가 맞지 않아요." |
+| POST | `/api/admin/auth/logout` | 관리자 세션 키만 지운다 (사용자 로그인은 그대로) |
+| GET | `/api/admin/auth/me` | 현재 관리자 `Member` (없으면 401) |
+| PUT | `/api/admin/auth/password` | `{ currentPassword, newPassword }` — 현재 비밀번호가 맞아야 바뀐다 |
+
+### 대시보드
 
 | Method | URL | 설명 |
 |---|---|---|
 | GET 🔐 | `/api/admin/stats` | `{ members, plans, hotplaces, boards, news, lastCrawledAt }` |
+| GET 🔐 | `/api/admin/logs?limit=10` | 최근 관리 기록 `[{ logId, adminId, action, targetType, targetId, summary, createdAt }]` |
+
+### 공지 관리
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET 🔐 | `/api/admin/notices?keyword=&page=&size=` | 목록 (사용자 목록과 같은 모양, 고정 공지 먼저) |
+| GET 🔐 | `/api/admin/notices/{id}` | 상세 (조회수에 세지 않음) |
+| POST 🔐 | `/api/admin/notices` | `{ title(1~100), content(1~5000), pinned }` → 201 `{ id }` |
+| PUT · DELETE 🔐 | `/api/admin/notices/{id}` | 수정 · 삭제 |
+
+### QnA 답변
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET 🔐 | `/api/admin/qna?answered=&key=title\|content\|writer&word=&page=&size=` | 목록. `answered` 없으면 전체(답변 대기가 먼저), `false` 미답변만, `true` 답변 완료만. **비밀 질문 제목도 가리지 않는다** |
+| GET 🔐 | `/api/admin/qna/{id}` | 상세 + `answers` (비밀글도, 조회수에 세지 않음) |
+| POST 🔐 | `/api/admin/qna/{id}/answers` | `{ content(1~3000) }` → 201 `{ answerId }` |
+| PUT · DELETE 🔐 | `/api/admin/qna/answers/{answerId}` | 답변 수정 · 삭제 |
+| DELETE 🔐 | `/api/admin/qna/{id}` | 질문 삭제 (답변도 함께) |
+
+### 콘텐츠 관리
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET 🔐 | `/api/admin/contents?type=board\|comment\|hotplace\|qna&keyword=&page=&size=` | 공통 행 목록 `{ items: [{ id, title, userId, createdAt, parentId }], total, page, size, totalPages }`. 댓글은 `title` 이 내용 앞 50자, `parentId` 가 게시글 번호. `type` 이 그 밖이면 400 |
+| DELETE 🔐 | `/api/admin/boards/{id}` · `/api/admin/comments/{id}` · `/api/admin/hotplaces/{id}` | 소유자와 관계없이 삭제 (핫플은 사진 파일도 정리) |
+
+### 관리자 계정
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET 🔐 | `/api/admin/accounts` | `role=ADMIN` 목록 `[{ userId, userName, email, joinDate, createdBy }]`. `createdBy` 는 `admin_logs` 에서 찾으며 SQL 로 만든 초기 계정은 `null` |
+| POST 🔐 | `/api/admin/accounts` | `{ userId, userName, email, tempPassword }` → 201 `{ message, userId }`. 아이디 중복·형식은 회원가입과 같은 규칙 (실패 400/409). 삭제·비활성은 아직 없음 |
+
+### 뉴스 · 관광지
+
+| Method | URL | 설명 |
+|---|---|---|
+| POST 🔐 | `/api/admin/news/crawl` | 지금 수집 → `{ inserted }` (수집 중이면 409) |
 | POST 🔐 | `/api/admin/attractions` | 관광지 등록 `{ title, contentTypeId, areaCode, siGunGuCode?, latitude, longitude, addr1?, addr2?, tel?, homepage?, firstImage1?, overview? }` → 201 `{ no }` |
 | PUT · DELETE 🔐 | `/api/admin/attractions/{no}` | 수정 · 삭제 (여행 계획에 담긴 관광지는 409) |
 | POST 🔐 | `/api/admin/attractions/image` | multipart `image` → `{ url }` |
+
+관리 기록 `action` 값 : `NOTICE_CREATE/UPDATE/DELETE`, `ANSWER_CREATE/UPDATE/DELETE`, `BOARD_DELETE`, `COMMENT_DELETE`, `HOTPLACE_DELETE`, `QNA_DELETE`, `ATTRACTION_CREATE/UPDATE/DELETE`, `NEWS_CRAWL`, `ACCOUNT_CREATE`, `PASSWORD_CHANGE`.
+
+### 사용자 API 에서 사라진 관리자 기능 (3단계)
+
+| 예전 | 지금 |
+|---|---|
+| `POST · PUT · DELETE /api/notices[/{id}]` | **삭제됨** → `/api/admin/notices` |
+| `POST /api/qna/{id}/answers`, `PUT · DELETE /api/qna/answers/{answerId}` | **삭제됨** → `/api/admin/qna/**` |
+| 사용자 API 의 삭제(게시글·댓글·핫플·QnA 질문)를 관리자가 대신 하기 | **불가** — 본인 것만. 관리자는 `/api/admin/boards`·`comments`·`hotplaces`·`qna` 사용 |
+| 비밀 질문을 관리자가 `/api/qna/{id}` 로 열기 | **불가** — 작성자만. 관리자는 `/api/admin/qna/{id}` |
+| 관리자 계정으로 `/api/auth/login` | 401 (같은 "아이디 또는 비밀번호가 맞지 않아요." 메시지) |
+
+## AI 여행 도우미 2.0 (6단계 — 대화·일정 초안)
+
+대화 에이전트가 Tool 11개(관광지·주변·날씨·충전소·뉴스·내 정보·내 계획·핫플·후기·뉴스 이슈·일정 초안)를 골라 쓰고, 일정 요청이면 **일정 초안**을 만든다. 로그인 회원의 대화는 DB(`ai_*` 테이블)에, 비회원 대화는 세션 메모리에 둔다. 로그인하면 세션의 비회원 대화가 회원 대화로 옮겨진다. 컨트롤러 : `controller/api/AiChatRestController`.
+
+| Method | URL | 요청 → 응답 |
+|---|---|---|
+| POST | `/api/ai/chat/stream` | `{ conversationId?, message }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 |
+| GET 🔒 | `/api/ai/conversations` | 내 대화 목록 `[{ conversationId, userId, title, createdAt, updatedAt }]` (최근 수정 순). `title` 은 첫 사용자 메시지 앞 30자 |
+| GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
+| DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
+| GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
+
+대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
+
+**스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
+
+| 이벤트 | data (JSON) | 설명 |
+|---|---|---|
+| `conversation` | `{ id, title }` | 새 대화일 때 맨 처음 1회 |
+| `step` | `{ text }` | 진행 단계 문구 (여러 번) |
+| `draft` | `ItineraryDraft` | 일정 초안을 만들었을 때 `answer` 앞에 1회 |
+| `answer` | `{ text }` | 최종 답변 |
+| `done` | `{}` | 정상 종료 |
+| `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
+
+`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt`
+- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name } }`
+- `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
+- `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
+
+### 관리·시연용 (12회차, 그대로 유지)
+
+| Method | URL | 설명 |
+|---|---|---|
+| POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
+| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
+| GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
 ## 입력 규칙
 
