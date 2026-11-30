@@ -45,8 +45,9 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
       m.addTo(layer);
       return m;
     },
-    addRoute(points, color) {
-      if (layer && points.length > 1) L.polyline(points, { color, weight: 4, dashArray: '2 8' }).addTo(layer);
+    /** 동선. 기본은 점선 — 실제 도로 경로선은 { dashArray: null } 로 실선 */
+    addRoute(points, color, opts = {}) {
+      if (layer && points.length > 1) L.polyline(points, { color, weight: 4, dashArray: '2 8', ...opts }).addTo(layer);
     },
     fitTo(points, options = { padding: [40, 40], maxZoom: 14 }) {
       if (map && points.length) map.fitBounds(points, options);

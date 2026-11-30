@@ -1,11 +1,16 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { attractionsApi } from '@/api/attractions';
 import { regionsApi } from '@/api/regions';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES, typeName } from '@/utils/constants';
 
 // 에디터 지도 위 검색 패널 : 결과를 부모에 알려 지도 핀을 그리게 하고, ＋ 로 일정에 담는다
+const props = defineProps({
+  /** 활성 지역 블록의 시도코드 : 바뀌면 지역 필터를 그 시도로 맞춘다 (사용자가 바꿀 수 있음) */
+  preferSido: { type: Number, default: null },
+  regionName: { type: String, default: '' },
+});
 const emit = defineEmits(['results', 'add', 'focus']);
 
 const sidos = ref([]);
@@ -14,6 +19,7 @@ const results = ref(null); // null = 아직 검색 전
 const loading = ref(false);
 const error = ref('');
 
+watch(() => props.preferSido, (v) => { if (v) form.value.sidoCode = String(v); }, { immediate: true });
 onMounted(() => { regionsApi.sidos().then((s) => { sidos.value = s; }).catch(() => {}); });
 
 async function search() {
@@ -51,7 +57,7 @@ async function search() {
     <div class="results">
       <p v-if="loading" class="muted" style="padding:10px;font-size:13px">찾는 중…</p>
       <p v-else-if="error" class="muted" style="padding:10px;font-size:13px">{{ error }}</p>
-      <p v-else-if="results === null" class="muted" style="padding:10px;font-size:13px">지역이나 이름으로 장소를 찾아 ＋ 를 눌러 담아 보세요.</p>
+      <p v-else-if="results === null" class="muted" style="padding:10px;font-size:13px">{{ regionName ? `'${regionName}' 블록에 담겨요. ` : '' }}지역이나 이름으로 장소를 찾아 ＋ 를 눌러 담아 보세요.</p>
       <p v-else-if="!results.length" class="muted" style="padding:10px;font-size:13px">검색 결과가 없어요.</p>
       <template v-else>
         <div v-for="a in results" :key="a.no" class="result-item" @click="emit('focus', a)">

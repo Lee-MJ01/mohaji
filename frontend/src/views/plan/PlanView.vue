@@ -11,7 +11,11 @@ import { handleApiError } from '@/utils/apiError';
 import { numIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
-import { WEEK, addDays, dayKm, daysBetween, toDate, iso } from '@/utils/plan';
+import { WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, modeOf, prevBlock, toDate, iso } from '@/utils/plan';
+import { buildLegs, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
+import { buildSchedule, fmtClock } from '@/utils/schedule';
+import { useRouteLegs } from '@/composables/useRouteLegs';
+import { transitFareTotal, transitLine, transitStale, transitsByBlock } from '@/utils/transit';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 // 계획 보기 (읽기 전용) : Day 목록 + 지도, 소유자에게만 수정·삭제, 공유 링크 복사
@@ -32,21 +36,65 @@ const id = computed(() => Number(route.params.id));
 
 const plan = computed(() => res.value.plan);
 const n = computed(() => daysBetween(plan.value.startDate, plan.value.endDate));
-const days = computed(() => {
-  const out = Array.from({ length: n.value }, () => []);
-  res.value.items.forEach((it) => out[it.dayNo - 1]?.push(it));
+/** days[d] = 지역 블록 배열 */
+const days = computed(() => daysFromDetail(res.value.regions || [], res.value.items, n.value, (it) => ({ ...it, uid: it.itemId })));
+const links = computed(() => days.value.map((bs, d) => bs.map((_, b) => prevBlock(days.value, d, b))));
+const startOf = (blocks, b) => blocks.slice(0, b).reduce((a, x) => a + x.items.length, 1);
+const transits = computed(() => transitsByBlock(days.value, res.value.transits || []));
+const transitFare = computed(() => transitFareTotal(transits.value, links.value, days.value));
+const spent = computed(() => res.value.items.reduce((a, it) => a + (Number(it.cost) || 0), 0) + transitFare.value);
+
+// 일정 : 구간 이동 시간(로그인하지 않았으면 직선거리 추정) → 장소별 도착 시각
+const routeLegs = useRouteLegs();
+const legs = computed(() => buildLegs(days.value, {
+  defaultMode: plan.value.defaultMode, autoWalk: plan.value.autoWalk, transits: transits.value,
+}));
+const legRes = computed(() => {
+  const out = { inner: {}, access: {} };
+  legs.value.forEach((l) => {
+    const r = routeLegs.get(l);
+    if (l.kind === 'inner') out.inner[l.toUid] = r; else (out.access[l.blockUid] ||= {})[l.kind] = r;
+  });
   return out;
 });
-const spent = computed(() => res.value.items.reduce((a, it) => a + (Number(it.cost) || 0), 0));
+const schedule = computed(() => buildSchedule(days.value, {
+  dayStart: plan.value.dayStart ? String(plan.value.dayStart).slice(0, 5) : '09:00',
+  links: links.value, transits: transits.value,
+  legMinutes: (uid) => legRes.value.inner[uid]?.minutes ?? null,
+  access: (uid) => ({ in: legRes.value.access[uid]?.in?.minutes ?? null, out: legRes.value.access[uid]?.out?.minutes ?? null }),
+  gapMinutes: (uid) => {
+    for (let d = 0; d < days.value.length; d++) {
+      const b = days.value[d].findIndex((x) => x.uid === uid);
+      if (b < 0) continue;
+      const prev = links.value[d][b]?.prev;
+      const km = prev ? legKm(prev.items[prev.items.length - 1], days.value[d][b].items[0]) : null;
+      return km == null ? 0 : estimateMinutes(km, 'CAR');
+    }
+    return 0;
+  },
+}));
+function stopTime(it) {
+  const t = schedule.value.items[it.uid];
+  if (!t) return '시간 미정';
+  return [`${t.fixed ? '🔒' : ''}${fmtClock(t.arrive)} 도착`, t.night ? '숙박' : t.stay ? fmtMinutes(t.stay) : '잠깐',
+    t.late ? `⚠ ${fmtMinutes(t.late)} 늦음` : ''].filter(Boolean).join(' · ');
+}
+const blockTime = (blk) => {
+  const s = schedule.value.blocks[blk.uid];
+  return s?.start != null ? `⏱ ${fmtClock(s.start)}–${fmtClock(s.end)} · ` : '';
+};
+
+const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ');
 const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (spent.value / plan.value.budget) * 100) : 0));
 const over = computed(() => plan.value.budget > 0 && spent.value > plan.value.budget);
-const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(d), 0));
+const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).slice(0, 10), d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
 function drawMap() {
   map.clear();
   const bounds = [];
-  days.value.forEach((items, d) => {
+  days.value.forEach((blocks, d) => {
+    const items = dayItems(blocks);
     const pts = [];
     items.forEach((it, i) => {
       if (!it.latitude || !it.longitude) return;
@@ -87,6 +135,7 @@ async function load() {
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
+    routeLegs.refresh(legs.value, true);
   } catch (e) {
     error.value = {
       em: e.status === 403 ? '🔒' : '🧭',
@@ -155,7 +204,8 @@ async function remove() {
             <span v-if="plan.isPublic" class="tag forest">공개</span><span v-else class="tag plain">비공개</span>
             <span class="tag sky">{{ n }}일</span>
           </div>
-          <div style="font-size:13px">경비 <b>{{ won(spent) }}</b> / 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b></div>
+          <div style="font-size:13px">경비 <b>{{ won(spent) }}</b> / 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b>
+            <small v-if="transitFare" class="muted"> (도시 간 교통비 {{ won(transitFare) }} 포함)</small></div>
           <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
           <p class="muted" style="font-size:13px;white-space:pre-wrap">{{ plan.memo || '' }}</p>
         </div>
@@ -163,25 +213,39 @@ async function remove() {
           <button v-for="(_, d) in days" :key="d" type="button" :class="{ on: d === curDay }" :style="{ '--c': dayColor(d) }" @click="selectDay(d)">Day {{ d + 1 }}</button>
         </div>
         <div v-if="res" ref="listEl" class="day-list">
-          <div v-for="(items, d) in days" :key="d" class="day-block" :data-day-block="d" :style="{ '--c': dayColor(d) }">
+          <div v-for="(blocks, d) in days" :key="d" class="day-block" :data-day-block="d" :style="{ '--c': dayColor(d) }">
             <h4>
-              <i></i>Day {{ d + 1 }} · {{ label(d) }}<small>{{ items.length }}곳</small>
+              <i></i>Day {{ d + 1 }} · {{ label(d) }}<small>{{ dayItems(blocks).length }}곳</small>
               <span v-if="weather[d]" :title="weather[d].title" style="font-size:13px;font-weight:600">{{ weather[d].text }}</span>
             </h4>
-            <template v-if="items.length">
-              <div v-for="(it, i) in items" :key="it.itemId" class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
-                <span class="n">{{ i + 1 }}</span>
+            <div v-for="(blk, b) in blocks" :key="blk.uid" class="region-block" :style="{ '--c': dayColor(d) }">
+              <div v-if="links[d][b].prev && !links[d][b].same" class="region-link" :class="{ empty: !transits[blk.uid] }">
+                <template v-if="transits[blk.uid]">
+                  <span>{{ transitLine(transits[blk.uid]) }}</span>
+                  <small>{{ transitStale(transits[blk.uid], links[d][b].prev, blk) ? '⚠ 블록 순서가 바뀌었어요' : transitMeta(transits[blk.uid]) }}</small>
+                  <small v-if="schedule.blocks[blk.uid]?.leaveBy != null" class="access">
+                    ↳ {{ fmtClock(schedule.blocks[blk.uid].leaveBy) }}까지 {{ transits[blk.uid].fromName || '출발지' }}로 출발{{ legRes.access[blk.uid]?.in ? ` (${fmtMinutes(legRes.access[blk.uid].in.minutes)})` : '' }}
+                  </small>
+                </template>
+                <span v-else>🧭 {{ links[d][b].prev.name }} → {{ blk.name }}</span>
+              </div>
+              <div class="block-head" style="cursor:default">
+                <b>📍 {{ blk.name }}<small v-if="b === 0 && links[d][b].same"> (이어서)</small></b>
+                <small class="meta"><b class="block-time">{{ blockTime(blk) }}</b>{{ blk.items.length }}곳 · {{ modeOf(blk.mode || plan.defaultMode).em }} {{ modeOf(blk.mode || plan.defaultMode).name }}</small>
+              </div>
+              <div v-for="(it, i) in blk.items" :key="it.itemId" class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
+                <span class="n">{{ startOf(blocks, b) + i }}</span>
                 <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
                 <img v-else alt="" style="visibility:hidden">
                 <div>
                   <b><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
-                  <small>{{ it.visitTime ? String(it.visitTime).slice(0, 5) : '시간 미정' }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+                  <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
                 </div>
                 <span></span>
                 <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
               </div>
-            </template>
-            <p v-else class="muted" style="font-size:13px;padding:6px">담긴 장소가 없어요.</p>
+            </div>
+            <p v-if="!blocks.length" class="muted" style="font-size:13px;padding:6px">담긴 장소가 없어요.</p>
           </div>
         </div>
         <div v-if="res" class="planner-foot"><span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span></div>
