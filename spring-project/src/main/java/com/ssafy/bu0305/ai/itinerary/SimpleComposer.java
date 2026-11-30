@@ -1,0 +1,98 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+import org.springframework.stereotype.Component;
+
+import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
+import com.ssafy.bu0305.util.GeoUtil;
+
+/** 간단 모드 : AI 없이 인기도·거리만으로 일정을 만든다. 관광지가 떨어지면 일수를 줄여 돌려준다. */
+@Component
+public class SimpleComposer {
+
+    private static final int PER_DAY = 4;
+    private static final int RESTAURANT = 39;
+    private static final int LODGING = 32;
+
+    public List<ItineraryDraft.Day> compose(NormalizedRequest req, CandidatePool pool) {
+        int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
+        List<Candidate> attractions = new ArrayList<>(pool.attractions().stream()
+                .filter(c -> c.contentTypeId() != RESTAURANT && c.contentTypeId() != LODGING)
+                .sorted(Comparator.comparingInt(Candidate::popularity).reversed()).toList());
+        List<Candidate> restaurants = new ArrayList<>(
+                pool.attractions().stream().filter(c -> c.contentTypeId() == RESTAURANT).toList());
+        boolean province = req.region().kind() == RegionScope.Kind.PROVINCE;
+
+        List<ItineraryDraft.Day> days = new ArrayList<>();
+        for (int d = 1; d <= dayCount && !attractions.isEmpty(); d++) {
+            Candidate seed = attractions.remove(0);
+            List<Candidate> picked = new ArrayList<>();
+            picked.add(seed);
+            Candidate cur = seed;
+            while (picked.size() < PER_DAY) {
+                Candidate from = cur;
+                Candidate next = attractions.stream()
+                        .filter(c -> !province || Objects.equals(c.gugunCode(), seed.gugunCode()))
+                        .min(Comparator.comparingDouble(c -> dist(from, c))).orElse(null);
+                if (next == null) {
+                    break;
+                }
+                attractions.remove(next);
+                picked.add(next);
+                cur = next;
+            }
+            Candidate lunch = nearest(restaurants, picked);
+            if (lunch != null) {
+                restaurants.remove(lunch);
+            }
+            Candidate dinner = nearest(restaurants, picked);
+            if (dinner != null) {
+                restaurants.remove(dinner);
+            }
+            days.add(new ItineraryDraft.Day(d, req.start().plusDays(d - 1), null, build(picked, lunch, dinner)));
+        }
+        return days;
+    }
+
+    /** 10:00 부터 2시간 간격 : 관광1, 점심(12:00), 관광2, 관광3, 저녁(18:00), 관광4. 음식점이 없으면 그 칸은 건너뛴다 */
+    private static List<ItineraryDraft.Item> build(List<Candidate> a, Candidate lunch, Candidate dinner) {
+        List<ItineraryDraft.Item> items = new ArrayList<>();
+        addAt(items, a, 0, "10:00");
+        add(items, lunch, "12:00");
+        addAt(items, a, 1, "14:00");
+        addAt(items, a, 2, "16:00");
+        add(items, dinner, "18:00");
+        addAt(items, a, 3, "20:00");
+        return items;
+    }
+
+    private static void addAt(List<ItineraryDraft.Item> items, List<Candidate> a, int idx, String time) {
+        if (idx < a.size()) {
+            add(items, a.get(idx), time);
+        }
+    }
+
+    private static void add(List<ItineraryDraft.Item> items, Candidate c, String time) {
+        if (c == null) {
+            return;
+        }
+        boolean meal = c.contentTypeId() == RESTAURANT;
+        items.add(new ItineraryDraft.Item(items.size() + 1, c.attractionNo(), c.name(),
+                ContentTypeLabel.of(c.contentTypeId()), time, meal ? 60 : 90,
+                meal ? "근처에서 식사하기 좋은 곳이에요" : "인기가 많은 관광지예요", null));
+    }
+
+    private static Candidate nearest(List<Candidate> pool, List<Candidate> day) {
+        return pool.stream().min(Comparator.comparingDouble(
+                r -> day.stream().mapToDouble(x -> dist(r, x)).min().orElse(Double.MAX_VALUE))).orElse(null);
+    }
+
+    private static double dist(Candidate a, Candidate b) {
+        return GeoUtil.km(a.lat(), a.lng(), b.lat(), b.lng());
+    }
+}

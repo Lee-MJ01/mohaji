@@ -1,0 +1,111 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
+
+import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
+import com.ssafy.bu0305.ai.itinerary.RegionScope.Kind;
+
+class ItineraryComposerTest {
+
+    private static final LocalDate START = LocalDate.of(2026, 12, 1);
+    private static final NormalizedRequest REQ = new NormalizedRequest(new RegionScope(6, null, "부산", Kind.METRO_CITY),
+            START, START.plusDays(1), 2, null, null, List.of(), null, null);
+
+    private static CandidatePool pool(Map<LocalDate, ItineraryDraft.Weather> weather) {
+        return new CandidatePool(List.of(
+                new Candidate(1001, "해운대", 12, 35.1, 129.1, 1, "부산", 90),
+                new Candidate(1002, "감천마을", 12, 35.09, 129.0, 2, "부산", 80),
+                new Candidate(1003, "돼지국밥집", 39, 35.1, 129.05, 1, "부산", 70)),
+                List.of(), List.of(), weather, List.of(), List.of());
+    }
+
+    private ItineraryComposer composer(ChatModel model) {
+        return new ItineraryComposer(AiTestSupport.client(model), AiTestSupport.prompts(), AiTestSupport.available());
+    }
+
+    @Test
+    void mapsOutputUsingPoolNamesAndDates() {
+        String json = """
+                {"days":[
+                 {"dayNo":1,"items":[
+                   {"attractionNo":1001,"time":"10:00","stayMin":90,"reason":"바다예요","indoorAltNo":1002},
+                   {"attractionNo":999999,"time":"12:00","stayMin":60,"reason":"모르는 곳","indoorAltNo":null}]},
+                 {"dayNo":2,"items":[{"attractionNo":1003,"time":"12:00","stayMin":60,"reason":"점심","indoorAltNo":null}]}]}
+                """;
+        List<ItineraryDraft.Day> days = composer(AiTestSupport.modelReturning(json)).compose(REQ, pool(Map.of()),
+                List.of(), null, null);
+
+        assertThat(days).hasSize(2);
+        assertThat(days.get(1).date()).isEqualTo(START.plusDays(1));
+        assertThat(days.get(0).weather()).isNull();
+        ItineraryDraft.Item first = days.get(0).items().get(0);
+        assertThat(first.name()).isEqualTo("해운대");
+        assertThat(first.contentType()).isEqualTo("관광지");
+        assertThat(first.indoorAlt().name()).isEqualTo("감천마을");
+        ItineraryDraft.Item unknown = days.get(0).items().get(1);
+        assertThat(unknown.attractionNo()).isEqualTo(999999);
+        assertThat(unknown.name()).isEmpty();
+        assertThat(days.get(1).items().get(0).contentType()).isEqualTo("음식점");
+    }
+
+    @Test
+    void malformedLlmOutput_throwsAiStepException() {
+        ItineraryComposer c = composer(AiTestSupport.modelReturning("일정은 이래요: 해운대 가세요"));
+
+        assertThatThrownBy(() -> c.compose(REQ, pool(Map.of()), List.of(), null, null))
+                .isInstanceOf(AiStepException.class);
+    }
+
+    @Test
+    void zeroDays_throwsAiStepException() {
+        ItineraryComposer c = composer(AiTestSupport.modelReturning("{\"days\":[]}"));
+
+        assertThatThrownBy(() -> c.compose(REQ, pool(Map.of()), List.of(), null, null))
+                .isInstanceOf(AiStepException.class);
+    }
+
+    @Test
+    void promptContainsOnlyCandidateIds() {
+        ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
+        composer(model).compose(REQ, pool(Map.of()), List.of(), null, null);
+
+        ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(cap.capture());
+        String text = cap.getValue().getContents();
+
+        assertThat(text).contains("1001|해운대|관광지|1", "1002|감천마을|관광지|2", "1003|돼지국밥집|음식점|1");
+        assertThat(text).doesNotContain("999999");
+        assertThat(text).contains("날씨 정보 없음");
+    }
+
+    @Test
+    void baseDraftIncludedWhenRefining() {
+        ItineraryDraft base = new ItineraryDraft("d1", "c1", "t", null, START, START, 2, List.of(), "AI",
+                List.of(new ItineraryDraft.Day(1, START, null, List.of(new ItineraryDraft.Item(1, 1002, "감천마을",
+                        "관광지", "10:00", 90, "r", null)))),
+                List.of(), List.of(), LocalDateTime.now());
+        NormalizedRequest refine = new NormalizedRequest(REQ.region(), START, START.plusDays(1), 2, null, null,
+                List.of(), "d1", "둘째 날은 여유롭게");
+        ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
+
+        composer(model).compose(refine, pool(Map.of()), List.of(), base, "이전 일정이 너무 빡빡했어요");
+
+        ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(cap.capture());
+        String text = cap.getValue().getContents();
+        assertThat(text).contains("1일차|1002|감천마을|10:00").contains("둘째 날은 여유롭게")
+                .contains("이전 일정이 너무 빡빡했어요");
+    }
+}
