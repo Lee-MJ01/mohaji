@@ -40,7 +40,7 @@ final class PlanRegions {
 
     /**
      * 저장된 블록에 장소를 잇는다 (regionId → regionIdx). 블록이 없거나 블록 없는 장소가 하나라도 있으면
-     * (08 스크립트 이전에 만든 계획) 전체를 다시 묶는다.
+     * (10_plan_regions.sql 이전에 만든 계획) 전체를 다시 묶는다.
      */
     static List<PlanRegion> attach(List<PlanRegion> stored, List<PlanItem> items) {
         Map<Integer, Integer> idx = new HashMap<>();

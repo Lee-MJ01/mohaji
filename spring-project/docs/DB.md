@@ -86,7 +86,7 @@ news (독립, sido_code 로 느슨하게 연결)
 | boards·notices·qna_questions | + engaged_hit | | 참여 조회수 (`hit` 는 기존 컬럼) |
 | hotplaces·plans | + hit, engaged_hit | | 공개 조회수 · 참여 조회수 |
 
-### 지역 블록 (08_plan_regions.sql, 길 최적화 ①)
+### 지역 블록·교통편·일정 (10_plan_regions.sql · 11_plan_transits.sql, 길 최적화)
 
 | 테이블·컬럼 | 핵심 | 제약·인덱스 | 설명 |
 |---|---|---|---|
@@ -94,9 +94,9 @@ news (독립, sido_code 로 느슨하게 연결)
 | plans | + default_mode(기본 TRANSIT), auto_walk(기본 1) | | 기본 이동 수단 · 가까우면 도보 |
 | plan_items | + region_id, pinned, leg_mode | FK plan_regions CASCADE | 블록 · 최적화 고정 · 앞 장소에서 오는 구간 수단 |
 
-| plan_transits (09_plan_transits.sql) | transit_id PK, plan_id, to_region_id, mode, from_key·to_key, from/to_id·name, carrier, vehicle_no, dep_time, arr_time, minutes, fare, from/to_lat·lng | UNIQUE(to_region_id), FK plans·plan_regions CASCADE | 지역 블록 사이 교통편 (고른 시점 값 스냅샷) |
+| plan_transits (11_plan_transits.sql) | transit_id PK, plan_id, to_region_id, mode, from_key·to_key, from/to_id·name, carrier, vehicle_no, dep_time, arr_time, minutes, fare, from/to_lat·lng | UNIQUE(to_region_id), FK plans·plan_regions CASCADE | 지역 블록 사이 교통편 (고른 시점 값 스냅샷) |
 
-| plans · plan_items (09) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
+| plans · plan_items (11) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
 
 기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.
 

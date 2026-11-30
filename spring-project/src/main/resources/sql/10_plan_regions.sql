@@ -1,7 +1,7 @@
 -- =====================================================================
--- 08_plan_regions.sql : 여행 계획 지역 블록 (로드맵 2 — 길 최적화 ①)
--- 실행 : mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < 08_plan_regions.sql
--- 00 ~ 07 다음에 한 번만 실행한다 (컬럼 추가는 다시 실행하면 "Duplicate column" 오류).
+-- 10_plan_regions.sql : 여행 계획 지역 블록 (로드맵 2 — 길 최적화 ①)
+-- 실행 : mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < 10_plan_regions.sql
+-- 00 ~ 09 다음에 한 번만 실행한다 (컬럼 추가는 다시 실행하면 "Duplicate column" 오류).
 -- 기존 계획은 이관하지 않는다 : region_id 가 없으면 서버가 같은 Day 안 연속한 같은 지역 장소를 묶어 보여 주고,
 -- 에디터에서 저장하면 블록으로 저장된다.
 -- =====================================================================

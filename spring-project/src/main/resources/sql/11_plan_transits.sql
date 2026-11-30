@@ -1,7 +1,7 @@
 -- =====================================================================
--- 09_plan_transits.sql : 지역 블록 사이 교통편 + 일정(하루 시작 시각·체류 시간) (로드맵 2 — 길 최적화 ④)
--- 실행 : mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < 09_plan_transits.sql
--- 08 다음에 한 번만 실행한다.
+-- 11_plan_transits.sql : 지역 블록 사이 교통편 + 일정(하루 시작 시각·체류 시간) (로드맵 2 — 길 최적화 ④)
+-- 실행 : mysql -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < 11_plan_transits.sql
+-- 10_plan_regions.sql 다음에 한 번만 실행한다 (plan_regions 를 참조한다).
 -- 교통편은 "도착하는" 지역 블록에 붙는다. 시간표는 바뀌므로 고른 시점의 값을 그대로 저장(스냅샷)한다.
 -- from_key·to_key 는 고를 때의 출발·도착 지역 키 : 블록 순서가 바뀌어 맞지 않으면 화면에 "다시 선택 필요"
 -- =====================================================================

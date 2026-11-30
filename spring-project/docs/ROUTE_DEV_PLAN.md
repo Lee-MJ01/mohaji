@@ -1,7 +1,8 @@
 # EnjoyTrip 길 최적화 개발 계획서 (로드맵 2 — 길 최적화)
 
 > 작성일 2026-11-30 · 브랜치 `feat/route-region` → 이후 `feat/route-optimize`, `feat/transit`
-> **전제 : 조회수(2단계)까지 끝난 상태** (`07_view_count.sql` 까지 실행된 DB)
+> **전제 : 조회수(2단계)·관리자 분리·AI 도우미 2.0 까지 끝난 상태** (`09_ai_chat.sql` 까지 실행된 DB)
+> DB 스크립트 번호 : 처음엔 08·09 였으나 master 에 `08_admin`·`09_ai_chat` 이 먼저 들어가 **10·11** 로 바꿨다
 > 이 문서와 코드가 다르면 **코드를 먼저 읽고** 코드에 맞춘다.
 
 여행 계획 에디터에 ① **지역 블록**(도시 단위 묶음)과 ② 블록을 잇는 **도시 간 교통편 카드**(KTX·고속·시외·항공)를 넣고,
@@ -68,7 +69,7 @@ regionKey(areaCode, siGunGuCode) = areaCode <= 8 ? "areaCode"          // 서울
 - 이름 : 시 단위는 `sidos.sido_name`, 시·군 단위는 `guguns.gugun_name` (예 "경주시").
 - 서버 `RegionKey` 와 프론트 `regionKey()` 가 **같은 규칙**을 쓴다 (테스트로 고정).
 
-### 1.3 DB (`08_plan_regions.sql`)
+### 1.3 DB (`10_plan_regions.sql`)
 
 ```sql
 ALTER TABLE plans
@@ -120,11 +121,11 @@ ALTER TABLE plan_items
 
 | 단계 | 상태 |
 |---|---|
-| ① 지역 블록 | ✅ 08_plan_regions.sql · 블록 검증·자동 묶기 · 에디터 블록 드래그 |
+| ① 지역 블록 | ✅ 10_plan_regions.sql · 블록 검증·자동 묶기 · 에디터 블록 드래그 |
 | ② 최적화·이동 시간 | ✅ `/api/routes/legs`·`/optimize`, 구간 칩(수단 변경), 📌·숙소 자동 고정, 되돌리기, 지도 실제 경로선, `.env` 자동 읽기 |
 | ③ 드래그 재계산 | 🔶 ②에서 기본 동작 포함 (추정값 즉시 → 300ms 디바운스 → 모르는 구간만 요청 → 이전 요청 취소). 남은 것 : 실제 키로 체감 확인·튜닝, 보기 화면 구간 표시 |
 | ⑤ 역까지 가는 길·일정 | ✅ 교통편 고를 때 역 좌표(카카오 키워드 검색) 저장 → 앞 장소(전날 숙소)→출발역·도착역→첫 장소 구간 · 하루 시작 시각 + 유형별 기본 체류(관광지 90·음식점 60·축제 120분 …) 로 도착 시각 계산, 방문 시각 = 도착 고정, 교통편 출발 시각에서 "떠날 시각"·지역 여유 시간 역산 |
-| ④ 연결 카드·TAGO | ✅ 09_plan_transits.sql · `/api/transit/stations`·`timetable` · 연결 카드 + 교통편 고르기 모달(시간표 표에서 한 편 선택 / 편 없이 저장 / 근교 자동차·대중교통) · 다시 선택 필요 표시 · 교통비 경비 포함 |
+| ④ 연결 카드·TAGO | ✅ 11_plan_transits.sql · `/api/transit/stations`·`timetable` · 연결 카드 + 교통편 고르기 모달(시간표 표에서 한 편 선택 / 편 없이 저장 / 근교 자동차·대중교통) · 다시 선택 필요 표시 · 교통비 경비 포함 |
 
 ## 2. 블록 안 순서 최적화 · 이동 시간 (단계 ②)
 
@@ -164,7 +165,7 @@ ALTER TABLE plan_items
   필드 이름 대소문자가 서비스마다 다르다 (열차는 소문자). 시각은 문자열·숫자가 섞여 온다.
 - `external/TagoTransitClient` → `TransitOption {mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, durationMin, fare}`. 역·터미널·공항 목록은 `TtlCache` 장기 캐시, 키가 없으면 `sample/transit-*.json`.
 - API : `GET /api/transit/stations?mode=&lat=&lng=`(가까운 역 추천), `GET /api/transit/timetable?mode=&from=&to=&date=`(그날 전체 편).
-- DB `09_plan_transits.sql` : `plan_transits(plan_id, day_no, after_region_seq, mode, from_region, to_region, 역·편명·시각·요금 스냅샷)`.
+- DB `11_plan_transits.sql` : `plan_transits(plan_id, day_no, after_region_seq, mode, from_region, to_region, 역·편명·시각·요금 스냅샷)`.
 - 화면 : 지역이 바뀌는 자리에 "＋ 이동 수단 고르기" 카드 → 수단 탭 → 시간표 표 → 선택. 교통비 소계 + 경비 합계 포함.
 - TAGO 는 **시간표·요금 참고용** (잔여 좌석·예매 없음) — 화면에 안내.
 
