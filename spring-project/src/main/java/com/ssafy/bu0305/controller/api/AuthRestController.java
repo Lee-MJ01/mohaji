@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ssafy.bu0305.ai.chat.ConversationService;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
@@ -24,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthRestController {
 
     private final MemberService memberService;
+    private final ConversationService conversationService;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
@@ -36,6 +38,8 @@ public class AuthRestController {
         HttpSession session = request.getSession();
         request.changeSessionId();
         session.setAttribute(SessionConst.LOGIN_MEMBER, member);
+        // 로그인 전에 나눈 대화·일정 초안을 계정으로 옮긴다
+        conversationService.migrateGuest(session, member.getUserId());
         return member;
     }
 

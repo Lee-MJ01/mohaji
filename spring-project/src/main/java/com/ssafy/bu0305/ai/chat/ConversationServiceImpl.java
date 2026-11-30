@@ -1,0 +1,139 @@
+package com.ssafy.bu0305.ai.chat;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ConversationServiceImpl implements ConversationService {
+
+    static final int TITLE_MAX = 30;
+    private static final String FORBIDDEN = "볼 수 없는 대화예요.";
+
+    private final AiChatMapper mapper;
+    private final DbDraftStore dbDrafts;
+    private final SessionChatStore sessionChat;
+
+    private static String title(String firstMessage) {
+        if (firstMessage == null || firstMessage.isBlank()) {
+            return "새 대화";
+        }
+        String t = firstMessage.strip();
+        return t.codePointCount(0, t.length()) <= TITLE_MAX ? t : t.substring(0, t.offsetByCodePoints(0, TITLE_MAX));
+    }
+
+    /** 본인 대화만 돌려준다. 남의 것·없는 것은 같은 403 */
+    private AiConversation owned(String userId, String conversationId) {
+        AiConversation c = conversationId == null ? null : mapper.findConversation(conversationId);
+        if (c == null || userId == null || !userId.equals(c.userId())) {
+            throw ApiException.forbidden(FORBIDDEN);
+        }
+        return c;
+    }
+
+    @Override
+    @Transactional
+    public AiConversation startOrGet(Member login, HttpSession session, String conversationId, String firstMessage) {
+        if (login == null) {
+            return new AiConversation(sessionChat.conversationId(session), null, title(firstMessage), null, null);
+        }
+        if (conversationId != null && !conversationId.isBlank()) {
+            return owned(login.getUserId(), conversationId);
+        }
+        AiConversation created = new AiConversation(UUID.randomUUID().toString(), login.getUserId(),
+                title(firstMessage), null, null);
+        mapper.insertConversation(created);
+        return mapper.findConversation(created.conversationId());
+    }
+
+    @Override
+    public List<AiConversation> list(String userId) {
+        return mapper.listConversations(userId);
+    }
+
+    @Override
+    public ConversationDetail get(String userId, String conversationId) {
+        AiConversation c = owned(userId, conversationId);
+        List<ItineraryDraft> drafts = new ArrayList<>();
+        for (String draftId : mapper.listDraftIds(conversationId)) {
+            dbDrafts.find(draftId).ifPresent(drafts::add);
+        }
+        return new ConversationDetail(c, mapper.allMessages(conversationId), drafts);
+    }
+
+    @Override
+    @Transactional
+    public void delete(String userId, String conversationId) {
+        owned(userId, conversationId);
+        mapper.deleteMessages(conversationId);
+        mapper.deleteConversation(conversationId); // 초안은 FK ON DELETE CASCADE
+    }
+
+    @Override
+    @Transactional
+    public void migrateGuest(HttpSession session, String userId) {
+        SessionChatStore.Snapshot guest = sessionChat.peek(session).orElse(null);
+        if (guest == null) {
+            return;
+        }
+        Map<String, ItineraryDraft> drafts = guestDrafts(session);
+        boolean hasContent = !guest.messages().isEmpty() || !drafts.isEmpty();
+        if (hasContent && mapper.findConversation(guest.conversationId()) == null) {
+            String first = guest.messages().stream().filter(m -> "USER".equals(m[0])).map(m -> m[1]).findFirst()
+                    .orElse(null);
+            mapper.insertConversation(new AiConversation(guest.conversationId(), userId, title(first), null, null));
+            for (String[] m : guest.messages()) {
+                mapper.insertMessage(new AiMessage(null, guest.conversationId(), m[0], m[1], null, null));
+            }
+            drafts.values().forEach(dbDrafts::save);
+        }
+        sessionChat.remove(session);
+        session.removeAttribute(SessionDraftStore.ATTR);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, ItineraryDraft> guestDrafts(HttpSession session) {
+        synchronized (session) {
+            if (session.getAttribute(SessionDraftStore.ATTR) instanceof LinkedHashMap<?, ?> m) {
+                return new LinkedHashMap<>((Map<String, ItineraryDraft>) m);
+            }
+            return new LinkedHashMap<>();
+        }
+    }
+
+    @Override
+    @Transactional
+    public void recordAssistant(String conversationId, String text, String draftId) {
+        if (mapper.findConversation(conversationId) == null) {
+            return;
+        }
+        mapper.insertMessage(new AiMessage(null, conversationId, "ASSISTANT", text, draftId, null));
+        mapper.touchConversation(conversationId);
+    }
+
+    @Override
+    public ItineraryDraft getDraft(Member login, HttpSession session, String draftId) {
+        if (login == null) {
+            return new SessionDraftStore(session).find(draftId).orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
+        }
+        Map<String, Object> row = mapper.findDraft(draftId);
+        if (row == null) {
+            throw ApiException.forbidden(FORBIDDEN);
+        }
+        owned(login.getUserId(), (String) row.get("conversationId"));
+        return dbDrafts.find(draftId).orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
+    }
+}

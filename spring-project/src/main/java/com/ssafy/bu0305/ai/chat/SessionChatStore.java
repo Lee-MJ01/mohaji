@@ -3,6 +3,7 @@ package com.ssafy.bu0305.ai.chat;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
@@ -37,6 +38,27 @@ public class SessionChatStore {
             session.setAttribute(ATTR, g);
             return g;
         }
+    }
+
+    /** 세션 대화의 읽기 전용 사본 */
+    public record Snapshot(String conversationId, List<String[]> messages) {
+    }
+
+    /** 이 세션에 이미 대화가 있으면 그 사본을 돌려준다 (없으면 만들지 않는다) */
+    public Optional<Snapshot> peek(HttpSession session) {
+        synchronized (session) {
+            if (session.getAttribute(ATTR) instanceof GuestChat g) {
+                synchronized (g) {
+                    return Optional.of(new Snapshot(g.conversationId, new ArrayList<>(g.messages)));
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    /** 세션의 대화를 지운다 */
+    public void remove(HttpSession session) {
+        session.removeAttribute(ATTR);
     }
 
     /** 이 세션의 대화 id (없으면 만든다) */
