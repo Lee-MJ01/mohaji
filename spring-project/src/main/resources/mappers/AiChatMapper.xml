@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.ai.chat.AiChatMapper">
+
+    <resultMap id="conversationMap" type="com.ssafy.bu0305.ai.chat.AiConversation">
+        <constructor>
+            <arg column="conversation_id" javaType="String"/>
+            <arg column="user_id" javaType="String"/>
+            <arg column="title" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="messageMap" type="com.ssafy.bu0305.ai.chat.AiMessage">
+        <constructor>
+            <arg column="message_id" javaType="Long"/>
+            <arg column="conversation_id" javaType="String"/>
+            <arg column="role" javaType="String"/>
+            <arg column="content" javaType="String"/>
+            <arg column="draft_id" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insertConversation">
+        INSERT INTO ai_conversations (conversation_id, user_id, title)
+        VALUES (#{conversationId}, #{userId}, #{title})
+    </insert>
+
+    <select id="findConversation" resultMap="conversationMap">
+        SELECT conversation_id, user_id, title, created_at, updated_at
+        FROM ai_conversations
+        WHERE conversation_id = #{id}
+    </select>
+
+    <select id="listConversations" resultMap="conversationMap">
+        SELECT conversation_id, user_id, title, created_at, updated_at
+        FROM ai_conversations
+        WHERE user_id = #{userId}
+        ORDER BY updated_at DESC, conversation_id
+    </select>
+
+    <update id="touchConversation">
+        UPDATE ai_conversations SET updated_at = CURRENT_TIMESTAMP WHERE conversation_id = #{id}
+    </update>
+
+    <delete id="deleteConversation">
+        DELETE FROM ai_conversations WHERE conversation_id = #{id}
+    </delete>
+
+    <insert id="insertMessage">
+        INSERT INTO ai_messages (conversation_id, role, content, draft_id)
+        VALUES (#{conversationId}, #{role}, #{content}, #{draftId})
+    </insert>
+
+    <select id="recentMessages" resultMap="messageMap">
+        SELECT * FROM (
+            SELECT message_id, conversation_id, role, content, draft_id, created_at
+            FROM ai_messages
+            WHERE conversation_id = #{conversationId}
+            ORDER BY message_id DESC
+            LIMIT #{limit}
+        ) recent
+        ORDER BY message_id
+    </select>
+
+    <select id="allMessages" resultMap="messageMap">
+        SELECT message_id, conversation_id, role, content, draft_id, created_at
+        FROM ai_messages
+        WHERE conversation_id = #{conversationId}
+        ORDER BY message_id
+    </select>
+
+    <delete id="deleteMessages">
+        DELETE FROM ai_messages WHERE conversation_id = #{conversationId}
+    </delete>
+
+    <insert id="insertDraft">
+        INSERT INTO ai_itinerary_drafts (draft_id, conversation_id, body)
+        VALUES (#{draftId}, #{conversationId}, #{bodyJson})
+    </insert>
+
+    <select id="findDraft" resultType="map">
+        SELECT conversation_id AS conversationId, CAST(body AS CHAR) AS body
+        FROM ai_itinerary_drafts
+        WHERE draft_id = #{draftId}
+    </select>
+
+    <select id="listDraftIds" resultType="string">
+        SELECT draft_id FROM ai_itinerary_drafts
+        WHERE conversation_id = #{conversationId}
+        ORDER BY created_at, draft_id
+    </select>
+</mapper>

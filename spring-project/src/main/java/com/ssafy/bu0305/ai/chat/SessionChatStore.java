@@ -1,0 +1,92 @@
+package com.ssafy.bu0305.ai.chat;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.ai.chat.memory.ChatMemoryRepository;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.stereotype.Component;
+
+import jakarta.servlet.http.HttpSession;
+
+/** 비로그인 방문자의 대화를 세션에 보관한다 (최근 20개) */
+@Component
+public class SessionChatStore {
+
+    public static final String ATTR = "AI_GUEST_CHAT";
+
+    /** 세션에 담기는 대화 (메시지는 {역할, 내용}) */
+    private static final class GuestChat implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        final String conversationId = UUID.randomUUID().toString();
+        final List<String[]> messages = new ArrayList<>();
+    }
+
+    private GuestChat chat(HttpSession session) {
+        synchronized (session) {
+            Object chat = session.getAttribute(ATTR);
+            if (chat instanceof GuestChat g) {
+                return g;
+            }
+            GuestChat g = new GuestChat();
+            session.setAttribute(ATTR, g);
+            return g;
+        }
+    }
+
+    /** 이 세션의 대화 id (없으면 만든다) */
+    public String conversationId(HttpSession session) {
+        return chat(session).conversationId;
+    }
+
+    /** 이 세션의 대화만 다루는 기억 저장소 */
+    public ChatMemoryRepository forSession(HttpSession session) {
+        GuestChat chat = chat(session);
+        return new ChatMemoryRepository() {
+            @Override
+            public List<String> findConversationIds() {
+                return List.of(chat.conversationId);
+            }
+
+            @Override
+            public List<Message> findByConversationId(String conversationId) {
+                List<Message> result = new ArrayList<>();
+                if (chat.conversationId.equals(conversationId)) {
+                    synchronized (chat) {
+                        for (String[] m : chat.messages) {
+                            result.add("USER".equals(m[0]) ? new UserMessage(m[1]) : new AssistantMessage(m[1]));
+                        }
+                    }
+                }
+                return result;
+            }
+
+            @Override
+            public void saveAll(String conversationId, List<Message> messages) {
+                if (!chat.conversationId.equals(conversationId)) {
+                    return;
+                }
+                List<String[]> texts = DbChatMemoryRepository.textMessages(messages);
+                synchronized (chat) {
+                    chat.messages.clear();
+                    chat.messages.addAll(texts.subList(Math.max(0, texts.size() - DbChatMemoryRepository.WINDOW),
+                            texts.size()));
+                }
+            }
+
+            @Override
+            public void deleteByConversationId(String conversationId) {
+                if (chat.conversationId.equals(conversationId)) {
+                    synchronized (chat) {
+                        chat.messages.clear();
+                    }
+                }
+            }
+        };
+    }
+}
