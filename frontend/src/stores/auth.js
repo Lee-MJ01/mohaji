@@ -6,7 +6,6 @@ export const useAuthStore = defineStore('auth', {
   state: () => ({ user: null, loaded: false }),
   getters: {
     isLoggedIn: (s) => !!s.user,
-    isAdmin: (s) => s.user?.role === 'ADMIN',
   },
   actions: {
     /** 401 이면 비로그인. 어떤 경우에도 loaded = true */

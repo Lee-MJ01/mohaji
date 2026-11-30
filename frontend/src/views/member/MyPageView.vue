@@ -56,7 +56,6 @@ async function withdraw() {
         <b style="font-size:20px;color:var(--ink)">{{ member?.userName }}&nbsp;</b>
         <p class="muted">{{ member ? `${member.userId} · ${joined} 가입` : '' }}</p>
         <div style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap">
-          <span v-if="member?.role === 'ADMIN'" class="tag coral">관리자</span>
           <template v-if="stats">
             <RouterLink class="tag" to="/plans">계획 {{ stats.plans }}</RouterLink>
             <RouterLink class="tag forest" to="/hotplaces">핫플 {{ stats.hotplaces }}</RouterLink>

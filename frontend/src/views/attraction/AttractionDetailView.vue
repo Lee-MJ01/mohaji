@@ -78,7 +78,6 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-coral" type="button" @click="picker.show(a.no)">🧳 여행 계획에 담기</button>
             <button class="btn" type="button" @click="tabsRef?.open('hot')">📷 근처 핫플</button>
-            <RouterLink v-if="auth.isAdmin" class="btn btn-ghost" :to="`/admin/attractions/${a.no}/edit`">✎ 관리자 수정</RouterLink>
           </div>
           <MiniMap v-if="hasPos" :key="a.no" :lat="a.latitude" :lng="a.longitude" :type="a.contentTypeId" />
         </div>

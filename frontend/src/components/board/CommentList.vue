@@ -18,7 +18,7 @@ const list = ref([]);
 const text = ref('');
 const busy = ref(false);
 const time = (s) => `${fmtShort(s)} ${String(s).slice(11, 16)}`;
-const canDelete = (c) => auth.isLoggedIn && (auth.user.userId === c.userId || auth.isAdmin);
+const canDelete = (c) => auth.isLoggedIn && (auth.user.userId === c.userId);
 
 async function load() {
   try {

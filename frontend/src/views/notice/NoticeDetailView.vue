@@ -1,20 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { noticesApi } from '@/api/community';
 import { useEngagedView } from '@/composables/useEngagedView';
-import { useAuthStore } from '@/stores/auth';
-import { useConfirmStore } from '@/stores/confirm';
-import { useToastStore } from '@/stores/toast';
-import { handleApiError } from '@/utils/apiError';
 import { fmtDate } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
-const router = useRouter();
-const auth = useAuthStore();
-const confirm = useConfirmStore();
-const toast = useToastStore();
 
 const n = ref(null);
 const error = ref(null);
@@ -32,18 +24,6 @@ async function load() {
 }
 watch(id, () => { if (route.name === 'notice-detail') load(); }, { immediate: true });
 useEngagedView('notices', id, computed(() => n.value?.noticeId === id.value));
-
-async function remove() {
-  const ok = await confirm.ask({ title: '공지를 삭제할까요?', message: '삭제하면 되돌릴 수 없어요.', okText: '삭제', danger: true });
-  if (!ok) return;
-  try {
-    await noticesApi.remove(id.value);
-    toast.show('삭제했어요', 'ok');
-    router.replace('/notices');
-  } catch (e) {
-    handleApiError(e);
-  }
-}
 </script>
 
 <template>
@@ -64,10 +44,6 @@ async function remove() {
         <div class="article-body">{{ n.content }}</div>
         <div class="article-foot">
           <RouterLink class="btn btn-sm" to="/notices">목록</RouterLink>
-          <div v-if="auth.isAdmin" style="display:flex;gap:8px">
-            <RouterLink class="btn btn-sm" :to="`/notices/${id}/edit`">수정</RouterLink>
-            <button class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>
-          </div>
         </div>
       </article>
     </template>

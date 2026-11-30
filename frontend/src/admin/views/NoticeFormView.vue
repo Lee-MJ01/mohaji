@@ -1,10 +1,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { noticesApi } from '@/api/community';
-import { NO_VIEW } from '@/api/views';
+import { adminApi } from '../api/adminApi';
+import { handleAdminError } from '../utils';
 import { useToastStore } from '@/stores/toast';
-import { handleApiError } from '@/utils/apiError';
 import PostForm from '@/components/common/PostForm.vue';
 
 const route = useRoute();
@@ -19,29 +18,28 @@ const form = ref(null);
 onMounted(async () => {
   if (!id.value) return;
   try {
-    const n = await noticesApi.get(id.value, NO_VIEW);
+    const n = await adminApi.notice(id.value);
     initial.value = { title: n.title, content: n.content, pinned: n.pinned };
   } catch (e) {
-    handleApiError(e);
+    handleAdminError(e);
   }
 });
 
 async function submit(body) {
   busy.value = true;
   try {
-    let target;
-    if (id.value) { await noticesApi.update(id.value, body); target = id.value; toast.show('수정했어요', 'ok'); }
-    else { target = (await noticesApi.create(body)).id; toast.show('등록했어요', 'ok'); }
+    if (id.value) { await adminApi.updateNotice(id.value, body); toast.show('수정했어요', 'ok'); }
+    else { await adminApi.createNotice(body); toast.show('등록했어요', 'ok'); }
     form.value.done();
-    router.replace(`/notices/${target}`);
+    router.replace('/notices');
   } catch (e) {
     busy.value = false;
-    handleApiError(e);
+    handleAdminError(e);
   }
 }
 </script>
 
 <template>
   <PostForm ref="form" hand="모두에게 알려요" :heading="id ? '공지 수정' : '공지 쓰기'" :submit-text="id ? '저장하기' : '등록하기'"
-            :cancel-to="id ? `/notices/${id}` : '/notices'" pinnable :initial="initial" :busy="busy" @submit="submit" />
+            cancel-to="/notices" pinnable :initial="initial" :busy="busy" @submit="submit" />
 </template>
