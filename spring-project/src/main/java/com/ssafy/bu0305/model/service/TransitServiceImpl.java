@@ -1,0 +1,261 @@
+package com.ssafy.bu0305.model.service;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import org.springframework.stereotype.Service;
+
+import com.ssafy.bu0305.config.EnjoyTripProperties;
+import com.ssafy.bu0305.config.RouteProperties;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.exception.ExternalApiException;
+import com.ssafy.bu0305.external.KakaoRouteClient;
+import com.ssafy.bu0305.external.TagoClient;
+import com.ssafy.bu0305.model.dto.RouteDtos.Point;
+import com.ssafy.bu0305.model.dto.TransitDtos.Located;
+import com.ssafy.bu0305.model.dto.TransitDtos.Station;
+import com.ssafy.bu0305.model.dto.TransitDtos.StationsResponse;
+import com.ssafy.bu0305.model.dto.TransitDtos.TimetableResponse;
+import com.ssafy.bu0305.model.dto.TransitDtos.TransitOption;
+import com.ssafy.bu0305.util.TtlCache;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class TransitServiceImpl implements TransitService {
+
+    static final Set<String> TAGO_MODES = Set.of("TRAIN", "EXPRESS", "INTERCITY", "AIR");
+    static final int LIMIT = 30;
+    static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    static final String NO_KEY = "공공데이터 키가 없어 시간표를 볼 수 없어요. 수단과 역 이름만 저장할 수 있어요.";
+    static final String INTERCITY_TODAY_ONLY = "시외버스는 오늘 배차만 조회돼요. 수단과 터미널만 저장해 두고 여행 당일에 확인해 주세요.";
+    static final String PAST_DATE = "지난 날짜라 시간표를 볼 수 없어요.";
+    static final String NO_SERVICE = "이 날 운행하는 편이 없어요.";
+
+    /** 지역 이름(어간) → 가까운 공항 이름에 들어가는 말 (공항이 없는 도시용) */
+    static final Map<String, String> AIRPORT_ALIAS = Map.ofEntries(
+            Map.entry("서울", "김포"), Map.entry("부산", "김해"), Map.entry("경주", "포항"), Map.entry("서귀포", "제주"),
+            Map.entry("강릉", "양양"), Map.entry("속초", "양양"), Map.entry("목포", "무안"), Map.entry("진주", "사천"),
+            Map.entry("통영", "사천"), Map.entry("세종", "청주"), Map.entry("대전", "청주"), Map.entry("창원", "김해"));
+
+    private final TagoClient tago;
+    private final EnjoyTripProperties props;
+    private final KakaoRouteClient kakao;
+    private final RouteProperties routeProps;
+
+    /** 역 이름 → 좌표 (역은 움직이지 않는다, 하루 캐시 — 못 찾은 것도 캐시) */
+    private final TtlCache<String, Located> locateCache = new TtlCache<>(Duration.ofHours(24), 2000);
+    private static final Located NOT_FOUND = new Located(false, null, null, null);
+
+    /** 역·터미널 목록은 거의 바뀌지 않는다 (하루) · 시간표는 10분 */
+    private final TtlCache<String, List<Station>> stationCache = new TtlCache<>(Duration.ofHours(24), 64);
+    private final TtlCache<String, List<TransitOption>> timetableCache = new TtlCache<>(Duration.ofMinutes(10), 500);
+
+    @Override
+    public StationsResponse stations(String mode, Integer sidoCode, String region, String sido, String q) {
+        checkMode(mode);
+        String key = key();
+        if (key == null) {
+            return new StationsResponse(List.of(), false);
+        }
+        String query = q == null ? "" : q.trim();
+        if (!query.isEmpty()) {
+            List<Station> all = "TRAIN".equals(mode) ? allTrainStations(key) : list(mode, null, key);
+            return new StationsResponse(all.stream().filter(s -> s.name() != null && s.name().contains(query))
+                    .map(s -> s.withRecommended(recommended(mode, s, region, sido))).limit(LIMIT).toList(), true);
+        }
+        List<Station> base = list(mode, sidoCode, key);
+        String regionStem = stem(region);
+        // 추천 안에서는 이름이 지역과 똑같은 곳(부산 → "부산"역) → 지역 이름으로 시작하는 곳 → 나머지 (같으면 원래 순서)
+        List<Station> rec = base.stream().filter(s -> recommended(mode, s, region, sido)).map(s -> s.withRecommended(true))
+                .sorted(Comparator.comparingInt(s -> rank(s.name(), regionStem))).toList();
+        // 열차는 시도 안의 다른 역도 뒤에 붙여 준다 (목록이 짧다). 터미널·공항은 추천만 (나머지는 검색)
+        Stream<Station> rest = "TRAIN".equals(mode)
+                ? base.stream().filter(s -> rec.stream().noneMatch(r -> r.id().equals(s.id())))
+                : Stream.empty();
+        return new StationsResponse(Stream.concat(rec.stream(), rest).limit(LIMIT).toList(), true);
+    }
+
+    @Override
+    public Located locate(String mode, String name, Double nearLat, Double nearLng) {
+        checkMode(mode);
+        if (name == null || name.isBlank() || name.length() > 50) {
+            throw ApiException.badRequest("역 이름을 확인해 주세요.");
+        }
+        if (!routeProps.live()) {
+            return NOT_FOUND;
+        }
+        String query = searchQuery(mode, name);
+        Point near = nearLat == null || nearLng == null ? null : new Point(nearLat, nearLng);
+        String cacheKey = query + "@" + (near == null ? "" : Math.round(near.lat() * 10) + "," + Math.round(near.lng() * 10));
+        try {
+            return locateCache.get(cacheKey, () -> {
+                // 블록 주변 20km(카카오 반경 상한) 에서 먼저, 없으면 전국에서
+                KakaoRouteClient.Place p = near == null ? null : kakao.keyword(query, near, 20000, routeProps.kakaoKey());
+                if (p == null) {
+                    p = kakao.keyword(query, null, 0, routeProps.kakaoKey());
+                }
+                return p == null ? NOT_FOUND : new Located(true, p.name(), p.lat(), p.lng());
+            });
+        } catch (ExternalApiException e) {
+            return NOT_FOUND; // 좌표가 없어도 교통편은 저장된다 (역까지 가는 길만 빠짐). 실패는 캐시하지 않는다
+        }
+    }
+
+    /**
+     * TAGO 이름 → 카카오 검색어. 열차 "서울" → "서울역", 고속버스 "서울경부" → "서울경부 고속버스터미널",
+     * 시외버스 "경주(역부)" → "경주 시외버스터미널", 항공 "김포국제공항" 그대로
+     */
+    static String searchQuery(String mode, String name) {
+        String n = name.replaceAll("[(].*?[)]", "").trim(); // 괄호 안 설명 빼기
+        if (n.isEmpty()) {
+            n = name.trim();
+        }
+        return switch (mode) {
+            case "TRAIN" -> n.endsWith("역") ? n : n + "역";
+            case "EXPRESS" -> n.contains("터미널") ? n : n + " 고속버스터미널";
+            case "INTERCITY" -> n.contains("터미널") ? n : n + " 시외버스터미널";
+            default -> n.contains("공항") ? n : n + "공항";
+        };
+    }
+
+    @Override
+    public TimetableResponse timetable(String mode, String from, String to, LocalDate date, String fromName, String toName) {
+        checkMode(mode);
+        if (!validId(from) || !validId(to)) {
+            throw ApiException.badRequest("출발·도착 역을 골라 주세요.");
+        }
+        if (date == null) {
+            throw ApiException.badRequest("날짜를 골라 주세요.");
+        }
+        String key = key();
+        if (key == null) {
+            return new TimetableResponse(List.of(), NO_KEY, false);
+        }
+        LocalDate today = LocalDate.now(SEOUL);
+        if (date.isBefore(today)) {
+            return new TimetableResponse(List.of(), PAST_DATE, true);
+        }
+        if ("INTERCITY".equals(mode) && !date.equals(today)) {
+            return new TimetableResponse(List.of(), INTERCITY_TODAY_ONLY, true);
+        }
+        List<TransitOption> options = timetableCache.get(mode + ":" + from + ">" + to + "@" + date,
+                () -> sorted(tago.timetable(mode, from, to, date, fromName, toName, key)));
+        return new TimetableResponse(options, options.isEmpty() ? NO_SERVICE : null, true);
+    }
+
+    // ------------------------------------------------------------------
+
+    private List<Station> list(String mode, Integer sidoCode, String key) {
+        return switch (mode) {
+            case "TRAIN" -> {
+                String city = sidoCode == null ? null : TagoClient.TRAIN_CITY.get(sidoCode);
+                yield city == null ? List.of() : stationCache.get("TRAIN:" + city, () -> tago.trainStations(city, key));
+            }
+            case "EXPRESS" -> stationCache.get("EXPRESS", () -> tago.expressTerminals(key));
+            case "INTERCITY" -> stationCache.get("INTERCITY", () -> tago.intercityTerminals(key));
+            default -> stationCache.get("AIR", () -> tago.airports(key));
+        };
+    }
+
+    private List<Station> allTrainStations(String key) {
+        List<Station> all = new ArrayList<>();
+        TagoClient.TRAIN_CITY.keySet().stream().sorted().forEach(code -> all.addAll(list("TRAIN", code, key)));
+        return all;
+    }
+
+    /**
+     * 블록 지역에 맞는 곳인지. 열차는 이미 시도로 걸렀으므로 시·군 단위 블록이면 이름에 그 시·군이 들어간 역(신경주 등),
+     * 시 단위 블록이면 시도 안 모든 역. 터미널은 이름에 지역이 들어가고(시외버스는 시도도 맞아야), 공항은 이름이나 별칭.
+     */
+    static boolean recommended(String mode, Station s, String region, String sido) {
+        String name = s.name() == null ? "" : s.name();
+        String r = stem(region);
+        String sd = stem(sido);
+        if (r.isEmpty()) {
+            return false;
+        }
+        boolean cityLevel = r.equals(sd) || sd.isEmpty();
+        return switch (mode) {
+            case "TRAIN" -> cityLevel || name.contains(r);
+            case "INTERCITY" -> name.contains(r) && (s.city() == null || sd.isEmpty() || sidoNorm(s.city()).equals(sidoNorm(sido)));
+            case "AIR" -> name.contains(r) || (AIRPORT_ALIAS.containsKey(r) && name.contains(AIRPORT_ALIAS.get(r)));
+            default -> name.contains(r);
+        };
+    }
+
+    /** 0 = 이름이 지역과 같음 ("부산"), 1 = 지역으로 시작 ("부산사상"), 2 = 그 밖 ("구포", "신경주") */
+    static int rank(String name, String region) {
+        if (name == null || region.isEmpty()) {
+            return 2;
+        }
+        String n = name.replace("역", "").replace("터미널", "").trim();
+        return n.equals(region) ? 0 : n.startsWith(region) ? 1 : 2;
+    }
+
+    /** "경주시" → "경주", "세종특별자치시" → "세종", "서울특별시" → "서울", "경상북도" → "경상북도" (도는 그대로) */
+    static String stem(String name) {
+        if (name == null) {
+            return "";
+        }
+        String n = name.trim();
+        for (String suf : new String[] { "특별자치시", "특별자치도", "특별시", "광역시" }) {
+            if (n.endsWith(suf) && n.length() > suf.length()) {
+                return n.substring(0, n.length() - suf.length());
+            }
+        }
+        if (n.length() > 2 && (n.endsWith("시") || n.endsWith("군") || n.endsWith("구"))) {
+            return n.substring(0, n.length() - 1);
+        }
+        return n;
+    }
+
+    /**
+     * 시도 이름을 두 글자로 맞춘다 (TAGO 시외버스 cityName 은 "경상북도"·"경북"·"경산북도"·"전북특별자치도" 가 섞여 온다).
+     * 경·전·충 + 북/남 → "경북" 처럼, 나머지는 앞 두 글자 ("서울특별시" → "서울", "강원특별자치도" → "강원")
+     */
+    static String sidoNorm(String name) {
+        if (name == null || name.isBlank()) {
+            return "";
+        }
+        String n = name.trim();
+        char first = n.charAt(0);
+        if ((first == '경' || first == '전' || first == '충') && n.length() > 1 && !n.startsWith("경기")) {
+            int north = n.indexOf('북');
+            int south = n.indexOf('남');
+            if (north > 0 || south > 0) {
+                return first + (north > 0 && (south < 0 || north < south) ? "북" : "남");
+            }
+        }
+        return n.length() >= 2 ? n.substring(0, 2) : n;
+    }
+
+    private static List<TransitOption> sorted(List<TransitOption> list) {
+        return list.stream().sorted(Comparator.comparing(TransitOption::depTime, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private static void checkMode(String mode) {
+        if (mode == null || !TAGO_MODES.contains(mode)) {
+            throw ApiException.badRequest("교통 수단을 확인해 주세요.");
+        }
+    }
+
+    private static boolean validId(String id) {
+        return id != null && id.matches("[A-Za-z0-9]{1,30}");
+    }
+
+    private String key() {
+        String k = props.api().dataGoKrKey();
+        return k == null || k.isBlank() ? null : k;
+    }
+}
