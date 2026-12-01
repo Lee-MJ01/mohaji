@@ -3,6 +3,7 @@ package com.ssafy.bu0305.ai.itinerary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -33,7 +34,7 @@ class ItineraryPipelineTest {
     private static final LocalDate D = LocalDate.of(2026, 12, 1);
     private static final RegionScope METRO = new RegionScope(6, null, "부산", Kind.METRO_CITY);
     private static final ItineraryRequest REQ = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, null,
-            null);
+            null, null);
 
     RequestNormalizer normalizer = mock(RequestNormalizer.class);
     CandidateCollector collector = mock(CandidateCollector.class);
@@ -49,7 +50,7 @@ class ItineraryPipelineTest {
     void setUp() {
         pipeline = new ItineraryPipeline(normalizer, collector, judge, composer, simple, new DraftValidator(),
                 Clock.system(ZoneId.of("Asia/Seoul")));
-        nreq = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), null, null);
+        nreq = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), null, null, List.of());
         when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.Ok(nreq));
         when(judge.judge(any(), any())).thenReturn(List.of());
     }
@@ -69,6 +70,10 @@ class ItineraryPipelineTest {
             l.add(new Candidate(i, "P" + i, 12, 35.0 + i * 0.001, 129.0, 1, "a", 1));
         }
         return l;
+    }
+
+    private static ItineraryComposer.Composed composed(List<ItineraryDraft.Day> days, String... missing) {
+        return new ItineraryComposer.Composed(days, List.of(missing));
     }
 
     private static List<ItineraryDraft.Day> goodDays() {
@@ -92,13 +97,13 @@ class ItineraryPipelineTest {
     }
 
     private void runWithBase(String baseConversationId) {
-        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null);
+        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null);
         NormalizedRequest n = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), "base1",
-                null);
+                null, List.of());
         when(normalizer.normalize(withBase)).thenReturn(new NormalizeResult.Ok(n));
         when(store.find("base1")).thenReturn(java.util.Optional.of(new ItineraryDraft("base1", baseConversationId)));
-        when(collector.collect(any(), any())).thenReturn(pool(near(8)));
-        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(goodDays());
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
         pipeline.run(withBase, "c1", store, steps);
     }
 
@@ -115,12 +120,56 @@ class ItineraryPipelineTest {
                 any());
     }
 
+    private static ItineraryDraft baseWithItems(String conversationId) {
+        return new ItineraryDraft("base1", conversationId, "t", null, D, D.plusDays(1), 2, List.of(), "AI",
+                List.of(new ItineraryDraft.Day(1, D, null, List.of(item(3, "P3"), item(1, "P1"))),
+                        new ItineraryDraft.Day(2, D.plusDays(1), null, List.of(item(2, "P2"), item(3, "P3")))),
+                List.of(), List.of(), null);
+    }
+
+    private void runRefining(ItineraryDraft base) {
+        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null);
+        NormalizedRequest n = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), "base1",
+                null, List.of());
+        when(normalizer.normalize(withBase)).thenReturn(new NormalizeResult.Ok(n));
+        when(store.find("base1")).thenReturn(java.util.Optional.of(base));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
+        pipeline.run(withBase, "c1", store, steps);
+    }
+
+    @Test
+    void baseDraft_isLookedUpBeforeCollect_andItsPlacesPassedToCollector() {
+        runRefining(baseWithItems("c1"));
+
+        InOrder order = inOrder(store, collector);
+        order.verify(store).find("base1");
+        order.verify(collector).collect(any(), eq(List.of(3, 1, 2)), any());
+    }
+
+    @Test
+    void baseDraft_fromAnotherConversation_passesNoBaseNos() {
+        runRefining(baseWithItems("other-conversation"));
+
+        verify(collector).collect(any(), eq(List.of()), any());
+    }
+
+    @Test
+    void noBaseDraft_passesNoBaseNos() {
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
+
+        pipeline.run(REQ, "c1", store, steps);
+
+        verify(collector).collect(any(), eq(List.of()), any());
+    }
+
     @Test
     void pipeline_needDate_passthrough() {
         when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.NeedDate());
         PipelineResult r = pipeline.run(REQ, "c1", store, steps);
         assertThat(r).isInstanceOf(PipelineResult.NeedDate.class);
-        verify(collector, never()).collect(any(), any());
+        verify(collector, never()).collect(any(), any(), any());
         verify(store, never()).save(any());
     }
 
@@ -134,8 +183,8 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_savesDraft_andEmitsStepsInOrder() {
-        when(collector.collect(any(), any())).thenReturn(pool(near(8)));
-        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(goodDays());
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
 
         PipelineResult r = pipeline.run(REQ, "c1", store, steps);
 
@@ -159,8 +208,8 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_overLimit_retriesOnceThenWarns() {
-        when(collector.collect(any(), any())).thenReturn(pool(nearPlusFar()));
-        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(farDays());
+        when(collector.collect(any(), any(), any())).thenReturn(pool(nearPlusFar()));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(farDays()));
 
         ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
 
@@ -173,8 +222,8 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_overLimit_retryFixes_noWarning() {
-        when(collector.collect(any(), any())).thenReturn(pool(nearPlusFar()));
-        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(farDays()).thenReturn(goodDays());
+        when(collector.collect(any(), any(), any())).thenReturn(pool(nearPlusFar()));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(farDays())).thenReturn(composed(goodDays()));
 
         ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
 
@@ -183,8 +232,8 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_retryComposerFails_keepsFirstWithWarning() {
-        when(collector.collect(any(), any())).thenReturn(pool(nearPlusFar()));
-        when(composer.compose(any(), any(), any(), any(), isNull())).thenReturn(farDays());
+        when(collector.collect(any(), any(), any())).thenReturn(pool(nearPlusFar()));
+        when(composer.compose(any(), any(), any(), any(), isNull())).thenReturn(composed(farDays()));
         when(composer.compose(any(), any(), any(), any(), argThat((String s) -> s != null)))
                 .thenThrow(new AiStepException("x"));
 
@@ -195,8 +244,44 @@ class ItineraryPipelineTest {
     }
 
     @Test
+    void pipeline_missingPlaces_becomeWarnings() {
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any()))
+                .thenReturn(composed(goodDays(), "감천문화마을", "국제시장"));
+
+        ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
+
+        assertThat(d.warnings()).contains("요청한 '감천문화마을'은(는) 일정에 넣지 못했어요", "요청한 '국제시장'은(는) 일정에 넣지 못했어요");
+    }
+
+    @Test
+    void pipeline_missingFromRetry_isUsed_whenRetrySucceeds() {
+        when(collector.collect(any(), any(), any())).thenReturn(pool(nearPlusFar()));
+        when(composer.compose(any(), any(), any(), any(), isNull())).thenReturn(composed(farDays(), "첫번째"));
+        when(composer.compose(any(), any(), any(), any(), argThat((String s) -> s != null)))
+                .thenReturn(composed(goodDays(), "재시도"));
+
+        ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
+
+        assertThat(d.warnings()).contains("요청한 '재시도'은(는) 일정에 넣지 못했어요")
+                .doesNotContain("요청한 '첫번째'은(는) 일정에 넣지 못했어요");
+    }
+
+    @Test
+    void pipeline_missingFromFirst_kept_whenRetryFails() {
+        when(collector.collect(any(), any(), any())).thenReturn(pool(nearPlusFar()));
+        when(composer.compose(any(), any(), any(), any(), isNull())).thenReturn(composed(farDays(), "첫번째"));
+        when(composer.compose(any(), any(), any(), any(), argThat((String s) -> s != null)))
+                .thenThrow(new AiStepException("x"));
+
+        ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
+
+        assertThat(d.warnings()).contains("요청한 '첫번째'은(는) 일정에 넣지 못했어요");
+    }
+
+    @Test
     void pipeline_composerFails_fallsBackToSimple() {
-        when(collector.collect(any(), any())).thenReturn(pool(near(8)));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
         when(composer.compose(any(), any(), any(), any(), any())).thenThrow(new AiStepException("x"));
         when(simple.compose(any(), any())).thenReturn(goodDays());
 
@@ -208,9 +293,9 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_judgeFails_continuesAsAi() {
-        when(collector.collect(any(), any())).thenReturn(pool(near(8)));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
         when(judge.judge(any(), any())).thenThrow(new AiStepException("x"));
-        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(goodDays());
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
 
         ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
 
@@ -220,9 +305,9 @@ class ItineraryPipelineTest {
 
     @Test
     void pipeline_fewCandidates_warnsShort() {
-        when(collector.collect(any(), any())).thenReturn(pool(near(4)));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(4)));
         when(composer.compose(any(), any(), any(), any(), any())).thenReturn(
-                List.of(new ItineraryDraft.Day(1, D, null, List.of(item(1, "P1"), item(2, "P2")))));
+                composed(List.of(new ItineraryDraft.Day(1, D, null, List.of(item(1, "P1"), item(2, "P2"))))));
 
         ItineraryDraft d = ((PipelineResult.Done) pipeline.run(REQ, "c1", store, steps)).draft();
 

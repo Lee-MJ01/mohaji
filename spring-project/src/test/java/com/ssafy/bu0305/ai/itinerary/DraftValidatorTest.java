@@ -49,6 +49,30 @@ class DraftValidatorTest {
         assertThat(v.overLimitDay()).isNull();
     }
 
+    private static ItineraryDraft.Item itemWithAlt(int seq, int no, String name, int altNo, String altName) {
+        return new ItineraryDraft.Item(seq, no, name, "음식점", "12:00", 60, "r", new ItineraryDraft.Alt(altNo, altName));
+    }
+
+    @Test
+    void validator_removesIndoorAlt_thatIsTheItemItself() {
+        var day = new ItineraryDraft.Day(1, D, null, List.of(itemWithAlt(1, 1, "A", 1, "A"), itemWithAlt(2, 2, "B", 3, "C")));
+
+        var v = validator.validate(List.of(day), List.of(), pool(List.of(), Map.of()), METRO);
+
+        assertThat(v.days().get(0).items().get(0).indoorAlt()).isNull();
+        assertThat(v.days().get(0).items().get(1).indoorAlt()).isEqualTo(new ItineraryDraft.Alt(3, "C"));
+    }
+
+    @Test
+    void validator_removesIndoorAlt_outsideCandidates() {
+        var day = new ItineraryDraft.Day(1, D, null, List.of(itemWithAlt(1, 1, "A", 4242, "모르는곳")));
+
+        var v = validator.validate(List.of(day), List.of(), pool(List.of(), Map.of()), METRO);
+
+        assertThat(v.days().get(0).items()).hasSize(1);
+        assertThat(v.days().get(0).items().get(0).indoorAlt()).isNull();
+    }
+
     @Test
     void validator_dropsIssueWithoutSource() {
         var judged = List.of(new JudgedIssue("avoid", "A", "공사", " news ", 5),

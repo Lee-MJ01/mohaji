@@ -25,7 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 public class ItineraryComposer {
 
     /** LLM 구조화 출력 */
-    public record Out(List<DayOut> days) {
+    public record Out(List<DayOut> days, List<String> missing) {
+    }
+
+    /** 작성 결과 : 날짜별 일정 + 후보에 없어 넣지 못한 요청 장소 이름 */
+    public record Composed(List<ItineraryDraft.Day> days, List<String> missing) {
     }
 
     public record DayOut(int dayNo, List<ItemOut> items) {
@@ -38,7 +42,7 @@ public class ItineraryComposer {
     private final Prompts prompts;
     private final AiProperties aiProps;
 
-    public List<ItineraryDraft.Day> compose(NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
+    public Composed compose(NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
             ItineraryDraft base, String retryReason) {
         if (!aiProps.available()) {
             throw new AiStepException("AI를 사용할 수 없어요");
@@ -69,7 +73,9 @@ public class ItineraryComposer {
                 + req.people() + "명"
                 + (req.companions() == null ? "" : ", 동행 " + req.companions())
                 + (req.style() == null ? "" : ", 스타일 " + req.style())
-                + (req.refineNote() == null ? "" : ", 수정 요청: " + req.refineNote());
+                + (req.refineNote() == null ? "" : ", 수정 요청: " + req.refineNote())
+                + (req.places() == null || req.places().isEmpty() ? ""
+                        : ", 꼭 넣을 장소: " + String.join(", ", req.places()));
         StringBuilder baseText = new StringBuilder();
         if (base != null && base.days() != null) {
             for (ItineraryDraft.Day d : base.days()) {
@@ -121,6 +127,13 @@ public class ItineraryComposer {
             }
             days.add(new ItineraryDraft.Day(dayNo, req.start().plusDays(dayNo - 1), null, items));
         }
-        return days;
+        return new Composed(days, cleanMissing(out.missing()));
+    }
+
+    private static List<String> cleanMissing(List<String> missing) {
+        if (missing == null) {
+            return List.of();
+        }
+        return missing.stream().filter(m -> m != null && !m.isBlank()).map(String::trim).distinct().toList();
     }
 }

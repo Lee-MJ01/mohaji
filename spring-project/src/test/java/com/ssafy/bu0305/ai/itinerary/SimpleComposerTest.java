@@ -20,7 +20,7 @@ class SimpleComposerTest {
 
     private static NormalizedRequest req(Kind kind, int days) {
         return new NormalizedRequest(new RegionScope(6, null, "부산", kind), START, START.plusDays(days - 1), 2, null,
-                null, List.of(), null, null);
+                null, List.of(), null, null, List.of());
     }
 
     private static CandidatePool pool(List<Candidate> c) {

@@ -58,7 +58,7 @@ class RequestNormalizerTest {
     }
 
     private NormalizeResult run(String region, String start, String end) {
-        return normalizer.normalize(new ItineraryRequest(region, start, end, null, null, null, null, null));
+        return normalizer.normalize(new ItineraryRequest(region, start, end, null, null, null, null, null, null));
     }
 
     private NormalizedRequest ok(NormalizeResult r) {
@@ -169,5 +169,26 @@ class RequestNormalizerTest {
         assertThat(n.region().sidoCode()).isEqualTo(36);
         assertThat(n.region().kind()).isEqualTo(Kind.PROVINCE);
         assertThat(n.assumptions()).anyMatch(a -> a.contains("없는시") && a.contains("경상남도 전체"));
+    }
+
+    private NormalizedRequest withPlaces(List<String> places) {
+        return ok(normalizer.normalize(new ItineraryRequest("부산", "12/20", "12/21", null, null, null, null, null, places)));
+    }
+
+    @Test
+    void places_null_becomesEmptyList() {
+        assertThat(withPlaces(null).places()).isEmpty();
+    }
+
+    @Test
+    void places_trimmed_shortAndBlankDropped_deduped() {
+        List<String> out = withPlaces(java.util.Arrays.asList("  감천문화마을 ", "", "  ", "산", null, "감천문화마을", "감천 문화마을", "국제시장")).places();
+        assertThat(out).containsExactly("감천문화마을", "국제시장");
+    }
+
+    @Test
+    void places_cappedAtFive() {
+        List<String> out = withPlaces(List.of("장소하나", "장소둘", "장소셋", "장소넷", "장소다섯", "장소여섯", "장소일곱")).places();
+        assertThat(out).containsExactly("장소하나", "장소둘", "장소셋", "장소넷", "장소다섯");
     }
 }

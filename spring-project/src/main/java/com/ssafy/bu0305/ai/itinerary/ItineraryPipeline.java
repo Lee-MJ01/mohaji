@@ -61,7 +61,14 @@ public class ItineraryPipeline {
         String title = req.region().name() + (dayCount == 1 ? " 당일치기" : " " + (dayCount - 1) + "박 " + dayCount + "일");
         steps.step(title + "로 정리했어요");
 
-        CandidatePool pool = collector.collect(req, steps);
+        ItineraryDraft base = req.baseDraftId() == null ? null : store.find(req.baseDraftId()).orElse(null);
+        if (base != null && !java.util.Objects.equals(base.conversationId(), conversationId)) {
+            log.info("다른 대화의 초안은 기준으로 쓰지 않아요");
+            base = null; // 모델이 채운 id 로 남의 초안을 읽지 못하게 한다
+        }
+        List<Integer> baseNos = baseNosOf(base);
+
+        CandidatePool pool = collector.collect(req, baseNos, steps);
 
         List<JudgedIssue> judged;
         try {
@@ -71,17 +78,15 @@ public class ItineraryPipeline {
         }
         steps.step("통제·행사 소식을 확인했어요");
 
-        ItineraryDraft base = req.baseDraftId() == null ? null : store.find(req.baseDraftId()).orElse(null);
-        if (base != null && !java.util.Objects.equals(base.conversationId(), conversationId)) {
-            log.info("다른 대화의 초안은 기준으로 쓰지 않아요");
-            base = null; // 모델이 채운 id 로 남의 초안을 읽지 못하게 한다
-        }
         steps.step("동선을 짜고 있어요");
         List<String> own = new ArrayList<>();
         boolean simple = false;
         List<ItineraryDraft.Day> days;
+        List<String> missing = List.of();
         try {
-            days = composer.compose(req, pool, judged, base, null);
+            ItineraryComposer.Composed composed = composer.compose(req, pool, judged, base, null);
+            days = composed.days();
+            missing = composed.missing();
         } catch (AiStepException e) {
             simple = true;
             days = simpleComposer.compose(req, pool);
@@ -93,8 +98,9 @@ public class ItineraryPipeline {
             int n = v.overLimitDay();
             String reason = n + "일차 이동이 " + km(v, n, pool) + "km로 길어요";
             try {
-                List<ItineraryDraft.Day> retried = composer.compose(req, pool, judged, base, reason);
-                v = validator.validate(retried, judged, pool, req.region());
+                ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
+                v = validator.validate(retried.days(), judged, pool, req.region());
+                missing = retried.missing(); // 다시 짠 결과가 기준이다
             } catch (AiStepException e) {
                 // 첫 결과를 그대로 쓴다
             }
@@ -114,6 +120,9 @@ public class ItineraryPipeline {
             warnings.addAll(pool.notes());
         }
         warnings.addAll(own);
+        for (String name : missing) {
+            warnings.add("요청한 '" + name + "'은(는) 일정에 넣지 못했어요");
+        }
 
         List<ItineraryDraft.Day> filled = new ArrayList<>();
         for (ItineraryDraft.Day d : v.days()) {
@@ -128,6 +137,15 @@ public class ItineraryPipeline {
                 filled, v.issues(), new ArrayList<>(warnings), LocalDateTime.now(clock));
         store.save(draft);
         return new PipelineResult.Done(draft);
+    }
+
+    /** 고치는 중인 초안의 장소 번호 (중복 없이, 나온 순서대로) */
+    private static List<Integer> baseNosOf(ItineraryDraft base) {
+        if (base == null || base.days() == null) {
+            return List.of();
+        }
+        return base.days().stream().flatMap(d -> d.items().stream()).map(ItineraryDraft.Item::attractionNo).distinct()
+                .toList();
     }
 
     private long km(Validation v, int dayNo, CandidatePool pool) {
