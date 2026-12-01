@@ -26,6 +26,10 @@ public class ItineraryTool {
     static final String NO_CHAT = "일정은 대화 화면에서만 만들 수 있어요.";
     static final String FAILED = "일정을 만들지 못했어요. 잠시 후 다시 해 보자고 사용자에게 안내하세요.";
 
+    /** "'감천문화마을'은(는) 여행지 자료에서 찾지 못했어요" · "요청한 '국제시장'은(는) 일정에 넣지 못했어요" */
+    private static final java.util.regex.Pattern UNPLACED = java.util.regex.Pattern
+            .compile("(?:요청한 )?'(.+)'은\\(는\\) (?:여행지 자료에서 찾지|일정에 넣지) 못했어요");
+
     private final ItineraryPipeline pipeline;
 
     @Tool(name = "planItinerary", description = "여행 일정 초안을 만든다. 일정·코스·여행 계획 요청이면 반드시 이 도구를 쓴다. "
@@ -34,7 +38,8 @@ public class ItineraryTool {
             + "이미 만든 초안을 고칠 때는 baseDraftId 에 그 초안 번호, refineNote 에 고칠 내용을 넣는다. 결과에 초안 번호와 요약이 있다.")
     public String planItinerary(
             @ToolParam(description = "일정 요청. region(\"시도 + 구군\" 예: \"강원 강릉시\"), startDate·endDate(\"12/20\" 또는 \"2026-12-20\"), "
-                    + "people(인원), companions(동행), style(여행 스타일), baseDraftId(고칠 초안 번호), refineNote(고칠 내용). 모르는 값은 비운다.") ItineraryRequest request,
+                    + "people(인원), companions(동행), style(여행 스타일), baseDraftId(고칠 초안 번호), refineNote(고칠 내용), "
+                    + "places(사용자가 꼭 넣어 달라고 한 장소 이름 목록, 예: [\"감천문화마을\"]. 빼 달라는 장소는 넣지 않는다). 모르는 값은 비운다.") ItineraryRequest request,
             ToolContext ctx) {
         Object drafts = ctx == null ? null : ctx.getContext().get(AiToolSupport.DRAFTS);
         Object conversationId = ctx == null ? null : ctx.getContext().get(AiToolSupport.CONVERSATION_ID);
@@ -52,6 +57,21 @@ public class ItineraryTool {
                 e -> FAILED);
     }
 
+    /** 경고 중 못 찾았거나 못 넣은 요청 장소가 있으면 답에서 그대로 알리라는 문장 */
+    private static String unplacedNote(ItineraryDraft draft) {
+        if (draft.warnings() == null) {
+            return "";
+        }
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        for (String w : draft.warnings()) {
+            java.util.regex.Matcher m = UNPLACED.matcher(w);
+            if (m.matches()) {
+                names.add(m.group(1));
+            }
+        }
+        return names.isEmpty() ? "" : " 넣지 못한 요청: " + String.join(", ", names) + " — 답에서 사용자에게 그대로 알리세요.";
+    }
+
     private static String toText(PipelineResult result, ToolContext ctx) {
         if (result instanceof PipelineResult.Done done) {
             ItineraryDraft draft = done.draft();
@@ -60,7 +80,7 @@ public class ItineraryTool {
                 AtomicReference<ItineraryDraft> typed = (AtomicReference<ItineraryDraft>) holder;
                 typed.set(draft);
             }
-            return DraftSummary.of(draft) + " (초안은 화면에 보여 줬어요. 답에는 간단히 소개만 하세요.)";
+            return DraftSummary.of(draft) + " (초안은 화면에 보여 줬어요. 답에는 간단히 소개만 하세요.)" + unplacedNote(draft);
         }
         if (result instanceof PipelineResult.NeedDate) {
             return NEED_DATE;

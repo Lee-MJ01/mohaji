@@ -27,9 +27,14 @@ public interface AttractionMapper {
     List<Attraction> selectNearby(@Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
             @Param("size") int size, @Param("excludeNo") Integer excludeNo);
 
-    /** 일정 후보 : 공개 계획에 많이 담긴 순 → 이미지 있는 순 → no. gugunCode 가 null 이면 시도 전체 */
+    /** 일정 후보 : 사용자가 말한 이름이 들어간 장소 (같은 시도 전체, 띄어쓰기 무시). 이름이 같은 것 → 짧은 것 → no 순 */
+    List<Attraction> selectByTitleKeyword(@Param("sidoCode") int sidoCode, @Param("keyword") String keyword,
+            @Param("limit") int limit);
+
+    /** 일정 후보 : 공개 계획에 많이 담긴 순 → 이미지 있는 순 → seed 로 섞은 순. gugunCode 가 null 이면 시도 전체. 같은 seed 면 같은 결과다 */
     List<Attraction> selectPopularCandidates(@Param("sidoCode") int sidoCode, @Param("gugunCode") Integer gugunCode,
-            @Param("contentTypeIds") List<Integer> contentTypeIds, @Param("limit") int limit);
+            @Param("contentTypeIds") List<Integer> contentTypeIds, @Param("limit") int limit,
+            @Param("seed") int seed);
 
     // ---------- 관리자 : 관광지 등록·수정·삭제 ----------
 

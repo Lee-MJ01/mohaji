@@ -48,7 +48,7 @@ public class DraftValidator {
                 }
                 prev = c;
                 items.add(new ItineraryDraft.Item(items.size() + 1, it.attractionNo(), it.name(), it.contentType(),
-                        it.time(), it.stayMin(), it.reason(), it.indoorAlt()));
+                        it.time(), it.stayMin(), it.reason(), validAlt(it, byNo)));
             }
             if (over == null && km > scope.dailyLimitKm()) {
                 over = d.dayNo();
@@ -56,6 +56,15 @@ public class DraftValidator {
             cleaned.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), items));
         }
         return new Validation(cleaned, issues(judged, pool), new ArrayList<>(), over);
+    }
+
+    /** 비 오면 대안이 자기 자신이거나 후보 밖이면 지운다 */
+    private static ItineraryDraft.Alt validAlt(ItineraryDraft.Item it, Map<Integer, Candidate> byNo) {
+        ItineraryDraft.Alt alt = it.indoorAlt();
+        if (alt == null || alt.attractionNo() == it.attractionNo() || !byNo.containsKey(alt.attractionNo())) {
+            return null;
+        }
+        return alt;
     }
 
     /** 일차별 직선거리 합(km) */

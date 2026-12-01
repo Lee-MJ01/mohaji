@@ -25,7 +25,7 @@ import com.ssafy.bu0305.model.dto.News;
 class IssueJudgeTest {
 
     private static final NormalizedRequest REQ = new NormalizedRequest(new RegionScope(6, null, "부산", Kind.METRO_CITY),
-            LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 2, null, null, List.of(), null, null);
+            LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 2, null, null, List.of(), null, null, List.of());
 
     private static News news(int id) {
         News n = new News();

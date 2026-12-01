@@ -25,6 +25,7 @@ public class RequestNormalizer {
 
     static final int MAX_DAYS = 10;
     static final int MAX_AHEAD_DAYS = 365;
+    static final int MAX_PLACES = 5;
     private static final Set<String> METRO = Set.of("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종");
     private static final java.util.Map<String, String> SIDO_ALIAS = java.util.Map.of("경남", "경상남도", "경북", "경상북도",
             "충남", "충청남도", "충북", "충청북도", "전남", "전라남도", "전북", "전북특별자치도", "전라북도", "전북특별자치도",
@@ -89,7 +90,26 @@ public class RequestNormalizer {
             assumptions.add("보통 속도로 가정했어요");
         }
         return new Ok(new NormalizedRequest(scope, start, end, people, r.companions(), style,
-                List.copyOf(assumptions), r.baseDraftId(), r.refineNote()));
+                List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places())));
+    }
+
+    /** 공백 정리 · 2자 미만 버림 · 띄어쓰기만 다른 중복 제거 · 최대 5개 */
+    private static List<String> cleanPlaces(List<String> places) {
+        if (places == null) {
+            return List.of();
+        }
+        java.util.Map<String, String> byKey = new java.util.LinkedHashMap<>();
+        for (String p : places) {
+            if (p == null) {
+                continue;
+            }
+            String name = p.trim();
+            if (name.length() < 2) {
+                continue;
+            }
+            byKey.putIfAbsent(name.replaceAll("\\s+", ""), name);
+        }
+        return byKey.values().stream().limit(MAX_PLACES).toList();
     }
 
     /** 연도가 없으면 기준일 이후 가장 가까운 날로 본다. 못 읽으면 null */

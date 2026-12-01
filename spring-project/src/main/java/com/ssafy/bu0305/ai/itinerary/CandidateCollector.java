@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -49,6 +50,13 @@ public class CandidateCollector {
     static final int NEWS_LIMIT = 10;
     static final int REVIEW_LIMIT = 5;
     static final int HOTPLACE_LIMIT = 10;
+    // 기본 후보 : 유형별로 300곳씩 받아 Java 에서 고른다
+    static final int POOL_PER_TYPE = 300;
+    static final int SIGHT_COUNT = 24;
+    static final int FOOD_COUNT = 14;
+    static final int STAY_COUNT = 2;
+    // 요청 장소 + 기존 초안 장소 + 기본 후보 전체 상한
+    static final int MAX_CANDIDATES = 60;
     // 관광지·문화시설 24 + 음식점 14 + 숙박 2 = 40
     private static final List<Integer> SIGHTS = List.of(12, 14);
     private static final List<Integer> FOOD = List.of(39);
@@ -109,14 +117,16 @@ public class CandidateCollector {
         }
     }
 
-    public CandidatePool collect(NormalizedRequest req, StepListener steps) {
+    /** baseNos : 고치는 중인 기존 초안의 장소 번호 (후보에서 빠지면 검증 단계가 지우므로 꼭 후보에 넣는다) */
+    public CandidatePool collect(NormalizedRequest req, List<Integer> baseNos, StepListener steps) {
         StepListener listener = steps != null ? steps : s -> {
         };
         RegionScope region = req.region();
         LocalDate today = LocalDate.now(clock);
         List<String> notes = new ArrayList<>();
+        List<Integer> base = baseNos == null ? List.of() : baseNos;
 
-        CompletableFuture<List<Candidate>> attractionsF = guarded(() -> findAttractions(region), List.of(),
+        CompletableFuture<List<Candidate>> attractionsF = guarded(() -> findAttractions(req, base, notes), List.of(),
                 "여행지 후보를 가져오지 못했어요", "여행지 후보를 제때 가져오지 못했어요", notes);
         CompletableFuture<List<Hotplace>> hotplacesF = guarded(() -> findHotplaces(region), List.of(),
                 "핫플레이스 정보를 가져오지 못했어요", "핫플레이스 정보를 제때 가져오지 못했어요", notes);
@@ -157,16 +167,75 @@ public class CandidateCollector {
                 });
     }
 
-    private List<Candidate> findAttractions(RegionScope region) {
-        List<Attraction> all = new ArrayList<>();
-        all.addAll(attractionMapper.selectPopularCandidates(region.sidoCode(), region.gugunCode(), SIGHTS, 24));
-        all.addAll(attractionMapper.selectPopularCandidates(region.sidoCode(), region.gugunCode(), FOOD, 14));
-        all.addAll(attractionMapper.selectPopularCandidates(region.sidoCode(), region.gugunCode(), STAY, 2));
-        return all.stream().filter(a -> a.getLatitude() != null && a.getLongitude() != null)
-                .map(a -> new Candidate(a.getNo(), a.getTitle(),
-                        a.getContentTypeId() == null ? 0 : a.getContentTypeId(), a.getLatitude(), a.getLongitude(),
-                        a.getSiGunGuCode(), a.getAddr1(), a.getPopularity() == null ? 0 : a.getPopularity()))
-                .limit(40).toList();
+    /** 순서 : 요청 장소 → 기존 초안 장소 → 고르게 뽑은 기본 후보. 번호 중복은 빼고 전체 최대 60 */
+    private List<Candidate> findAttractions(NormalizedRequest req, List<Integer> baseNos, List<String> notes) {
+        RegionScope region = req.region();
+        List<Candidate> picked = new ArrayList<>(findRequestedPlaces(req, notes));
+        for (Integer no : baseNos) {
+            Attraction a = no == null ? null : attractionMapper.selectByNo(no);
+            if (a != null && hasPosition(a)) {
+                picked.add(toCandidate(a));
+            }
+        }
+        long seed = Objects.hash(region.sidoCode(), region.gugunCode(), req.start());
+        picked.addAll(pickDefaults(region, SIGHTS, SIGHT_COUNT, seed));
+        picked.addAll(pickDefaults(region, FOOD, FOOD_COUNT, seed));
+        picked.addAll(pickDefaults(region, STAY, STAY_COUNT, seed));
+        return picked.stream().filter(distinctByNo()).limit(MAX_CANDIDATES).toList();
+    }
+
+    /** 후보를 넉넉히(300) 받아 구군별로 고르게 뽑는다. 이미지 있는 곳을 먼저 뽑고, 모자라면 이미지 없는 곳으로 채운다. */
+    private List<Candidate> pickDefaults(RegionScope region, List<Integer> types, int n, long seed) {
+        List<Attraction> rows = attractionMapper.selectPopularCandidates(region.sidoCode(), region.gugunCode(), types,
+                POOL_PER_TYPE, (int) seed);
+        List<Candidate> withImage = new ArrayList<>();
+        List<Candidate> noImage = new ArrayList<>();
+        for (Attraction a : rows) {
+            if (!hasPosition(a)) {
+                continue;
+            }
+            boolean image = a.getFirstImage1() != null && !a.getFirstImage1().isBlank();
+            (image ? withImage : noImage).add(toCandidate(a));
+        }
+        List<Candidate> out = new ArrayList<>(CandidatePicker.pick(withImage, n, seed));
+        if (out.size() < n) {
+            out.addAll(CandidatePicker.pick(noImage, n - out.size(), seed));
+        }
+        return out;
+    }
+
+    /** 사용자가 말한 장소를 이름마다 1곳씩 찾는다. 못 찾은 이름은 notes 에 남긴다. */
+    private List<Candidate> findRequestedPlaces(NormalizedRequest req, List<String> notes) {
+        List<Candidate> found = new ArrayList<>();
+        if (req.places() == null) {
+            return found;
+        }
+        for (String name : req.places()) {
+            List<Attraction> hit = attractionMapper.selectByTitleKeyword(req.region().sidoCode(), name, 1);
+            if (hit.isEmpty()) {
+                synchronized (notes) {
+                    notes.add("'" + name + "'은(는) 여행지 자료에서 찾지 못했어요");
+                }
+            } else {
+                found.add(toCandidate(hit.get(0)));
+            }
+        }
+        return found;
+    }
+
+    private static boolean hasPosition(Attraction a) {
+        return a.getLatitude() != null && a.getLongitude() != null;
+    }
+
+    private static Candidate toCandidate(Attraction a) {
+        return new Candidate(a.getNo(), a.getTitle(), a.getContentTypeId() == null ? 0 : a.getContentTypeId(),
+                a.getLatitude(), a.getLongitude(), a.getSiGunGuCode(), a.getAddr1(),
+                a.getPopularity() == null ? 0 : a.getPopularity());
+    }
+
+    private static java.util.function.Predicate<Candidate> distinctByNo() {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        return c -> seen.add(c.attractionNo());
     }
 
     private List<Hotplace> findHotplaces(RegionScope region) {

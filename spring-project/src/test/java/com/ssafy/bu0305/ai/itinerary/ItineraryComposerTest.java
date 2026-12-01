@@ -21,7 +21,7 @@ class ItineraryComposerTest {
 
     private static final LocalDate START = LocalDate.of(2026, 12, 1);
     private static final NormalizedRequest REQ = new NormalizedRequest(new RegionScope(6, null, "부산", Kind.METRO_CITY),
-            START, START.plusDays(1), 2, null, null, List.of(), null, null);
+            START, START.plusDays(1), 2, null, null, List.of(), null, null, List.of());
 
     private static CandidatePool pool(Map<LocalDate, ItineraryDraft.Weather> weather) {
         return new CandidatePool(List.of(
@@ -45,7 +45,7 @@ class ItineraryComposerTest {
                  {"dayNo":2,"items":[{"attractionNo":1003,"time":"12:00","stayMin":60,"reason":"점심","indoorAltNo":null}]}]}
                 """;
         List<ItineraryDraft.Day> days = composer(AiTestSupport.modelReturning(json)).compose(REQ, pool(Map.of()),
-                List.of(), null, null);
+                List.of(), null, null).days();
 
         assertThat(days).hasSize(2);
         assertThat(days.get(1).date()).isEqualTo(START.plusDays(1));
@@ -58,6 +58,42 @@ class ItineraryComposerTest {
         assertThat(unknown.attractionNo()).isEqualTo(999999);
         assertThat(unknown.name()).isEmpty();
         assertThat(days.get(1).items().get(0).contentType()).isEqualTo("음식점");
+    }
+
+    @Test
+    void missing_isParsed_nullBecomesEmpty() {
+        String withMissing = "{\"days\":[{\"dayNo\":1,\"items\":[]}],\"missing\":[\"감천문화마을\",\"  \",null,\"국제시장\"]}";
+        String without = "{\"days\":[{\"dayNo\":1,\"items\":[]}]}";
+
+        assertThat(composer(AiTestSupport.modelReturning(withMissing)).compose(REQ, pool(Map.of()), List.of(), null,
+                null).missing()).containsExactly("감천문화마을", "국제시장");
+        assertThat(composer(AiTestSupport.modelReturning(without)).compose(REQ, pool(Map.of()), List.of(), null, null)
+                .missing()).isEmpty();
+    }
+
+    @Test
+    void requestedPlaces_areInPrompt_andMissingRuleToo() {
+        NormalizedRequest withPlaces = new NormalizedRequest(REQ.region(), START, START.plusDays(1), 2, null, null,
+                List.of(), null, "2일차 국제시장 빼고 감천문화마을 넣어 줘", List.of("감천문화마을", "국제시장"));
+        ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
+
+        composer(model).compose(withPlaces, pool(Map.of()), List.of(), null, null);
+
+        ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(cap.capture());
+        assertThat(cap.getValue().getContents()).contains(", 꼭 넣을 장소: 감천문화마을, 국제시장")
+                .contains("그 이름을 missing 에 넣는다");
+    }
+
+    @Test
+    void noPlaces_noMustIncludeText() {
+        ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
+
+        composer(model).compose(REQ, pool(Map.of()), List.of(), null, null);
+
+        ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(cap.capture());
+        assertThat(cap.getValue().getContents()).doesNotContain("꼭 넣을 장소:");
     }
 
     @Test
@@ -108,7 +144,7 @@ class ItineraryComposerTest {
                         "관광지", "10:00", 90, "r", null)))),
                 List.of(), List.of(), LocalDateTime.now());
         NormalizedRequest refine = new NormalizedRequest(REQ.region(), START, START.plusDays(1), 2, null, null,
-                List.of(), "d1", "둘째 날은 여유롭게");
+                List.of(), "d1", "둘째 날은 여유롭게", List.of());
         ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
 
         composer(model).compose(refine, pool(Map.of()), List.of(), base, "이전 일정이 너무 빡빡했어요");

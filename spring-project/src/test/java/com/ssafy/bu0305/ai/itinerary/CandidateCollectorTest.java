@@ -67,7 +67,12 @@ class CandidateCollectorTest {
     }
 
     private NormalizedRequest req(LocalDate start) {
-        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null);
+        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, List.of());
+    }
+
+    private NormalizedRequest reqWithPlaces(List<String> places) {
+        LocalDate start = TODAY.plusDays(10);
+        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, places);
     }
 
     private WeatherResponse forecast() {
@@ -82,7 +87,7 @@ class CandidateCollectorTest {
     void busan_returnsUpTo40_mixedTypes() {
         when(weather.forecast(anyDouble(), anyDouble())).thenReturn(forecast());
 
-        CandidatePool pool = collector.collect(req(TODAY.plusDays(1)), s -> {
+        CandidatePool pool = collector.collect(req(TODAY.plusDays(1)), List.of(), s -> {
         });
 
         assertThat(pool.attractions()).isNotEmpty().hasSizeLessThanOrEqualTo(40);
@@ -93,8 +98,83 @@ class CandidateCollectorTest {
     }
 
     @Test
+    void requestedPlace_isFirstCandidate() {
+        CandidatePool pool = collector.collect(reqWithPlaces(List.of("감천문화마을")), List.of(), s -> {
+        });
+
+        assertThat(pool.attractions().get(0).attractionNo()).isEqualTo(58727);
+        assertThat(pool.attractions().get(0).name()).contains("감천문화마을");
+        assertThat(pool.attractions()).extracting(CandidatePool.Candidate::attractionNo).doesNotHaveDuplicates();
+        assertThat(pool.notes()).noneMatch(n -> n.contains("찾지 못했어요"));
+    }
+
+    @Test
+    void requestedPlace_notFound_addsNote() {
+        CandidatePool pool = collector.collect(reqWithPlaces(List.of("없는장소이름123", "감천문화마을")), List.of(), s -> {
+        });
+
+        assertThat(pool.notes()).contains("'없는장소이름123'은(는) 여행지 자료에서 찾지 못했어요");
+        assertThat(pool.attractions().get(0).attractionNo()).isEqualTo(58727);
+    }
+
+    /** 부산에서 좌표가 있는 관광지 번호 (큰 번호부터 n개) */
+    private List<Integer> busanNos(int n) {
+        return jdbc.queryForList("SELECT no FROM attractions WHERE area_code = 6 AND latitude IS NOT NULL "
+                + "AND content_type_id IN (12, 14, 39) ORDER BY no DESC LIMIT " + n, Integer.class);
+    }
+
+    @Test
+    void baseDraftPlaces_comeAfterRequestedPlaces_beforeDefaults() {
+        List<Integer> base = busanNos(5).stream().filter(n -> n != 58727).toList();
+
+        CandidatePool pool = collector.collect(reqWithPlaces(List.of("감천문화마을")), base, s -> {
+        });
+
+        List<Integer> nos = pool.attractions().stream().map(CandidatePool.Candidate::attractionNo).toList();
+        assertThat(nos.get(0)).isEqualTo(58727);
+        assertThat(nos.subList(1, 1 + base.size())).containsExactlyElementsOf(base);
+        assertThat(nos).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void duplicatesBetweenPlacesAndBase_removed() {
+        CandidatePool pool = collector.collect(reqWithPlaces(List.of("감천문화마을")), List.of(58727, 58727), s -> {
+        });
+
+        assertThat(pool.attractions().stream().filter(c -> c.attractionNo() == 58727)).hasSize(1);
+    }
+
+    @Test
+    void totalCappedAt60_withPlacesAndBase() {
+        CandidatePool pool = collector.collect(reqWithPlaces(List.of("감천문화마을")), busanNos(80), s -> {
+        });
+
+        assertThat(pool.attractions()).hasSize(60);
+        assertThat(pool.attractions().get(0).attractionNo()).isEqualTo(58727);
+    }
+
+    @Test
+    void defaults_sameRequest_sameCandidates() {
+        List<Integer> a = collector.collect(req(TODAY.plusDays(10)), List.of(), s -> {
+        }).attractions().stream().map(CandidatePool.Candidate::attractionNo).toList();
+        List<Integer> b = collector.collect(req(TODAY.plusDays(10)), List.of(), s -> {
+        }).attractions().stream().map(CandidatePool.Candidate::attractionNo).toList();
+
+        assertThat(a).isNotEmpty().isEqualTo(b);
+    }
+
+    @Test
+    void defaults_notJustAlphabeticalFirst_spreadAcrossGuguns() {
+        CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), List.of(), s -> {
+        });
+
+        assertThat(pool.attractions().stream().map(CandidatePool.Candidate::gugunCode).distinct().count())
+                .isGreaterThanOrEqualTo(5);
+    }
+
+    @Test
     void weatherOnlyWithin5Days() {
-        CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), s -> {
+        CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), List.of(), s -> {
         });
 
         assertThat(pool.weather()).isEmpty();
@@ -109,7 +189,7 @@ class CandidateCollectorTest {
         insertNews("edge", TODAY.minusDays(13).atTime(12, 0));
         insertNews("fresh", TODAY.minusDays(3).atTime(12, 0));
 
-        CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), s -> {
+        CandidatePool pool = collector.collect(req(TODAY.plusDays(10)), List.of(), s -> {
         });
 
         assertThat(pool.news()).extracting(n -> n.getLink())
@@ -128,7 +208,7 @@ class CandidateCollectorTest {
                     newsMapper, weather, Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL), threads,
                     Duration.ofSeconds(1));
             long t0 = System.nanoTime();
-            CandidatePool result = slow.collect(req(TODAY.plusDays(1)), s -> {
+            CandidatePool result = slow.collect(req(TODAY.plusDays(1)), List.of(), s -> {
             });
             long ms = (System.nanoTime() - t0) / 1_000_000;
 
@@ -145,7 +225,7 @@ class CandidateCollectorTest {
     void oneSourceFails_othersStillReturned() {
         when(weather.forecast(anyDouble(), anyDouble())).thenThrow(new RuntimeException("boom"));
 
-        CandidatePool pool = collector.collect(req(TODAY.plusDays(1)), s -> {
+        CandidatePool pool = collector.collect(req(TODAY.plusDays(1)), List.of(), s -> {
         });
 
         assertThat(pool.attractions()).isNotEmpty();
@@ -158,7 +238,7 @@ class CandidateCollectorTest {
         when(weather.forecast(anyDouble(), anyDouble())).thenReturn(forecast());
         List<String> steps = new ArrayList<>();
 
-        collector.collect(req(TODAY.plusDays(1)), steps::add);
+        collector.collect(req(TODAY.plusDays(1)), List.of(), steps::add);
 
         assertThat(steps).anyMatch(s -> s.contains("여행지"));
         assertThat(steps).anyMatch(s -> s.contains("뉴스"));
