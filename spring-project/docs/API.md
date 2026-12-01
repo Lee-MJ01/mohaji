@@ -104,22 +104,56 @@
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
 | GET | `/api/plans/public?sort=latest\|views&page=&size=` | 공개 | 공개 계획 목록 (`hit` 포함) |
-| GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, items: [PlanItem], mine }` — 비공개 타인이면 403 |
+| GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
-| POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 끝에 담기 (이미 있으면 409) |
+| POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
 
 ```json
 // PlanRequest — JSON 키는 isPublic (원시 boolean 이 아니라 래퍼 Boolean 으로 둔 이유)
 { "title":"서울 3일 여행", "startDate":"2026-12-20", "endDate":"2026-12-22", "budget":300000, "memo":"…", "isPublic":true,
-  "items":[ { "dayNo":1, "seq":1, "attractionNo":56664, "visitTime":"09:00", "cost":3000, "memo":"한복 대여" } ] }
+  "defaultMode":"TRANSIT", "autoWalk":true, "dayStart":"09:00",
+  "regions":[ { "dayNo":1, "sidoCode":1, "gugunCode":null, "mode":null } ],
+  "items":[ { "dayNo":1, "regionIdx":0, "attractionNo":56664, "visitTime":"09:00", "cost":3000, "memo":"한복 대여",
+              "pinned":false, "legMode":null } ] }
 ```
 
-검증 : 제목 1~100자 · 도착일 ≥ 출발일 · 기간 ≤ 30일 · 장소 ≤ 100개 · `dayNo` ≤ 일수 · 존재하는 관광지 · `seq` 는 서버가 Day 별로 1부터 다시 매김.
+검증 : 제목 1~100자 · 도착일 ≥ 출발일 · 기간 ≤ 30일 · 장소 ≤ 100개 · 블록 ≤ 60개 · `dayNo` ≤ 일수 · 존재하는 관광지 · `seq` 는 서버가 Day 별로 1부터 다시 매김.
+지역 블록 : 이동 수단은 `CAR|TRANSIT|WALK`(블록·구간은 `null` = 상속) · 장소의 `regionIdx` 는 같은 Day 블록 · **장소의 실제 지역 = 블록 지역** (특별·광역시·세종 시도코드 1~8 은 시 단위로 `gugunCode` 를 버림, 도는 시·군 단위) · `regions` 가 비면 서버가 자동으로 묶음 (예전 클라이언트 호환).
 `Plan` 요약 : `planId, userId, userName, title, startDate, endDate, budget, memo, isPublic, hit, engagedHit, itemCount, totalCost, thumbnail, createdAt, updatedAt` · 상세를 열면 조회수를 센다(비공개 403 이면 안 셈)
 
-`PlanItem` : `itemId, planId, dayNo, seq, attractionNo, visitTime, cost, memo` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, sidoName`)
+`PlanRegion` : `regionId, dayNo, seq, sidoCode, gugunCode, mode, name`(시 단위는 시도 이름, 시·군 단위는 구군 이름)
+
+`PlanItem` : `itemId, planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(머무는 분, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
+
+## 길 최적화 (로드맵 2)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| POST | `/api/routes/legs` | 🔒 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
+| POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }] }` → `{ order, beforeMin, afterMin, exact }` |
+
+- `RouteLeg` : `mode, minutes, meters, fare(대중교통 요금·자동차 통행료, 없으면 null), path([[위도, 경도]…], 200점까지), estimated`
+- `KAKAO_REST_KEY` 가 없으면 `live=false`, 모두 직선거리 추정값. 키가 있어도 카카오 호출이 실패하거나 경로가 없으면 그 구간만 추정값.
+  대중교통 경로가 없는 3km 이내 구간은 도보 경로로 다시 찾는다. 결과는 구간(수단 + 좌표 5자리)별로 하루 캐시.
+- 최적화 : 첫 장소·`pinned`·좌표 없는 장소는 제자리, `visitTime` 이 있는 장소끼리는 시각 순서 유지. 비용은 추정 이동 시간(카카오 호출 없음), 12곳 이하는 정확해.
+- 400 : 이동 수단이 `CAR|TRANSIT|WALK` 가 아님, 좌표가 국내 범위 밖, 구간 40개 초과
+
+## 도시 간 교통편 (로드맵 2 ④, TAGO)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/transit/stations?mode=&sidoCode=&region=&sido=` | 🔒 | 블록 지역에 맞는 역·터미널·공항 추천 → `{ stations:[{ id, name, city, recommended }], live }` (30곳까지) |
+| GET | `/api/transit/stations?mode=&q=` | 🔒 | 이름 검색 |
+| GET | `/api/transit/locate?mode=&name=&lat=&lng=` | 🔒 | 역·터미널·공항 좌표 (카카오 키워드 검색, 블록 주변 20km 먼저) → `{ found, placeName, lat, lng }` — 카카오 키가 없거나 못 찾으면 `found:false` |
+| GET | `/api/transit/timetable?mode=&from=&to=&date=YYYY-MM-DD&fromName=&toName=` | 🔒 | 그날 운행편(출발 시각순) → `{ options:[{ mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, minutes, fare }], notice, live }` |
+
+- `mode` : `TRAIN`(열차) · `EXPRESS`(고속버스) · `INTERCITY`(시외버스) · `AIR`(국내항공). 역 목록은 하루, 시간표는 10분 캐시.
+- `notice` : 키 없음(`live=false`) · 지난 날짜 · **시외버스는 오늘만** · 운행편 없음. TAGO 시외버스 터미널은 전라·경상 위주(서울·경기·강원·충청은 거의 없음).
+- 시간표는 참고용 (좌석·예매 없음). 400 : 수단·역 ID(영숫자 30자) 오류.
+- 계획 저장 `PlanRequest.transits` : `[{ toRegionIdx, mode(+CAR·TRANSIT), fromKey, toKey, fromId, fromName, toId, toName, carrier, vehicleNo, depTime, arrTime, minutes, fare }]`
+  + 역 좌표 `fromLat, fromLng, toLat, toLng`(역까지 가는 길) — 도착 블록(첫 블록 제외)마다 하나, 조회 응답 `transits` 도 같은 모양. 목록의 `totalCost` 에 교통비가 더해진다.
 
 ## 핫플레이스 (F105)
 

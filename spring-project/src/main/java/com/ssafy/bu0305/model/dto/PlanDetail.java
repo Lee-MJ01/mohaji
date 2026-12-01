@@ -5,11 +5,13 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
-/** 계획 상세 : 계획 + 장소 목록 + 내 계획 여부 */
+/** 계획 상세 : 계획 + 지역 블록 + 장소 목록(각 장소의 regionIdx 가 블록 위치) + 블록 사이 교통편 + 내 계획 여부 */
 @Data
 @AllArgsConstructor
 public class PlanDetail {
     private Plan plan;
+    private List<PlanRegion> regions;
     private List<PlanItem> items;
+    private List<PlanTransit> transits;
     private boolean mine;
 }

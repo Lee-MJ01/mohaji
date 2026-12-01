@@ -1,24 +1,35 @@
 package com.ssafy.bu0305.model.service;
 
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanItem;
+import com.ssafy.bu0305.model.dto.PlanRegion;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanTransit;
+import com.ssafy.bu0305.model.dto.RegionKey;
+import com.ssafy.bu0305.model.dto.TravelMode;
 import com.ssafy.bu0305.model.mapper.PlanItemMapper;
 import com.ssafy.bu0305.model.mapper.PlanMapper;
+import com.ssafy.bu0305.model.mapper.PlanRegionMapper;
+import com.ssafy.bu0305.model.mapper.PlanTransitMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,10 +40,14 @@ public class PlanServiceImpl implements PlanService {
 
     static final int MAX_DAYS = 30;
     static final int MAX_ITEMS = 100;
+    static final int MAX_REGIONS = 60;
     private static final int MAX_SIZE = 50;
+    private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
 
     private final PlanMapper planMapper;
     private final PlanItemMapper planItemMapper;
+    private final PlanRegionMapper planRegionMapper;
+    private final PlanTransitMapper planTransitMapper;
 
     @Override
     public List<Plan> mine(Member login) {
@@ -56,7 +71,9 @@ public class PlanServiceImpl implements PlanService {
         if (!visible) {
             throw ApiException.forbidden("비공개 계획이에요.");
         }
-        return new PlanDetail(plan, planItemMapper.selectByPlan(planId), owner);
+        List<PlanItem> items = planItemMapper.selectByPlan(planId);
+        List<PlanRegion> regions = PlanRegions.attach(planRegionMapper.selectByPlan(planId), items);
+        return new PlanDetail(plan, regions, items, attachTransits(regions, planTransitMapper.selectByPlan(planId)), owner);
     }
 
     @Override
@@ -66,7 +83,7 @@ public class PlanServiceImpl implements PlanService {
         Plan plan = toPlan(req);
         plan.setUserId(login.getUserId());
         planMapper.insert(plan);
-        saveItems(plan.getPlanId(), req.getItems());
+        saveAll(plan.getPlanId(), req.getRegions(), req.getItems(), req.getTransits());
         return plan.getPlanId();
     }
 
@@ -78,8 +95,7 @@ public class PlanServiceImpl implements PlanService {
         Plan plan = toPlan(req);
         plan.setPlanId(current.getPlanId());
         planMapper.update(plan);
-        planItemMapper.deleteByPlan(planId); // 항목 전체 교체
-        saveItems(planId, req.getItems());
+        replaceAll(planId, req.getRegions(), req.getItems(), req.getTransits());
     }
 
     @Override
@@ -93,18 +109,44 @@ public class PlanServiceImpl implements PlanService {
     @Transactional
     public void addItem(Member login, int planId, int attractionNo) {
         Plan plan = findOwned(planId, login);
-        if (planItemMapper.countExisting(Set.of(attractionNo)) != 1) {
+        List<Attraction> found = planItemMapper.selectAreas(Set.of(attractionNo));
+        if (found.size() != 1) {
             throw ApiException.badRequest("없는 관광지예요.");
         }
         int lastDay = (int) ChronoUnit.DAYS.between(plan.getStartDate(), plan.getEndDate()) + 1;
         if (planItemMapper.existsInDay(planId, lastDay, attractionNo) > 0) {
             throw ApiException.conflict("이미 담긴 장소예요.");
         }
+        List<PlanItem> items = new ArrayList<>(planItemMapper.selectByPlan(planId));
+        List<PlanRegion> regions = new ArrayList<>(PlanRegions.attach(planRegionMapper.selectByPlan(planId), items));
+        List<PlanTransit> transits = attachTransits(regions, planTransitMapper.selectByPlan(planId));
+
+        // 마지막 Day 의 마지막 블록이 같은 지역이면 그 블록 끝에, 아니면 새 블록을 만든다
+        Attraction a = found.get(0);
+        RegionKey key = RegionKey.of(a.getAreaCode(), a.getSiGunGuCode());
+        int idx = -1;
+        for (int i = regions.size() - 1; i >= 0; i--) {
+            if (regions.get(i).getDayNo() == lastDay) {
+                idx = regions.get(i).key().equals(key) ? i : -1;
+                break;
+            }
+        }
+        if (idx < 0) {
+            PlanRegion r = new PlanRegion();
+            r.setDayNo(lastDay);
+            r.setSidoCode(key.sidoCode());
+            r.setGugunCode(key.gugunCode());
+            regions.add(r);
+            idx = regions.size() - 1;
+        }
         PlanItem item = new PlanItem();
         item.setDayNo(lastDay);
-        item.setSeq(planItemMapper.maxSeq(planId, lastDay) + 1);
         item.setAttractionNo(attractionNo);
-        planItemMapper.insertBatch(planId, List.of(item));
+        item.setRegionIdx(idx);
+        items.add(item);
+
+        List<PlanItem> ordered = arrange(regions, items, transits);
+        replaceAll(planId, regions, ordered, transits);
     }
 
     // ------------------------------------------------------------------
@@ -133,6 +175,9 @@ public class PlanServiceImpl implements PlanService {
         plan.setBudget(req.getBudget());
         plan.setMemo(req.getMemo());
         plan.setIsPublic(Boolean.TRUE.equals(req.getIsPublic()));
+        plan.setDefaultMode(req.getDefaultMode());
+        plan.setAutoWalk(req.getAutoWalk());
+        plan.setDayStart(req.getDayStart());
         return plan;
     }
 
@@ -157,11 +202,20 @@ public class PlanServiceImpl implements PlanService {
             throw ApiException.badRequest("예산은 0 이상이어야 해요.");
         }
 
-        List<PlanItem> items = req.getItems() == null ? List.of() : req.getItems();
+        if (req.getDefaultMode() == null) {
+            req.setDefaultMode(DEFAULT_MODE);
+        }
+        if (!TravelMode.isValidOrNull(req.getDefaultMode())) {
+            throw ApiException.badRequest("이동 수단을 확인해 주세요.");
+        }
+        if (req.getAutoWalk() == null) {
+            req.setAutoWalk(true);
+        }
+
+        List<PlanItem> items = req.getItems() == null ? new ArrayList<>() : new ArrayList<>(req.getItems());
         if (items.size() > MAX_ITEMS) {
             throw ApiException.badRequest("장소는 100개까지 담을 수 있어요.");
         }
-        Map<Integer, Integer> seqByDay = new HashMap<>();
         for (PlanItem it : items) {
             if (it.getDayNo() < 1 || it.getDayNo() > days) {
                 throw ApiException.badRequest("일정 일차가 여행 기간을 벗어났어요.");
@@ -169,17 +223,173 @@ public class PlanServiceImpl implements PlanService {
             if (it.getCost() != null && it.getCost() < 0) {
                 throw ApiException.badRequest("비용은 0 이상이어야 해요.");
             }
-            it.setSeq(seqByDay.merge(it.getDayNo(), 1, Integer::sum)); // 받은 순서 유지, 1부터 재배정
+            if (!TravelMode.isValidOrNull(it.getLegMode())) {
+                throw ApiException.badRequest("이동 수단을 확인해 주세요.");
+            }
+            if (it.getStayMinutes() != null && (it.getStayMinutes() < 0 || it.getStayMinutes() > 1440)) {
+                throw ApiException.badRequest("머무는 시간은 0~1440분이에요.");
+            }
         }
+        fillAreas(items);
+
+        List<PlanRegion> regions = req.getRegions() == null ? new ArrayList<>() : new ArrayList<>(req.getRegions());
+        if (regions.isEmpty()) {
+            items.sort(Comparator.comparingInt(PlanItem::getDayNo)); // 안정 정렬 : 같은 Day 안 순서 유지
+            regions = new ArrayList<>(PlanRegions.group(items));
+        }
+        validateRegions(regions, items, days);
+        List<PlanTransit> transits = req.getTransits() == null ? new ArrayList<>() : new ArrayList<>(req.getTransits());
+        validateTransits(transits, regions.size());
+        req.setItems(arrange(regions, items, transits));
+        req.setRegions(regions);
+        req.setTransits(transits);
+    }
+
+    /** 관광지의 시도·구군 코드를 채운다 (지역 블록 검증·자동 묶기). 없는 관광지가 있으면 400 */
+    private void fillAreas(List<PlanItem> items) {
         Set<Integer> nos = items.stream().map(PlanItem::getAttractionNo).collect(Collectors.toSet());
-        if (!nos.isEmpty() && planItemMapper.countExisting(nos) != nos.size()) {
+        if (nos.isEmpty()) {
+            return;
+        }
+        Map<Integer, Attraction> areas = planItemMapper.selectAreas(nos).stream()
+                .collect(Collectors.toMap(Attraction::getNo, Function.identity(), (x, y) -> x));
+        if (areas.size() != nos.size()) {
             throw ApiException.badRequest("없는 관광지가 있어요.");
+        }
+        for (PlanItem it : items) {
+            Attraction a = areas.get(it.getAttractionNo());
+            it.setAreaCode(a.getAreaCode());
+            it.setSiGunGuCode(a.getSiGunGuCode());
+            it.setSidoName(a.getSidoName());
+            it.setGugunName(a.getGugunName());
         }
     }
 
-    private void saveItems(int planId, List<PlanItem> items) {
-        if (items != null && !items.isEmpty()) {
+    private void validateRegions(List<PlanRegion> regions, List<PlanItem> items, long days) {
+        if (regions.size() > MAX_REGIONS) {
+            throw ApiException.badRequest("지역 블록은 60개까지 만들 수 있어요.");
+        }
+        for (PlanRegion r : regions) {
+            if (r.getDayNo() < 1 || r.getDayNo() > days) {
+                throw ApiException.badRequest("일정 일차가 여행 기간을 벗어났어요.");
+            }
+            if (!TravelMode.isValidOrNull(r.getMode())) {
+                throw ApiException.badRequest("이동 수단을 확인해 주세요.");
+            }
+            r.setGugunCode(r.key().gugunCode()); // 시 단위 지역의 구군 코드는 버린다
+        }
+        for (PlanItem it : items) {
+            Integer idx = it.getRegionIdx();
+            if (idx == null || idx < 0 || idx >= regions.size() || regions.get(idx).getDayNo() != it.getDayNo()) {
+                throw ApiException.badRequest("장소의 지역 블록을 확인해 주세요.");
+            }
+            if (!regions.get(idx).key().equals(RegionKey.of(it.getAreaCode(), it.getSiGunGuCode()))) {
+                throw ApiException.badRequest("지역 블록과 다른 지역의 장소가 있어요.");
+            }
+        }
+    }
+
+    /**
+     * 블록을 Day 순(같은 Day 는 받은 순서)으로 제자리 정렬하고 seq 를 다시 매긴 뒤, 장소를 블록 순서대로 늘어놓고
+     * Day 안 seq 를 1부터 다시 매긴다. 장소의 regionIdx 도 새 위치로 바뀐다.
+     */
+    static List<PlanItem> arrange(List<PlanRegion> regions, List<PlanItem> items) {
+        return arrange(regions, items, new ArrayList<>());
+    }
+
+    /** 위와 같고, 교통편의 도착 블록 위치(toRegionIdx)도 새 위치로 바꾼다 */
+    static List<PlanItem> arrange(List<PlanRegion> regions, List<PlanItem> items, List<PlanTransit> transits) {
+        List<PlanRegion> old = new ArrayList<>(regions);
+        regions.sort(Comparator.comparingInt(PlanRegion::getDayNo));
+        Map<PlanRegion, Integer> now = new IdentityHashMap<>();
+        for (int i = 0; i < regions.size(); i++) {
+            now.put(regions.get(i), i);
+        }
+        PlanRegions.renumber(regions);
+
+        List<PlanItem> ordered = new ArrayList<>(items);
+        ordered.forEach(it -> it.setRegionIdx(now.get(old.get(it.getRegionIdx()))));
+        transits.forEach(t -> t.setToRegionIdx(now.get(old.get(t.getToRegionIdx()))));
+        ordered.sort(Comparator.comparingInt(PlanItem::getRegionIdx)); // 안정 정렬 : 블록 안 순서 유지
+        Map<Integer, Integer> seqByDay = new HashMap<>();
+        ordered.forEach(it -> it.setSeq(seqByDay.merge(it.getDayNo(), 1, Integer::sum)));
+        return ordered;
+    }
+
+    private void replaceAll(int planId, List<PlanRegion> regions, List<PlanItem> items, List<PlanTransit> transits) {
+        planTransitMapper.deleteByPlan(planId); // 교통편 → 장소 → 블록 순서로 전체 교체
+        planItemMapper.deleteByPlan(planId);
+        planRegionMapper.deleteByPlan(planId);
+        saveAll(planId, regions, items, transits);
+    }
+
+    private void saveAll(int planId, List<PlanRegion> regions, List<PlanItem> items, List<PlanTransit> transits) {
+        for (PlanRegion r : regions) {
+            r.setPlanId(planId);
+            r.setRegionId(null);
+            planRegionMapper.insert(r);
+        }
+        items.forEach(it -> it.setRegionId(regions.get(it.getRegionIdx()).getRegionId()));
+        if (!items.isEmpty()) {
             planItemMapper.insertBatch(planId, items);
         }
+        if (transits != null && !transits.isEmpty()) {
+            transits.forEach(t -> t.setToRegionId(regions.get(t.getToRegionIdx()).getRegionId()));
+            planTransitMapper.insertBatch(planId, transits);
+        }
+    }
+
+    /** 교통편 검증 : 도착 블록은 첫 블록이 아니고 블록마다 하나, 수단·요금·글자 수 */
+    private void validateTransits(List<PlanTransit> transits, int regionCount) {
+        Set<Integer> seen = new java.util.HashSet<>();
+        for (PlanTransit t : transits) {
+            Integer idx = t.getToRegionIdx();
+            if (idx == null || idx < 1 || idx >= regionCount || !seen.add(idx)) {
+                throw ApiException.badRequest("교통편의 도착 지역을 확인해 주세요.");
+            }
+            if (t.getMode() == null || !PlanTransit.MODES.contains(t.getMode())) {
+                throw ApiException.badRequest("교통 수단을 확인해 주세요.");
+            }
+            if (t.getFare() != null && t.getFare() < 0 || t.getMinutes() != null && t.getMinutes() < 0
+                    || badCoord(t.getFromLat(), t.getFromLng()) || badCoord(t.getToLat(), t.getToLng())) {
+                throw ApiException.badRequest("교통편 요금·시간을 확인해 주세요.");
+            }
+            if (tooLong(t.getFromName(), 50) || tooLong(t.getToName(), 50) || tooLong(t.getCarrier(), 50)
+                    || tooLong(t.getVehicleNo(), 30) || tooLong(t.getFromId(), 30) || tooLong(t.getToId(), 30)
+                    || tooLong(t.getFromKey(), 20) || tooLong(t.getToKey(), 20)) {
+                throw ApiException.badRequest("교통편 정보가 너무 길어요.");
+            }
+        }
+    }
+
+    /** 좌표가 있으면 국내 범위여야 한다 (둘 다 없으면 통과) */
+    private static boolean badCoord(Double lat, Double lng) {
+        if (lat == null && lng == null) {
+            return false;
+        }
+        return lat == null || lng == null || lat < 32 || lat > 39.5 || lng < 124 || lng > 132;
+    }
+
+    private static boolean tooLong(String s, int max) {
+        return s != null && s.length() > max;
+    }
+
+    /** 저장된 교통편의 도착 블록 번호(toRegionId) → 응답 위치(toRegionIdx). 블록을 못 찾으면 뺀다 */
+    static List<PlanTransit> attachTransits(List<PlanRegion> regions, List<PlanTransit> transits) {
+        Map<Integer, Integer> idx = new HashMap<>();
+        for (int i = 0; i < regions.size(); i++) {
+            if (regions.get(i).getRegionId() != null) {
+                idx.put(regions.get(i).getRegionId(), i);
+            }
+        }
+        List<PlanTransit> out = new ArrayList<>();
+        for (PlanTransit t : transits) {
+            Integer i = idx.get(t.getToRegionId());
+            if (i != null) {
+                t.setToRegionIdx(i);
+                out.add(t);
+            }
+        }
+        return out;
     }
 }

@@ -1,0 +1,116 @@
+package com.ssafy.bu0305.external;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.ssafy.bu0305.model.dto.RouteDtos.RouteLeg;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 카카오 문서의 예시 응답 구조로 파싱 확인 */
+class KakaoRouteClientTest {
+
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    private Map<String, Object> read(String s) {
+        return json.readValue(s, new TypeReference<Map<String, Object>>() { });
+    }
+
+    @Test
+    void 자동차_요약과_경로선() {
+        RouteLeg r = KakaoRouteClient.parseCar(read("""
+                { "trans_id": "x", "routes": [ { "result_code": 0, "result_msg": "길찾기 성공",
+                  "summary": { "fare": { "taxi": 22200, "toll": 1500 }, "distance": 19032, "duration": 3494 },
+                  "sections": [ { "distance": 19032, "duration": 3494,
+                    "roads": [ { "vertexes": [127.1, 37.4, 127.2, 37.5] }, { "vertexes": [127.3, 37.6] } ] } ] } ] }
+                """));
+        assertEquals("CAR", r.mode());
+        assertEquals(58, r.minutes()); // 3494초
+        assertEquals(19032, r.meters());
+        assertEquals(1500, r.fare());  // 통행료
+        assertEquals(3, r.path().size());
+        assertArrayEquals(new double[] { 37.4, 127.1 }, r.path().get(0)); // [위도, 경도]
+    }
+
+    @Test
+    void 자동차_결과_없음은_null() {
+        assertNull(KakaoRouteClient.parseCar(read("{ \"routes\": [ { \"result_code\": 104, \"result_msg\": \"5m 이내\" } ] }")));
+    }
+
+    @Test
+    void 대중교통은_가장_빠른_경로와_요금() {
+        RouteLeg r = KakaoRouteClient.parseTransit(read("""
+                { "status": "OK", "routes": [
+                  { "properties": { "type": "BUS", "totalDistance": 5013, "totalTime": 2115, "transfers": 0, "fare": { "value": 1350 } },
+                    "steps": [ { "path": { "points": [ [127.11, 37.39], [127.12, 37.40] ] } } ] },
+                  { "properties": { "type": "SUBWAY", "totalDistance": 6000, "totalTime": 1500, "transfers": 1, "fare": { "value": 1450 } },
+                    "steps": [ { "path": { "points": [ [127.11, 37.39] ] } }, { "path": { "points": [ [127.13, 37.41] ] } } ] } ] }
+                """));
+        assertEquals(25, r.minutes());
+        assertEquals(1450, r.fare());
+        assertEquals(2, r.path().size());
+        assertArrayEquals(new double[] { 37.41, 127.13 }, r.path().get(1));
+        assertNull(KakaoRouteClient.parseTransit(read("{ \"status\": \"EQUAL_POINTS\" }")));
+    }
+
+    @Test
+    void 대중교통_요금이_min_max로_오면_max() {
+        assertEquals(2100, KakaoRouteClient.fare(java.util.Map.of("min", 1550, "max", 2100)));
+        assertEquals(1350, KakaoRouteClient.fare(java.util.Map.of("value", 1350)));
+        assertNull(KakaoRouteClient.fare(java.util.Map.of()));
+    }
+
+    @Test
+    void 경로선_앞뒤에_출발_도착_좌표를_붙인다() {
+        RouteLeg r = new RouteLeg("TRANSIT", 10, 1000, null, List.of(new double[] { 37.566, 126.982 }), false);
+        RouteLeg w = KakaoRouteClient.withEnds(r, new com.ssafy.bu0305.model.dto.RouteDtos.Point(37.5663, 126.9779),
+                new com.ssafy.bu0305.model.dto.RouteDtos.Point(37.4979, 127.0276));
+        assertEquals(3, w.path().size());
+        assertArrayEquals(new double[] { 37.5663, 126.9779 }, w.path().get(0));
+        assertArrayEquals(new double[] { 37.4979, 127.0276 }, w.path().get(2));
+        assertNull(KakaoRouteClient.withEnds(null, null, null));
+    }
+
+    @Test
+    void 키워드_검색_첫_결과() {
+        KakaoRouteClient.Place p = KakaoRouteClient.parseKeyword(read("""
+                { "documents": [ { "place_name": "서울역", "x": "126.97070335253385", "y": "37.55406888733184" } ], "meta": {} }
+                """));
+        assertEquals("서울역", p.name());
+        assertEquals(37.55406888733184, p.lat());
+        assertNull(KakaoRouteClient.parseKeyword(read("{ \"documents\": [] }")));
+    }
+
+    @Test
+    void 도보() {
+        RouteLeg r = KakaoRouteClient.parseWalk(read("""
+                { "status": "OK", "route": { "properties": { "totalDistance": 4025, "totalTime": 3914 },
+                  "legs": [ { "steps": [ { "path": { "points": [ [127.11, 37.39], [127.111, 37.391] ] } } ] } ] } }
+                """));
+        assertEquals("WALK", r.mode());
+        assertEquals(65, r.minutes());
+        assertNull(r.fare());
+        assertEquals(2, r.path().size());
+        assertNull(KakaoRouteClient.parseWalk(read("{ \"status\": \"TOO_FAR_AWAY\" }")));
+    }
+
+    @Test
+    void 경로선_점이_많으면_솎되_처음과_끝은_남긴다() {
+        List<double[]> path = new ArrayList<>();
+        for (int i = 0; i < 1001; i++) {
+            path.add(new double[] { i, i });
+        }
+        List<double[]> t = KakaoRouteClient.thin(path);
+        assertEquals(KakaoRouteClient.MAX_POINTS, t.size());
+        assertEquals(0, t.get(0)[0]);
+        assertEquals(1000, t.get(t.size() - 1)[0]);
+    }
+}

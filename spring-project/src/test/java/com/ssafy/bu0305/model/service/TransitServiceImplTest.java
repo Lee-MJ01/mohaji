@@ -1,0 +1,201 @@
+package com.ssafy.bu0305.model.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.ssafy.bu0305.config.EnjoyTripProperties;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.config.RouteProperties;
+import com.ssafy.bu0305.external.KakaoRouteClient;
+import com.ssafy.bu0305.external.TagoClient;
+import com.ssafy.bu0305.model.dto.TransitDtos.Located;
+import com.ssafy.bu0305.model.dto.TransitDtos.Station;
+import com.ssafy.bu0305.model.dto.TransitDtos.StationsResponse;
+import com.ssafy.bu0305.model.dto.TransitDtos.TimetableResponse;
+import com.ssafy.bu0305.model.dto.TransitDtos.TransitOption;
+
+class TransitServiceImplTest {
+
+    private final TagoClient tago = mock(TagoClient.class);
+    private final KakaoRouteClient kakao = mock(KakaoRouteClient.class);
+
+    private TransitServiceImpl service(String key) {
+        return service(key, "");
+    }
+
+    private TransitServiceImpl service(String key, String kakaoKey) {
+        return new TransitServiceImpl(tago, new EnjoyTripProperties(new EnjoyTripProperties.Api("", key, false),
+                new EnjoyTripProperties.Upload("./uploads")), kakao, new RouteProperties(kakaoKey));
+    }
+
+    @Test
+    void 역_이름을_카카오_검색어로() {
+        assertEquals("서울역", TransitServiceImpl.searchQuery("TRAIN", "서울"));
+        assertEquals("서울역", TransitServiceImpl.searchQuery("TRAIN", "서울역"));
+        assertEquals("서울경부 고속버스터미널", TransitServiceImpl.searchQuery("EXPRESS", "서울경부"));
+        assertEquals("경주 시외버스터미널", TransitServiceImpl.searchQuery("INTERCITY", "경주(역부)"));
+        assertEquals("전주시외터미널", TransitServiceImpl.searchQuery("INTERCITY", "전주시외터미널"));
+        assertEquals("김포국제공항", TransitServiceImpl.searchQuery("AIR", "김포국제공항"));
+        assertEquals("양양공항", TransitServiceImpl.searchQuery("AIR", "양양"));
+    }
+
+    @Test
+    void 역_좌표는_블록_주변에서_먼저_없으면_전국에서_찾고_캐시() {
+        when(kakao.keyword(eq("부산역"), any(), eq(20000), eq("kk"))).thenReturn(null);
+        when(kakao.keyword(eq("부산역"), eq(null), eq(0), eq("kk"))).thenReturn(new KakaoRouteClient.Place("부산역", 35.115, 129.041));
+        TransitServiceImpl s = service("k", "kk");
+
+        Located l = s.locate("TRAIN", "부산", 35.1, 129.0);
+        s.locate("TRAIN", "부산", 35.1, 129.0);
+
+        assertTrue(l.found());
+        assertEquals(35.115, l.lat());
+        verify(kakao, times(1)).keyword(eq("부산역"), eq(null), eq(0), eq("kk"));
+        assertFalse(service("k", "").locate("TRAIN", "부산", null, null).found()); // 카카오 키 없음
+    }
+
+    private Station st(String id, String name, String city) {
+        return new Station(id, name, city, false);
+    }
+
+    private LocalDate tomorrow() {
+        return LocalDate.now(TransitServiceImpl.SEOUL).plusDays(1);
+    }
+
+    @Test
+    void 지역_이름_어간() {
+        assertEquals("경주", TransitServiceImpl.stem("경주시"));
+        assertEquals("세종", TransitServiceImpl.stem("세종특별자치시"));
+        assertEquals("서울", TransitServiceImpl.stem("서울특별시"));
+        assertEquals("양양", TransitServiceImpl.stem("양양군"));
+        assertEquals("경상북도", TransitServiceImpl.stem("경상북도"));
+        assertEquals("중구", TransitServiceImpl.stem("중구")); // 두 글자는 그대로
+    }
+
+    @Test
+    void 시도_이름_정규화() {
+        for (String n : new String[] { "경상북도", "경북", "경산북도" }) {
+            assertEquals("경북", TransitServiceImpl.sidoNorm(n));
+        }
+        assertEquals("전북", TransitServiceImpl.sidoNorm("전북특별자치도"));
+        assertEquals("전남", TransitServiceImpl.sidoNorm("전라남도"));
+        assertEquals("경기", TransitServiceImpl.sidoNorm("경기도"));
+        assertEquals("강원", TransitServiceImpl.sidoNorm("강원특별자치도"));
+        assertEquals("서울", TransitServiceImpl.sidoNorm("서울특별시"));
+    }
+
+    @Test
+    void 시외버스는_시도_표기가_달라도_맞춘다() {
+        when(tago.intercityTerminals(anyString())).thenReturn(List.of(st("1", "경주시외", "경북"), st("2", "경주(역부)", "경상북도"), st("3", "경주", "경상남도")));
+
+        assertEquals(List.of("1", "2"), service("k").stations("INTERCITY", 35, "경주시", "경상북도", null).stations().stream().map(Station::id).toList());
+    }
+
+    @Test
+    void 열차는_시군_블록이면_그_이름이_든_역을_먼저_나머지는_뒤에() {
+        when(tago.trainStations(eq("37"), anyString())).thenReturn(List.of(st("A", "포항", "35"), st("B", "신경주", "35"), st("C", "경주", "35")));
+
+        StationsResponse r = service("k").stations("TRAIN", 35, "경주시", "경상북도", null);
+
+        assertEquals(List.of("경주", "신경주", "포항"), r.stations().stream().map(Station::name).toList()); // 이름이 같은 "경주" 먼저
+        assertEquals(List.of(true, true, false), r.stations().stream().map(Station::recommended).toList());
+    }
+
+    @Test
+    void 시_단위_블록이면_이름이_지역과_같은_역을_맨_앞에() {
+        when(tago.trainStations(eq("21"), anyString())).thenReturn(List.of(st("A", "구포", null), st("B", "부산", null), st("C", "사상", null)));
+
+        assertEquals(List.of("부산", "구포", "사상"),
+                service("k").stations("TRAIN", 6, "부산", "부산", null).stations().stream().map(Station::name).toList());
+    }
+
+    @Test
+    void 고속버스는_이름에_지역이_든_터미널만_추천하고_목록은_하루_캐시() {
+        when(tago.expressTerminals(anyString())).thenReturn(List.of(st("1", "서울경부", null), st("2", "센트럴시티(서울)", null), st("3", "부산", null)));
+        TransitServiceImpl s = service("k");
+
+        StationsResponse r = s.stations("EXPRESS", 1, "서울", "서울", null);
+        s.stations("EXPRESS", 6, "부산", "부산", null);
+
+        assertEquals(List.of("서울경부", "센트럴시티(서울)"), r.stations().stream().map(Station::name).toList());
+        verify(tago, times(1)).expressTerminals(anyString());
+    }
+
+    @Test
+    void 시외버스는_시도도_맞아야_추천() {
+        when(tago.intercityTerminals(anyString())).thenReturn(List.of(st("1", "광주", "경기도"), st("2", "광주", "광주광역시")));
+
+        assertEquals(List.of("2"), service("k").stations("INTERCITY", 5, "광주", "광주", null).stations().stream().map(Station::id).toList());
+    }
+
+    @Test
+    void 공항은_이름_또는_별칭으로() {
+        when(tago.airports(anyString())).thenReturn(List.of(st("NAARKSS", "김포국제공항", null), st("NAARKTH", "포항경주공항", null)));
+        TransitServiceImpl s = service("k");
+
+        assertEquals("NAARKSS", s.stations("AIR", 1, "서울", "서울", null).stations().get(0).id());
+        assertEquals("NAARKTH", s.stations("AIR", 35, "경주시", "경상북도", null).stations().get(0).id());
+    }
+
+    @Test
+    void 검색어가_있으면_전체에서_이름으로() {
+        when(tago.expressTerminals(anyString())).thenReturn(List.of(st("1", "동서울", null), st("2", "서울경부", null), st("3", "부산", null)));
+
+        assertEquals(List.of("1", "2"), service("k").stations("EXPRESS", null, "부산", "부산", "서울").stations().stream().map(Station::id).toList());
+    }
+
+    @Test
+    void 키가_없으면_TAGO를_부르지_않는다() {
+        TransitServiceImpl s = service("");
+        assertFalse(s.stations("TRAIN", 1, "서울", "서울", null).live());
+        TimetableResponse t = s.timetable("TRAIN", "NAT010000", "NAT014445", tomorrow(), null, null);
+        assertEquals(TransitServiceImpl.NO_KEY, t.notice());
+        verifyNoInteractions(tago);
+    }
+
+    @Test
+    void 시간표는_출발_시각순_빈_날은_안내() {
+        TransitOption late = new TransitOption("TRAIN", "KTX", "3", "서울", "부산", LocalDateTime.of(2026, 12, 1, 9, 0), null, null, null);
+        TransitOption early = new TransitOption("TRAIN", "KTX", "1", "서울", "부산", LocalDateTime.of(2026, 12, 1, 5, 0), null, null, null);
+        when(tago.timetable(eq("TRAIN"), any(), any(), any(), any(), any(), any())).thenReturn(List.of(late, early));
+        when(tago.timetable(eq("AIR"), any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        TimetableResponse t = service("k").timetable("TRAIN", "NAT010000", "NAT014445", tomorrow(), null, null);
+        assertEquals(List.of("1", "3"), t.options().stream().map(TransitOption::vehicleNo).toList());
+        assertEquals(null, t.notice());
+
+        assertEquals(TransitServiceImpl.NO_SERVICE, service("k").timetable("AIR", "NAARKSS", "NAARKPK", tomorrow(), null, null).notice());
+    }
+
+    @Test
+    void 시외버스는_오늘만_지난_날짜는_안내() {
+        TransitServiceImpl s = service("k");
+        assertEquals(TransitServiceImpl.INTERCITY_TODAY_ONLY, s.timetable("INTERCITY", "A1", "B2", tomorrow(), null, null).notice());
+        assertEquals(TransitServiceImpl.PAST_DATE, s.timetable("TRAIN", "A1", "B2", tomorrow().minusDays(3), null, null).notice());
+        verifyNoInteractions(tago);
+    }
+
+    @Test
+    void 수단이나_역_ID가_잘못되면_400() {
+        TransitServiceImpl s = service("k");
+        assertThrows(ApiException.class, () -> s.stations("SHIP", 1, "서울", "서울", null));
+        assertThrows(ApiException.class, () -> s.timetable("TRAIN", "NAT01&x=1", "NAT014445", tomorrow(), null, null));
+        assertTrue(TransitServiceImpl.TAGO_MODES.contains("AIR"));
+    }
+}

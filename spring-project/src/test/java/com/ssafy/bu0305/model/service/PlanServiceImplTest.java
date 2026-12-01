@@ -1,10 +1,12 @@
 package com.ssafy.bu0305.model.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,12 +23,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.Plan;
+import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanItem;
+import com.ssafy.bu0305.model.dto.PlanRegion;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanTransit;
 import com.ssafy.bu0305.model.mapper.PlanItemMapper;
 import com.ssafy.bu0305.model.mapper.PlanMapper;
+import com.ssafy.bu0305.model.mapper.PlanRegionMapper;
+import com.ssafy.bu0305.model.mapper.PlanTransitMapper;
 
 @ExtendWith(MockitoExtension.class)
 class PlanServiceImplTest {
@@ -35,6 +43,10 @@ class PlanServiceImplTest {
     PlanMapper planMapper;
     @Mock
     PlanItemMapper planItemMapper;
+    @Mock
+    PlanRegionMapper planRegionMapper;
+    @Mock
+    PlanTransitMapper planTransitMapper;
     @InjectMocks
     PlanServiceImpl service;
 
@@ -51,6 +63,41 @@ class PlanServiceImplTest {
         it.setSeq(99);
         it.setAttractionNo(no);
         return it;
+    }
+
+    private PlanItem item(int day, int no, int regionIdx) {
+        PlanItem it = item(day, no);
+        it.setRegionIdx(regionIdx);
+        return it;
+    }
+
+    /** DB 에서 읽은 장소 (서울 1 / 부산 6) */
+    private PlanItem stored(int day, int areaCode, int gugun, Integer regionId) {
+        PlanItem it = item(day, 900 + gugun);
+        it.setAreaCode(areaCode);
+        it.setSiGunGuCode(gugun);
+        it.setSidoName(areaCode == 1 ? "서울" : "부산");
+        it.setRegionId(regionId);
+        return it;
+    }
+
+    /** 관광지 no 의 지역 (selectAreas 결과 한 줄) */
+    private Attraction area(int no, int areaCode, Integer gugun) {
+        Attraction a = new Attraction();
+        a.setNo(no);
+        a.setAreaCode(areaCode);
+        a.setSiGunGuCode(gugun);
+        a.setSidoName(areaCode == 1 ? "서울" : areaCode == 6 ? "부산" : "경상북도");
+        a.setGugunName(gugun == null ? null : "구군" + gugun);
+        return a;
+    }
+
+    private PlanRegion region(int day, int sido, Integer gugun) {
+        PlanRegion r = new PlanRegion();
+        r.setDayNo(day);
+        r.setSidoCode(sido);
+        r.setGugunCode(gugun);
+        return r;
     }
 
     private PlanRequest request(LocalDate start, LocalDate end, PlanItem... items) {
@@ -72,6 +119,26 @@ class PlanServiceImplTest {
         return p;
     }
 
+    private void stubInsert(int planId) {
+        when(planMapper.insert(any())).thenAnswer(inv -> {
+            ((Plan) inv.getArgument(0)).setPlanId(planId);
+            return 1;
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<PlanItem> savedItems() {
+        ArgumentCaptor<List<PlanItem>> captor = ArgumentCaptor.forClass(List.class);
+        verify(planItemMapper).insertBatch(anyInt(), captor.capture());
+        return captor.getValue();
+    }
+
+    private List<PlanRegion> savedRegions(int count) {
+        ArgumentCaptor<PlanRegion> captor = ArgumentCaptor.forClass(PlanRegion.class);
+        verify(planRegionMapper, times(count)).insert(captor.capture());
+        return captor.getAllValues();
+    }
+
     private void assertBadRequest(PlanRequest req, String message) {
         ApiException e = assertThrows(ApiException.class, () -> service.create(member("ssafy"), req));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
@@ -87,20 +154,36 @@ class PlanServiceImplTest {
     void 기간이_31일이면_400_30일은_통과() {
         assertBadRequest(request(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)), "여행 기간은 30일까지예요.");
 
-        when(planMapper.insert(any())).thenAnswer(inv -> {
-            ((Plan) inv.getArgument(0)).setPlanId(5);
-            return 1;
-        });
+        stubInsert(5);
         service.create(member("ssafy"), request(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 30)));
         verify(planMapper).insert(any());
     }
 
     @Test
     void 없는_관광지가_있으면_400() {
-        when(planItemMapper.countExisting(anyCollection())).thenReturn(1); // 요청은 2곳
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 3))); // 요청은 2곳
         PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), item(1, 10), item(1, 11));
 
         assertBadRequest(req, "없는 관광지가 있어요.");
+    }
+
+    @Test
+    void 머무는_시간은_0에서_1440분() {
+        PlanItem it = item(1, 10);
+        it.setStayMinutes(1441);
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), it), "머무는 시간은 0~1440분이에요.");
+    }
+
+    @Test
+    void 교통편_좌표는_국내_범위() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1), area(11, 6, 1)));
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 0), item(1, 11, 1));
+        req.setRegions(new ArrayList<>(List.of(region(1, 1, null), region(1, 6, null))));
+        PlanTransit t = transit(1, "TRAIN");
+        t.setFromLat(0.0);
+        t.setFromLng(0.0);
+        req.getTransits().add(t);
+        assertBadRequest(req, "교통편 요금·시간을 확인해 주세요.");
     }
 
     @Test
@@ -111,23 +194,227 @@ class PlanServiceImplTest {
 
     @Test
     void seq는_서버가_Day별로_1부터_다시_매긴다() {
-        when(planItemMapper.countExisting(anyCollection())).thenReturn(3);
-        when(planMapper.insert(any())).thenAnswer(inv -> {
-            ((Plan) inv.getArgument(0)).setPlanId(7);
-            return 1;
-        });
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 3), area(11, 1, 5), area(12, 1, 7)));
+        stubInsert(7);
         PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22),
                 item(2, 10), item(1, 11), item(2, 12));
 
         service.create(member("ssafy"), req);
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<PlanItem>> captor = ArgumentCaptor.forClass(List.class);
-        verify(planItemMapper).insertBatch(anyInt(), captor.capture());
-        List<PlanItem> saved = captor.getValue();
-        assertEquals(1, saved.get(0).getSeq()); // 2일차 첫 번째
-        assertEquals(1, saved.get(1).getSeq()); // 1일차 첫 번째
-        assertEquals(2, saved.get(2).getSeq()); // 2일차 두 번째
+        List<PlanItem> saved = savedItems(); // 블록(Day) 순서로 늘어놓는다
+        assertEquals(List.of(11, 10, 12), saved.stream().map(PlanItem::getAttractionNo).toList());
+        assertEquals(List.of(1, 1, 2), saved.stream().map(PlanItem::getSeq).toList());
+    }
+
+    @Test
+    void 블록이_없으면_같은_Day의_연속한_같은_지역끼리_묶는다() {
+        // 서울 두 곳(구가 달라도 시 단위) → 부산 → 다시 서울, 다음 날 경북 경주(35-2)
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(
+                List.of(area(10, 1, 3), area(11, 1, 9), area(12, 6, 1), area(13, 1, 2), area(14, 35, 2)));
+        stubInsert(8);
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21),
+                item(1, 10), item(1, 11), item(1, 12), item(1, 13), item(2, 14));
+
+        service.create(member("ssafy"), req);
+
+        List<PlanRegion> regions = savedRegions(4);
+        assertEquals(List.of(1, 6, 1, 35), regions.stream().map(PlanRegion::getSidoCode).toList());
+        assertNull(regions.get(0).getGugunCode());          // 시 단위는 구군 없음
+        assertEquals(2, regions.get(3).getGugunCode());     // 도는 시·군 단위
+        assertEquals(List.of(1, 2, 3, 1), regions.stream().map(PlanRegion::getSeq).toList());
+        assertEquals(List.of(0, 0, 1, 2, 3), savedItems().stream().map(PlanItem::getRegionIdx).toList());
+    }
+
+    @Test
+    void 저장할_때_장소는_블록의_regionId를_참조한다() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 6, 1), area(11, 1, 1)));
+        stubInsert(9);
+        int[] next = { 100 };
+        when(planRegionMapper.insert(any())).thenAnswer(inv -> {
+            ((PlanRegion) inv.getArgument(0)).setRegionId(next[0]++);
+            return 1;
+        });
+        // Day 2 블록을 먼저 보내도 Day 순으로 정렬해 저장한다
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(2, 10, 0), item(1, 11, 1));
+        req.setRegions(new ArrayList<>(List.of(region(2, 6, null), region(1, 1, 5))));
+
+        service.create(member("ssafy"), req);
+
+        List<PlanRegion> regions = savedRegions(2);
+        assertEquals(List.of(1, 2), regions.stream().map(PlanRegion::getDayNo).toList());
+        assertNull(regions.get(0).getGugunCode()); // 서울 블록의 구군 코드는 버린다
+        List<PlanItem> saved = savedItems();
+        assertEquals(List.of(11, 10), saved.stream().map(PlanItem::getAttractionNo).toList());
+        assertEquals(List.of(100, 101), saved.stream().map(PlanItem::getRegionId).toList());
+    }
+
+    @Test
+    void 블록과_다른_지역의_장소면_400() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 6, 1)));
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 0));
+        req.setRegions(new ArrayList<>(List.of(region(1, 1, null))));
+
+        assertBadRequest(req, "지역 블록과 다른 지역의 장소가 있어요.");
+    }
+
+    @Test
+    void 장소와_블록의_Day가_다르거나_블록이_없으면_400() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1)));
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(2, 10, 0));
+        req.setRegions(new ArrayList<>(List.of(region(1, 1, null))));
+        assertBadRequest(req, "장소의 지역 블록을 확인해 주세요.");
+
+        PlanRequest req2 = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 3));
+        req2.setRegions(new ArrayList<>(List.of(region(1, 1, null))));
+        assertBadRequest(req2, "장소의 지역 블록을 확인해 주세요.");
+    }
+
+    @Test
+    void 이동_수단이_잘못되면_400_없으면_TRANSIT() {
+        PlanRequest bad = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21));
+        bad.setDefaultMode("BIKE");
+        assertBadRequest(bad, "이동 수단을 확인해 주세요.");
+
+        stubInsert(3);
+        PlanRequest ok = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21));
+        ok.setRegions(new ArrayList<>(List.of(region(1, 1, null)))); // 빈 블록도 저장한다
+        service.create(member("ssafy"), ok);
+
+        ArgumentCaptor<Plan> captor = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(captor.capture());
+        assertEquals("TRANSIT", captor.getValue().getDefaultMode());
+        assertEquals(true, captor.getValue().getAutoWalk());
+        savedRegions(1);
+    }
+
+    @Test
+    void 조회할_때_저장된_블록이_없으면_장소를_묶어_돌려준다() {
+        when(planMapper.selectById(4)).thenReturn(plan(4, "ssafy", true));
+        when(planItemMapper.selectByPlan(4)).thenReturn(List.of(stored(1, 1, 3, null), stored(1, 6, 1, null)));
+        when(planRegionMapper.selectByPlan(4)).thenReturn(List.of());
+
+        PlanDetail d = service.get(4, null);
+
+        assertEquals(List.of("서울", "부산"), d.getRegions().stream().map(PlanRegion::getName).toList());
+        assertEquals(List.of(0, 1), d.getItems().stream().map(PlanItem::getRegionIdx).toList());
+    }
+
+    @Test
+    void 조회할_때_저장된_블록이_있으면_regionId로_잇는다() {
+        when(planMapper.selectById(5)).thenReturn(plan(5, "ssafy", true));
+        PlanRegion r1 = region(1, 1, null);
+        r1.setRegionId(30);
+        PlanRegion r2 = region(1, 1, null); // 같은 지역에 다시 돌아온 블록
+        r2.setRegionId(31);
+        when(planRegionMapper.selectByPlan(5)).thenReturn(List.of(r1, r2));
+        when(planItemMapper.selectByPlan(5)).thenReturn(List.of(stored(1, 1, 3, 31), stored(1, 1, 4, 30)));
+
+        PlanDetail d = service.get(5, null);
+
+        assertEquals(2, d.getRegions().size());
+        assertEquals(List.of(1, 0), d.getItems().stream().map(PlanItem::getRegionIdx).toList());
+    }
+
+    @Test
+    void 계획에_담기는_마지막_블록이_같은_지역이면_이어_붙이고_아니면_새_블록() {
+        when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false)); // 3일 계획
+        when(planItemMapper.selectByPlan(6)).thenReturn(new ArrayList<>(List.of(stored(3, 1, 3, null))));
+        when(planRegionMapper.selectByPlan(6)).thenReturn(List.of());
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(50, 6, 2)));
+
+        service.addItem(member("ssafy"), 6, 50); // 서울 블록 뒤에 부산 → 새 블록
+
+        List<PlanRegion> regions = savedRegions(2);
+        assertEquals(List.of(1, 6), regions.stream().map(PlanRegion::getSidoCode).toList());
+        assertEquals(List.of(1, 2), regions.stream().map(PlanRegion::getSeq).toList());
+        List<PlanItem> saved = savedItems();
+        assertEquals(List.of(3, 3), saved.stream().map(PlanItem::getDayNo).toList());
+        assertEquals(List.of(1, 2), saved.stream().map(PlanItem::getSeq).toList());
+        verify(planItemMapper).deleteByPlan(6);
+        verify(planRegionMapper).deleteByPlan(6);
+    }
+
+    @Test
+    void 계획에_담기는_같은_지역이면_마지막_블록에_이어_붙인다() {
+        when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false));
+        when(planItemMapper.selectByPlan(6)).thenReturn(new ArrayList<>(List.of(stored(3, 1, 3, null))));
+        when(planRegionMapper.selectByPlan(6)).thenReturn(List.of());
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(51, 1, 20))); // 서울 다른 구
+
+        service.addItem(member("ssafy"), 6, 51);
+
+        savedRegions(1);
+        assertEquals(List.of(0, 0), savedItems().stream().map(PlanItem::getRegionIdx).toList());
+    }
+
+    private PlanTransit transit(int toIdx, String mode) {
+        PlanTransit t = new PlanTransit();
+        t.setToRegionIdx(toIdx);
+        t.setMode(mode);
+        t.setFare(59800);
+        return t;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 교통편은_도착_블록의_regionId로_저장되고_블록이_정렬되면_위치도_따라간다() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1), area(11, 6, 1)));
+        stubInsert(9);
+        int[] next = { 100 };
+        when(planRegionMapper.insert(any())).thenAnswer(inv -> {
+            ((PlanRegion) inv.getArgument(0)).setRegionId(next[0]++);
+            return 1;
+        });
+        // 요청 : [Day2 부산, Day1 서울] + 부산(위치 0)으로 가는 KTX → 정렬 후 부산은 위치 1, regionId 101
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(2, 11, 0), item(1, 10, 1));
+        req.setRegions(new ArrayList<>(List.of(region(2, 6, null), region(1, 1, null))));
+        req.getTransits().add(transit(0, "TRAIN"));
+        assertBadRequest(req, "교통편의 도착 지역을 확인해 주세요."); // 위치 0 은 첫 블록이 아니어야 한다 (요청 기준)
+
+        PlanRequest ok = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 0), item(2, 11, 1));
+        ok.setRegions(new ArrayList<>(List.of(region(1, 1, null), region(2, 6, null))));
+        ok.getTransits().add(transit(1, "TRAIN"));
+        service.create(member("ssafy"), ok);
+
+        ArgumentCaptor<List<PlanTransit>> captor = ArgumentCaptor.forClass(List.class);
+        verify(planTransitMapper).insertBatch(anyInt(), captor.capture());
+        assertEquals(101, captor.getValue().get(0).getToRegionId());
+    }
+
+    @Test
+    void 교통편_검증_같은_블록_두_번_잘못된_수단() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1), area(11, 6, 1)));
+        PlanRequest dup = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 0), item(1, 11, 1));
+        dup.setRegions(new ArrayList<>(List.of(region(1, 1, null), region(1, 6, null))));
+        dup.getTransits().addAll(List.of(transit(1, "TRAIN"), transit(1, "AIR")));
+        assertBadRequest(dup, "교통편의 도착 지역을 확인해 주세요.");
+
+        PlanRequest ship = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), item(1, 10, 0), item(1, 11, 1));
+        ship.setRegions(new ArrayList<>(List.of(region(1, 1, null), region(1, 6, null))));
+        ship.getTransits().add(transit(1, "SHIP"));
+        assertBadRequest(ship, "교통 수단을 확인해 주세요.");
+    }
+
+    @Test
+    void 조회할_때_교통편은_도착_블록_위치로_돌려준다() {
+        when(planMapper.selectById(5)).thenReturn(plan(5, "ssafy", true));
+        PlanRegion r1 = region(1, 1, null);
+        r1.setRegionId(30);
+        PlanRegion r2 = region(1, 6, null);
+        r2.setRegionId(31);
+        when(planRegionMapper.selectByPlan(5)).thenReturn(List.of(r1, r2));
+        when(planItemMapper.selectByPlan(5)).thenReturn(List.of(stored(1, 1, 3, 30), stored(1, 6, 1, 31)));
+        PlanTransit t = transit(0, "TRAIN");
+        t.setToRegionIdx(null);
+        t.setToRegionId(31);
+        PlanTransit orphan = transit(0, "AIR");
+        orphan.setToRegionId(99); // 없는 블록 → 뺀다
+        when(planTransitMapper.selectByPlan(5)).thenReturn(List.of(t, orphan));
+
+        PlanDetail d = service.get(5, null);
+
+        assertEquals(1, d.getTransits().size());
+        assertEquals(1, d.getTransits().get(0).getToRegionIdx());
     }
 
     @Test

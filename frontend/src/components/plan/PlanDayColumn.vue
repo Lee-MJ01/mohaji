@@ -1,31 +1,46 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useSortable } from '@/composables/useSortable';
 import { dayColor } from '@/utils/constants';
-import { dayKm } from '@/utils/plan';
-import { won } from '@/utils/format';
+import { dayItems, dayKm } from '@/utils/plan';
+import RegionBlock from './RegionBlock.vue';
 
-// 에디터의 Day 한 칸 : 장소 목록(드래그 가능) + 펼침 상세(시각·비용·메모) + 빼기
-defineProps({
+// 에디터의 Day 한 칸 : 지역 블록 목록 (블록 머리를 잡고 블록째 드래그, Day 사이도 가능)
+const props = defineProps({
   d: { type: Number, required: true },
   label: { type: String, required: true },
-  items: { type: Array, required: true },
+  blocks: { type: Array, required: true },
+  /** 블록별 prevBlock() 결과 */
+  links: { type: Array, required: true },
+  defaultMode: { type: String, default: 'TRANSIT' },
+  /** 활성 블록 uid (장소를 담을 곳) */
+  activeUid: { type: String, default: null },
+  /** 블록 uid → { 도착 장소 uid → { leg, res } } */
+  legsByBlock: { type: Object, default: () => ({}) },
+  optimizingUid: { type: String, default: null },
+  /** 도착 블록 uid → 교통편 */
+  transits: { type: Object, default: () => ({}) },
+  /** 블록 uid → { in, out } 역까지 가는 길 */
+  accessByBlock: { type: Object, default: () => ({}) },
+  /** buildSchedule() 결과 */
+  schedule: { type: Object, default: () => ({ items: {}, blocks: {} }) },
 });
-const emit = defineEmits(['moved', 'remove', 'change']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit']);
 
 const listEl = ref(null);
-const openUid = ref(null);
+const items = computed(() => dayItems(props.blocks));
+// 블록마다 Day 안 번호를 이어서 매긴다
+const starts = computed(() => {
+  let n = 1;
+  return props.blocks.map((b) => { const s = n; n += b.items.length; return s; });
+});
 
-// Day 사이 이동은 같은 group('plan') 이름으로 가능. 열 번호는 data-d 로 알아낸다
 useSortable(listEl, {
-  onMoved: ({ fromEl, toEl, oldIndex, newIndex }) => emit('moved', {
+  group: 'blocks', handle: '.block-head', draggable: '.region-block', filter: 'input,button,select',
+  onMoved: ({ fromEl, toEl, oldIndex, newIndex }) => emit('block-moved', {
     fromDay: Number(fromEl.dataset.d), toDay: Number(toEl.dataset.d), oldIndex, newIndex,
   }),
 });
-
-const toggle = (uid) => { openUid.value = openUid.value === uid ? null : uid; };
-const onCost = (it, v) => { it.cost = v === '' ? null : Math.max(0, Number(v)); emit('change'); };
-const onField = (it, f, v) => { it[f] = v || null; emit('change'); };
 </script>
 
 <template>
@@ -34,22 +49,15 @@ const onField = (it, f, v) => { it[f] = v || null; emit('change'); };
       <i></i>Day {{ d + 1 }} · {{ label }}
       <small>{{ items.length }}곳{{ items.length > 1 ? ` · ${dayKm(items).toFixed(1)}km` : '' }}</small>
     </h4>
-    <div ref="listEl" class="stops" :data-d="d">
-      <div v-for="(it, i) in items" :key="it.uid" class="stop" :style="{ '--c': dayColor(d) }">
-        <span class="n">{{ i + 1 }}</span>
-        <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
-        <img v-else alt="" style="visibility:hidden">
-        <div>
-          <b style="cursor:pointer" @click="toggle(it.uid)">{{ it.title }}</b>
-          <small>{{ it.visitTime || '시간 미정' }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
-        </div>
-        <button class="x" type="button" title="빼기" aria-label="빼기" @click="emit('remove', d, i)">✕</button>
-        <div class="stop-detail" :class="{ hidden: openUid !== it.uid }">
-          <input type="time" :value="it.visitTime || ''" aria-label="방문 시각" @input="onField(it, 'visitTime', $event.target.value)">
-          <input type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="비용" aria-label="비용" @input="onCost(it, $event.target.value)">
-          <input class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
-        </div>
-      </div>
+    <div ref="listEl" class="blocks" :data-d="d">
+      <RegionBlock v-for="(blk, b) in blocks" :key="blk.uid" :d="d" :b="b" :block="blk" :link="links[b]"
+                   :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
+                   :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null"
+                   :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
+                   @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @change="emit('change')"
+                   @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
+                   @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
+                   @transit="(...a) => emit('transit', ...a)" />
     </div>
   </div>
 </template>

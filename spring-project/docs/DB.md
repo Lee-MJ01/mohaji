@@ -38,7 +38,7 @@ sidos (sido_code) 1 ── N members (sido_code)
 
 members 1 ── N boards 1 ── N comments (members 1 ── N comments)
 members 1 ── N notices
-members 1 ── N plans 1 ── N plan_items N ── 1 attractions
+members 1 ── N plans 1 ── N plan_regions 1 ── N plan_items N ── 1 attractions
 members 1 ── N hotplaces 1 ── N hotplace_likes N ── 1 members
 contenttypes 1 ── N hotplaces
 news (독립, sido_code 로 느슨하게 연결)
@@ -85,6 +85,20 @@ news (독립, sido_code 로 느슨하게 연결)
 | view_logs | log_id PK, target_type(BOARD/NOTICE/QNA/HOTPLACE/PLAN), target_id, viewer_key(`m:회원ID`/`s:세션ID`), slot_start(30분 구간 시작), viewed_at, engaged | UNIQUE(target_type, target_id, viewer_key, slot_start), INDEX(viewed_at) | 조회 기록. 같은 줄이 있으면 `INSERT IGNORE` 가 0 → 세지 않음. 7일 지나면 매일 04:10 삭제 |
 | boards·notices·qna_questions | + engaged_hit | | 참여 조회수 (`hit` 는 기존 컬럼) |
 | hotplaces·plans | + hit, engaged_hit | | 공개 조회수 · 참여 조회수 |
+
+### 지역 블록·교통편·일정 (10_plan_regions.sql · 11_plan_transits.sql, 길 최적화)
+
+| 테이블·컬럼 | 핵심 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| plan_regions | region_id PK, plan_id, day_no, seq, sido_code, gugun_code(시 단위면 NULL), mode(NULL = 계획 기본값) | UNIQUE(plan_id, day_no, seq), FK plans CASCADE | Day 안의 지역 블록 |
+| plans | + default_mode(기본 TRANSIT), auto_walk(기본 1) | | 기본 이동 수단 · 가까우면 도보 |
+| plan_items | + region_id, pinned, leg_mode | FK plan_regions CASCADE | 블록 · 최적화 고정 · 앞 장소에서 오는 구간 수단 |
+
+| plan_transits (11_plan_transits.sql) | transit_id PK, plan_id, to_region_id, mode, from_key·to_key, from/to_id·name, carrier, vehicle_no, dep_time, arr_time, minutes, fare, from/to_lat·lng | UNIQUE(to_region_id), FK plans·plan_regions CASCADE | 지역 블록 사이 교통편 (고른 시점 값 스냅샷) |
+
+| plans · plan_items (11) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
+
+기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.
 
 `view_logs.target_id` 는 대상이 여러 테이블이라 FK 를 걸지 않는다 (대상이 지워져도 기록은 7일 뒤 자연 삭제).
 

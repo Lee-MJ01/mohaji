@@ -1,24 +1,32 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import L from 'leaflet';
 import { plansApi } from '@/api/plans';
 import { NO_VIEW } from '@/api/views';
 import { attractionsApi } from '@/api/attractions';
 import { feedsApi } from '@/api/feeds';
+import { routesApi } from '@/api/routes';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { useDebounce } from '@/composables/useDebounce';
+import { useRouteLegs } from '@/composables/useRouteLegs';
 import { handleApiError } from '@/utils/apiError';
 import { numIcon, evIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
 import {
-  DAY_MS, MAX_DAYS, MAX_ITEMS, WEEK, addDays, buildPlanBody, dayKm, daysBetween, iso, moveItem, resizeDays, spentTotal, toDate,
+  DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, MODES, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
+  daysBetween, daysFromDetail, iso, moveBlock, moveItem, newBlock, normalizeDays, placeKey, placeRegionName, prevBlock,
+  resizeDays, spentTotal, toDate,
 } from '@/utils/plan';
+import { buildLegs, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
+import { buildSchedule } from '@/utils/schedule';
+import { transitFareTotal, transitsByBlock } from '@/utils/transit';
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
+import TransitPicker from '@/components/plan/TransitPicker.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
@@ -30,14 +38,23 @@ let uid = 0;
 const withUid = (it) => ({ ...it, uid: ++uid });
 const fromAttraction = (a) => withUid({
   attractionNo: a.no, title: a.title, firstImage1: a.firstImage1, latitude: a.latitude, longitude: a.longitude,
-  contentTypeId: a.contentTypeId, visitTime: null, cost: null, memo: null,
+  contentTypeId: a.contentTypeId, areaCode: a.areaCode, siGunGuCode: a.siGunGuCode, sidoName: a.sidoName, gugunName: a.gugunName,
+  visitTime: null, stayMinutes: null, cost: null, memo: null, pinned: Number(a.contentTypeId) === 32, legMode: null, // 숙소는 자동 📌
 });
 
 const state = reactive({
   planId: route.params.id ? Number(route.params.id) : null,
   title: '', startDate: '', endDate: '', budget: 0, memo: '', isPublic: false,
+  defaultMode: 'TRANSIT', autoWalk: true, dayStart: '09:00',
+  /** days[d] = 지역 블록 배열, 블록 = { uid, sidoCode, gugunCode, name, mode, items[] } */
   days: [], curDay: 0,
+  /** 장소를 담을 활성 블록 uid */
+  activeUid: null,
+  /** 도착 블록 uid → 교통편 (연결 카드) */
+  transits: {},
 });
+/** 교통편 고르기 모달 { d, b, fromBlock, toBlock, date, current } */
+const picker = ref(null);
 const loadError = ref('');
 const dirty = ref(false);
 const saving = ref(false);
@@ -55,28 +72,99 @@ let evLayer = null;
 let searchResults = [];
 
 const touch = () => { dirty.value = true; };
-const allItems = computed(() => state.days.flat());
-const spent = computed(() => spentTotal(state.days));
+const allItems = computed(() => allItemsOf(state.days));
+const links = computed(() => state.days.map((bs, d) => bs.map((_, b) => prevBlock(state.days, d, b))));
+const findBlock = (uid) => state.days.flat().find((b) => b.uid === uid) || null;
+const activeBlock = computed(() => findBlock(state.activeUid));
+const transitFare = computed(() => transitFareTotal(state.transits, links.value, state.days));
+const spent = computed(() => spentTotal(state.days) + transitFare.value); // 경비 = 장소 비용 + 도시 간 교통비
 const ratio = computed(() => (state.budget > 0 ? Math.min(100, (spent.value / state.budget) * 100) : 0));
 const over = computed(() => state.budget > 0 && spent.value > state.budget);
-const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(d), 0));
+const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
+
+// ---------------- 구간 이동 시간 (블록 안 이웃 장소 사이) ----------------
+const routeLegs = useRouteLegs({ onUpdate: () => redraw(false) });
+const optimizingUid = ref(null);
+const legs = computed(() => buildLegs(state.days, state));
+/** 블록 uid → { 도착 장소 uid → { leg, res } } */
+const legsByBlock = computed(() => {
+  const out = {};
+  state.days.forEach((bs) => bs.forEach((b) => { out[b.uid] = {}; }));
+  const owner = {};
+  state.days.forEach((bs) => bs.forEach((b) => b.items.forEach((it) => { owner[it.uid] = b.uid; })));
+  legs.value.forEach((leg) => { if (leg.kind === 'inner') out[owner[leg.toUid]][leg.toUid] = { leg, res: routeLegs.get(leg) }; });
+  return out;
+});
+/** 블록 uid → { in: 앞 장소→출발역, out: 도착역→첫 장소 } 각각 { leg, res } */
+const accessByBlock = computed(() => {
+  const out = {};
+  legs.value.forEach((leg) => { if (leg.kind !== 'inner') (out[leg.blockUid] ||= {})[leg.kind] = { leg, res: routeLegs.get(leg) }; });
+  return out;
+});
+/** 장소 uid → 앞 장소에서 오는 구간 분 */
+const innerMinutes = computed(() => {
+  const out = {};
+  Object.values(legsByBlock.value).forEach((m) => Object.entries(m).forEach(([uid, v]) => { out[uid] = v.res.minutes; }));
+  return out;
+});
+/** 교통편을 안 고른 지역 사이 : 앞 블록 마지막 → 첫 장소 직선거리로 자동차 추정 */
+function gapMinutes(blockUid) {
+  for (let d = 0; d < state.days.length; d++) {
+    const b = state.days[d].findIndex((x) => x.uid === blockUid);
+    if (b < 0) continue;
+    const prev = links.value[d][b]?.prev;
+    const km = prev ? legKm(prev.items[prev.items.length - 1], state.days[d][b].items[0]) : null;
+    return km == null ? 0 : estimateMinutes(km, 'CAR');
+  }
+  return 0;
+}
+const schedule = computed(() => buildSchedule(state.days, {
+  dayStart: state.dayStart, links: links.value, transits: state.transits,
+  legMinutes: (uid) => innerMinutes.value[uid] ?? null,
+  access: (uid) => ({ in: accessByBlock.value[uid]?.in?.res.minutes ?? null, out: accessByBlock.value[uid]?.out?.res.minutes ?? null }),
+  gapMinutes,
+}));
+const moveTotal = computed(() => {
+  const rs = legs.value.map((l) => routeLegs.get(l));
+  return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: rs.reduce((a, r) => a + (r.fare || 0), 0) };
+});
+watch(() => legs.value.map((l) => l.key).join('|'), () => routeLegs.refresh(legs.value));
+
 const dayLabel = (d) => { const dt = toDate(addDays(state.startDate, d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
 // ---------------- 지도 ----------------
 function drawRoute(fit) {
   map.clear();
   const bounds = [];
-  state.days.forEach((items, d) => {
-    const pts = [];
-    items.forEach((it, i) => {
+  const byTo = {};
+  legs.value.forEach((l) => { byTo[l.toUid] = l; });
+  state.days.forEach((blocks, d) => {
+    dayItems(blocks).forEach((it, i) => {
       if (!it.latitude || !it.longitude) return;
       const p = [it.latitude, it.longitude];
-      pts.push(p); bounds.push(p);
+      bounds.push(p);
       const tip = document.createElement('span');
       tip.textContent = it.title;
       map.addMarker(p, numIcon(i + 1, dayColor(d)), { tooltip: tip });
     });
-    if (showRoute.value) map.addRoute(pts, dayColor(d));
+    if (!showRoute.value) return;
+    // 역까지 가는 길 (앞 장소 → 출발역, 도착역 → 첫 장소)
+    blocks.forEach((blk) => Object.values(accessByBlock.value[blk.uid] || {}).forEach(({ res }) => {
+      map.addRoute(res.path, dayColor(d), res.estimated ? { weight: 3 } : { dashArray: null, opacity: 0.6, weight: 3 });
+    }));
+    // 블록 안 : 카카오 경로선(추정이면 점선 직선) · 블록 사이(도시 간 이동) : 점선 직선
+    let prev = null;
+    blocks.forEach((blk) => blk.items.forEach((it, i) => {
+      if (!it.latitude || !it.longitude) return;
+      const leg = i > 0 ? byTo[it.uid] : null;
+      if (leg) {
+        const r = routeLegs.get(leg);
+        map.addRoute(r.path, dayColor(d), r.estimated ? {} : { dashArray: null, opacity: 0.85 });
+      } else if (prev) {
+        map.addRoute([prev, [it.latitude, it.longitude]], dayColor(d), { weight: 3, opacity: 0.6 });
+      }
+      prev = [it.latitude, it.longitude];
+    }));
   });
   if (fit) map.fitTo(bounds, { padding: [60, 60], maxZoom: 14 });
 }
@@ -152,25 +240,123 @@ function onDates(which, value) {
 }
 
 function onMoved(info) {
-  state.days = moveItem(state.days, info);
+  const next = moveItem(state.days, info);
+  if (next === state.days) return; // 다른 지역 블록으로는 옮기지 않는다
+  state.days = next;
   touch();
   redraw(false);
 }
-function removeStop(d, i) { state.days[d].splice(i, 1); touch(); redraw(false); }
+function onBlockMoved(info) {
+  state.days = moveBlock(state.days, info);
+  touch();
+  redraw(false);
+}
+function removeStop(d, b, i) {
+  state.days[d][b].items.splice(i, 1);
+  state.days = normalizeDays(state.days); // 빈 블록 정리·이웃 같은 지역 합치기
+  if (!findBlock(state.activeUid)) selectDay(state.curDay);
+  touch();
+  redraw(false);
+}
+function openTransit(d, b) {
+  const block = state.days[d][b];
+  const prev = links.value[d][b].prev;
+  if (!prev) return;
+  if (!prev.items.length || !block.items.length) { toast.show('장소가 담긴 블록 사이에서 고를 수 있어요', 'err'); return; }
+  picker.value = { fromBlock: prev, toBlock: block, date: addDays(state.startDate, d), current: state.transits[block.uid] || null };
+}
+function saveTransit(t) {
+  state.transits[picker.value.toBlock.uid] = t;
+  picker.value = null;
+  touch();
+  toast.show('교통편을 담았어요', 'ok');
+}
+function removeTransit() {
+  delete state.transits[picker.value.toBlock.uid];
+  picker.value = null;
+  touch();
+}
+
+function setMode(d, b, mode) { state.days[d][b].mode = mode; touch(); redraw(false); }
+function setLegMode(d, b, i, mode) { state.days[d][b].items[i].legMode = mode; touch(); redraw(false); }
+function togglePin(d, b, i) { const it = state.days[d][b].items[i]; it.pinned = !it.pinned; touch(); }
+
+/** 블록 안 순서 최적화 → 바로 반영 + 토스트 "되돌리기" */
+async function optimize(d, b) {
+  const blk = state.days[d][b];
+  optimizingUid.value = blk.uid;
+  try {
+    const r = await routesApi.optimize(blk, state);
+    if (r.order.every((v, i) => v === i)) { toast.show('이미 가장 빠른 순서예요', 'ok'); return; }
+    const before = blk.items.slice();
+    const uidSet = before.map((it) => it.uid).sort().join();
+    blk.items = r.order.map((i) => before[i]);
+    touch();
+    redraw(false);
+    toast.show(`순서를 바꿨어요 · 약 ${fmtMinutes(r.beforeMin)} → ${fmtMinutes(r.afterMin)}`, 'ok', {
+      label: '되돌리기',
+      run: () => {
+        const cur = findBlock(blk.uid);
+        if (!cur || cur.items.map((it) => it.uid).sort().join() !== uidSet) { toast.show('그 사이 장소가 바뀌어 되돌릴 수 없어요', 'err'); return; }
+        cur.items = before;
+        touch();
+        redraw(false);
+      },
+    });
+  } catch (e) {
+    handleApiError(e);
+  } finally {
+    optimizingUid.value = null;
+  }
+}
+function activate(d, b) { state.curDay = d; state.activeUid = state.days[d][b].uid; }
 function selectDay(d) {
   state.curDay = d;
+  const day = state.days[d] || [];
+  state.activeUid = day.length ? day[day.length - 1].uid : null;
+}
+function goDay(d) {
+  selectDay(d);
   dayListEl.value?.querySelector(`[data-day-block="${d}"]`)?.scrollIntoView({ block: 'start' });
 }
 
-function addPlace(a) {
+/**
+ * 담을 블록 고르기 : 활성 블록(현재 Day)과 지역이 같으면 그 블록, 아니면 Day 의 마지막 블록과 같으면 그 블록,
+ * 둘 다 아니면 "새 지역 블록을 만들까요?" 확인 후 Day 끝에 새 블록 (빈 Day 는 확인 없이)
+ */
+async function targetBlock(a) {
+  const day = state.days[state.curDay];
+  const key = placeKey(a);
+  const active = day.find((b) => b.uid === state.activeUid);
+  if (active && blockKey(active) === key) return active;
+  const last = day[day.length - 1];
+  if (last && blockKey(last) === key) return last;
+  if (state.days.flat().length >= MAX_REGIONS) { toast.show('지역 블록은 60개까지 만들 수 있어요', 'err'); return null; }
+  if (day.length) {
+    const cur = active || last;
+    const ok = await confirm.ask({
+      title: `새 '${placeRegionName(a)}' 블록을 만들까요?`,
+      message: `'${cur.name}' 과(와) 다른 지역이에요. Day ${state.curDay + 1} 끝에 새 지역 블록을 만들어 담아요.`,
+      okText: '만들어 담기',
+    });
+    if (!ok) return null;
+  }
+  day.push(newBlock(a));
+  return day[day.length - 1]; // reactive 프록시
+}
+
+async function addPlace(a) {
   if (allItems.value.length >= MAX_ITEMS) { toast.show('장소는 100개까지 담을 수 있어요', 'err'); return; }
   const day = state.days[state.curDay];
-  if (day.some((it) => it.attractionNo === a.no)) { toast.show('이미 담긴 장소예요', 'err'); return; }
-  day.push(fromAttraction(a));
+  if (dayItems(day).some((it) => it.attractionNo === a.no)) { toast.show('이미 담긴 장소예요', 'err'); return; }
+  const blk = await targetBlock(a);
+  if (!blk) return;
+  blk.items.push(fromAttraction(a));
+  state.activeUid = blk.uid;
   touch();
   redraw(false);
-  toast.show(`Day ${state.curDay + 1} 에 담았어요`, 'ok');
-  nextTick(() => dayListEl.value?.querySelectorAll('.stops')[state.curDay]?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+  toast.show(`Day ${state.curDay + 1} · ${blk.name} 에 담았어요`, 'ok');
+  nextTick(() => dayListEl.value?.querySelector(`[data-b-uid="${blk.uid}"] .stops`)?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
 }
 
 // ---------------- 저장 ----------------
@@ -226,9 +412,12 @@ onMounted(async () => {
       Object.assign(state, {
         title: p.title, startDate: String(p.startDate).slice(0, 10), endDate: String(p.endDate).slice(0, 10),
         budget: p.budget || 0, memo: p.memo || '', isPublic: !!p.isPublic,
+        defaultMode: p.defaultMode || 'TRANSIT', autoWalk: p.autoWalk !== false,
+        dayStart: p.dayStart ? String(p.dayStart).slice(0, 5) : '09:00',
       });
-      state.days = Array.from({ length: daysBetween(state.startDate, state.endDate) }, () => []);
-      res.items.forEach((it) => state.days[it.dayNo - 1].push(withUid({ ...it, visitTime: it.visitTime ? String(it.visitTime).slice(0, 5) : null })));
+      state.days = daysFromDetail(res.regions || [], res.items, daysBetween(state.startDate, state.endDate),
+        (it) => withUid({ ...it, visitTime: it.visitTime ? String(it.visitTime).slice(0, 5) : null }));
+      state.transits = transitsByBlock(state.days, res.transits || []);
     } catch (e) {
       loadError.value = e.message;
       return;
@@ -240,13 +429,18 @@ onMounted(async () => {
     const addNo = Number(route.query.add);
     if (addNo) {
       try {
-        state.days[0].push(fromAttraction(await attractionsApi.get(addNo)));
+        const a = await attractionsApi.get(addNo);
+        const blk = newBlock(a);
+        blk.items.push(fromAttraction(a));
+        state.days[0].push(blk);
         touch();
       } catch (e) {
         toast.show(e.message, 'err');
       }
     }
   }
+  selectDay(0);
+  routeLegs.refresh(legs.value, true);
   redraw(true);
   map.invalidate();
 });
@@ -275,27 +469,47 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                    :value="state.budget || ''" @input="state.budget = Number($event.target.value) || 0; touch()">
           </div>
           <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
+          <small v-if="transitFare" class="muted" style="font-size:12px">경비에 도시 간 교통비 {{ won(transitFare) }} 포함</small>
+          <div class="mode-row">
+            기본 이동
+            <select v-model="state.defaultMode" class="mode-select" aria-label="기본 이동 수단" @change="touch">
+              <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
+            </select>
+            <label class="switch"><input v-model="state.autoWalk" type="checkbox" @change="touch"> 가까우면 도보</label>
+            <label style="display:flex;align-items:center;gap:4px">하루 시작
+              <input v-model="state.dayStart" type="time" class="mode-select" aria-label="하루 시작 시각" @change="touch">
+            </label>
+          </div>
         </div>
         <div class="day-tabs">
-          <button v-for="(_, d) in state.days" :key="d" type="button" :class="{ on: d === state.curDay }" :style="{ '--c': dayColor(d) }" @click="selectDay(d)">Day {{ d + 1 }}</button>
+          <button v-for="(_, d) in state.days" :key="d" type="button" :class="{ on: d === state.curDay }" :style="{ '--c': dayColor(d) }" @click="goDay(d)">Day {{ d + 1 }}</button>
         </div>
         <div ref="dayListEl" class="day-list">
-          <PlanDayColumn v-for="(items, d) in state.days" :key="d" :d="d" :items="items" :label="dayLabel(d)"
-                         @moved="onMoved" @remove="removeStop" @change="touch" />
+          <PlanDayColumn v-for="(blocks, d) in state.days" :key="d" :d="d" :blocks="blocks" :links="links[d]" :label="dayLabel(d)"
+                         :default-mode="state.defaultMode" :active-uid="state.activeUid"
+                         :legs-by-block="legsByBlock" :optimizing-uid="optimizingUid" :transits="state.transits"
+                         :access-by-block="accessByBlock" :schedule="schedule"
+                         @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @change="touch"
+                         @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @transit="openTransit" />
         </div>
         <div class="planner-foot">
-          <span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ allItems.length }}</b>곳</span>
+          <span :title="routeLegs.live.value === false ? '카카오 키가 없어 직선거리로 추정했어요' : '블록 안 이동만 (도시 간 이동 제외)'">
+            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template> · 장소 <b>{{ allItems.length }}</b>곳
+          </span>
           <button class="btn btn-forest btn-sm" type="button" :disabled="saving" @click="save">저장</button>
         </div>
       </aside>
       <section class="planner-map">
         <div ref="mapEl" class="map"></div>
-        <AttractionSearchPanel v-show="!sheetOpen" @results="onResults" @add="addPlace" @focus="focusPlace" />
+        <AttractionSearchPanel v-show="!sheetOpen" :prefer-sido="activeBlock?.sidoCode ?? null" :region-name="activeBlock?.name ?? ''"
+                               @results="onResults" @add="addPlace" @focus="focusPlace" />
         <div class="map-tools">
           <button class="btn btn-sm" :class="{ on: showRoute }" type="button" @click="toggleRoute">🧭 경로</button>
           <button class="btn btn-sm" :class="{ on: evOn }" type="button" @click="toggleEv">⚡ 충전소</button>
         </div>
       </section>
     </div>
+    <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :current="picker.current"
+                   @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </main>
 </template>

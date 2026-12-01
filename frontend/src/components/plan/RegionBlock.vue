@@ -1,0 +1,167 @@
+<script setup>
+import { computed, ref } from 'vue';
+import { useSortable } from '@/composables/useSortable';
+import { dayColor } from '@/utils/constants';
+import { MODES, blockKey, dayKm, modeOf } from '@/utils/plan';
+import { fmtMinutes } from '@/utils/route';
+import { transitLine, transitStale } from '@/utils/transit';
+import { won } from '@/utils/format';
+import { fmtClock, stayOf } from '@/utils/schedule';
+
+// 지역 블록 한 칸 : (앞 블록과 지역이 다르면) 연결 카드 + 블록 머리(지역·이동 수단·순서 최적화) + 장소 목록(사이사이 구간 칩)
+const props = defineProps({
+  d: { type: Number, required: true },
+  b: { type: Number, required: true },
+  block: { type: Object, required: true },
+  /** prevBlock() 결과 { prev, same } */
+  link: { type: Object, required: true },
+  defaultMode: { type: String, default: 'TRANSIT' },
+  active: { type: Boolean, default: false },
+  /** Day 안 번호를 이어서 매기기 위한 시작 번호 */
+  start: { type: Number, default: 1 },
+  /** 도착 장소 uid → { leg, res } (구간 칩) */
+  legs: { type: Object, default: () => ({}) },
+  optimizing: { type: Boolean, default: false },
+  /** 이 블록으로 오는 교통편 (연결 카드) */
+  transit: { type: Object, default: null },
+  /** 읽기 전용 (계획 보기 화면) */
+  readonly: { type: Boolean, default: false },
+  /** 역까지 가는 길 { in, out } 각각 { leg, res } */
+  access: { type: Object, default: () => ({}) },
+  /** 장소 uid → 일정 { arrive, depart, stay, wait, late, night, fixed } */
+  times: { type: Object, default: () => ({}) },
+  /** 이 블록 일정 { start, end, leaveBy, dep, arr, until, slack, miss, transitMinutes, estimated } */
+  sched: { type: Object, default: () => ({}) },
+});
+const emit = defineEmits(['moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit']);
+
+const listEl = ref(null);
+const openUid = ref(null);
+
+// 장소는 같은 지역 블록 사이에서만 옮길 수 있다 (data-key 비교). 구간 칩은 끌 수 없다
+useSortable(listEl, {
+  group: { name: 'stops', put: (to, from) => to.el.dataset.key === from.el.dataset.key },
+  draggable: '.stop',
+  onMoved: ({ fromEl, toEl, oldIndex, newIndex }) => emit('moved', {
+    fromDay: Number(fromEl.dataset.d), fromBlock: Number(fromEl.dataset.b),
+    toDay: Number(toEl.dataset.d), toBlock: Number(toEl.dataset.b), oldIndex, newIndex,
+  }),
+});
+
+const toggle = (uid) => { openUid.value = openUid.value === uid ? null : uid; };
+const onCost = (it, v) => { it.cost = v === '' ? null : Math.max(0, Number(v)); emit('change'); };
+const onField = (it, f, v) => { it[f] = v || null; emit('change'); };
+const onStay = (it, v) => { it.stayMinutes = v === '' ? null : Math.min(1440, Math.max(0, Math.round(Number(v)))); emit('change'); };
+const isLastOfDay = (i) => i === props.block.items.length - 1; // 블록 마지막이면 그날 마지막일 수 있다 (숙소 기본 0분 안내용)
+
+/** 장소 한 줄 시간 : "10:20 도착 · 1시간 30분" + 고정·기다림·늦음·숙박 */
+function timeText(it) {
+  const t = props.times[it.uid];
+  if (!t) return it.visitTime || '시간 미정';
+  const parts = [`${t.fixed ? '🔒' : ''}${fmtClock(t.arrive)} 도착`];
+  parts.push(t.night ? '숙박' : t.stay ? fmtMinutes(t.stay) : '잠깐');
+  if (t.wait) parts.push(`${fmtMinutes(t.wait)} 기다림`);
+  if (t.late) parts.push(`⚠ ${fmtMinutes(t.late)} 늦음`);
+  return parts.join(' · ');
+}
+const accessText = (v, from, to) => `↳ ${from} → ${to} · ${modeOf(v.res.mode).em} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)}`;
+const lastTitle = computed(() => props.link.prev?.items[props.link.prev.items.length - 1]?.title || props.link.prev?.name || '');
+/** 블록 시간 : "⏱ 10:30–15:10" */
+const blockTime = computed(() => (props.sched.start != null && props.block.items.length
+  ? `⏱ ${fmtClock(props.sched.start)}–${fmtClock(props.sched.end)}` : ''));
+const inherited = () => modeOf(props.defaultMode);
+const stale = computed(() => transitStale(props.transit, props.link.prev, props.block));
+const transitMeta = computed(() => {
+  const t = props.transit;
+  if (!t) {
+    const g = props.sched.transitMinutes;
+    return g ? `＋ 이동 수단 고르기 · 자동차로 약 ${fmtMinutes(g)}(추정)` : '＋ 이동 수단 고르기';
+  }
+  if (stale.value) return '⚠ 블록 순서가 바뀌었어요 — 다시 선택 필요';
+  return [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ') || '시간 미정';
+});
+
+/** 블록 안 이동 시간 합 (분) · 추정 포함 여부 */
+const total = computed(() => {
+  const vals = Object.values(props.legs);
+  return { min: vals.reduce((a, v) => a + v.res.minutes, 0), estimated: vals.some((v) => v.res.estimated), n: vals.length };
+});
+const legText = (v) => {
+  const m = modeOf(v.res.mode);
+  const fare = v.res.fare ? ` · ${won(v.res.fare)}` : '';
+  return `${m.em} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km${fare}`;
+};
+const legTitle = (v) => (v.res.estimated ? '직선거리로 추정한 값이에요' : '카카오 길찾기 결과예요')
+  + (v.leg.auto ? ' · 수단은 자동(블록·기본 수단, 가까우면 도보)' : ' · 이 구간만 직접 고른 수단');
+</script>
+
+<template>
+  <div class="region-block" :class="{ active }" :data-b-uid="block.uid" :style="{ '--c': dayColor(d) }" @click="emit('activate', d, b)">
+    <button v-if="link.prev && !link.same" type="button" class="region-link" :class="{ stale, empty: !transit }"
+            :title="`${link.prev.name} → ${block.name} 이동 수단`" @click.stop="emit('transit', d, b)">
+      <span>{{ transit ? transitLine(transit) : `🧭 ${link.prev.name} → ${block.name}` }}</span>
+      <small>{{ transitMeta }}</small>
+      <template v-if="transit && !stale">
+        <small v-if="access.in" class="access">
+          {{ accessText(access.in, lastTitle, transit.fromName) }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }}
+        </small>
+        <small v-else-if="sched.leaveBy != null" class="access">↳ {{ fmtClock(sched.leaveBy) }}까지 {{ transit.fromName || '출발지' }}로 출발</small>
+        <small v-if="sched.miss" class="access warn">⚠ 앞 일정이 길어 {{ fmtMinutes(sched.miss) }} 늦어요 — 체류 시간을 줄이거나 다른 편을 골라 주세요</small>
+        <small v-if="access.out" class="access">{{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}</small>
+      </template>
+    </button>
+    <div class="block-head" title="잡고 끌어서 블록째 옮기기">
+      <span class="grip" aria-hidden="true">⠿</span>
+      <b>📍 {{ block.name }}<small v-if="b === 0 && link.same"> (이어서)</small></b>
+      <small class="meta">
+        <b v-if="blockTime" class="block-time">{{ blockTime }}</b>
+        {{ block.items.length }}곳{{ block.items.length > 1 ? ` · ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
+      </small>
+      <select class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
+              @click.stop @change="emit('mode', d, b, $event.target.value || null)">
+        <option value="">{{ inherited().em }} 기본({{ inherited().name }})</option>
+        <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
+      </select>
+      <button v-if="block.items.length > 2" class="btn btn-sm opt-btn" type="button" :disabled="optimizing"
+              title="첫 장소·📌·숙소는 제자리, 방문 시각이 있는 곳은 시각 순서를 지켜요" @click.stop="emit('optimize', d, b)">
+        {{ optimizing ? '계산 중…' : '✨ 순서 최적화' }}
+      </button>
+    </div>
+    <p v-if="sched.until != null" class="block-until" :class="{ warn: sched.slack < 0 }">
+      {{ sched.slack < 0 ? `⚠ 다음 교통편까지 ${fmtMinutes(-sched.slack)} 모자라요` : `다음 교통편 전까지 ${fmtClock(sched.until)}에 떠나면 돼요 · 여유 ${fmtMinutes(sched.slack)}` }}
+    </p>
+    <div ref="listEl" class="stops" :data-d="d" :data-b="b" :data-key="blockKey(block)">
+      <template v-for="(it, i) in block.items" :key="it.uid">
+        <div v-if="i > 0 && legs[it.uid]" class="leg" :class="{ est: legs[it.uid].res.estimated }" :title="legTitle(legs[it.uid])">
+          <span>{{ legText(legs[it.uid]) }}</span>
+          <select :value="it.legMode || ''" aria-label="이 구간 이동 수단" @click.stop @change="emit('leg-mode', d, b, i, $event.target.value || null)">
+            <option value="">자동</option>
+            <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
+          </select>
+        </div>
+        <div class="stop" :style="{ '--c': dayColor(d) }">
+          <span class="n">{{ start + i }}</span>
+          <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
+          <img v-else alt="" style="visibility:hidden">
+          <div>
+            <b style="cursor:pointer" @click="toggle(it.uid)">{{ it.title }}</b>
+            <small :class="{ warn: times[it.uid]?.late }">{{ timeText(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+          </div>
+          <div class="stop-acts">
+            <button class="pin" :class="{ on: it.pinned || i === 0 }" type="button" :disabled="i === 0"
+                    :title="i === 0 ? '블록 첫 장소는 최적화 때 늘 제자리' : it.pinned ? '고정 풀기' : '최적화 때 제자리 고정'"
+                    :aria-label="it.pinned ? '고정 풀기' : '제자리 고정'" @click.stop="emit('pin', d, b, i)">📌</button>
+            <button class="x" type="button" title="빼기" aria-label="빼기" @click.stop="emit('remove', d, b, i)">✕</button>
+          </div>
+          <div class="stop-detail" :class="{ hidden: openUid !== it.uid }">
+            <label>도착 고정<input type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
+            <label>머무는 분<input type="number" min="0" max="1440" step="10" :value="it.stayMinutes ?? ''" :placeholder="`기본 ${stayOf({ ...it, stayMinutes: null }, isLastOfDay(i))}`"
+                   aria-label="머무는 시간(분)" @input="onStay(it, $event.target.value)"></label>
+            <label>비용<input type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
+            <input class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>

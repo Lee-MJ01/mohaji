@@ -5,10 +5,12 @@
     <!-- 목록 요약 컬럼 : 장소 수, 총 경비, 대표 사진(사진이 있는 첫 번째 장소) -->
     <sql id="summaryColumns">
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
+        p.default_mode, p.auto_walk, p.day_start,
         p.hit, p.engaged_hit,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
-        (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id) AS total_cost,
+        (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id)
+          + (SELECT COALESCE(SUM(t.fare), 0) FROM plan_transits t WHERE t.plan_id = p.plan_id) AS total_cost,
         (SELECT a.first_image1 FROM plan_items i JOIN attractions a ON a.no = i.attraction_no
           WHERE i.plan_id = p.plan_id AND a.first_image1 IS NOT NULL AND a.first_image1 != ''
           ORDER BY i.day_no, i.seq LIMIT 1) AS thumbnail
@@ -43,14 +45,17 @@
     </select>
 
     <insert id="insert" parameterType="Plan" useGeneratedKeys="true" keyProperty="planId">
-        INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public)
-        VALUES (#{userId}, #{title}, #{startDate}, #{endDate}, #{budget}, #{memo}, #{isPublic})
+        INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public, default_mode, auto_walk, day_start)
+        VALUES (#{userId}, #{title}, #{startDate}, #{endDate}, #{budget}, #{memo}, #{isPublic},
+                COALESCE(#{defaultMode}, 'TRANSIT'), COALESCE(#{autoWalk}, 1), COALESCE(#{dayStart}, '09:00:00'))
     </insert>
 
     <update id="update" parameterType="Plan">
         UPDATE plans
         SET title = #{title}, start_date = #{startDate}, end_date = #{endDate},
-            budget = #{budget}, memo = #{memo}, is_public = #{isPublic}
+            budget = #{budget}, memo = #{memo}, is_public = #{isPublic},
+            default_mode = COALESCE(#{defaultMode}, 'TRANSIT'), auto_walk = COALESCE(#{autoWalk}, 1),
+            day_start = COALESCE(#{dayStart}, '09:00:00')
         WHERE plan_id = #{planId}
     </update>
 
