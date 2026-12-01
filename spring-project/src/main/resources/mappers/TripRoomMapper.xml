@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.room.TripRoomMapper">
+
+    <sql id="roomColumns">
+        room_id, owner_id, title, invite_token, status, date_window_start, date_window_end,
+        trip_start, trip_end, budget_per_person, confirmed_proposal_id, created_at, updated_at, activity_at
+    </sql>
+
+    <insert id="insertRoom">
+        INSERT INTO trip_rooms (room_id, owner_id, title, invite_token)
+        VALUES (#{roomId}, #{ownerId}, #{title}, #{inviteToken})
+    </insert>
+
+    <select id="findRoom" resultType="com.ssafy.bu0305.room.dto.TripRoom">
+        SELECT <include refid="roomColumns"/> FROM trip_rooms WHERE room_id = #{roomId}
+    </select>
+
+    <select id="findRoomForUpdate" resultType="com.ssafy.bu0305.room.dto.TripRoom">
+        SELECT <include refid="roomColumns"/> FROM trip_rooms WHERE room_id = #{roomId} FOR UPDATE
+    </select>
+
+    <select id="findRoomByToken" resultType="com.ssafy.bu0305.room.dto.TripRoom">
+        SELECT <include refid="roomColumns"/> FROM trip_rooms WHERE invite_token = #{token}
+    </select>
+
+    <update id="updateRoom">
+        UPDATE trip_rooms
+        <set>
+            <if test="room.title != null">title = #{room.title},</if>
+            <if test="room.status != null">status = #{room.status},</if>
+            <if test="setWindow">
+                date_window_start = #{room.dateWindowStart},
+                date_window_end = #{room.dateWindowEnd},
+            </if>
+            <if test="setTrip">
+                trip_start = #{room.tripStart},
+                trip_end = #{room.tripEnd},
+            </if>
+            <if test="setBudget">budget_per_person = #{room.budgetPerPerson},</if>
+            updated_at = CURRENT_TIMESTAMP
+        </set>
+        WHERE room_id = #{room.roomId}
+    </update>
+
+    <update id="updateInviteToken">
+        UPDATE trip_rooms SET invite_token = #{token} WHERE room_id = #{roomId}
+    </update>
+
+    <update id="updateOwner">
+        UPDATE trip_rooms SET owner_id = #{ownerId} WHERE room_id = #{roomId}
+    </update>
+
+    <update id="touchActivity">
+        UPDATE trip_rooms SET activity_at = CURRENT_TIMESTAMP(3) WHERE room_id = #{roomId}
+    </update>
+
+    <delete id="deleteRoom">
+        DELETE FROM trip_rooms WHERE room_id = #{roomId}
+    </delete>
+
+    <insert id="insertMember">
+        INSERT INTO trip_room_members (room_id, user_id, role, joined_at)
+        VALUES (#{roomId}, #{userId}, #{role}, COALESCE(#{joinedAt, jdbcType=TIMESTAMP}, CURRENT_TIMESTAMP(3)))
+    </insert>
+
+    <select id="findMember" resultType="com.ssafy.bu0305.room.dto.RoomMember">
+        SELECT m.room_id, m.user_id, u.user_name, m.role, m.joined_at, m.last_seen_at
+        FROM trip_room_members m
+        JOIN members u ON u.user_id = m.user_id
+        WHERE m.room_id = #{roomId} AND m.user_id = #{userId}
+    </select>
+
+    <select id="listMembers" resultType="com.ssafy.bu0305.room.dto.RoomMember">
+        SELECT m.room_id, m.user_id, u.user_name, m.role, m.joined_at, m.last_seen_at
+        FROM trip_room_members m
+        JOIN members u ON u.user_id = m.user_id
+        WHERE m.room_id = #{roomId}
+        ORDER BY m.joined_at, m.user_id
+    </select>
+
+    <select id="countMembers" resultType="int">
+        SELECT COUNT(*) FROM trip_room_members WHERE room_id = #{roomId}
+    </select>
+
+    <select id="countOwnedRooms" resultType="int">
+        SELECT COUNT(*) FROM trip_rooms WHERE owner_id = #{userId}
+    </select>
+
+    <delete id="deleteMember">
+        DELETE FROM trip_room_members WHERE room_id = #{roomId} AND user_id = #{userId}
+    </delete>
+
+    <update id="updateRole">
+        UPDATE trip_room_members SET role = #{role} WHERE room_id = #{roomId} AND user_id = #{userId}
+    </update>
+
+    <update id="touchLastSeen">
+        UPDATE trip_room_members SET last_seen_at = CURRENT_TIMESTAMP(3)
+        WHERE room_id = #{roomId} AND user_id = #{userId}
+    </update>
+
+    <select id="listMyRooms" resultType="com.ssafy.bu0305.room.dto.RoomSummary">
+        SELECT r.room_id, r.title, r.status, me.role,
+               (SELECT COUNT(*) FROM trip_room_members c WHERE c.room_id = r.room_id) AS member_count,
+               r.trip_start, r.trip_end, r.activity_at,
+               (me.last_seen_at IS NULL OR r.activity_at > me.last_seen_at) AS has_news
+        FROM trip_room_members me
+        JOIN trip_rooms r ON r.room_id = me.room_id
+        WHERE me.user_id = #{userId}
+        ORDER BY r.activity_at DESC, r.room_id
+    </select>
+
+    <select id="listRoomIdsOwnedBy" resultType="string">
+        SELECT room_id FROM trip_rooms WHERE owner_id = #{userId} ORDER BY created_at, room_id
+    </select>
+
+    <select id="findEarliestOtherMember" resultType="com.ssafy.bu0305.room.dto.RoomMember">
+        SELECT m.room_id, m.user_id, u.user_name, m.role, m.joined_at, m.last_seen_at
+        FROM trip_room_members m
+        JOIN members u ON u.user_id = m.user_id
+        WHERE m.room_id = #{roomId} AND m.user_id &lt;&gt; #{exceptUserId}
+        ORDER BY m.joined_at, m.user_id
+        LIMIT 1
+    </select>
+
+    <select id="findRoomByTokenForUpdate" resultType="com.ssafy.bu0305.room.dto.TripRoom">
+        SELECT <include refid="roomColumns"/> FROM trip_rooms WHERE invite_token = #{token} FOR UPDATE
+    </select>
+
+    <delete id="deleteAvailabilityByUser">
+        DELETE FROM room_available_dates WHERE room_id = #{roomId} AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteLikesByUser">
+        DELETE l FROM room_wish_likes l
+        JOIN room_wishes w ON w.wish_id = l.wish_id
+        WHERE w.room_id = #{roomId} AND l.user_id = #{userId}
+    </delete>
+
+    <update id="clearTaskAssignee">
+        UPDATE room_tasks SET assignee_id = NULL WHERE room_id = #{roomId} AND assignee_id = #{userId}
+    </update>
+
+    <select id="listAvailability" resultType="com.ssafy.bu0305.room.dto.RoomAvailability">
+        SELECT user_id, day FROM room_available_dates WHERE room_id = #{roomId} ORDER BY user_id, day
+    </select>
+
+    <select id="listWishes" resultType="com.ssafy.bu0305.room.dto.RoomWish">
+        SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
+               w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
+               (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
+               EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
+        FROM room_wishes w
+        JOIN attractions a ON a.no = w.attraction_no
+        LEFT JOIN members u ON u.user_id = w.added_by
+        WHERE w.room_id = #{roomId}
+        ORDER BY w.wish_id
+    </select>
+
+    <select id="listTasks" resultType="com.ssafy.bu0305.room.dto.RoomTask">
+        SELECT t.task_id, t.room_id, t.title, t.assignee_id, a.user_name AS assignee_name, t.done,
+               t.created_by, c.user_name AS created_by_name, t.created_at, t.updated_at
+        FROM room_tasks t
+        LEFT JOIN members a ON a.user_id = t.assignee_id
+        LEFT JOIN members c ON c.user_id = t.created_by
+        WHERE t.room_id = #{roomId}
+        ORDER BY t.task_id
+    </select>
+
+    <select id="listMessages" resultType="com.ssafy.bu0305.room.dto.RoomMessage">
+        SELECT g.message_id, g.room_id, g.user_id, u.user_name, g.kind, g.content, g.created_at
+        FROM room_messages g
+        LEFT JOIN members u ON u.user_id = g.user_id
+        WHERE g.room_id = #{roomId}
+        <if test="before != null">AND g.message_id &lt; #{before}</if>
+        ORDER BY g.message_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insertMessage" useGeneratedKeys="true" keyProperty="messageId">
+        INSERT INTO room_messages (room_id, user_id, kind, content)
+        VALUES (#{roomId}, #{userId,jdbcType=VARCHAR}, #{kind}, #{content})
+    </insert>
+
+    <select id="findMessage" resultType="com.ssafy.bu0305.room.dto.RoomMessage">
+        SELECT g.message_id, g.room_id, g.user_id, u.user_name, g.kind, g.content, g.created_at
+        FROM room_messages g
+        LEFT JOIN members u ON u.user_id = g.user_id
+        WHERE g.message_id = #{messageId}
+    </select>
+
+    <!-- ===== 날짜 맞추기 ===== -->
+    <insert id="insertAvailability">
+        INSERT INTO room_available_dates (room_id, user_id, day) VALUES
+        <foreach collection="days" item="d" separator=",">(#{roomId}, #{userId}, #{d})</foreach>
+    </insert>
+
+    <delete id="deleteAvailabilityOutside">
+        DELETE FROM room_available_dates WHERE room_id = #{roomId} AND (day &lt; #{start} OR day &gt; #{end})
+    </delete>
+
+    <!-- ===== 찜 ===== -->
+    <insert id="insertWish" useGeneratedKeys="true" keyProperty="wishId">
+        INSERT INTO room_wishes (room_id, attraction_no, added_by, memo)
+        VALUES (#{roomId}, #{attractionNo}, #{addedBy,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR})
+    </insert>
+
+    <select id="findWish" resultType="com.ssafy.bu0305.room.dto.RoomWish">
+        SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
+               w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
+               (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
+               EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
+        FROM room_wishes w
+        JOIN attractions a ON a.no = w.attraction_no
+        LEFT JOIN members u ON u.user_id = w.added_by
+        WHERE w.wish_id = #{wishId}
+    </select>
+
+    <select id="countWishes" resultType="int">
+        SELECT COUNT(*) FROM room_wishes WHERE room_id = #{roomId}
+    </select>
+
+    <delete id="deleteWish">
+        DELETE FROM room_wishes WHERE wish_id = #{wishId}
+    </delete>
+
+    <insert id="insertLike">
+        INSERT IGNORE INTO room_wish_likes (wish_id, user_id) VALUES (#{wishId}, #{userId})
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM room_wish_likes WHERE wish_id = #{wishId} AND user_id = #{userId}
+    </delete>
+
+    <!-- ===== 할 일 ===== -->
+    <insert id="insertTask" useGeneratedKeys="true" keyProperty="taskId">
+        INSERT INTO room_tasks (room_id, title, assignee_id, created_by)
+        VALUES (#{roomId}, #{title}, #{assigneeId,jdbcType=VARCHAR}, #{createdBy,jdbcType=VARCHAR})
+    </insert>
+
+    <select id="findTask" resultType="com.ssafy.bu0305.room.dto.RoomTask">
+        SELECT t.task_id, t.room_id, t.title, t.assignee_id, a.user_name AS assignee_name, t.done,
+               t.created_by, c.user_name AS created_by_name, t.created_at, t.updated_at
+        FROM room_tasks t
+        LEFT JOIN members a ON a.user_id = t.assignee_id
+        LEFT JOIN members c ON c.user_id = t.created_by
+        WHERE t.task_id = #{taskId}
+    </select>
+
+    <select id="countTasks" resultType="int">
+        SELECT COUNT(*) FROM room_tasks WHERE room_id = #{roomId}
+    </select>
+
+    <update id="updateTask">
+        UPDATE room_tasks
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="setAssignee">assignee_id = #{assigneeId,jdbcType=VARCHAR},</if>
+            <if test="done != null">done = #{done},</if>
+            updated_at = CURRENT_TIMESTAMP
+        </set>
+        WHERE task_id = #{taskId}
+    </update>
+
+    <delete id="deleteTask">
+        DELETE FROM room_tasks WHERE task_id = #{taskId}
+    </delete>
+</mapper>
