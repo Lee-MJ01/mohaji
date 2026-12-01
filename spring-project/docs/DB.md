@@ -96,6 +96,7 @@ news (독립, sido_code 로 느슨하게 연결)
 
 | plan_transits (11_plan_transits.sql) | transit_id PK, plan_id, to_region_id, mode, from_key·to_key, from/to_id·name, carrier, vehicle_no, dep_time, arr_time, minutes, fare, from/to_lat·lng | UNIQUE(to_region_id), FK plans·plan_regions CASCADE | 지역 블록 사이 교통편 (고른 시점 값 스냅샷) |
 
+| plan_items · plan_transits (12_leg_choice.sql) | + leg_choice · + in_choice, out_choice (TEXT, JSON) | | 구간마다 고른 경로 스냅샷 `{ ft, mode, label, minutes, fare, steps, path }` — ft(출발·도착 좌표)가 지금 구간과 다르면 화면이 자동으로 돌아감 |
 | plans · plan_items (11) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
 
 기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.

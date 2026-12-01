@@ -132,11 +132,14 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | POST | `/api/routes/legs` | 🔒 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
+| POST | `/api/routes/options` | 🔒 | `{ from:{lat,lng}, to:{lat,lng}, mode }` → `{ options:[RouteOption], live }` 한 구간의 경로 후보 (이동 방법 고르기) |
 | POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }] }` → `{ order, beforeMin, afterMin, exact }` |
 
 - `RouteLeg` : `mode, minutes, meters, fare(대중교통 요금·자동차 통행료, 없으면 null), path([[위도, 경도]…], 200점까지), estimated`
 - `KAKAO_REST_KEY` 가 없으면 `live=false`, 모두 직선거리 추정값. 키가 있어도 카카오 호출이 실패하거나 경로가 없으면 그 구간만 추정값.
   대중교통 경로가 없는 3km 이내 구간은 도보 경로로 다시 찾는다. 결과는 구간(수단 + 좌표 5자리)별로 하루 캐시.
+- `RouteOption` : `mode, label(지하철·버스·버스+지하철 / 추천·최단 시간·최단 거리 / 넓은 길 우선·최단 경로·편안한 길), minutes, meters, fare, taxiFare, transfers, walkMinutes, steps:[{ type: WALKING|SUBWAY|BUS, name, from, to, minutes, meters, stops }], path, estimated`
+  — 대중교통은 한 번 호출로 받은 경로 시간순 10개, 자동차·도보는 3가지 기준(같은 결과는 하나). 구간·수단별 하루 캐시, 키가 없거나 실패하면 추정 하나
 - 최적화 : 첫 장소·`pinned`·좌표 없는 장소는 제자리, `visitTime` 이 있는 장소끼리는 시각 순서 유지. 비용은 추정 이동 시간(카카오 호출 없음), 12곳 이하는 정확해.
 - 400 : 이동 수단이 `CAR|TRANSIT|WALK` 가 아님, 좌표가 국내 범위 밖, 구간 40개 초과
 
@@ -146,7 +149,7 @@
 |---|---|---|---|
 | GET | `/api/transit/stations?mode=&sidoCode=&region=&sido=` | 🔒 | 블록 지역에 맞는 역·터미널·공항 추천 → `{ stations:[{ id, name, city, recommended }], live }` (30곳까지) |
 | GET | `/api/transit/stations?mode=&q=` | 🔒 | 이름 검색 |
-| GET | `/api/transit/locate?mode=&name=&lat=&lng=` | 🔒 | 역·터미널·공항 좌표 (카카오 키워드 검색, 블록 주변 20km 먼저) → `{ found, placeName, lat, lng }` — 카카오 키가 없거나 못 찾으면 `found:false` |
+| GET | `/api/transit/locate?mode=&name=&lat=&lng=` | 🔒 | 역·터미널·공항 좌표 (공항 15곳은 내장 좌표, 역·터미널은 카카오 키워드 검색 블록 주변 20km 먼저·실패하면 한 번 더) → `{ found, placeName, lat, lng }` — 카카오 키가 없거나 못 찾으면 `found:false` |
 | GET | `/api/transit/timetable?mode=&from=&to=&date=YYYY-MM-DD&fromName=&toName=` | 🔒 | 그날 운행편(출발 시각순) → `{ options:[{ mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, minutes, fare }], notice, live }` |
 
 - `mode` : `TRAIN`(열차) · `EXPRESS`(고속버스) · `INTERCITY`(시외버스) · `AIR`(국내항공). 역 목록은 하루, 시간표는 10분 캐시.
