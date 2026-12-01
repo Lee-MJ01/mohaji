@@ -34,6 +34,39 @@ export const legKey = (mode, a, b) => `${mode}:${r5(a.latitude)},${r5(a.longitud
 
 const TIMED = ['TRAIN', 'EXPRESS', 'INTERCITY', 'AIR'];
 
+/** 출발·도착 좌표만으로 만든 구간 표시 (고른 경로가 아직 이 구간 것인지 확인) */
+export const ftKey = (a, b) => `${r5(a.latitude)},${r5(a.longitude)}>${r5(b.latitude)},${r5(b.longitude)}`;
+
+/** 저장된 JSON 문자열 → 고른 경로 객체 (깨졌으면 null) */
+export function parseChoice(v) {
+  if (!v) return null;
+  if (typeof v === 'object') return v;
+  try { return JSON.parse(v); } catch { return null; }
+}
+
+/** 경로 후보 하나 → 저장할 고른 경로 (ft 로 구간을 묶어 둔다) */
+export const toChoice = (opt, leg) => ({
+  ft: ftKey(leg.from, leg.to), mode: opt.mode, label: opt.label, minutes: opt.minutes, meters: opt.meters,
+  fare: opt.fare ?? null, taxiFare: opt.taxiFare ?? null, transfers: opt.transfers ?? null, walkMinutes: opt.walkMinutes ?? null,
+  steps: (opt.steps || []).map((s) => ({ type: s.type, name: s.name, from: s.from, to: s.to, minutes: s.minutes, stops: s.stops })),
+  path: opt.path || [],
+});
+
+/** 고른 경로가 지금 구간 것이면 그 값, 아니면 자동 (구간 결과 또는 추정) */
+export function effectiveLeg(leg, routeLegs) {
+  const c = leg.choice;
+  if (c) return { ...c, estimated: false, chosen: true };
+  return routeLegs.get(leg);
+}
+
+const RIDE_EM = { SUBWAY: '🚇', BUS: '🚌' };
+/** 경로 요약 : 대중교통 "🚇3호선 → 🚌7212", 자동차·도보는 라벨 ("추천", "최단 경로") */
+export function routeSummary(r) {
+  const rides = (r?.steps || []).filter((s) => s.type !== 'WALKING' && s.name);
+  if (rides.length) return rides.map((s) => `${RIDE_EM[s.type] || ''}${s.name}`).join(' → ');
+  return r?.label && r.label !== '추정' ? r.label : '';
+}
+
 /**
  * 구간 목록.
  * - 블록 안 이웃 장소 사이 : { kind: 'inner', toUid = 도착 장소 uid } (구간 칩을 그 장소 위에 그린다)
@@ -44,11 +77,14 @@ const TIMED = ['TRAIN', 'EXPRESS', 'INTERCITY', 'AIR'];
  */
 export function buildLegs(days, plan) {
   const legs = [];
-  const push = (kind, a, b, block, item, extra = {}) => {
+  const push = (kind, a, b, block, item, extra = {}, saved = null) => {
     const km = legKm(a, b);
     if (km == null) return;
-    const { mode, auto } = resolveMode(item, block, plan, km);
-    legs.push({ kind, key: legKey(mode, a, b), mode, auto, km, from: a, to: b, ...extra });
+    // 고른 경로가 이 구간(출발·도착 좌표) 것이면 그 수단, 아니면 자동 (장소 순서가 바뀌면 자동으로 돌아간다)
+    const c = parseChoice(saved);
+    const choice = c && c.ft === ftKey(a, b) ? c : null;
+    const { mode, auto } = choice ? { mode: choice.mode, auto: false } : resolveMode(item, block, plan, km);
+    legs.push({ kind, key: legKey(mode, a, b), mode, auto, km, from: a, to: b, choice, ...extra });
   };
   days.forEach((blocks, d) => blocks.forEach((block, bi) => {
     const t = plan.transits?.[block.uid];
@@ -57,12 +93,13 @@ export function buildLegs(days, plan) {
       const last = link.prev.items[link.prev.items.length - 1];
       const fromSt = { latitude: t.fromLat, longitude: t.fromLng };
       const toSt = { latitude: t.toLat, longitude: t.toLng };
-      if (last && t.fromLat != null) push('in', last, fromSt, link.prev, {}, { toUid: `in:${block.uid}`, blockUid: block.uid });
-      if (t.toLat != null) push('out', toSt, block.items[0], block, {}, { toUid: `out:${block.uid}`, blockUid: block.uid });
+      fromSt.title = t.fromName; toSt.title = t.toName;
+      if (last && t.fromLat != null) push('in', last, fromSt, link.prev, {}, { toUid: `in:${block.uid}`, blockUid: block.uid }, t.inChoice);
+      if (t.toLat != null) push('out', toSt, block.items[0], block, {}, { toUid: `out:${block.uid}`, blockUid: block.uid }, t.outChoice);
     }
     for (let i = 1; i < block.items.length; i++) {
       const a = block.items[i - 1]; const b = block.items[i];
-      push('inner', a, b, block, b, { toUid: b.uid });
+      push('inner', a, b, block, b, { toUid: b.uid }, b.legChoice);
     }
   }));
   return legs;

@@ -27,3 +27,13 @@ export function evIcon(state) {
     html: `<div class="pin-ev ${cls}">⚡</div>`,
   });
 }
+
+/** 역·터미널·공항 핀 : mode = TRAIN | EXPRESS | INTERCITY | AIR (고정 이모지만) */
+const STATION_EM = { TRAIN: '🚉', EXPRESS: '🚌', INTERCITY: '🚍', AIR: '✈️' };
+export function stationIcon(mode, color) {
+  const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : '#2b2118';
+  return L.divIcon({
+    className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+    html: `<div class="pin-station" style="--c:${safe}">${STATION_EM[mode] || '📍'}</div>`,
+  });
+}

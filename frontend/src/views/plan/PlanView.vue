@@ -8,11 +8,11 @@ import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { useLeafletMap } from '@/composables/useLeafletMap';
 import { handleApiError } from '@/utils/apiError';
-import { numIcon } from '@/utils/mapIcons';
+import { numIcon, stationIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
 import { WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, modeOf, prevBlock, toDate, iso } from '@/utils/plan';
-import { buildLegs, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
+import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitLine, transitStale, transitsByBlock } from '@/utils/transit';
@@ -52,7 +52,7 @@ const legs = computed(() => buildLegs(days.value, {
 const legRes = computed(() => {
   const out = { inner: {}, access: {} };
   legs.value.forEach((l) => {
-    const r = routeLegs.get(l);
+    const r = effectiveLeg(l, routeLegs); // 고른 경로가 있으면 그 값
     if (l.kind === 'inner') out.inner[l.toUid] = r; else (out.access[l.blockUid] ||= {})[l.kind] = r;
   });
   return out;
@@ -94,15 +94,24 @@ function drawMap() {
   map.clear();
   const bounds = [];
   days.value.forEach((blocks, d) => {
-    const items = dayItems(blocks);
     const pts = [];
-    items.forEach((it, i) => {
-      if (!it.latitude || !it.longitude) return;
-      const pt = [it.latitude, it.longitude];
-      pts.push(pt); bounds.push(pt);
+    let n = 0;
+    const mark = (pt, icon, text) => {
       const tip = document.createElement('span');
-      tip.textContent = it.title;
-      map.addMarker(pt, numIcon(i + 1, dayColor(d)), { tooltip: tip });
+      tip.textContent = text || '';
+      map.addMarker(pt, icon, { tooltip: tip });
+      pts.push(pt); bounds.push(pt);
+    };
+    blocks.forEach((blk) => {
+      // 교통편이 있으면 출발역 → 도착역을 거쳐 이 블록으로 (동선이 역·공항을 지나도록)
+      const t = transits.value[blk.uid];
+      if (t?.fromLat != null) mark([t.fromLat, t.fromLng], stationIcon(t.mode, dayColor(d)), t.fromName);
+      if (t?.toLat != null) mark([t.toLat, t.toLng], stationIcon(t.mode, dayColor(d)), t.toName);
+      blk.items.forEach((it) => {
+        n += 1;
+        if (!it.latitude || !it.longitude) return;
+        mark([it.latitude, it.longitude], numIcon(n, dayColor(d)), it.title);
+      });
     });
     map.addRoute(pts, dayColor(d));
   });
@@ -135,7 +144,7 @@ async function load() {
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
-    routeLegs.refresh(legs.value, true);
+    routeLegs.refresh(legs.value.filter((l) => !l.choice), true);
   } catch (e) {
     error.value = {
       em: e.status === 403 ? '🔒' : '🧭',

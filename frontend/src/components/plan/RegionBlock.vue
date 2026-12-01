@@ -3,8 +3,9 @@ import { computed, ref } from 'vue';
 import { useSortable } from '@/composables/useSortable';
 import { dayColor } from '@/utils/constants';
 import { MODES, blockKey, dayKm, modeOf } from '@/utils/plan';
-import { fmtMinutes } from '@/utils/route';
-import { transitLine, transitStale } from '@/utils/transit';
+import { fmtMinutes, routeSummary } from '@/utils/route';
+import RouteOptionsPanel from './RouteOptionsPanel.vue';
+import { needsCoords, transitLine, transitStale } from '@/utils/transit';
 import { won } from '@/utils/format';
 import { fmtClock, stayOf } from '@/utils/schedule';
 
@@ -33,7 +34,7 @@ const props = defineProps({
   /** 이 블록 일정 { start, end, leaveBy, dep, arr, until, slack, miss, transitMinutes, estimated } */
   sched: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit']);
+const emit = defineEmits(['moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
 const listEl = ref(null);
 const openUid = ref(null);
@@ -89,10 +90,26 @@ const total = computed(() => {
 const legText = (v) => {
   const m = modeOf(v.res.mode);
   const fare = v.res.fare ? ` · ${won(v.res.fare)}` : '';
-  return `${m.em} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km${fare}`;
+  const how = v.res.chosen ? routeSummary(v.res) : '';
+  // 고른 대중교통 경로는 요약에 이미 🚇·🚌 가 있어 수단 이모지를 다시 붙이지 않는다
+  const head = how ? `${how.startsWith('🚇') || how.startsWith('🚌') ? how : `${m.em} ${how}`} ·` : m.em;
+  return `${head} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km${fare}`;
 };
-const legTitle = (v) => (v.res.estimated ? '직선거리로 추정한 값이에요' : '카카오 길찾기 결과예요')
-  + (v.leg.auto ? ' · 수단은 자동(블록·기본 수단, 가까우면 도보)' : ' · 이 구간만 직접 고른 수단');
+const legTitle = (v) => (v.res.chosen ? '직접 고른 경로예요' : v.res.estimated ? '직선거리로 추정한 값이에요' : '자동 : 가장 빠른 경로예요')
+  + ' · 눌러서 이동 방법을 보고 고를 수 있어요';
+
+/** 펼친 "이동 방법" 패널 : { kind: 'inner', i } | { kind: 'in' } | { kind: 'out' } | null */
+const panel = ref(null);
+const isOpen = (kind, i) => panel.value?.kind === kind && (kind !== 'inner' || panel.value.i === i);
+function togglePanel(kind, i) {
+  panel.value = isOpen(kind, i) ? null : { kind, i };
+  if (!panel.value) emit('preview', null);
+}
+function choose(choice) {
+  emit('choose', props.d, props.b, panel.value, choice);
+  emit('preview', null);
+  panel.value = null;
+}
 </script>
 
 <template>
@@ -102,14 +119,25 @@ const legTitle = (v) => (v.res.estimated ? '직선거리로 추정한 값이에�
       <span>{{ transit ? transitLine(transit) : `🧭 ${link.prev.name} → ${block.name}` }}</span>
       <small>{{ transitMeta }}</small>
       <template v-if="transit && !stale">
-        <small v-if="access.in" class="access">
-          {{ accessText(access.in, lastTitle, transit.fromName) }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }}
+        <small v-if="access.in" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
+               @click.stop="togglePanel('in')" @keydown.enter.stop="togglePanel('in')">
+          {{ accessText(access.in, lastTitle, transit.fromName) }}{{ access.in.res.chosen && routeSummary(access.in.res) ? ` (${routeSummary(access.in.res)})` : '' }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }} ▾
         </small>
         <small v-else-if="sched.leaveBy != null" class="access">↳ {{ fmtClock(sched.leaveBy) }}까지 {{ transit.fromName || '출발지' }}로 출발</small>
         <small v-if="sched.miss" class="access warn">⚠ 앞 일정이 길어 {{ fmtMinutes(sched.miss) }} 늦어요 — 체류 시간을 줄이거나 다른 편을 골라 주세요</small>
-        <small v-if="access.out" class="access">{{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}</small>
+        <small v-if="access.out" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
+               @click.stop="togglePanel('out')" @keydown.enter.stop="togglePanel('out')">
+          {{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}{{ access.out.res.chosen && routeSummary(access.out.res) ? ` (${routeSummary(access.out.res)})` : '' }} ▾</small>
+        <span v-if="!readonly && needsCoords(transit)" class="relocate" role="button" tabindex="0"
+              @click.stop="emit('relocate', d, b)" @keydown.enter.stop="emit('relocate', d, b)">
+          📍 {{ transit.fromLat == null ? transit.fromName : transit.toName }} 위치를 못 찾아 가는 시간이 빠졌어요 · 다시 찾기
+        </span>
       </template>
     </button>
+    <RouteOptionsPanel v-if="access.in && isOpen('in')" :leg="access.in.leg" :from-name="lastTitle" :to-name="transit?.fromName"
+                       @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('in')" />
+    <RouteOptionsPanel v-if="access.out && isOpen('out')" :leg="access.out.leg" :from-name="transit?.toName" :to-name="block.items[0]?.title"
+                       @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('out')" />
     <div class="block-head" title="잡고 끌어서 블록째 옮기기">
       <span class="grip" aria-hidden="true">⠿</span>
       <b>📍 {{ block.name }}<small v-if="b === 0 && link.same"> (이어서)</small></b>
@@ -132,13 +160,14 @@ const legTitle = (v) => (v.res.estimated ? '직선거리로 추정한 값이에�
     </p>
     <div ref="listEl" class="stops" :data-d="d" :data-b="b" :data-key="blockKey(block)">
       <template v-for="(it, i) in block.items" :key="it.uid">
-        <div v-if="i > 0 && legs[it.uid]" class="leg" :class="{ est: legs[it.uid].res.estimated }" :title="legTitle(legs[it.uid])">
+        <button v-if="i > 0 && legs[it.uid]" type="button" class="leg" :class="{ est: legs[it.uid].res.estimated, chosen: legs[it.uid].res.chosen, open: isOpen('inner', i) }"
+                :title="legTitle(legs[it.uid])" :aria-expanded="isOpen('inner', i)" @click.stop="togglePanel('inner', i)">
           <span>{{ legText(legs[it.uid]) }}</span>
-          <select :value="it.legMode || ''" aria-label="이 구간 이동 수단" @click.stop @change="emit('leg-mode', d, b, i, $event.target.value || null)">
-            <option value="">자동</option>
-            <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
-          </select>
-        </div>
+          <small>{{ isOpen('inner', i) ? '▴' : '이동 방법 ▾' }}</small>
+        </button>
+        <RouteOptionsPanel v-if="i > 0 && legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"
+                           :from-name="block.items[i - 1].title" :to-name="it.title"
+                           @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('inner', i)" />
         <div class="stop" :style="{ '--c': dayColor(d) }">
           <span class="n">{{ start + i }}</span>
           <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">

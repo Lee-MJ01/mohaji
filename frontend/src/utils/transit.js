@@ -1,4 +1,5 @@
 import { blockKey } from './plan';
+import { transitApi } from '@/api/transit';
 
 /** 연결 카드 수단 (서버 PlanTransit.MODES 와 같은 값). tago = 시간표가 있는 도시 간 교통 */
 export const TRANSIT_MODES = [
@@ -49,4 +50,31 @@ export function transitFareTotal(transits, links, days) {
     if (l?.prev && !l.same) sum += Number(transits[b.uid]?.fare) || 0;
   }));
   return sum;
+}
+
+const TIMED = ['TRAIN', 'EXPRESS', 'INTERCITY', 'AIR'];
+/** 시각 있는 도시 간 교통(역·터미널·공항이 있는 수단)인데 좌표가 하나라도 비었는지 */
+export const needsCoords = (t) => !!t && TIMED.includes(t.mode) && ((t.fromName && t.fromLat == null) || (t.toName && t.toLat == null));
+
+/**
+ * 역·터미널·공항 좌표를 찾아 붙인 새 교통편 (출발역은 앞 블록 마지막 장소 근처, 도착역은 이 블록 첫 장소 근처).
+ * 이미 있는 좌표는 그대로 두고, 못 찾으면 null — 화면에서 "다시 찾기"
+ */
+export async function locateTransit(t, fromBlock, toBlock) {
+  if (!t || !TIMED.includes(t.mode)) return t;
+  const nearOf = (b, last) => (last ? [...(b?.items || [])].reverse() : (b?.items || [])).find((it) => it.latitude != null);
+  const find = async (name, near) => {
+    if (!name) return null;
+    try {
+      const r = await transitApi.locate({ mode: t.mode, name, lat: near?.latitude, lng: near?.longitude });
+      return r.found ? r : null;
+    } catch {
+      return null;
+    }
+  };
+  const [f, to] = await Promise.all([
+    t.fromLat != null ? { lat: t.fromLat, lng: t.fromLng } : find(t.fromName, nearOf(fromBlock, true)),
+    t.toLat != null ? { lat: t.toLat, lng: t.toLng } : find(t.toName, nearOf(toBlock, false)),
+  ]);
+  return { ...t, fromLat: f?.lat ?? null, fromLng: f?.lng ?? null, toLat: to?.lat ?? null, toLng: to?.lng ?? null };
 }

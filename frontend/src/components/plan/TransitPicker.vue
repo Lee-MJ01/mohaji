@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { transitApi } from '@/api/transit';
 import { routesApi } from '@/api/routes';
 import { blockKey } from '@/utils/plan';
-import { TRANSIT_MODES, blockSido, hhmm, transitModeOf } from '@/utils/transit';
+import { TRANSIT_MODES, blockSido, hhmm, locateTransit, transitModeOf } from '@/utils/transit';
 import { fmtMinutes } from '@/utils/route';
 import { won } from '@/utils/format';
 
@@ -105,20 +105,9 @@ const saving = ref(false);
 
 /** 역·터미널·공항 좌표를 찾아 붙인다 (역까지 가는 길·일정 계산용, 못 찾으면 좌표 없이) */
 async function withCoords(t) {
-  const nearOf = (b, last) => (last ? [...b.items].reverse() : b.items).find((it) => it.latitude != null);
-  const find = async (name, near) => {
-    if (!name) return null;
-    try {
-      const r = await transitApi.locate({ mode: t.mode, name, lat: near?.latitude, lng: near?.longitude });
-      return r.found ? r : null;
-    } catch {
-      return null;
-    }
-  };
   saving.value = true;
   try {
-    const [f, to] = await Promise.all([find(t.fromName, nearOf(props.fromBlock, true)), find(t.toName, nearOf(props.toBlock, false))]);
-    return { ...t, fromLat: f?.lat ?? null, fromLng: f?.lng ?? null, toLat: to?.lat ?? null, toLng: to?.lng ?? null };
+    return await locateTransit({ ...t, fromLat: null, fromLng: null, toLat: null, toLng: null }, props.fromBlock, props.toBlock);
   } finally {
     saving.value = false;
   }

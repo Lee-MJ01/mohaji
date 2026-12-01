@@ -25,7 +25,7 @@ const props = defineProps({
   /** buildSchedule() 결과 */
   schedule: { type: Object, default: () => ({ items: {}, blocks: {} }) },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
 const listEl = ref(null);
 const items = computed(() => dayItems(props.blocks));
@@ -57,7 +57,8 @@ useSortable(listEl, {
                    @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @change="emit('change')"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
-                   @transit="(...a) => emit('transit', ...a)" />
+                   @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
     </div>
   </div>
 </template>

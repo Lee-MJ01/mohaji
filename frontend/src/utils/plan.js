@@ -151,13 +151,15 @@ export function buildPlanBody(s) {
     const link = prevBlock(s.days, di, bi);
     if (t && link.prev && !link.same) {
       const { toRegionIdx: _drop, ...rest } = t;
-      transits.push({ ...rest, toRegionIdx: idx });
+      const json = (v) => (v ? (typeof v === 'string' ? v : JSON.stringify(v)) : null);
+      transits.push({ ...rest, inChoice: json(t.inChoice), outChoice: json(t.outChoice), toRegionIdx: idx });
     }
     regions.push({ dayNo: di + 1, sidoCode: b.sidoCode, gugunCode: b.gugunCode ?? null, mode: b.mode || null });
     b.items.forEach((it) => items.push({
       dayNo: di + 1, regionIdx: idx, attractionNo: it.attractionNo,
       visitTime: it.visitTime || null, stayMinutes: it.stayMinutes ?? null, cost: it.cost ?? null, memo: it.memo || null,
       pinned: !!it.pinned, legMode: it.legMode || null,
+      legChoice: it.legChoice ? (typeof it.legChoice === 'string' ? it.legChoice : JSON.stringify(it.legChoice)) : null,
     }));
   }));
   return {
