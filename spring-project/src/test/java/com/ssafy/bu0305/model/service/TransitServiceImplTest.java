@@ -45,6 +45,31 @@ class TransitServiceImplTest {
     }
 
     @Test
+    void 공항은_내장_표로_찾아_카카오_키가_없어도_좌표가_나온다() {
+        TransitServiceImpl s = service("k", ""); // 카카오 키 없음
+        Located gimpo = s.locate("AIR", "김포국제공항", null, null);
+        assertTrue(gimpo.found());
+        assertEquals(37.55868, gimpo.lat());
+        assertTrue(s.locate("AIR", "김포", null, null).found());
+        assertTrue(s.locate("AIR", "포항경주공항", null, null).found());
+        assertTrue(s.locate("AIR", "포항", null, null).found());
+        assertFalse(s.locate("AIR", "없는공항", null, null).found());
+        verifyNoInteractions(kakao);
+    }
+
+    @Test
+    void 카카오가_한_번_실패하면_다시_시도한다() {
+        when(kakao.keyword(eq("서울역"), eq(null), eq(0), eq("kk")))
+                .thenThrow(new com.ssafy.bu0305.exception.ExternalApiException("x"))
+                .thenReturn(new KakaoRouteClient.Place("서울역", 37.554, 126.970));
+
+        Located l = service("k", "kk").locate("TRAIN", "서울", null, null);
+
+        assertTrue(l.found());
+        verify(kakao, times(2)).keyword(eq("서울역"), eq(null), eq(0), eq("kk"));
+    }
+
+    @Test
     void 역_이름을_카카오_검색어로() {
         assertEquals("서울역", TransitServiceImpl.searchQuery("TRAIN", "서울"));
         assertEquals("서울역", TransitServiceImpl.searchQuery("TRAIN", "서울역"));

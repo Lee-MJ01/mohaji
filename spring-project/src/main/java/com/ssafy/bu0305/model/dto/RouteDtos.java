@@ -29,6 +29,24 @@ public final class RouteDtos {
     public record LegsResponse(List<RouteLeg> legs, boolean live) {
     }
 
+    /** 경로 한 단계 : type = WALKING·SUBWAY·BUS, name = 노선(여러 개면 "472/9401"), from·to = 첫·마지막 정류장 */
+    public record RouteStep(String type, String name, String from, String to, int minutes, int meters, Integer stops) {
+    }
+
+    /**
+     * 한 구간의 경로 후보 하나 (이동 방법 고르기). label = "지하철"·"버스+지하철"·"추천"·"최단 경로" 등.
+     * taxiFare 는 자동차 경로의 택시 예상 요금, transfers·walkMinutes·steps 는 대중교통만
+     */
+    public record RouteOption(String mode, String label, int minutes, int meters, Integer fare, Integer taxiFare,
+            Integer transfers, Integer walkMinutes, List<RouteStep> steps, List<double[]> path, boolean estimated) {
+    }
+
+    public record OptionsRequest(Point from, Point to, String mode) {
+    }
+
+    public record OptionsResponse(List<RouteOption> options, boolean live) {
+    }
+
     /** 최적화할 장소 : 좌표가 없거나 pinned 면 제자리 고정. visitTime 은 "HH:mm" (있는 장소끼리 시각 순서 유지) */
     public record Stop(Double lat, Double lng, boolean pinned, String visitTime) {
     }

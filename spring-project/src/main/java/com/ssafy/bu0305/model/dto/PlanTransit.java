@@ -42,4 +42,7 @@ public class PlanTransit {
     private Double fromLng;
     private Double toLat;
     private Double toLng;
+    /** 앞 장소 → 출발역 · 도착역 → 첫 장소 구간에서 고른 경로 (JSON, null = 자동) */
+    private String inChoice;
+    private String outChoice;
 }

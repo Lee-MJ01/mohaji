@@ -4,7 +4,7 @@
 
     <select id="selectByPlan" parameterType="int" resultType="PlanTransit">
         SELECT transit_id, plan_id, to_region_id, mode, from_key, to_key, from_id, from_name, to_id, to_name,
-               carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng
+               carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng, in_choice, out_choice
         FROM plan_transits
         WHERE plan_id = #{planId}
         ORDER BY transit_id
@@ -12,11 +12,11 @@
 
     <insert id="insertBatch">
         INSERT INTO plan_transits (plan_id, to_region_id, mode, from_key, to_key, from_id, from_name, to_id, to_name,
-                                   carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng) VALUES
+                                   carrier, vehicle_no, dep_time, arr_time, minutes, fare, from_lat, from_lng, to_lat, to_lng, in_choice, out_choice) VALUES
         <foreach collection="transits" item="t" separator=",">
             (#{planId}, #{t.toRegionId}, #{t.mode}, #{t.fromKey}, #{t.toKey}, #{t.fromId}, #{t.fromName}, #{t.toId}, #{t.toName},
              #{t.carrier}, #{t.vehicleNo}, #{t.depTime}, #{t.arrTime}, #{t.minutes}, #{t.fare},
-             #{t.fromLat}, #{t.fromLng}, #{t.toLat}, #{t.toLng})
+             #{t.fromLat}, #{t.fromLng}, #{t.toLat}, #{t.toLng}, #{t.inChoice}, #{t.outChoice})
         </foreach>
     </insert>
 

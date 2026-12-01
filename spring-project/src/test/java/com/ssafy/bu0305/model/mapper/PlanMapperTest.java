@@ -83,6 +83,7 @@ class PlanMapperTest {
         it.setPinned(true);
         it.setLegMode("CAR");
         it.setStayMinutes(45);
+        it.setLegChoice("{\"mode\":\"TRANSIT\",\"label\":\"지하철\",\"minutes\":33}");
         planItemMapper.insertBatch(plan.getPlanId(), List.of(it));
 
         List<PlanRegion> regions = regionMapper.selectByPlan(plan.getPlanId());
@@ -95,6 +96,7 @@ class PlanMapperTest {
         assertEquals(true, saved.isPinned());
         assertEquals("CAR", saved.getLegMode());
         assertEquals(45, saved.getStayMinutes());
+        assertEquals("{\"mode\":\"TRANSIT\",\"label\":\"지하철\",\"minutes\":33}", saved.getLegChoice());
         assertEquals(area.getAreaCode(), saved.getAreaCode());
 
         // 교통편 : 도착 블록에 붙고, 요금은 목록 요약 총 경비에 더해진다
@@ -107,12 +109,14 @@ class PlanMapperTest {
         t.setFare(59800);
         t.setFromLat(37.554);
         t.setFromLng(126.970);
+        t.setInChoice("{\"mode\":\"CAR\"}");
         transitMapper.insertBatch(plan.getPlanId(), List.of(t));
         var savedT = transitMapper.selectByPlan(plan.getPlanId());
         assertEquals("TRAIN", savedT.get(0).getMode());
         assertEquals(java.time.LocalDateTime.of(2026, 12, 20, 9, 0), savedT.get(0).getDepTime());
         assertEquals(59800, planMapper.selectById(plan.getPlanId()).getTotalCost());
         assertEquals(37.554, savedT.get(0).getFromLat());
+        assertEquals("{\"mode\":\"CAR\"}", savedT.get(0).getInChoice());
         assertEquals(java.time.LocalTime.of(9, 0), planMapper.selectById(plan.getPlanId()).getDayStart()); // 기본 09:00
 
         regionMapper.deleteByPlan(plan.getPlanId()); // 블록을 지우면 장소·교통편도 함께 (ON DELETE CASCADE)

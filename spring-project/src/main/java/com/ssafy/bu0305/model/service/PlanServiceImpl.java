@@ -41,6 +41,8 @@ public class PlanServiceImpl implements PlanService {
     static final int MAX_DAYS = 30;
     static final int MAX_ITEMS = 100;
     static final int MAX_REGIONS = 60;
+    /** 고른 경로 JSON 상한 (경로선 200점 + 단계 정보가 들어가도 넉넉하게) */
+    static final int MAX_CHOICE = 20000;
     private static final int MAX_SIZE = 50;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
 
@@ -226,6 +228,9 @@ public class PlanServiceImpl implements PlanService {
             if (!TravelMode.isValidOrNull(it.getLegMode())) {
                 throw ApiException.badRequest("이동 수단을 확인해 주세요.");
             }
+            if (tooLong(it.getLegChoice(), MAX_CHOICE)) {
+                throw ApiException.badRequest("고른 경로 정보가 너무 커요.");
+            }
             if (it.getStayMinutes() != null && (it.getStayMinutes() < 0 || it.getStayMinutes() > 1440)) {
                 throw ApiException.badRequest("머무는 시간은 0~1440분이에요.");
             }
@@ -356,7 +361,8 @@ public class PlanServiceImpl implements PlanService {
             }
             if (tooLong(t.getFromName(), 50) || tooLong(t.getToName(), 50) || tooLong(t.getCarrier(), 50)
                     || tooLong(t.getVehicleNo(), 30) || tooLong(t.getFromId(), 30) || tooLong(t.getToId(), 30)
-                    || tooLong(t.getFromKey(), 20) || tooLong(t.getToKey(), 20)) {
+                    || tooLong(t.getFromKey(), 20) || tooLong(t.getToKey(), 20)
+                    || tooLong(t.getInChoice(), MAX_CHOICE) || tooLong(t.getOutChoice(), MAX_CHOICE)) {
                 throw ApiException.badRequest("교통편 정보가 너무 길어요.");
             }
         }

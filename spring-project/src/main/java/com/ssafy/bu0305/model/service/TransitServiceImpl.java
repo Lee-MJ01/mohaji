@@ -91,24 +91,57 @@ public class TransitServiceImpl implements TransitService {
         if (name == null || name.isBlank() || name.length() > 50) {
             throw ApiException.badRequest("역 이름을 확인해 주세요.");
         }
+        if ("AIR".equals(mode)) { // 공항은 위치가 바뀌지 않는다 : 내장 표 (네트워크·카카오 키 없이도)
+            Located a = airport(name);
+            if (a != null) {
+                return a;
+            }
+        }
         if (!routeProps.live()) {
             return NOT_FOUND;
         }
         String query = searchQuery(mode, name);
         Point near = nearLat == null || nearLng == null ? null : new Point(nearLat, nearLng);
         String cacheKey = query + "@" + (near == null ? "" : Math.round(near.lat() * 10) + "," + Math.round(near.lng() * 10));
-        try {
-            return locateCache.get(cacheKey, () -> {
-                // 블록 주변 20km(카카오 반경 상한) 에서 먼저, 없으면 전국에서
-                KakaoRouteClient.Place p = near == null ? null : kakao.keyword(query, near, 20000, routeProps.kakaoKey());
-                if (p == null) {
-                    p = kakao.keyword(query, null, 0, routeProps.kakaoKey());
-                }
-                return p == null ? NOT_FOUND : new Located(true, p.name(), p.lat(), p.lng());
-            });
-        } catch (ExternalApiException e) {
-            return NOT_FOUND; // 좌표가 없어도 교통편은 저장된다 (역까지 가는 길만 빠짐). 실패는 캐시하지 않는다
+        // 카카오 호출이 잠깐 실패하는 일이 있어 한 번 더 시도한다 (실패는 캐시하지 않는다)
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return locateCache.get(cacheKey, () -> {
+                    // 블록 주변 20km(카카오 반경 상한) 에서 먼저, 없으면 전국에서
+                    KakaoRouteClient.Place p = near == null ? null : kakao.keyword(query, near, 20000, routeProps.kakaoKey());
+                    if (p == null) {
+                        p = kakao.keyword(query, null, 0, routeProps.kakaoKey());
+                    }
+                    return p == null ? NOT_FOUND : new Located(true, p.name(), p.lat(), p.lng());
+                });
+            } catch (ExternalApiException e) {
+                // 다음 시도, 그래도 실패하면 좌표 없이 (교통편은 저장되고 화면에서 "다시 찾기")
+            }
         }
+        return NOT_FOUND;
+    }
+
+    /**
+     * TAGO 국내 공항 15곳 좌표 (2026-12-01 카카오 키워드 검색 결과로 고정). 키 = 이름에서 "국제공항"·"공항" 을 뺀 말
+     * "김포국제공항" · "김포" · "김포공항" 모두 김포로 찾는다
+     */
+    static final Map<String, double[]> AIRPORTS = Map.ofEntries(
+            Map.entry("광주", new double[] { 35.13993, 126.81071 }), Map.entry("군산", new double[] { 35.92606, 126.61550 }),
+            Map.entry("김포", new double[] { 37.55868, 126.80278 }), Map.entry("김해", new double[] { 35.17249, 128.94679 }),
+            Map.entry("대구", new double[] { 35.89984, 128.63784 }), Map.entry("무안", new double[] { 34.99379, 126.38771 }),
+            Map.entry("사천", new double[] { 35.09225, 128.08661 }), Map.entry("양양", new double[] { 38.05877, 128.66289 }),
+            Map.entry("여수", new double[] { 34.84021, 127.61396 }), Map.entry("울산", new double[] { 35.59285, 129.35590 }),
+            Map.entry("원주", new double[] { 37.45921, 127.97712 }), Map.entry("인천", new double[] { 37.44917, 126.45092 }),
+            Map.entry("제주", new double[] { 33.50684, 126.49272 }), Map.entry("청주", new double[] { 36.72203, 127.49586 }),
+            Map.entry("포항경주", new double[] { 35.98411, 129.43404 }));
+
+    static Located airport(String name) {
+        String key = name.replace("국제공항", "").replace("공항", "").replaceAll("[(].*?[)]", "").trim();
+        double[] xy = AIRPORTS.get(key);
+        if (xy == null && "포항".equals(key)) {
+            xy = AIRPORTS.get("포항경주");
+        }
+        return xy == null ? null : new Located(true, name, xy[0], xy[1]);
     }
 
     /**

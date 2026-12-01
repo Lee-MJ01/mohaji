@@ -28,6 +28,8 @@ public class PlanItem {
     private boolean pinned;
     /** 앞 장소 → 이 장소 이동 수단, null = 블록 상속 */
     private String legMode;
+    /** 앞 장소 → 이 장소 구간에서 고른 경로 (화면이 만든 JSON, null = 자동) */
+    private String legChoice;
 
     // 조인 컬럼 (attractions + sidos + guguns)
     private String title;

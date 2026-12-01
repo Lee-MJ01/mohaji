@@ -21,6 +21,9 @@ import com.ssafy.bu0305.model.dto.RouteDtos.LegsRequest;
 import com.ssafy.bu0305.model.dto.RouteDtos.LegsResponse;
 import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeRequest;
 import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeResult;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptionsResponse;
+import com.ssafy.bu0305.model.dto.RouteDtos.RouteOption;
 import com.ssafy.bu0305.model.dto.RouteDtos.Point;
 import com.ssafy.bu0305.model.dto.RouteDtos.RouteLeg;
 import com.ssafy.bu0305.model.dto.RouteDtos.Stop;
@@ -47,6 +50,9 @@ public class RouteServiceImpl implements RouteService {
 
     private final KakaoRouteClient kakao;
     private final RouteProperties props;
+
+    /** 경로 후보 캐시 (구간·수단별 하루) */
+    private final TtlCache<String, List<RouteOption>> optionCache = new TtlCache<>(Duration.ofHours(24), 2000);
 
     /** 구간 결과 캐시 (좌표 소수 5자리 ≈ 1m + 수단, 하루) — 실패는 캐시하지 않는다 */
     private final TtlCache<String, RouteLeg> cache = new TtlCache<>(Duration.ofHours(24), 5000);
@@ -121,6 +127,42 @@ public class RouteServiceImpl implements RouteService {
         double km = km(from, to);
         List<double[]> path = List.of(new double[] { from.lat(), from.lng() }, new double[] { to.lat(), to.lng() });
         return new RouteLeg(mode, TravelEstimator.minutes(km, mode), TravelEstimator.meters(km, mode), null, path, true);
+    }
+
+    @Override
+    public OptionsResponse options(OptionsRequest req) {
+        if (req == null) {
+            throw ApiException.badRequest("구간 좌표를 확인해 주세요.");
+        }
+        LegRequest l = new LegRequest(req.from(), req.to(), req.mode());
+        check(l);
+        if (!props.live()) {
+            return new OptionsResponse(List.of(estimateOption(l)), false);
+        }
+        try {
+            List<RouteOption> list = optionCache.get(l.mode() + ":" + k(l.from()) + ">" + k(l.to()), () -> {
+                try {
+                    KAKAO_SLOTS.acquire();
+                    try {
+                        return kakao.options(l.mode(), l.from(), l.to(), props.kakaoKey());
+                    } finally {
+                        KAKAO_SLOTS.release();
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new ExternalApiException("길찾기를 중단했어요.", e);
+                }
+            });
+            return new OptionsResponse(list.isEmpty() ? List.of(estimateOption(l)) : list, true);
+        } catch (ExternalApiException e) {
+            log.warn("카카오 경로 후보 실패 → 추정값 ({}): {}", l.mode(), e.getMessage());
+            return new OptionsResponse(List.of(estimateOption(l)), true);
+        }
+    }
+
+    private static RouteOption estimateOption(LegRequest l) {
+        RouteLeg e = estimate(l.from(), l.to(), l.mode());
+        return new RouteOption(l.mode(), "추정", e.minutes(), e.meters(), null, null, null, null, List.of(), e.path(), true);
     }
 
     // ------------------------------------------------------------------ 순서 최적화

@@ -96,6 +96,29 @@ class RouteServiceImplTest {
     }
 
     @Test
+    void 경로_후보_키가_없으면_추정_하나_있으면_카카오_결과를_캐시() {
+        var none = service("").options(new com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest(CITY_HALL, GANGNAM, "TRANSIT"));
+        assertFalse(none.live());
+        assertEquals(1, none.options().size());
+        assertTrue(none.options().get(0).estimated());
+
+        var opt = new com.ssafy.bu0305.model.dto.RouteDtos.RouteOption("CAR", "추천", 25, 11000, null, 14000, null, null, List.of(), List.of(), false);
+        when(kakao.options(eq("CAR"), any(), any(), eq("k"))).thenReturn(List.of(opt));
+        RouteServiceImpl s = service("k");
+        var r = s.options(new com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest(CITY_HALL, GANGNAM, "CAR"));
+        s.options(new com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest(CITY_HALL, GANGNAM, "CAR"));
+        assertEquals("추천", r.options().get(0).label());
+        verify(kakao, times(1)).options(eq("CAR"), any(), any(), eq("k"));
+    }
+
+    @Test
+    void 경로_후보_카카오가_실패하면_추정() {
+        when(kakao.options(any(), any(), any(), any())).thenThrow(new ExternalApiException("x"));
+        var r = service("k").options(new com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest(CITY_HALL, GANGNAM, "WALK"));
+        assertTrue(r.options().get(0).estimated());
+    }
+
+    @Test
     void 좌표나_수단이_잘못되면_400() {
         RouteServiceImpl s = service("");
         assertThrows(ApiException.class, () -> s.legs(legs(new LegRequest(new Point(0, 0), GANGNAM, "CAR"))));

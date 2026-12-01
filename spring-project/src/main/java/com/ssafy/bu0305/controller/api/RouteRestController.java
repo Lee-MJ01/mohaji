@@ -11,6 +11,8 @@ import com.ssafy.bu0305.model.dto.RouteDtos.LegsRequest;
 import com.ssafy.bu0305.model.dto.RouteDtos.LegsResponse;
 import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeRequest;
 import com.ssafy.bu0305.model.dto.RouteDtos.OptimizeResult;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest;
+import com.ssafy.bu0305.model.dto.RouteDtos.OptionsResponse;
 import com.ssafy.bu0305.model.service.RouteService;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,12 @@ public class RouteRestController {
     @PostMapping("/legs")
     public LegsResponse legs(@LoginMember Member login, @RequestBody LegsRequest req) {
         return routeService.legs(req);
+    }
+
+    /** 한 구간의 경로 후보들 (구간 칩을 눌러 이동 방법 고르기) */
+    @PostMapping("/options")
+    public OptionsResponse options(@LoginMember Member login, @RequestBody OptionsRequest req) {
+        return routeService.options(req);
     }
 
     /** 블록 안 방문 순서 최적화 (추정 이동 시간 기준) */

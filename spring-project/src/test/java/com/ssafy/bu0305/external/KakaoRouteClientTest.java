@@ -76,7 +76,7 @@ class KakaoRouteClientTest {
         assertEquals(3, w.path().size());
         assertArrayEquals(new double[] { 37.5663, 126.9779 }, w.path().get(0));
         assertArrayEquals(new double[] { 37.4979, 127.0276 }, w.path().get(2));
-        assertNull(KakaoRouteClient.withEnds(null, null, null));
+        assertNull(KakaoRouteClient.withEnds((RouteLeg) null, null, null));
     }
 
     @Test
@@ -87,6 +87,48 @@ class KakaoRouteClientTest {
         assertEquals("서울역", p.name());
         assertEquals(37.55406888733184, p.lat());
         assertNull(KakaoRouteClient.parseKeyword(read("{ \"documents\": [] }")));
+    }
+
+    @Test
+    void 대중교통_후보는_단계_환승_걷는_시간까지_시간순으로() {
+        List<com.ssafy.bu0305.model.dto.RouteDtos.RouteOption> list = KakaoRouteClient.parseTransitOptions(read("""
+                { "status": "OK", "routes": [
+                  { "properties": { "type": "BUS", "totalDistance": 5013, "totalTime": 2160, "transfers": 0, "fare": { "value": 1500 } },
+                    "steps": [
+                      { "properties": { "type": "WALKING", "distance": 300, "time": 360 }, "path": { "points": [ [127.11, 37.39] ] } },
+                      { "properties": { "type": "BUS", "distance": 4500, "time": 1500, "stops": [ { "name": "경복궁" }, { "name": "중간" }, { "name": "광장시장" } ],
+                        "vehicles": [ { "name": "7212", "type": "간선" }, { "name": "7212", "type": "간선" }, { "name": "1020", "type": "지선" } ] },
+                        "path": { "points": [ [127.12, 37.40] ] } } ] },
+                  { "properties": { "type": "SUBWAY", "totalDistance": 6000, "totalTime": 1980, "transfers": 1, "fare": { "min": 1550, "max": 1650 } },
+                    "steps": [ { "properties": { "type": "SUBWAY", "distance": 6000, "time": 1980, "stops": [ { "name": "경복궁" }, { "name": "종로5가" } ],
+                      "vehicles": [ { "name": "3호선" } ] } } ] } ] }
+                """));
+        assertEquals(2, list.size());
+        assertEquals("지하철", list.get(0).label());          // 33분이 먼저
+        assertEquals(33, list.get(0).minutes());
+        assertEquals(1650, list.get(0).fare());
+        assertEquals(1, list.get(0).transfers());
+        var bus = list.get(1);
+        assertEquals("버스", bus.label());
+        assertEquals(6, bus.walkMinutes());
+        assertEquals("WALKING", bus.steps().get(0).type());
+        var ride = bus.steps().get(1);
+        assertEquals("7212/1020", ride.name());                // 같은 노선은 한 번만
+        assertEquals("경복궁", ride.from());
+        assertEquals("광장시장", ride.to());
+        assertEquals(2, ride.stops());
+    }
+
+    @Test
+    void 자동차_후보는_택시_요금까지() {
+        var o = KakaoRouteClient.parseCarOption(read("""
+                { "routes": [ { "result_code": 0, "summary": { "fare": { "taxi": 14200, "toll": 0 }, "distance": 11831, "duration": 2700 },
+                  "sections": [ { "roads": [ { "vertexes": [127.0, 37.5, 127.1, 37.6] } ] } ] } ] }
+                """), "추천");
+        assertEquals("추천", o.label());
+        assertEquals(45, o.minutes());
+        assertEquals(14200, o.taxiFare());
+        assertNull(o.fare());
     }
 
     @Test

@@ -15,6 +15,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.ssafy.bu0305.exception.ExternalApiException;
 import com.ssafy.bu0305.model.dto.RouteDtos.Point;
 import com.ssafy.bu0305.model.dto.RouteDtos.RouteLeg;
+import com.ssafy.bu0305.model.dto.RouteDtos.RouteOption;
+import com.ssafy.bu0305.model.dto.RouteDtos.RouteStep;
 
 import lombok.RequiredArgsConstructor;
 
@@ -87,6 +89,116 @@ public class KakaoRouteClient {
         path.addAll(r.path());
         path.add(new double[] { to.lat(), to.lng() });
         return new RouteLeg(r.mode(), r.minutes(), r.meters(), r.fare(), path, r.estimated());
+    }
+
+    /** 대중교통 후보 상한 (카카오는 15개까지 준다) */
+    static final int MAX_TRANSIT_OPTIONS = 10;
+    private static final String[][] CAR_PRIORITIES = { { "RECOMMEND", "추천" }, { "TIME", "최단 시간" }, { "DISTANCE", "최단 거리" } };
+    private static final String[][] WALK_MODES = { { "BROAD_FIRST", "넓은 길 우선" }, { "SHORTEST", "최단 경로" }, { "ACCESSIBLE", "편안한 길" } };
+
+    /**
+     * 한 구간의 경로 후보들 (이동 방법 고르기). 대중교통은 한 번 호출로 받은 경로 전부(시간순 10개까지),
+     * 자동차는 추천·최단 시간·최단 거리, 도보는 넓은 길·최단·편안한 길 (같은 결과는 하나로)
+     */
+    public List<RouteOption> options(String mode, Point from, Point to, String key) {
+        List<RouteOption> out = new ArrayList<>();
+        switch (mode) {
+            case "CAR" -> {
+                for (String[] p : CAR_PRIORITIES) {
+                    RouteOption o = parseCarOption(get(UriComponentsBuilder.fromUriString(CAR_URL)
+                            .queryParam("origin", xy(from)).queryParam("destination", xy(to))
+                            .queryParam("priority", p[0]).build().toUri(), key), p[1]);
+                    addDistinct(out, o, from, to);
+                }
+            }
+            case "WALK" -> {
+                for (String[] w : WALK_MODES) {
+                    URI uri = UriComponentsBuilder.fromUri(kakaoMap(WALK_URL, from, to)).queryParam("route_mode", w[0]).build().toUri();
+                    addDistinct(out, parseWalkOption(get(uri, key), w[1]), from, to);
+                }
+            }
+            default -> parseTransitOptions(get(kakaoMap(TRANSIT_URL, from, to), key))
+                    .forEach(o -> out.add(withEnds(o, from, to)));
+        }
+        return out;
+    }
+
+    /** 시간·거리가 같은 후보는 하나만 (추천과 최단 시간이 같은 경로인 경우가 많다) */
+    private static void addDistinct(List<RouteOption> out, RouteOption o, Point from, Point to) {
+        if (o != null && out.stream().noneMatch(x -> x.minutes() == o.minutes() && x.meters() == o.meters())) {
+            out.add(withEnds(o, from, to));
+        }
+    }
+
+    static RouteOption withEnds(RouteOption o, Point from, Point to) {
+        if (o.path().isEmpty()) {
+            return o;
+        }
+        List<double[]> path = new ArrayList<>(o.path().size() + 2);
+        path.add(new double[] { from.lat(), from.lng() });
+        path.addAll(o.path());
+        path.add(new double[] { to.lat(), to.lng() });
+        return new RouteOption(o.mode(), o.label(), o.minutes(), o.meters(), o.fare(), o.taxiFare(), o.transfers(),
+                o.walkMinutes(), o.steps(), path, o.estimated());
+    }
+
+    /** 대중교통 경로 전부 : 걷기·지하철·버스 단계, 환승, 걷는 시간 (시간순 10개까지) */
+    static List<RouteOption> parseTransitOptions(Map<String, Object> res) {
+        if (res == null || !"OK".equals(res.get("status"))) {
+            return List.of();
+        }
+        List<RouteOption> out = new ArrayList<>();
+        for (Object r : list(res, "routes")) {
+            Map<?, ?> route = map(r);
+            Map<?, ?> p = map(route.get("properties"));
+            List<RouteStep> steps = new ArrayList<>();
+            List<double[]> path = new ArrayList<>();
+            int walkSec = 0;
+            for (Object s : list(route, "steps")) {
+                Map<?, ?> sp = map(map(s).get("properties"));
+                String type = String.valueOf(sp.get("type"));
+                List<?> stops = list(sp, "stops");
+                List<String> names = new ArrayList<>();
+                for (Object v : list(sp, "vehicles")) {
+                    Object n = map(v).get("name");
+                    if (n != null && !names.contains(String.valueOf(n))) {
+                        names.add(String.valueOf(n));
+                    }
+                }
+                if ("WALKING".equals(type)) {
+                    walkSec += toInt(sp.get("time"));
+                }
+                steps.add(new RouteStep(type, names.isEmpty() ? null : String.join("/", names),
+                        stops.isEmpty() ? null : String.valueOf(map(stops.get(0)).get("name")),
+                        stops.isEmpty() ? null : String.valueOf(map(stops.get(stops.size() - 1)).get("name")),
+                        minutes(sp.get("time")), toInt(sp.get("distance")), stops.isEmpty() ? null : stops.size() - 1));
+                addPoints(path, map(map(s).get("path")));
+            }
+            String label = switch (String.valueOf(p.get("type"))) {
+                case "SUBWAY" -> "지하철";
+                case "BUS" -> "버스";
+                default -> "버스+지하철";
+            };
+            out.add(new RouteOption("TRANSIT", label, minutes(p.get("totalTime")), toInt(p.get("totalDistance")),
+                    fare(map(p.get("fare"))), null, toInt(p.get("transfers")), (int) Math.round(walkSec / 60.0), steps, thin(path), false));
+        }
+        out.sort(java.util.Comparator.comparingInt(RouteOption::minutes));
+        return out.size() > MAX_TRANSIT_OPTIONS ? new ArrayList<>(out.subList(0, MAX_TRANSIT_OPTIONS)) : out;
+    }
+
+    static RouteOption parseCarOption(Map<String, Object> res, String label) {
+        RouteLeg r = parseCar(res);
+        if (r == null) {
+            return null;
+        }
+        Map<?, ?> route = first(list(res, "routes"));
+        int taxi = toInt(map(map(route.get("summary")).get("fare")).get("taxi"));
+        return new RouteOption("CAR", label, r.minutes(), r.meters(), r.fare(), taxi > 0 ? taxi : null, null, null, List.of(), r.path(), false);
+    }
+
+    static RouteOption parseWalkOption(Map<String, Object> res, String label) {
+        RouteLeg r = parseWalk(res);
+        return r == null ? null : new RouteOption("WALK", label, r.minutes(), r.meters(), null, null, null, r.minutes(), List.of(), r.path(), false);
     }
 
     private RouteLeg routeRaw(String mode, Point from, Point to, String key) {
