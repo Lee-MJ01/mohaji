@@ -32,6 +32,7 @@ async function logout() {
       <nav class="menu" aria-label="주 메뉴">
         <RouterLink to="/attractions" :class="{ active: active('attractions') }">관광지</RouterLink>
         <RouterLink to="/plans" :class="{ active: active('plans') }">여행 계획</RouterLink>
+        <RouterLink v-if="auth.isLoggedIn" to="/rooms" :class="{ active: active('rooms') }">여행방</RouterLink>
         <RouterLink to="/hotplaces" :class="{ active: active('hotplaces') }">핫플레이스</RouterLink>
         <div class="dd" :class="{ active: active('community') }">
           <button type="button" aria-haspopup="true">커뮤니티 ▾</button>
@@ -62,6 +63,7 @@ async function logout() {
       <nav aria-label="모바일 메뉴">
         <RouterLink to="/attractions">관광지</RouterLink>
         <RouterLink to="/plans">여행 계획</RouterLink>
+        <RouterLink v-if="auth.isLoggedIn" to="/rooms">여행방</RouterLink>
         <RouterLink to="/hotplaces">핫플레이스</RouterLink>
         <RouterLink to="/notices">공지사항</RouterLink>
         <RouterLink to="/boards">자유게시판</RouterLink>

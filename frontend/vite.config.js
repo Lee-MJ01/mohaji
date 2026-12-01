@@ -32,6 +32,7 @@ export default defineConfig({
       '/api': 'http://localhost:8080',
       '/uploads': 'http://localhost:8080',
       '/sample': 'http://localhost:8080',
+      '/ws': { target: 'ws://localhost:8080', ws: true },
     },
   },
   build: {

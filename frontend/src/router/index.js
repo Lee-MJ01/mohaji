@@ -15,6 +15,10 @@ export const routes = [
   { path: '/plans/new', name: 'plan-new', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '새 여행 계획', nav: 'plans', requiresAuth: true } },
   { path: '/plans/:id(\\d+)', name: 'plan-view', component: () => import('@/views/plan/PlanView.vue'), meta: { title: '여행 계획', nav: 'plans' } },
   { path: '/plans/:id(\\d+)/edit', name: 'plan-edit', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '여행 계획 수정', nav: 'plans', requiresAuth: true } },
+  // 여행방 (7단계) — /rooms/join/:token 이 /rooms/:id 보다 먼저
+  { path: '/rooms', name: 'rooms', component: () => import('@/views/room/RoomListView.vue'), meta: { title: '여행방', nav: 'rooms', requiresAuth: true } },
+  { path: '/rooms/join/:token', name: 'room-join', component: () => import('@/views/room/RoomJoinView.vue'), meta: { title: '여행방 들어가기', nav: 'rooms', requiresAuth: true } },
+  { path: '/rooms/:id', name: 'room', component: () => import('@/views/room/RoomView.vue'), meta: { title: '여행방', nav: 'rooms', requiresAuth: true } },
   // 핫플레이스 (F105)
   { path: '/hotplaces', name: 'hotplaces', component: () => import('@/views/hotplace/HotplaceListView.vue'), meta: { title: '핫플레이스', nav: 'hotplaces' } },
   { path: '/hotplaces/new', name: 'hotplace-new', component: () => import('@/views/hotplace/HotplaceFormView.vue'), meta: { title: '핫플 붙이기', nav: 'hotplaces', requiresAuth: true } },

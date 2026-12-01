@@ -1,0 +1,182 @@
+<script setup>
+/*
+ * 방 화면: 머리글 + 탭(한눈에·날짜·찜·계획안·할 일) + 대화.
+ * 서버가 보내는 변화는 스토어가 조각만 바꾸고, 남이 바꾼 것은 잠깐 강조해서 알려 준다.
+ * 모바일(768px 미만)에서는 대화가 아래에서 올라오는 창이 된다.
+ */
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useRoomStore } from '@/stores/room';
+import { useToastStore } from '@/stores/toast';
+import { useRoomSocket } from '@/composables/useRoomSocket';
+import { useAuthStore } from '@/stores/auth';
+import { decideAfterReloadFailure, flashOf } from '@/utils/room';
+import EmptyBox from '@/components/common/EmptyBox.vue';
+import RoomHeader from '@/components/room/RoomHeader.vue';
+import RoomChat from '@/components/room/RoomChat.vue';
+import RoomOverview from '@/components/room/RoomOverview.vue';
+import DatePoll from '@/components/room/DatePoll.vue';
+import WishBoard from '@/components/room/WishBoard.vue';
+import TaskList from '@/components/room/TaskList.vue';
+
+const route = useRoute();
+const router = useRouter();
+const room = useRoomStore();
+const toast = useToastStore();
+const auth = useAuthStore();
+const roomId = route.params.id;
+
+const loadError = ref('');
+const loading = ref(true);
+let leaving = false;
+
+// 더 이상 이 방을 볼 수 없을 때(내보내짐·방 삭제·들어갈 수 없음) 안내하고 목록으로
+function leaveRoom(message, type = 'err') {
+  if (leaving) return;
+  leaving = true;
+  socket.stop();
+  if (message) toast.show(message, type);
+  router.replace('/rooms');
+}
+
+// 로그인이 끝났을 때 : 연결을 멈추고 로그인 상태를 비운 뒤 로그인 화면으로 (한 번만)
+function sessionExpired() {
+  if (leaving) return;
+  leaving = true;
+  socket.stop();
+  auth.user = null;
+  toast.show('로그인이 끝났어요. 다시 로그인해 주세요.', 'err');
+  router.replace({ name: 'login', query: { redirect: route.fullPath } });
+}
+
+async function reload() {
+  try {
+    await room.load(roomId);
+    loadError.value = '';
+  } catch (e) {
+    const next = decideAfterReloadFailure(e.status);
+    if (next === 'kicked') leaveRoom('이 방에 들어갈 수 없어요.');
+    else if (next === 'login') sessionExpired();
+    else if (!room.snapshot) loadError.value = e.message;
+  } finally {
+    loading.value = false;
+  }
+}
+
+// ---------- 남이 바꾼 내용 잠깐 알리기 ----------
+const flashes = reactive({});
+const timers = {};
+provide('roomFlash', { flashes });
+function flash(f) {
+  clearTimeout(timers[f.key]);
+  flashes[f.key] = f.text;
+  timers[f.key] = setTimeout(() => { delete flashes[f.key]; }, 3500);
+}
+onBeforeUnmount(() => Object.values(timers).forEach(clearTimeout));
+
+room.$reset();
+const socket = useRoomSocket(roomId, {
+  onEvent: (e) => {
+    room.applyEvent(e);
+    const f = flashOf(e, room.myId);
+    if (f) flash(f);
+  },
+  onReconnect: reload, // 연결될 때마다 방 상태를 새로 받아 놓친 변화를 메운다
+  onDenied: () => leaveRoom('이 방에 들어갈 수 없어요.'),
+  onConnectFailed: reload, // 연결이 계속 안 붙으면 방 정보를 다시 받아 보고, 401 이면 로그인으로
+});
+onMounted(reload);
+
+watch(() => room.kicked, (v) => { if (v) leaveRoom('이 방에서 나가게 되었어요.'); });
+watch(() => room.deleted, (v) => { if (v) leaveRoom('방이 없어졌어요.'); });
+
+const offline = computed(() => socket.status.value === 'offline' || socket.status.value === 'connecting');
+
+// ---------- 탭 ----------
+const TABS = [
+  { id: 'overview', label: '한눈에' },
+  { id: 'dates', label: '날짜' },
+  { id: 'wishes', label: '찜' },
+  { id: 'plans', label: '계획안' },
+  { id: 'tasks', label: '할 일' },
+];
+const tab = ref('overview');
+
+// ---------- 대화 (모바일은 아래 창) ----------
+const chatOpen = ref(false);
+const unread = ref(0);
+const lastMessageId = computed(() => room.snapshot?.messages?.at(-1)?.messageId);
+watch(lastMessageId, (id, old) => {
+  const last = room.snapshot?.messages?.at(-1);
+  if (old != null && id > old && !chatOpen.value && last?.userId !== room.myId) unread.value += 1;
+});
+watch(chatOpen, (v) => { if (v) unread.value = 0; });
+</script>
+
+<template>
+  <main class="wrap room-page">
+    <div v-if="loading && !loadError" class="sk-card skeleton" style="height:160px"></div>
+    <EmptyBox v-else-if="loadError || !room.snapshot" em="🚫" title="방을 열 수 없어요" :desc="loadError">
+      <RouterLink class="btn" to="/rooms">내 여행방 보기</RouterLink>
+    </EmptyBox>
+    <template v-else>
+      <RoomHeader :offline="offline" @gone="leaveRoom('', 'ok')" />
+
+      <div class="layout">
+        <section class="main">
+          <div class="tabs" role="tablist">
+            <button
+              v-for="t in TABS" :key="t.id" type="button" role="tab" :class="{ on: tab === t.id }"
+              :aria-selected="tab === t.id" @click="tab = t.id"
+            >{{ t.label }}</button>
+          </div>
+
+          <RoomOverview v-if="tab === 'overview'" @goto="tab = $event" />
+          <DatePoll v-else-if="tab === 'dates'" />
+          <WishBoard v-else-if="tab === 'wishes'" />
+          <div v-else-if="tab === 'plans'" class="soon">
+            <b>계획안은 곧 열려요</b>
+            <p class="muted">날짜와 찜이 모이면, 여기서 계획안을 함께 보고 투표할 수 있게 될 거예요.</p>
+          </div>
+          <TaskList v-else-if="tab === 'tasks'" />
+        </section>
+
+        <aside class="chat-col" :class="{ open: chatOpen }">
+          <RoomChat :sheet="chatOpen" @close="chatOpen = false" />
+        </aside>
+      </div>
+
+      <button class="chat-fab btn btn-coral" type="button" :aria-expanded="chatOpen" @click="chatOpen = true">
+        💬 대화<span v-if="unread" class="badge">{{ unread > 9 ? '9+' : unread }}</span>
+      </button>
+      <div v-if="chatOpen" class="chat-back" @click="chatOpen = false"></div>
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.room-page { padding-bottom: 60px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.tabs { margin-top: 12px; }
+.soon { background: var(--cream); border: 2px dashed var(--ink); border-radius: var(--r-lg); padding: 28px 20px; text-align: center; display: grid; gap: 6px; }
+.chat-col { position: sticky; top: calc(var(--header-h, 72px) + 24px); height: calc(100vh - var(--header-h, 72px) - 56px); min-height: 360px; }
+.chat-fab, .chat-back { display: none; }
+
+@media (max-width: 767px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .chat-col { display: none; position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: 78vh; min-height: 0; z-index: calc(var(--z-modal, 100) + 1); }
+  .chat-col.open { display: block; animation: sheetUp .25s ease-out; }
+  .chat-back { display: block; position: fixed; inset: 0; z-index: var(--z-modal, 100); background: rgba(43, 33, 24, .45); }
+  .chat-fab { display: inline-flex; position: fixed; right: 16px; bottom: 16px; z-index: 30; box-shadow: var(--sh-sm); }
+  .chat-fab .badge { margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--white); color: var(--coral); font-size: 12px; line-height: 20px; }
+}
+@keyframes sheetUp { from { transform: translateY(100%); } }
+</style>
+
+<style>
+/* 방 화면 공통: 남이 바꾼 칸을 잠깐 강조하고 "○○님이 …" 표시를 붙인다 */
+.rm-flash { animation: rmFlash 1s ease-out; }
+.rm-who { display: inline-block; font-size: 12px; font-weight: 700; color: var(--coral); background: var(--coral-s); border-radius: 999px; padding: 0 9px; }
+@keyframes rmFlash { 0%, 40% { background-color: var(--mustard); box-shadow: 0 0 0 4px var(--mustard); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .rm-flash { animation: none; outline: 3px solid var(--mustard); } }
+</style>
