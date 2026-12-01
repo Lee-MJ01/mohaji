@@ -13,7 +13,9 @@
 | 6 | `06_qna.sql` | QnA 질문·답변 테이블 + 샘플 질문 3건 |
 | 7 | `07_view_count.sql` | 조회수 : `view_logs` 테이블 + `hit`·`engaged_hit` 컬럼 |
 | 8 | `08_admin.sql` | **관리자 분리(3단계)** : 관리 기록 테이블 `admin_logs` |
-| 9 | `09_ai_chat.sql` | **AI 도우미 2.0(6단계)** : 대화·메시지·일정 초안 테이블 `ai_conversations`·`ai_messages`·`ai_itinerary_drafts` (총 10개 스크립트 `00`~`09`) |
+| 9 | `09_ai_chat.sql` | **AI 도우미 2.0(6단계)** : 대화·메시지·일정 초안 테이블 `ai_conversations`·`ai_messages`·`ai_itinerary_drafts` |
+| 10~12 | `10_plan_regions.sql` · `11_plan_transits.sql` · `12_leg_choice.sql` | **길 최적화** : 지역 블록·교통편·일정·고른 경로 (아래 해당 절) |
+| 13 | `13_trip_room.sql` | **여행방(7단계)** : 방·멤버·대화·가능한 날·찜·할 일 테이블 7개 (총 14개 스크립트 `00`~`13`) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -42,6 +44,12 @@ members 1 ── N plans 1 ── N plan_regions 1 ── N plan_items N ── 
 members 1 ── N hotplaces 1 ── N hotplace_likes N ── 1 members
 contenttypes 1 ── N hotplaces
 news (독립, sido_code 로 느슨하게 연결)
+
+members 1 ── N trip_rooms (방장, RESTRICT)
+members N ── N trip_rooms (trip_room_members)
+trip_rooms 1 ── N room_messages · room_available_dates · room_tasks
+trip_rooms 1 ── N room_wishes N ── 1 attractions
+room_wishes 1 ── N room_wish_likes N ── 1 members
 ```
 
 ## 테이블
@@ -124,6 +132,35 @@ news (독립, sido_code 로 느슨하게 연결)
 - 로그인 회원의 대화만 저장한다. 비로그인 대화·초안은 HttpSession 에만 있고, 로그인하면 회원 대화로 옮겨 저장된다.
 - 회원이 탈퇴하면 대화 → 메시지·초안이 CASCADE 로 함께 지워진다. `ai_messages.draft_id` 는 FK 를 걸지 않는다.
 - `09_ai_chat.sql` 은 `CREATE TABLE IF NOT EXISTS` 라 다시 실행해도 안전하다 (00 ~ 08 다음에 실행).
+
+### 여행방 (13_trip_room.sql, 7단계)
+
+실행 : `mysql -ussafy -p --default-character-set=utf8mb4 --init-command="SET SESSION restrict_fk_on_non_standard_key=OFF" ssafy_trip < 13_trip_room.sql` (12 다음에 한 번만. `CREATE TABLE IF NOT EXISTS` 라 다시 실행해도 안전하다)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| trip_rooms | room_id CHAR(36) PK(UUID), owner_id, title(40), invite_token(64), status ENUM(PLANNING/CONFIRMED), date_window_start·end, trip_start·end, budget_per_person INT NULL, confirmed_proposal_id INT NULL, created_at, updated_at, activity_at DATETIME(3) | UNIQUE(invite_token), INDEX(owner_id), FK `owner_id` → `members` **RESTRICT** | 여행방. 날짜 후보 기간·정한 여행 날짜·1인 예산(NULL = 미정). `confirmed_proposal_id` 는 8단계(계획안·확정)용 빈 열이라 아직 FK 없음. `invite_token` 은 로그·문서에 남기지 않는다 |
+| trip_room_members | (room_id, user_id) PK, role ENUM(OWNER/EDITOR), joined_at DATETIME(3), last_seen_at DATETIME(3) NULL | INDEX(user_id), FK `room_id` → trip_rooms CASCADE, FK `user_id` → members CASCADE | 방 멤버 (방장 포함, 최대 20명은 서비스가 검사) |
+| room_messages | message_id BIGINT PK AI, room_id, user_id NULL, kind ENUM(USER/SYSTEM), content(500), created_at | INDEX(room_id, message_id), FK room CASCADE, FK `user_id` → members SET NULL | 대화. 시스템 메시지("~님이 들어왔어요" 등)는 `user_id` NULL |
+| room_available_dates | (room_id, user_id, day) PK | FK room CASCADE, FK user CASCADE | 멤버별 갈 수 있는 날 |
+| room_wishes | wish_id PK AI, room_id, attraction_no, added_by NULL, memo(100) NULL, created_at | UNIQUE(room_id, attraction_no), FK room CASCADE, FK `attraction_no` → attractions CASCADE, FK `added_by` → members SET NULL | 방 찜 (같은 장소 중복 불가) |
+| room_wish_likes | (wish_id, user_id) PK | FK wish CASCADE, FK user CASCADE | 찜 👍 |
+| room_tasks | task_id PK AI, room_id, title(60), assignee_id NULL, done TINYINT(1), created_by NULL, created_at, updated_at | INDEX(room_id), FK room CASCADE, FK `assignee_id`·`created_by` → members SET NULL | 할 일 |
+
+**외래 키 동작**
+
+| 참조 | 동작 | 이유 |
+|---|---|---|
+| 방 삭제 → 멤버·대화·가능한 날·찜(→ 👍)·할 일 | CASCADE | 방에 딸린 데이터는 방과 함께 지운다 |
+| 회원 탈퇴 → `trip_room_members`·`room_available_dates`·`room_wish_likes` | CASCADE | 그 사람의 참여 기록은 함께 지운다 |
+| 회원 탈퇴 → `room_messages.user_id`·`room_wishes.added_by`·`room_tasks.assignee_id`·`created_by` | SET NULL | 대화·찜·할 일은 방의 기록이라 남기고, 화면에는 "탈퇴한 회원" 으로 보인다 |
+| 회원 탈퇴 → `trip_rooms.owner_id` | **RESTRICT** | 방장이 사라진 방을 막기 위해, 탈퇴 전에 서비스가 먼저 방장을 넘기거나 방을 지우게 강제한다 |
+| 관광지 삭제 → `room_wishes` | CASCADE | 없는 관광지를 가리키는 찜을 남기지 않는다 |
+
+- **방장 탈퇴** : `MemberServiceImpl.withdraw` 가 회원 삭제 **전에** `RoomServiceImpl.handleWithdraw` 를 같은 트랜잭션으로 부른다. 방장이면 가장 먼저 들어온 다른 멤버(`joined_at` 순)에게 방장을 넘기고, 혼자 있던 방이면 방을 삭제한다. 그 뒤 모든 방에서 멤버로 빠진다(가능한 날·👍 삭제, 할 일 담당자 비움). 그래서 RESTRICT 에 걸리는 일은 서비스 오류가 있을 때뿐이다.
+- 멤버가 방을 나가거나 내보내져도 그 사람이 남긴 대화·찜·할 일은 그대로 두고, 가능한 날·👍 만 지우고 담당 중이던 할 일은 담당자를 비운다.
+- **`DATETIME(3)`(밀리초)** : `activity_at` · `last_seen_at` 은 "새 소식" 표시를 위한 비교(`activity_at > last_seen_at`)가 같은 초 안에서도 맞아야 하고, `joined_at` 은 같은 초에 들어온 두 사람 중 **먼저 들어온 사람**을 가려 방장 승계 순서를 정해야 해서 밀리초까지 저장한다. 나머지 `created_at`·`updated_at` 은 기존 스크립트처럼 `DATETIME`.
+- 인원 20명 · 방장인 방 20개 · 찜·할 일 100개 같은 상한은 DB 제약이 아니라 서비스가 방 행을 `SELECT ... FOR UPDATE` 로 잠그고 센다 (동시에 21번째가 들어와도 초과 불가).
 
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 

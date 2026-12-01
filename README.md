@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 13개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 14개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -82,6 +82,7 @@ cd enjoytrip
 | 11 | `10_plan_regions.sql` | ssafy | **지역 블록** : `plan_regions` + 계획 기본 이동 수단·장소 고정·구간 수단 컬럼 |
 | 12 | `11_plan_transits.sql` | ssafy | **교통편·일정** : 지역 블록 사이 열차·버스·항공·자동차 (`plan_transits`, 역 좌표) + 하루 시작 시각·장소별 머무는 시간 |
 | 13 | `12_leg_choice.sql` | ssafy | **이동 방법 고르기** : 구간마다 고른 경로(대중교통 노선·자동차·도보) 저장 |
+| 14 | `13_trip_room.sql` | ssafy | **여행방** : 방·멤버·대화·가능한 날·찜·할 일 테이블 7개 (`trip_rooms` 외). 외래 키 오류가 나면 `--init-command="SET SESSION restrict_fk_on_non_standard_key=OFF"` 를 붙여 실행 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -91,7 +92,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -189,6 +190,7 @@ http://localhost:8080 에 접속합니다.
 | F116 | 기타 | AI 여행 도우미 (12회차) | 관광지·날씨·충전소·뉴스·내 정보를 Tool 로 조회해 자료로만 답변, 3가지 실행 모드 → [8.4](#84-ai-여행-도우미-12회차) | 추가 | ✅ |
 | F117 | 공통 | SPA 내비게이션 (11회차) | 새로고침 없는 화면 이동, 뒤로가기·주소 공유, 로그인·관리자 화면 가드, 로그인 후 원래 화면 복귀 | 필수 | ✅ |
 | F118 | 커뮤니티 | 조회수 (2단계) | 유튜브식 2단계 집계 : 공개 조회수(30분 중복 제거·봇 제외) + 10초 이상 읽은 참여 조회수, 게시판·공지·QnA·핫플·공개 계획, 많이 본 순 정렬 → [8.3](#83-조회수--유튜브식-2단계-집계) | 추가 | ✅ |
+| F119 | 커뮤니티 | 여행방 1부 (7단계) | 링크로 친구를 초대하는 방(최대 20명) : **실시간 대화**, 날짜 맞추기(가능한 날 겹침), 장소 찜·👍, 할 일, 1인 예산, 방장·편집자 권한, 접속 중 표시 → [`API.md`](spring-project/docs/API.md#여행방-f119-7단계) | 추가 | ✅ |
 | 관리자 | Usecase | 관광지 등록 | 관리자만 관광지 등록·수정·삭제(계획에 담긴 곳은 삭제 불가), 사진 URL 또는 업로드, 지도 클릭 좌표, 통계 대시보드 | – | ✅ |
 
 12회차 Spring AI 요구사항(F1201~F1209)은 [8.4](#84-ai-여행-도우미-12회차) 에 따로 정리했습니다.
@@ -432,6 +434,7 @@ classDiagram
 | 뉴스 | `GET /api/news`, `POST /api/admin/news/crawl` 🔐 |
 | 회원 | `POST /api/members`, `/exists`, `/me` 🔒 (`GET/PUT/DELETE`, `/me/stats`), `/find-id`, `/find-pw`, `/api/auth/login·logout·me` |
 | 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]`, `POST /api/admin/attractions/image` 🔐 |
+| 여행방 | `GET/POST /api/rooms` 🔒, `GET/PATCH/DELETE /api/rooms/{id}` 🔒, `GET/POST /api/rooms/join/{token}` 🔒, `/api/rooms/{id}/messages·date-window·my-dates·trip-dates·budget·wishes·tasks` 🔒 · 실시간 `/ws` (STOMP) |
 | **AI** | `POST /api/ai/chat/stream` (SSE), `GET /api/ai/conversations[/{id}]` 🔒, `DELETE /api/ai/conversations/{id}` 🔒, `GET /api/ai/drafts/{id}` · 관리·시연용 `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
 | 조회수 | 상세 API 가 자동으로 셈, `POST /api/views/{boards\|notices\|qna\|hotplaces\|plans}/{id}/engaged` (10초 이상 읽음), 목록 `sort=views` |
 
@@ -472,7 +475,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `09`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `13`).
 
 ---
 
@@ -560,7 +563,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice 13_trip_room; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -
@@ -577,7 +580,7 @@ cd frontend
 npm run dev
 ```
 
-Vite 가 `/api` · `/uploads` · `/sample` 요청을 8080 으로 넘겨 줍니다. 서버가 읽는 빌드 폴더는 `application.properties` 의 `spring.web.resources.static-locations` (`classpath:/static/` + `file:${FRONTEND_DIST:../frontend/dist/}`) 이며, 작업 폴더가 `spring-project/` 가 아닌 곳에서 서버를 띄우면 `FRONTEND_DIST` 로 경로를 지정합니다.
+Vite 가 `/api` · `/uploads` · `/sample` 요청과 여행방 실시간 연결 `/ws`(WebSocket) 를 8080 으로 넘겨 줍니다. 서버가 읽는 빌드 폴더는 `application.properties` 의 `spring.web.resources.static-locations` (`classpath:/static/` + `file:${FRONTEND_DIST:../frontend/dist/}`) 이며, 작업 폴더가 `spring-project/` 가 아닌 곳에서 서버를 띄우면 `FRONTEND_DIST` 로 경로를 지정합니다.
 
 ### 9.3 환경변수 (모두 선택)
 
@@ -620,8 +623,8 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 
 | 구분 | 결과 (2026-11-27) | 범위 |
 |---|---|---|
-| 백엔드 | **186개 통과** (3단계 관리자 분리 반영) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
-| 프론트 | 테스트 파일 6개 (Node 22.19 이상에서 `npm test`) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인), **관리자 라우터 가드·로그인 저장소**, 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
+| 백엔드 | **466개 통과** (3단계 관리자 분리 반영) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
+| 프론트 | **105개 통과** · 테스트 파일 16개 (Node 22.19 이상에서 `npm test`) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인), **관리자 라우터 가드·로그인 저장소**, 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
 
 ### 9.5 테스트 계정
 
@@ -638,10 +641,11 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 | 서버 시작 시 `Communications link failure` / `Connection refused` | MySQL 이 꺼져 있음 | MySQL 서비스 시작 (Windows : 서비스 `MySQL80`) 후 다시 실행 |
 | `Access denied for user 'ssafy'@'localhost'` | DB 계정 없음·비밀번호 다름 | `00_create_user.sql` 을 root 로 실행하거나, 내 계정으로 `$env:DB_USERNAME`·`$env:DB_PASSWORD` 지정 |
 | `Unknown database 'ssafy_trip'` | `01_schema.sql` 미실행 | [0.3](#03-db-만들기) 순서대로 실행 |
-| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`12` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
+| 화면에 오류 토스트, 로그에 `Table 'ssafy_trip.xxx' doesn't exist` | `03`~`13` 중 빠진 스크립트 | 빠진 스크립트 실행 (QnA 만 안 되면 `06_qna.sql`) |
 | 로그에 `Unknown column 'engaged_hit'` / `view_logs doesn't exist` | 예전 DB 에 `07_view_count.sql` 미실행 | `07_view_count.sql` 한 번 실행 (두 번 실행하면 `Duplicate column` 오류 — 이미 적용된 것) |
 | 관리자 로그인 실패 | `04_features.sql` 미실행, 또는 사용자 로그인 화면(`/members/login`)에서 시도 | `04` 실행 후 `/admin/login` 으로 로그인 (관리자 계정은 사용자 사이트에서 로그인되지 않는다) |
 | 관리 기록·대시보드 오류, `admin_logs doesn't exist` | 예전 DB 에 `08_admin.sql` 미실행 | `08_admin.sql` 한 번 실행 |
+| 여행방 화면 오류, `trip_rooms doesn't exist` | 예전 DB 에 `13_trip_room.sql` 미실행 | `13_trip_room.sql` 한 번 실행 |
 | 로그에 `Unknown column 'leg_choice'` | 예전 DB 에 `12_leg_choice.sql` 미실행 | `12_leg_choice.sql` 한 번 실행 |
 | 로그에 `plan_transits doesn't exist` | 예전 DB 에 `11_plan_transits.sql` 미실행 | `11_plan_transits.sql` 한 번 실행 |
 | 로그에 `Unknown column 'default_mode'` / `plan_regions doesn't exist` | 예전 DB 에 `10_plan_regions.sql` 미실행 | `10_plan_regions.sql` 한 번 실행 (기존 계획은 그대로 열리고, 저장하면 지역 블록으로 저장됨) |

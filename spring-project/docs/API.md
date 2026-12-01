@@ -22,6 +22,7 @@
 | `/news` | news/list.html | 관광 뉴스 (F106) |
 | `/chargers` | charger/list.html | 전기차 충전소 (F114) |
 | `/members/join` · `login` · `find-id` · `find-pw` · `mypage` 🔒 · `modify` 🔒 | member/* | 회원 (F107, F108) |
+| `/rooms` 🔒, `/rooms/join/{token}` 🔒, `/rooms/{id}` 🔒 | `index.html` (SPA) | 여행방 (F119) — 방 목록·초대 링크 들어가기·방 안. Spring 이 `/rooms`, `/rooms/**` 를 SPA 로 포워딩 |
 | `/admin/login`, `/admin`, `/admin/notices`, `/admin/qna`, `/admin/contents`, `/admin/attractions`, `/admin/news`, `/admin/accounts` … | `admin.html` (별도 SPA) | 관리자 화면 — 사용자 화면과 다른 빌드 엔트리. Spring 이 `/admin`, `/admin/**` 를 `admin.html` 로 포워딩 |
 
 ## 코드
@@ -313,6 +314,146 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
 | GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
+
+## 여행방 (F119, 7단계)
+
+링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
+
+- 권한 : **멤버** = 방에 들어온 사람(방장·편집자), **방장** = 방 만든 사람(넘길 수 있음). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
+- 방 `status` 는 `PLANNING`(7단계엔 항상) · `CONFIRMED`(8단계). 확정된 방은 대화·할 일 말고는 `409 확정된 방이라 바꿀 수 없어요.`
+
+### 방·멤버·초대 (`RoomRestController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| POST | `/api/rooms` | `{ title }` → 201 `RoomSnapshot` (만든 사람이 방장) | 🔒 |
+| GET | `/api/rooms` | → `[RoomSummary]` (최근 활동 순, 새 소식 표시 포함) | 🔒 |
+| GET | `/api/rooms/{id}` | → `RoomSnapshot` (방 전체 상태, 보면 "마지막으로 본 시각" 갱신) | 멤버 |
+| PATCH | `/api/rooms/{id}` | `{ title }` → `{ message }` | 방장 |
+| DELETE | `/api/rooms/{id}` | → `{ message }` (대화·찜·할 일 모두 삭제) | 방장 |
+| POST | `/api/rooms/{id}/invite-token` | → `{ inviteToken }` 초대 링크 다시 만들기 (예전 링크는 못 씀) | 방장 |
+| GET | `/api/rooms/join/{token}` | → `JoinPreview` 초대 링크 미리보기 | 🔒 |
+| POST | `/api/rooms/join/{token}` | → `{ roomId }` 편집자로 입장 (이미 멤버면 그대로 `roomId`) | 🔒 |
+| DELETE | `/api/rooms/{id}/members/{userId}` | → `{ message }` — 본인 id 면 **나가기**, 남의 id 면 방장의 **내보내기** | 멤버 / 방장 |
+| POST | `/api/rooms/{id}/owner` | `{ userId }` → `{ message }` 방장 넘기기 (예전 방장은 편집자) | 방장 |
+
+- 초대 링크 : `/rooms/join/{token}`. 토큰은 32바이트 난수(base64url 43자). 스냅샷의 `inviteToken` 으로 멤버에게만 내려가며 로그·오류 메시지에는 쓰지 않는다.
+- 나가기 : 방장은 다른 멤버가 있으면 `400 방장은 방장을 넘긴 뒤 나갈 수 있어요.`, 혼자 남았으면 나가면서 방이 삭제된다. 나가거나 내보내지면 가능한 날·👍 은 지우고 맡은 할 일은 담당자가 비며, 남긴 대화·찜·할 일은 남는다.
+- 회원 탈퇴(`DELETE /api/members/me`) 때도 같은 정리가 먼저 일어난다 : 방장이면 가장 먼저 들어온 멤버에게 넘기고, 혼자면 방 삭제.
+
+### 대화·날짜·예산 (`RoomActivityRestController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| GET | `/api/rooms/{id}/messages?before={messageId}` | → `{ messages:[RoomMessage 오래된→최신], hasMore }` 50개씩, `before` 없으면 최신부터 | 멤버 |
+| POST | `/api/rooms/{id}/messages` | `{ content }` → 201 `RoomMessage` | 멤버 |
+| PUT | `/api/rooms/{id}/date-window` | `{ start, end }` → `{ start, end, availability, tripStart, tripEnd }` 날짜 후보 기간 | 방장 |
+| PUT | `/api/rooms/{id}/my-dates` | `{ days:["2026-12-20", …] }` → `{ userId, days }` 내가 갈 수 있는 날 (통째로 교체) | 멤버 |
+| PUT | `/api/rooms/{id}/trip-dates` | `{ start, end }` → `{ tripStart, tripEnd }` 여행 날짜 정하기. 둘 다 `null` 이면 해제 | 방장 |
+| PUT | `/api/rooms/{id}/budget` | `{ budgetPerPerson }` → `{ budgetPerPerson }` (`null` = 미정) | 멤버 |
+
+### 찜·할 일 (`RoomActivityRestController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| POST | `/api/rooms/{id}/wishes` | `{ attractionNo, memo? }` → 201 `RoomWish` | 멤버 |
+| DELETE | `/api/rooms/{id}/wishes/{wishId}` | → `{ message }` | 멤버 |
+| PUT | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 (이미 눌렀으면 그대로, 이벤트 없음) | 멤버 |
+| DELETE | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 취소 | 멤버 |
+| POST | `/api/rooms/{id}/tasks` | `{ title, assigneeId? }` → 201 `RoomTask` | 멤버 |
+| PATCH | `/api/rooms/{id}/tasks/{taskId}` | `{ title?, assigneeId?, clearAssignee?, done? }` → `RoomTask` (보낸 값만 바꿈, 담당자를 비우려면 `clearAssignee:true`) | 멤버 |
+| DELETE | `/api/rooms/{id}/tasks/{taskId}` | → `{ message }` | 멤버 |
+
+### 응답 모양
+
+- `RoomSnapshot` : `{ room, me:{ userId, role }, inviteToken, members:[MemberInfo], availability:{ userId:[날짜…] }, wishes:[RoomWish], tasks:[RoomTask], messages:[RoomMessage 최신 50개 오래된→최신], hasMoreMessages, viewing:{ userId: 보고 있는 계획안 번호 } }`
+- `room` : `roomId, ownerId, title, status, dateWindowStart, dateWindowEnd, tripStart, tripEnd, budgetPerPerson, confirmedProposalId, createdAt, updatedAt, activityAt` (`inviteToken` 은 따로)
+- `MemberInfo` : `userId, userName, role(OWNER|EDITOR), joinedAt, online`
+- `RoomSummary` : `roomId, title, status, role, memberCount, tripStart, tripEnd, activityAt, hasNews` (`hasNews` = 한 번도 안 봤거나 마지막으로 본 뒤에 활동이 있음)
+- `JoinPreview` : `{ title, ownerName, memberCount, full, alreadyMember, roomId }` (`roomId` 는 이미 멤버일 때만)
+- `RoomMessage` : `messageId, roomId, userId, userName, kind(USER|SYSTEM), content, createdAt` (시스템 메시지·탈퇴한 회원은 `userId` 가 비고, 탈퇴한 회원 표시는 화면이 "탈퇴한 회원" 으로)
+- `RoomWish` : `wishId, roomId, attractionNo, title, addr1, firstImage1, latitude, longitude, addedBy, addedByName, memo, likeCount, likedByMe, createdAt`
+- `RoomTask` : `taskId, roomId, title, assigneeId, assigneeName, done, createdBy, createdByName, createdAt, updatedAt`
+- 시스템 메시지(대화에 자동으로 남음) : 입장·나가기·내보내기·방장 바뀜·방 이름 바뀜·여행 날짜 정함/해제·예산 바뀜. 문구는 "~요" (예: `민수님이 들어왔어요`, `1인 예산을 30만 원으로 바꿨어요 — 지영`)
+
+### 검증 한도와 오류 메시지
+
+| 대상 | 규칙 |
+|---|---|
+| 방 이름 | 앞뒤 공백 제거 후 1~40자 · 방장 방 20개 · 방 인원 20명 |
+| 대화 | 앞뒤 공백 제거 후 1~500자 |
+| 날짜 후보 기간 | 1~92일, 시작일이 오늘 이전이면 안 됨, 기간이 줄어 여행 날짜가 밖으로 나가면 여행 날짜 해제, 기간 밖의 "가능한 날" 삭제 |
+| 가능한 날 | 날짜 후보 기간이 있어야 하고 기간 안의 날짜만 (중복은 합침) |
+| 여행 날짜 | 1~10일, 후보 기간이 있으면 그 안, 없으면 오늘 이후 |
+| 1인 예산 | 0 ~ 10,000,000원 정수 (`null` = 미정) |
+| 찜 | 방당 100개 · 같은 관광지 중복 불가 · 메모 100자 |
+| 할 일 | 방당 100개 · 제목 1~60자 · 담당자는 방 멤버만 |
+
+| 상태 | 메시지 | 언제 |
+|---|---|---|
+| 400 | `방 이름은 1~40자로 써 주세요.` · `대화는 1~500자로 써 주세요.` · `할 일은 1~60자로 써 주세요.` · `메모는 100자까지 쓸 수 있어요.` | 길이 검증 |
+| 400 | `날짜 범위의 시작일과 종료일을 모두 골라 주세요.` · `오늘 이전 날짜는 고를 수 없어요.` · `날짜 범위는 1~92일로 정해 주세요.` | 날짜 후보 기간 |
+| 400 | `먼저 방장이 날짜 범위를 정해야 해요.` · `날짜 범위 안의 날짜만 고를 수 있어요.` | 가능한 날 |
+| 400 | `여행 시작일과 종료일을 모두 골라 주세요.` · `여행 날짜는 1~10일로 정해 주세요.` · `날짜 범위 안에서 골라 주세요.` | 여행 날짜 |
+| 400 | `1인 예산은 0원부터 1,000만 원까지 정할 수 있어요.` | 예산 |
+| 400 | `찜할 장소를 골라 주세요.` · `방 멤버만 담당자가 될 수 있어요.` · `다른 멤버를 골라 주세요.` · `방 멤버만 방장이 될 수 있어요.` · `방장은 방장을 넘긴 뒤 나갈 수 있어요.` | 그 밖의 요청 오류 |
+| 401 | `로그인이 필요합니다.` | 비로그인 |
+| 403 | `들어갈 수 없는 방이에요.` | 없는 방·멤버 아님 · 다른 방의 찜·할 일 id |
+| 403 | `방장만 할 수 있어요.` | 방장 전용 동작을 편집자가 함 |
+| 403 | `초대 링크가 바뀌었거나 없는 방이에요.` | 틀리거나 다시 만들기 전의 초대 링크 |
+| 404 | `멤버를 찾을 수 없어요.` · `관광지를 찾을 수 없어요.` | 내보낼 멤버·찜할 관광지가 없음 |
+| 409 | `방은 20개까지 만들 수 있어요.` · `방이 꽉 찼어요.` · `이미 찜한 장소예요.` · `찜은 방마다 100개까지 담을 수 있어요.` · `할 일은 방마다 100개까지 만들 수 있어요.` · `확정된 방이라 바꿀 수 없어요.` | 한도·충돌 |
+
+### 실시간 (WebSocket · STOMP)
+
+REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이언트가 보내는 것은 접속 중 표시(presence) 하나뿐이다.
+
+| 항목 | 값 |
+|---|---|
+| 연결 | `/ws` (STOMP over WebSocket, 서버 메모리 브로커). 개발 서버(5173)는 Vite 가 `/ws` 를 8080 으로 넘긴다(`ws: true`). 다른 출처는 `http://localhost:5173`, `http://localhost:8080` 만 허용 |
+| 구독 | `/topic/rooms/{roomId}` — 정확히 이 모양만. 와일드카드·다른 경로는 거절 |
+| 보내기 | `/app/rooms/{roomId}/presence` — 본문 `{ "viewingProposalId": 3 }` 또는 `null` (지금 보는 계획안, 8단계용). 이 경로 말고 `/app/**` 로 보내는 것은 모두 거절 |
+| 하트비트 | 10초 간격 |
+
+**거절되는 경우**
+
+- 로그인한 HTTP 세션이 없으면 연결 자체가 `401` 로 거절된다. 로그인 회원은 접속 때 연결에 복사해 두고 이후 검사는 그 값만 본다.
+- 구독·presence 전송은 그 방의 **멤버**일 때만. 아니면 STOMP `ERROR` (`들어갈 수 없는 방이에요.`) 를 받는다. 없는 방 id 도 같은 결과.
+- `ACK`·`BEGIN` 같은 다른 STOMP 명령은 모두 거절.
+- 서버가 연결을 닫는 경우 : **내보내기·나가기**(그 사람의 그 방 연결), **방 삭제**(이벤트를 보낸 뒤 0.3초 후 그 방 구독자 전부), **로그아웃**(그 HTTP 세션의 연결). 닫힌 뒤 다시 붙어도 그 방 구독은 멤버 검사에서 거절된다. 연결이 닫히면 `PRESENCE` 로 접속 중 표시에서도 바로 빠진다.
+- 연결 목록은 서버 메모리라 서버를 여러 대로 늘리면 접속 표시·연결 닫기가 맞지 않는다 (1부는 서버 한 대 전제).
+
+**이벤트 봉투** (구독자가 받는 메시지 본문)
+
+```json
+{ "type": "TASK_ADDED", "roomId": "…", "actor": { "userId": "ssafy", "name": "홍길동" }, "payload": { }, "at": "2026-12-01T10:20:30.123" }
+```
+
+- `actor` : 일으킨 사람. 시스템이 낸 이벤트(시스템 메시지·`PRESENCE`)는 `null`
+- `payload` : **바뀐 조각의 새 상태**. 받은 쪽은 그 조각만 교체한다
+- 순서 : 한 사람에게는 발행한 순서대로 도착한다. **DB 커밋이 끝난 뒤에만** 나가므로, 롤백된 요청의 이벤트는 나가지 않는다
+- **재접속하면 `GET /api/rooms/{id}` 스냅샷을 다시 받아 전체를 새로 채운다** (끊긴 동안의 이벤트는 다시 보내 주지 않는다)
+
+| type | payload | 일으키는 동작 |
+|---|---|---|
+| `CHAT` | `RoomMessage` (시스템 메시지는 `actor:null`) | 대화 보내기 · 시스템 메시지 |
+| `MEMBER_JOINED` | `MemberInfo` | 입장 |
+| `MEMBER_LEFT` | `{ userId }` | 나가기·탈퇴 (그 사람 연결은 닫힘) |
+| `MEMBER_KICKED` | `{ userId }` | 내보내기 (그 사람 연결은 닫힘) |
+| `OWNER_CHANGED` | `{ ownerId }` | 방장 넘기기·방장 탈퇴 |
+| `ROOM_UPDATED` | `{ title }` | 방 이름 변경 |
+| `ROOM_DELETED` | `{}` | 방 삭제·혼자 남은 방장이 나감 (잠시 뒤 연결 닫힘) |
+| `INVITE_RESET` | `{ inviteToken }` | 초대 링크 다시 만들기 (구독자 = 멤버에게만 간다) |
+| `DATE_WINDOW_SET` | `{ start, end, availability, tripStart, tripEnd }` | 날짜 후보 기간 변경 (잘린 가능한 날·해제된 여행 날짜 반영) |
+| `MY_DATES_UPDATED` | `{ userId, days }` | 내 가능한 날 저장 |
+| `TRIP_DATES_SET` | `{ tripStart, tripEnd }` (해제는 둘 다 `null`) | 여행 날짜 |
+| `BUDGET_SET` | `{ budgetPerPerson }` | 1인 예산 |
+| `WISH_ADDED` | `{ wish: RoomWish }` (`likedByMe` 는 항상 `false`, 받은 쪽이 자기 상태로 보정) | 찜 추가 |
+| `WISH_REMOVED` | `{ wishId }` | 찜 빼기 |
+| `WISH_LIKED` | `{ wishId, likeCount, userId, liked }` | 👍 켜기·끄기 (바뀐 경우에만) |
+| `TASK_ADDED` · `TASK_UPDATED` | `{ task: RoomTask }` | 할 일 추가·수정 |
+| `TASK_REMOVED` | `{ taskId }` | 할 일 삭제 |
+| `PRESENCE` | `{ online:[userId…], viewing:{ userId: 계획안 번호 } }` (`actor:null`) | 구독·구독 해제·연결 끊김·presence 전송 |
 
 ## 입력 규칙
 
