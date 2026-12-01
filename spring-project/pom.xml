@@ -32,6 +32,12 @@
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 
+		<!-- 실시간 연결 : WebSocket + STOMP (여행방) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
+
 		<!-- DB : MyBatis + MySQL -->
 		<dependency>
 			<groupId>org.mybatis.spring.boot</groupId>

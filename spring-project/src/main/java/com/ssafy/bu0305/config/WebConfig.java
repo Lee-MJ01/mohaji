@@ -24,7 +24,8 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry r) {
         // API 보호만 한다. 화면(Vue) 보호는 프론트 라우터 가드가 하고, 최종 권한 판단은 서버(서비스)가 한다.
-        r.addInterceptor(new LoginInterceptor()).addPathPatterns("/api/members/me", "/api/members/me/**");
+        r.addInterceptor(new LoginInterceptor()).addPathPatterns("/api/members/me", "/api/members/me/**",
+                "/api/rooms", "/api/rooms/**");
         r.addInterceptor(new AdminInterceptor()).addPathPatterns("/api/admin/**")
                 .excludePathPatterns("/api/admin/auth/login");
     }

@@ -1,0 +1,210 @@
+package com.ssafy.bu0305.room;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.mapper.AttractionMapper;
+import com.ssafy.bu0305.room.dto.RoomMember;
+import com.ssafy.bu0305.room.dto.RoomTask;
+import com.ssafy.bu0305.room.dto.RoomWish;
+import com.ssafy.bu0305.room.dto.TaskRequest;
+import com.ssafy.bu0305.room.dto.TripRoom;
+import com.ssafy.bu0305.room.event.RoomEvent.Actor;
+import com.ssafy.bu0305.room.event.RoomEventPublisher;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class RoomBoardServiceImpl implements RoomBoardService {
+
+    static final int MAX_WISHES = 100;
+    static final int MAX_MEMO = 100;
+    static final int MAX_TASKS = 100;
+    static final int MAX_TASK_TITLE = 60;
+
+    private final TripRoomMapper mapper;
+    private final AttractionMapper attractionMapper;
+    private final RoomAccess access;
+    private final RoomEventPublisher publisher;
+
+    // ======================= 찜 =======================
+
+    @Override
+    public RoomWish addWish(String roomId, String userId, Integer attractionNo, String memo) {
+        TripRoom room = access.requireMember(roomId, userId, true); // 방 행을 잠가 100개 제한을 정확히 센다
+        access.requirePlanning(room);
+        if (attractionNo == null) {
+            throw ApiException.badRequest("찜할 장소를 골라 주세요.");
+        }
+        String cleanMemo = memo == null || memo.isBlank() ? null : memo.trim();
+        if (cleanMemo != null && cleanMemo.length() > MAX_MEMO) {
+            throw ApiException.badRequest("메모는 100자까지 쓸 수 있어요.");
+        }
+        if (attractionMapper.selectByNo(attractionNo) == null) {
+            throw ApiException.notFound("관광지를 찾을 수 없어요.");
+        }
+        if (mapper.countWishes(roomId) >= MAX_WISHES) {
+            throw ApiException.conflict("찜은 방마다 100개까지 담을 수 있어요.");
+        }
+        RoomWish wish = new RoomWish();
+        wish.setRoomId(roomId);
+        wish.setAttractionNo(attractionNo);
+        wish.setAddedBy(userId);
+        wish.setMemo(cleanMemo);
+        try {
+            mapper.insertWish(wish);
+        } catch (DuplicateKeyException e) {
+            throw ApiException.conflict("이미 찜한 장소예요.");
+        }
+        mapper.touchActivity(roomId);
+        RoomWish saved = mapper.findWish(wish.getWishId(), userId);
+        publisher.publish("WISH_ADDED", roomId, actor(roomId, userId), Map.of("wish", forEvent(saved)));
+        return saved;
+    }
+
+    @Override
+    public void removeWish(String roomId, String userId, int wishId) {
+        requirePlanningMember(roomId, userId);
+        requireWishInRoom(roomId, wishId, userId);
+        mapper.deleteWish(wishId);
+        mapper.touchActivity(roomId);
+        publisher.publish("WISH_REMOVED", roomId, actor(roomId, userId), Map.of("wishId", wishId));
+    }
+
+    @Override
+    public RoomWish like(String roomId, String userId, int wishId, boolean liked) {
+        requirePlanningMember(roomId, userId);
+        requireWishInRoom(roomId, wishId, userId);
+        int changed = liked ? mapper.insertLike(wishId, userId) : mapper.deleteLike(wishId, userId);
+        RoomWish wish = mapper.findWish(wishId, userId);
+        if (changed > 0) { // 이미 그 상태면(멱등) 알릴 것이 없다
+            mapper.touchActivity(roomId);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("wishId", wishId);
+            payload.put("likeCount", wish.getLikeCount());
+            payload.put("userId", userId);
+            payload.put("liked", liked);
+            publisher.publish("WISH_LIKED", roomId, actor(roomId, userId), payload);
+        }
+        return wish;
+    }
+
+    // ======================= 할 일 (확정된 뒤에도 가능) =======================
+
+    @Override
+    public RoomTask addTask(String roomId, String userId, String title, String assigneeId) {
+        access.requireMember(roomId, userId, true);
+        String clean = cleanTitle(title);
+        if (assigneeId != null) {
+            requireAssignee(roomId, assigneeId);
+        }
+        if (mapper.countTasks(roomId) >= MAX_TASKS) {
+            throw ApiException.conflict("할 일은 방마다 100개까지 만들 수 있어요.");
+        }
+        RoomTask task = new RoomTask();
+        task.setRoomId(roomId);
+        task.setTitle(clean);
+        task.setAssigneeId(assigneeId);
+        task.setCreatedBy(userId);
+        mapper.insertTask(task);
+        mapper.touchActivity(roomId);
+        RoomTask saved = mapper.findTask(task.getTaskId());
+        publisher.publish("TASK_ADDED", roomId, actor(roomId, userId), Map.of("task", saved));
+        return saved;
+    }
+
+    @Override
+    public RoomTask updateTask(String roomId, String userId, int taskId, TaskRequest patch) {
+        access.requireMember(roomId, userId);
+        requireTaskInRoom(roomId, taskId);
+        String title = patch.title() == null ? null : cleanTitle(patch.title());
+        boolean clear = Boolean.TRUE.equals(patch.clearAssignee());
+        boolean setAssignee = clear || patch.assigneeId() != null;
+        if (!clear && patch.assigneeId() != null) {
+            requireAssignee(roomId, patch.assigneeId());
+        }
+        mapper.updateTask(taskId, title, setAssignee, clear ? null : patch.assigneeId(), patch.done());
+        mapper.touchActivity(roomId);
+        RoomTask saved = mapper.findTask(taskId);
+        publisher.publish("TASK_UPDATED", roomId, actor(roomId, userId), Map.of("task", saved));
+        return saved;
+    }
+
+    @Override
+    public void removeTask(String roomId, String userId, int taskId) {
+        access.requireMember(roomId, userId);
+        requireTaskInRoom(roomId, taskId);
+        mapper.deleteTask(taskId);
+        mapper.touchActivity(roomId);
+        publisher.publish("TASK_REMOVED", roomId, actor(roomId, userId), Map.of("taskId", taskId));
+    }
+
+    // ======================= 내부 =======================
+
+    private void requirePlanningMember(String roomId, String userId) {
+        access.requirePlanning(access.requireMember(roomId, userId));
+    }
+
+    /** 다른 방의 찜이거나 없으면 방 접근 거절과 같은 403 (존재를 드러내지 않는다) */
+    private RoomWish requireWishInRoom(String roomId, int wishId, String userId) {
+        RoomWish wish = mapper.findWish(wishId, userId);
+        if (wish == null || !roomId.equals(wish.getRoomId())) {
+            throw ApiException.forbidden(RoomAccess.NOT_ALLOWED);
+        }
+        return wish;
+    }
+
+    private RoomTask requireTaskInRoom(String roomId, int taskId) {
+        RoomTask task = mapper.findTask(taskId);
+        if (task == null || !roomId.equals(task.getRoomId())) {
+            throw ApiException.forbidden(RoomAccess.NOT_ALLOWED);
+        }
+        return task;
+    }
+
+    private void requireAssignee(String roomId, String assigneeId) {
+        if (mapper.findMember(roomId, assigneeId) == null) {
+            throw ApiException.badRequest("방 멤버만 담당자가 될 수 있어요.");
+        }
+    }
+
+    private String cleanTitle(String title) {
+        String clean = title == null ? "" : title.trim();
+        if (clean.isEmpty() || clean.length() > MAX_TASK_TITLE) {
+            throw ApiException.badRequest("할 일은 1~60자로 써 주세요.");
+        }
+        return clean;
+    }
+
+    /** 이벤트로 나가는 찜은 요청자 정보를 빼고(likedByMe=false) 보낸다. 받는 쪽이 자기 상태로 보정한다 */
+    private RoomWish forEvent(RoomWish wish) {
+        RoomWish copy = new RoomWish();
+        copy.setWishId(wish.getWishId());
+        copy.setRoomId(wish.getRoomId());
+        copy.setAttractionNo(wish.getAttractionNo());
+        copy.setTitle(wish.getTitle());
+        copy.setAddr1(wish.getAddr1());
+        copy.setFirstImage1(wish.getFirstImage1());
+        copy.setLatitude(wish.getLatitude());
+        copy.setLongitude(wish.getLongitude());
+        copy.setAddedBy(wish.getAddedBy());
+        copy.setAddedByName(wish.getAddedByName());
+        copy.setMemo(wish.getMemo());
+        copy.setLikeCount(wish.getLikeCount());
+        copy.setLikedByMe(false);
+        copy.setCreatedAt(wish.getCreatedAt());
+        return copy;
+    }
+
+    private Actor actor(String roomId, String userId) {
+        RoomMember m = mapper.findMember(roomId, userId);
+        return new Actor(m.getUserId(), m.getUserName());
+    }
+}

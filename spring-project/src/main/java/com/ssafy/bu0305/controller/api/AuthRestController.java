@@ -13,6 +13,7 @@ import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.service.MemberService;
+import com.ssafy.bu0305.room.ws.RoomSocketRegistry;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -28,6 +29,7 @@ public class AuthRestController {
 
     private final MemberService memberService;
     private final ConversationService conversationService;
+    private final RoomSocketRegistry roomSockets;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
@@ -53,6 +55,8 @@ public class AuthRestController {
     public Map<String, String> logout(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
+            // 이 로그인으로 열린 실시간 연결(여행방)을 모두 끊는다
+            roomSockets.closeHttpSession(session.getId());
             // 쿠키(JSESSIONID)를 관리자 세션과 같이 쓰므로 invalidate() 하지 않고 자기 키만 지운다
             session.removeAttribute(SessionConst.LOGIN_MEMBER);
         }
