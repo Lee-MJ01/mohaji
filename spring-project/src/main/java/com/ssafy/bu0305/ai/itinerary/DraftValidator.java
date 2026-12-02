@@ -117,7 +117,7 @@ public class DraftValidator {
                     continue;
                 }
                 out.add(new ItineraryDraft.Issue(kind, j.target(), j.reason(),
-                        new ItineraryDraft.Source("NEWS", n.getNewsId(), n.getLink(), n.getTitle())));
+                        new ItineraryDraft.Source("NEWS", n.getNewsId(), n.getLink(), NewsTitleCleaner.clean(n.getTitle()))));
             } else if (type.equals("WEATHER") && hasWeather) {
                 out.add(new ItineraryDraft.Issue(kind, j.target(), j.reason(),
                         new ItineraryDraft.Source("WEATHER", null, null, null)));

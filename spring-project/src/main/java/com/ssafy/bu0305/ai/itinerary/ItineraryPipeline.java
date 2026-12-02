@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -115,17 +114,11 @@ public class ItineraryPipeline {
             own.add("후보가 적어 일정이 짧아요");
         }
 
-        Set<String> warnings = new LinkedHashSet<>();
-        if (pool.notes() != null) {
-            warnings.addAll(pool.notes());
-        }
-        warnings.addAll(own);
-        for (String name : missing) {
-            warnings.add("요청한 '" + name + "'은(는) 일정에 넣지 못했어요");
-        }
+        List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(v.days(), pool);
+        Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), pool, finalDays);
 
         List<ItineraryDraft.Day> filled = new ArrayList<>();
-        for (ItineraryDraft.Day d : v.days()) {
+        for (ItineraryDraft.Day d : finalDays) {
             ItineraryDraft.Weather w = pool.weather() == null ? null : pool.weather().get(d.date());
             filled.add(new ItineraryDraft.Day(d.dayNo(), d.date(), w, d.items()));
         }
