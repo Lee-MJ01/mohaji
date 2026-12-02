@@ -10,9 +10,9 @@ export const routes = [
   // 관광지 (F101~F103, F111~F114 위젯)
   { path: '/attractions', name: 'attractions', component: () => import('@/views/attraction/AttractionListView.vue'), meta: { title: '관광지 찾기', nav: 'attractions' } },
   { path: '/attractions/:no(\\d+)', name: 'attraction-detail', component: () => import('@/views/attraction/AttractionDetailView.vue'), meta: { title: '관광지', nav: 'attractions' } },
-  // 여행 계획 (F104) — /plans/new 가 /plans/:id 보다 먼저
+  // 여행 계획 (F104) — /plans/new 가 /plans/:id 보다 먼저. 새 계획은 로그인 없이 만들고 저장할 때만 로그인
   { path: '/plans', name: 'plans', component: () => import('@/views/plan/PlanListView.vue'), meta: { title: '여행 계획', nav: 'plans', requiresAuth: true } },
-  { path: '/plans/new', name: 'plan-new', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '새 여행 계획', nav: 'plans', requiresAuth: true } },
+  { path: '/plans/new', name: 'plan-new', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '새 여행 계획', nav: 'plans' } },
   { path: '/plans/:id(\\d+)', name: 'plan-view', component: () => import('@/views/plan/PlanView.vue'), meta: { title: '여행 계획', nav: 'plans' } },
   { path: '/plans/:id(\\d+)/edit', name: 'plan-edit', component: () => import('@/views/plan/PlanEditorView.vue'), meta: { title: '여행 계획 수정', nav: 'plans', requiresAuth: true } },
   // 여행방 (7단계) — /rooms/join/:token 이 /rooms/:id 보다 먼저

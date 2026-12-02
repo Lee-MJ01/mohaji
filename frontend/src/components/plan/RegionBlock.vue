@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { useAuthStore } from '@/stores/auth';
 import { useSortable } from '@/composables/useSortable';
 import { dayColor } from '@/utils/constants';
 import { MODES, blockKey, dayKm, modeOf } from '@/utils/plan';
@@ -36,6 +37,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
+const guest = !useAuthStore().isLoggedIn; // 비로그인은 순서 최적화(서버 길찾기)를 쓸 수 없다
 const listEl = ref(null);
 const openUid = ref(null);
 
@@ -150,8 +152,8 @@ function choose(choice) {
         <option value="">{{ inherited().em }} 기본({{ inherited().name }})</option>
         <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
       </select>
-      <button v-if="block.items.length > 2" class="btn btn-sm opt-btn" type="button" :disabled="optimizing"
-              title="첫 장소·📌·숙소는 제자리, 방문 시각이 있는 곳은 시각 순서를 지켜요" @click.stop="emit('optimize', d, b)">
+      <button v-if="block.items.length > 2" class="btn btn-sm opt-btn" type="button" :disabled="optimizing || guest"
+              :title="guest ? '로그인하면 볼 수 있어요' : '첫 장소·📌·숙소는 제자리, 방문 시각이 있는 곳은 시각 순서를 지켜요'" @click.stop="emit('optimize', d, b)">
         {{ optimizing ? '계산 중…' : '✨ 순서 최적화' }}
       </button>
     </div>

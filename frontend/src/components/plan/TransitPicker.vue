@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { transitApi } from '@/api/transit';
 import { routesApi } from '@/api/routes';
+import { useAuthStore } from '@/stores/auth';
 import { blockKey } from '@/utils/plan';
 import { TRANSIT_MODES, blockSido, hhmm, locateTransit, transitModeOf } from '@/utils/transit';
 import { fmtMinutes } from '@/utils/route';
@@ -17,6 +18,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['save', 'remove', 'close']);
 
+const guest = !useAuthStore().isLoggedIn; // 비로그인은 역·시간표·이동 시간을 서버에 묻지 않는다
 const mode = ref(props.current?.mode || 'TRAIN');
 const m = computed(() => transitModeOf(mode.value));
 const ends = reactive({
@@ -97,6 +99,7 @@ function reset() {
 }
 watch(mode, () => {
   reset();
+  if (guest) return;
   if (m.value.tago) { loadStations('from'); loadStations('to'); } else loadLocal();
 });
 
@@ -136,6 +139,7 @@ function saveLocal() {
 }
 
 onMounted(() => {
+  if (guest) return;
   const c = props.current;
   if (c && transitModeOf(c.mode).tago) {
     Object.assign(ends.from, { id: c.fromId || '', name: c.fromName || '' });
@@ -156,7 +160,9 @@ onMounted(() => {
         </button>
       </div>
 
-      <template v-if="m.tago">
+      <p v-if="guest" class="muted" style="margin:10px 0">로그인하면 볼 수 있어요</p>
+
+      <template v-else-if="m.tago">
         <div class="transit-ends">
           <div v-for="side in ['from', 'to']" :key="side" class="transit-end">
             <label>{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>

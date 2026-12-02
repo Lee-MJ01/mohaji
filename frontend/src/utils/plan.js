@@ -39,6 +39,8 @@ export function placeRegionName(p) {
 export const blockKey = (b) => regionKey(b.sidoCode, b.gugunCode);
 
 let blockUid = 0;
+/** 새 지역 블록 uid (저장해 둔 계획을 되살릴 때도 쓴다) */
+export const nextBlockUid = () => `b${++blockUid}`;
 /** 장소 하나로 새 블록 (지역 코드·이름은 장소에서) */
 export function newBlock(place, extra = {}) {
   const city = (Number(place.areaCode) || 0) <= CITY_MAX_CODE;

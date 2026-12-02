@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { routesApi } from '@/api/routes';
+import { useAuthStore } from '@/stores/auth';
 import { MODES } from '@/utils/plan';
 import { estimateMinutes, fmtMinutes, toChoice } from '@/utils/route';
 import { won } from '@/utils/format';
@@ -15,6 +16,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['choose', 'auto', 'preview', 'close']);
 
+const auth = useAuthStore();
 const SHOW = 3;
 const MAX = 10;
 const mode = ref(props.leg.choice?.mode || props.leg.mode);
@@ -24,6 +26,7 @@ const filter = ref('ALL');
 const more = ref(false);
 
 async function load(m) {
+  if (!auth.isLoggedIn) { cache.value = { ...cache.value, [m]: { guest: true } }; return; } // 비로그인은 서버에 묻지 않는다
   if (cache.value[m] && cache.value[m] !== 'error') return;
   cache.value = { ...cache.value, [m]: 'loading' };
   try {
@@ -104,6 +107,7 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
     </div>
 
     <p v-if="cur === 'loading'" class="muted rp-msg">경로를 찾는 중…</p>
+    <p v-else-if="cur?.guest" class="muted rp-msg">로그인하면 볼 수 있어요</p>
     <p v-else-if="cur?.error" class="muted rp-msg">{{ cur.error }} <button type="button" class="linkish" @click="cache[mode] = null; load(mode)">다시 시도</button></p>
     <template v-else-if="cur">
       <p v-if="cur.live === false" class="muted rp-msg">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</p>
