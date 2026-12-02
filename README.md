@@ -191,6 +191,7 @@ http://localhost:8080 에 접속합니다.
 | F117 | 공통 | SPA 내비게이션 (11회차) | 새로고침 없는 화면 이동, 뒤로가기·주소 공유, 로그인·관리자 화면 가드, 로그인 후 원래 화면 복귀 | 필수 | ✅ |
 | F118 | 커뮤니티 | 조회수 (2단계) | 유튜브식 2단계 집계 : 공개 조회수(30분 중복 제거·봇 제외) + 10초 이상 읽은 참여 조회수, 게시판·공지·QnA·핫플·공개 계획, 많이 본 순 정렬 → [8.3](#83-조회수--유튜브식-2단계-집계) | 추가 | ✅ |
 | F119 | 커뮤니티 | 여행방 1부 (7단계) | 링크로 친구를 초대하는 방(최대 20명) : **실시간 대화**, 날짜 맞추기(가능한 날 겹침), 장소 찜·👍, 할 일, 1인 예산, 방장·편집자 권한, 접속 중 표시 → [`API.md`](spring-project/docs/API.md#여행방-f119-7단계) | 추가 | ✅ |
+| F120 | 기타 | AI 일정 저장 (8-1단계) | AI 도우미가 만든 일정 초안을 버튼 한 번으로 내 여행 계획(비공개)으로 저장, 저장 후 "계획 열기". 비로그인은 로그인 후 저장 → [`API.md`](spring-project/docs/API.md#ai-여행-도우미-20-6단계--대화일정-초안) | 추가 | ✅ |
 | 관리자 | Usecase | 관광지 등록 | 관리자만 관광지 등록·수정·삭제(계획에 담긴 곳은 삭제 불가), 사진 URL 또는 업로드, 지도 클릭 좌표, 통계 대시보드 | – | ✅ |
 
 12회차 Spring AI 요구사항(F1201~F1209)은 [8.4](#84-ai-여행-도우미-12회차) 에 따로 정리했습니다.
@@ -435,7 +436,7 @@ classDiagram
 | 회원 | `POST /api/members`, `/exists`, `/me` 🔒 (`GET/PUT/DELETE`, `/me/stats`), `/find-id`, `/find-pw`, `/api/auth/login·logout·me` |
 | 관리자 | `GET /api/admin/stats`, `POST/PUT/DELETE /api/admin/attractions[/{no}]`, `POST /api/admin/attractions/image` 🔐 |
 | 여행방 | `GET/POST /api/rooms` 🔒, `GET/PATCH/DELETE /api/rooms/{id}` 🔒, `GET/POST /api/rooms/join/{token}` 🔒, `/api/rooms/{id}/messages·date-window·my-dates·trip-dates·budget·wishes·tasks` 🔒 · 실시간 `/ws` (STOMP) |
-| **AI** | `POST /api/ai/chat/stream` (SSE), `GET /api/ai/conversations[/{id}]` 🔒, `DELETE /api/ai/conversations/{id}` 🔒, `GET /api/ai/drafts/{id}` · 관리·시연용 `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
+| **AI** | `POST /api/ai/chat/stream` (SSE), `GET /api/ai/conversations[/{id}]` 🔒, `DELETE /api/ai/conversations/{id}` 🔒, `GET /api/ai/drafts/{id}`, `POST /api/ai/drafts/{id}/plan` 🔒 · 관리·시연용 `POST /api/ai/chat`, `GET /api/ai/tools`, `GET /api/ai/status` |
 | 조회수 | 상세 API 가 자동으로 셈, `POST /api/views/{boards\|notices\|qna\|hotplaces\|plans}/{id}/engaged` (10초 이상 읽음), 목록 `sort=views` |
 
 서버가 살아 있는지 확인하려면 브라우저로 http://localhost:8080/api/regions/sidos 를 열어 시·도 목록 JSON 이 나오는지 보면 됩니다.

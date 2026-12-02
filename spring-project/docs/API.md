@@ -288,8 +288,11 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
 | DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
 | GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
+| POST 🔒 | `/api/ai/drafts/{id}/plan` | 본문 없음 → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 내 여행 계획(비공개)으로 저장 (F120, 8-1단계). 지역 블록은 서버가 자동으로 묶고, 이동 수단·머무는 시간은 기본값. 경로·교통 API 는 부르지 않는다. 날짜 없음·담긴 장소 없음은 400, 남의 초안은 403 |
 
 대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
+
+**초안 → 계획 저장 규칙 (F120)** : 제목은 초안 제목(없으면 "{지역} 여행", 그것도 없으면 "AI 추천 여행", 100자), 기간은 초안 날짜. 장소는 Day·순서대로 담고 머무는 시간(1~1440분일 때만), 장소 메모(추천 이유 + "비 오면: 실내 대안", 300자)를 옮긴다. 계획 메모에는 "AI 도우미가 만든 일정이에요." + 인원 + 가정한 내용(1000자). **방문 시각은 저장하지 않는다** — 계획 편집기가 `visit_time` 을 고정 도착 시각으로 보고 늦음 경고를 내므로, 시각은 하루 시작·머무는 시간·이동 시간으로 화면이 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다. 변환 : `ai/itinerary/DraftPlanConverter`.
 
 **스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
 
