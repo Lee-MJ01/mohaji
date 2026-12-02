@@ -151,4 +151,52 @@ class AiChatRestControllerTest {
         assertEquals("traveler1", mapper.findConversation(conversationId).userId());
         assertNull(session.getAttribute(SessionChatStore.ATTR));
     }
+
+    private ItineraryDraft saveDraftFor(String conv, List<Integer> attractionNos) {
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 5, 1);
+        List<ItineraryDraft.Item> items = new java.util.ArrayList<>();
+        for (int i = 0; i < attractionNos.size(); i++) {
+            items.add(new ItineraryDraft.Item(i + 1, attractionNos.get(i), "장소", "관광지", "09:00", 60, "좋아요", null));
+        }
+        ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conv, "나의 여행", null, d, d, 2,
+                List.of("봄 기준"), "AI", List.of(new ItineraryDraft.Day(1, d, null, items)), List.of(), List.of(), null);
+        dbDrafts.save(draft);
+        return draft;
+    }
+
+    @Test
+    void 초안_계획_저장_비로그인은_401() throws Exception {
+        mockMvc.perform(post("/api/ai/drafts/" + UUID.randomUUID() + "/plan")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 초안_계획_저장_성공은_201과_계획_장소_블록이_생긴다() throws Exception {
+        List<Integer> nos = jdbc.queryForList("SELECT no FROM attractions LIMIT 2", Integer.class);
+        ItineraryDraft draft = saveDraftFor(conversation("aicr_u1"), nos);
+
+        String body = mockMvc.perform(post("/api/ai/drafts/" + draft.draftId() + "/plan")
+                .sessionAttr(SessionConst.LOGIN_MEMBER, member("aicr_u1")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value("여행 계획으로 저장했어요."))
+                .andReturn().getResponse().getContentAsString();
+        int planId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("planId").asInt();
+
+        assertEquals("나의 여행",
+                jdbc.queryForObject("SELECT title FROM plans WHERE plan_id = ? AND user_id = 'aicr_u1'", String.class, planId));
+        assertEquals(nos.size(),
+                jdbc.queryForObject("SELECT COUNT(*) FROM plan_items WHERE plan_id = ?", Integer.class, planId));
+        assertEquals(true, jdbc.queryForObject("SELECT COUNT(*) FROM plan_regions WHERE plan_id = ?", Integer.class,
+                planId) >= 1);
+    }
+
+    @Test
+    void 초안_계획_저장_남의_초안은_403() throws Exception {
+        List<Integer> nos = jdbc.queryForList("SELECT no FROM attractions LIMIT 1", Integer.class);
+        ItineraryDraft draft = saveDraftFor(conversation("aicr_u2"), nos);
+
+        mockMvc.perform(post("/api/ai/drafts/" + draft.draftId() + "/plan")
+                .sessionAttr(SessionConst.LOGIN_MEMBER, member("aicr_u1")))
+                .andExpect(status().isForbidden());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM plans WHERE user_id = 'aicr_u1'", Integer.class));
+    }
 }

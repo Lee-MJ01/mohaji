@@ -34,4 +34,7 @@ public interface ConversationService {
 
     /** 로그인: 본인 대화의 초안 / 비로그인: 세션 초안. 아니면 403 */
     ItineraryDraft getDraft(Member login, HttpSession session, String draftId);
+
+    /** 초안을 내 여행 계획으로 저장하고 planId 를 돌려준다 (접근 검사는 getDraft 와 같다. 경로·교통 API 는 부르지 않는다) */
+    int saveDraftAsPlan(Member login, HttpSession session, String draftId);
 }

@@ -9,9 +9,11 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.bu0305.ai.itinerary.DraftPlanConverter;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.service.PlanService;
 
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final AiChatMapper mapper;
     private final DbDraftStore dbDrafts;
     private final SessionChatStore sessionChat;
+    private final PlanService planService;
 
     private static String title(String firstMessage) {
         if (firstMessage == null || firstMessage.isBlank()) {
@@ -163,5 +166,11 @@ public class ConversationServiceImpl implements ConversationService {
         }
         owned(login.getUserId(), (String) row.get("conversationId"));
         return dbDrafts.find(draftId).orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
+    }
+
+    @Override
+    public int saveDraftAsPlan(Member login, HttpSession session, String draftId) {
+        ItineraryDraft draft = getDraft(login, session, draftId);
+        return planService.create(login, DraftPlanConverter.toRequest(draft));
     }
 }

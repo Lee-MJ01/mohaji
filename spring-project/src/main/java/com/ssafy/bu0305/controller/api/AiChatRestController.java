@@ -4,12 +4,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -62,5 +64,13 @@ public class AiChatRestController {
     public ItineraryDraft draft(@PathVariable String id, @LoginMember(required = false) Member login,
             HttpSession session) {
         return conversationService.getDraft(login, session, id);
+    }
+
+    /** 초안을 내 여행 계획으로 저장한다 (로그인 필수, 경로·교통 API 호출 없음) */
+    @PostMapping("/drafts/{id}/plan")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Object> savePlan(@PathVariable String id, @LoginMember Member login, HttpSession session) {
+        int planId = conversationService.saveDraftAsPlan(login, session, id);
+        return Map.of("planId", planId, "message", "여행 계획으로 저장했어요.");
     }
 }
