@@ -30,6 +30,7 @@ import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
 import TransitPicker from '@/components/plan/TransitPicker.vue';
 import SearchDock from '@/components/plan/SearchDock.vue';
+import PlacePeek from '@/components/plan/PlacePeek.vue';
 import PlanGuide from '@/components/plan/PlanGuide.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
@@ -207,7 +208,14 @@ function drawSearchPins() {
     btn.className = 'btn btn-sm btn-yellow';
     btn.textContent = '일정에 추가';
     btn.addEventListener('click', () => { addPlace(a); map.getMap().closePopup(); });
+    const info = document.createElement('button');
+    info.type = 'button';
+    info.className = 'btn btn-sm';
+    info.style.marginLeft = '6px';
+    info.textContent = '정보 보기';
+    info.addEventListener('click', () => { peek.value = a; map.getMap().closePopup(); });
     box.appendChild(btn);
+    box.appendChild(info);
     const icon = L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div class="pin-search"></div>' });
     L.marker([a.latitude, a.longitude], { icon }).bindPopup(box).addTo(searchLayer);
   });
@@ -219,7 +227,11 @@ function onResults(list) {
   const pts = list.filter((a) => a.latitude && a.longitude).map((a) => [a.latitude, a.longitude]);
   map.fitTo(pts, { padding: [60, 60], maxZoom: 14 });
 }
+/** 검색 결과에서 연 장소 정보 패널 (같은 장소를 다시 누르면 닫는다) */
+const peek = ref(null);
 function focusPlace(a) {
+  if (peek.value?.no === a.no) { peek.value = null; return; }
+  peek.value = a;
   if (a.latitude) map.getMap().flyTo([a.latitude, a.longitude], 15, { duration: 0.6 });
 }
 
@@ -650,6 +662,7 @@ async function startOver() {
           <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? prefillSido" :region-name="activeBlock?.name ?? ''"
                                @results="onResults" @add="addPlace" @focus="focusPlace" />
         </SearchDock>
+        <PlacePeek v-if="peek" :key="peek.no" :attraction="peek" @add="addPlace" @close="peek = null" />
         <div class="map-tools">
           <button class="btn btn-sm" :class="{ on: showRoute }" type="button" @click="toggleRoute">🧭 경로</button>
           <button class="btn btn-sm" :class="{ on: evOn }" type="button" @click="toggleEv">⚡ 충전소</button>

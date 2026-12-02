@@ -18,9 +18,13 @@ function place() {
   pos.value = null;
   if (!show.value || typeof window === 'undefined' || window.innerWidth <= 760) return; // 좁은 화면은 아래 고정
   const el = document.querySelector(STEPS[step.value].target);
-  if (!el) return;
-  const r = el.getBoundingClientRect();
+  const r = el?.getBoundingClientRect();
   const w = bubble.value?.offsetWidth || 260;
+  // 대상이 없거나 접혀서 안 보이면 화면 위 가운데
+  if (!r || r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > window.innerHeight) {
+    pos.value = { left: `${Math.max(12, (window.innerWidth - w) / 2)}px`, top: '80px' };
+    return;
+  }
   const left = Math.min(Math.max(12, r.right + 12), window.innerWidth - w - 12);
   const top = Math.min(Math.max(80, r.top + 24), window.innerHeight - 180);
   pos.value = { left: `${left}px`, top: `${top}px` };

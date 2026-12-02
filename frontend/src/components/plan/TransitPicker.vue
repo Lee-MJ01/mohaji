@@ -25,7 +25,7 @@ const ends = reactive({
   from: { list: [], q: '', id: '', name: '', loading: false },
   to: { list: [], q: '', id: '', name: '', loading: false },
 });
-const live = ref(true); // false = 공공데이터 키 없음 → 역 이름 직접 입력
+const live = ref(!guest); // false = 공공데이터 키 없음·비로그인 → 역 이름 직접 입력
 const timetable = ref(null); // { options, notice }
 const ttLoading = ref(false);
 const error = ref('');
@@ -115,7 +115,7 @@ async function withCoords(t) {
     saving.value = false;
   }
 }
-const emitSave = async (t) => emit('save', await withCoords(t));
+const emitSave = async (t) => emit('save', guest ? { ...t, fromLat: null, fromLng: null, toLat: null, toLng: null } : await withCoords(t));
 
 function choose(o) {
   emitSave({
@@ -139,8 +139,11 @@ function saveLocal() {
 }
 
 onMounted(() => {
-  if (guest) return;
   const c = props.current;
+  if (guest) {
+    if (c && transitModeOf(c.mode).tago) { ends.from.name = c.fromName || ''; ends.to.name = c.toName || ''; }
+    return;
+  }
   if (c && transitModeOf(c.mode).tago) {
     Object.assign(ends.from, { id: c.fromId || '', name: c.fromName || '' });
     Object.assign(ends.to, { id: c.toId || '', name: c.toName || '' });
@@ -160,9 +163,7 @@ onMounted(() => {
         </button>
       </div>
 
-      <p v-if="guest" class="muted" style="margin:10px 0">로그인하면 볼 수 있어요</p>
-
-      <template v-else-if="m.tago">
+      <template v-if="m.tago">
         <div class="transit-ends">
           <div v-for="side in ['from', 'to']" :key="side" class="transit-end">
             <label>{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>
@@ -183,7 +184,8 @@ onMounted(() => {
         <p v-if="live && mode === 'INTERCITY'" class="muted" style="font-size:13px">
           TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요. 배차는 오늘 것만 조회돼요.
         </p>
-        <p v-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
+        <p v-if="guest" class="muted" style="font-size:13px">로그인하면 시간표도 볼 수 있어요. 지금은 수단과 {{ m.place }} 이름만 저장해요.</p>
+        <p v-else-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
           <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : '🕒 그날 시간표 보기' }}</button>
           <button class="btn btn-sm" type="button" @click="saveWithout">편 없이 {{ m.name }}만 저장</button>
@@ -207,6 +209,7 @@ onMounted(() => {
           <b>{{ local.estimated ? '약 ' : '' }}{{ fmtMinutes(local.minutes) }}</b> · {{ (local.meters / 1000).toFixed(1) }}km{{ local.fare ? ` · ${won(local.fare)}` : '' }}
           <small v-if="local.estimated" class="muted">(직선거리 추정)</small>
         </p>
+        <p v-else-if="guest" class="muted">로그인하면 이동 시간을 볼 수 있어요</p>
         <p v-else-if="!error" class="muted">계산 중…</p>
         <div class="form-actions" style="justify-content:flex-start">
           <button class="btn btn-sm btn-yellow" type="button" @click="saveLocal">{{ m.em }} {{ m.name }}로 저장</button>

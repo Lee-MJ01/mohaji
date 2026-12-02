@@ -192,7 +192,15 @@ describe('비로그인은 서버 길찾기·교통을 부르지 않는다', () =
     const blk = { ...newBlock(SEOUL), items: [stop(1, 37.5)] };
     const t = mount(TransitPicker, { props: { fromBlock: blk, toBlock: blk, date: '2026-12-10' } });
     await flushPromises();
-    expect(t.text()).toContain('로그인하면 볼 수 있어요');
+    expect(t.text()).toContain('로그인하면 시간표도 볼 수 있어요');
+    // 비로그인도 역 이름을 직접 적어 편 없이 저장할 수 있다 (역 위치 찾기 없이)
+    const names = t.findAll('input.input');
+    await names[0].setValue('서울역');
+    await names[1].setValue('부산역');
+    await t.findAll('button').find((b) => b.text().includes('편 없이')).trigger('click');
+    await flushPromises();
+    expect(t.emitted('save')[0][0]).toMatchObject({ fromName: '서울역', toName: '부산역', fromLat: null });
+    expect(transitApi.locate).not.toHaveBeenCalled();
     expect(routesApi.options).not.toHaveBeenCalled();
     expect(routesApi.legs).not.toHaveBeenCalled();
     expect(transitApi.stations).not.toHaveBeenCalled();
