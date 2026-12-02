@@ -7,6 +7,7 @@ export const aiApi = {
   getConversation: (id) => http.get(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   deleteConversation: (id) => http.delete(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   getDraft: (id) => http.get(`/ai/drafts/${encodeURIComponent(id)}`).then(data),
+  saveDraftAsPlan: (id) => http.post(`/ai/drafts/${encodeURIComponent(id)}/plan`).then(data),
 };
 
 /**

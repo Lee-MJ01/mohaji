@@ -1,5 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { aiApi } from '@/api/ai';
+import { useAuthStore } from '@/stores/auth';
+import { useToastStore } from '@/stores/toast';
 
 // 일정 초안 카드 : 모든 문구는 텍스트 바인딩, 링크는 새 탭
 const props = defineProps({ draft: { type: Object, required: true } });
@@ -12,6 +16,29 @@ const period = computed(() => {
   return endDate && endDate !== startDate ? `${startDate} ~ ${endDate}` : startDate;
 });
 const safeLink = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+const auth = useAuthStore();
+const toast = useToastStore();
+const router = useRouter();
+const route = useRoute();
+const saving = ref(false);
+const savedPlanId = ref(null);
+
+async function save() {
+  if (saving.value || savedPlanId.value != null) return;
+  saving.value = true;
+  try {
+    const res = await aiApi.saveDraftAsPlan(props.draft.draftId ?? props.draft.id);
+    savedPlanId.value = res.planId;
+    toast.show('여행 계획으로 저장했어요', 'ok');
+  } catch (e) {
+    toast.show(e?.message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+  } finally {
+    saving.value = false;
+  }
+}
+function goLogin() {
+  router.push({ name: 'login', query: { redirect: route.fullPath } });
+}
 const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 </script>
 
@@ -63,8 +90,14 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
     </ul>
 
     <div class="ai-draft-foot">
-      <button type="button" class="btn" disabled>여행 계획으로 저장</button>
-      <span class="muted">곧 열려요</span>
+      <template v-if="savedPlanId != null">
+        <span class="muted">저장했어요 · </span>
+        <router-link class="btn" :to="{ name: 'plan-view', params: { id: savedPlanId } }">계획 열기</router-link>
+      </template>
+      <button v-else-if="auth.isLoggedIn" type="button" class="btn" :disabled="saving" @click="save">
+        {{ saving ? '저장하는 중…' : '여행 계획으로 저장' }}
+      </button>
+      <button v-else type="button" class="btn" @click="goLogin">로그인하고 저장</button>
     </div>
   </section>
 </template>
