@@ -7,11 +7,13 @@ import { NO_VIEW } from '@/api/views';
 import { attractionsApi } from '@/api/attractions';
 import { feedsApi } from '@/api/feeds';
 import { routesApi } from '@/api/routes';
+import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { useDebounce } from '@/composables/useDebounce';
 import { useRouteLegs } from '@/composables/useRouteLegs';
+import { clearSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
 import { handleApiError } from '@/utils/apiError';
 import { numIcon, evIcon, stationIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
@@ -28,10 +30,12 @@ import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
 import TransitPicker from '@/components/plan/TransitPicker.vue';
 import SearchDock from '@/components/plan/SearchDock.vue';
+import PlanGuide from '@/components/plan/PlanGuide.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const confirm = useConfirmStore();
 const toast = useToastStore();
 
@@ -64,6 +68,8 @@ const evOn = ref(false);
 const sheetOpen = ref(false);
 const titleInvalid = ref(false);
 const dateInvalid = ref(false);
+/** 주소의 ?sido= 로 검색 패널 시도를 미리 고른다 (새 계획에서만) */
+const prefillSido = ref(null);
 const mapEl = ref(null);
 const dayListEl = ref(null);
 
@@ -84,7 +90,7 @@ const over = computed(() => state.budget > 0 && spent.value > state.budget);
 const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 
 // ---------------- 구간 이동 시간 (블록 안 이웃 장소 사이) ----------------
-const routeLegs = useRouteLegs({ onUpdate: () => redraw(false) });
+const routeLegs = useRouteLegs({ onUpdate: () => redraw(false), enabled: () => auth.isLoggedIn }); // 비로그인은 서버 길찾기 없이 직선거리 추정
 /** 고른 경로가 있으면 그 값, 아니면 자동 (가장 빠른 경로 · 추정) */
 const legRes = (leg) => effectiveLeg(leg, routeLegs);
 const optimizingUid = ref(null);
@@ -290,7 +296,7 @@ async function relocate(d, b, quiet = false) {
   const block = state.days[d][b];
   const t = state.transits[block.uid];
   const prev = links.value[d][b]?.prev;
-  if (!needsCoords(t) || !prev) return;
+  if (!auth.isLoggedIn || !needsCoords(t) || !prev) return; // 비로그인은 역 위치를 서버에 묻지 않는다
   const next = await locateTransit(t, prev, block);
   if (needsCoords(next)) { if (!quiet) toast.show('위치를 아직 못 찾았어요. 잠시 뒤 다시 시도해 주세요', 'err'); return; }
   state.transits[block.uid] = next;
@@ -354,6 +360,7 @@ function togglePin(d, b, i) { const it = state.days[d][b].items[i]; it.pinned = 
 
 /** 블록 안 순서 최적화 → 바로 반영 + 토스트 "되돌리기" */
 async function optimize(d, b) {
+  if (!auth.isLoggedIn) return; // 서버 길찾기가 필요해요 (버튼도 막혀 있음)
   const blk = state.days[d][b];
   optimizingUid.value = blk.uid;
   try {
@@ -436,6 +443,14 @@ async function save() {
   if (!state.startDate || !state.endDate || toDate(state.endDate) < toDate(state.startDate)) {
     dateInvalid.value = true; toast.show('날짜를 확인해 주세요', 'err'); return;
   }
+  if (!auth.isLoggedIn) { // 로그인 전 : 작성 내용을 보관하고 로그인으로. 돌아오면 자동 저장
+    guestSave.cancel();
+    writeSnapshot(state);
+    dirty.value = false;
+    toast.show('저장하려면 로그인해 주세요. 작성한 내용은 그대로 있어요');
+    router.push({ name: 'login', query: { redirect: '/plans/new?resume=1' } });
+    return;
+  }
   saving.value = true;
   try {
     const body = buildPlanBody(state);
@@ -443,6 +458,8 @@ async function save() {
       await plansApi.update(state.planId, body);
     } else {
       const res = await plansApi.create(body);
+      clearSnapshot();
+      guestSave.cancel();
       state.planId = res.planId;
       dirty.value = false; // 주소만 바꾸므로 이탈 확인 없이
       router.replace(`/plans/${res.planId}/edit`);
@@ -497,9 +514,21 @@ onMounted(async () => {
       return;
     }
   } else {
-    const start = iso(new Date(Date.now() + 7 * DAY_MS));
-    Object.assign(state, { title: '새 여행', startDate: start, endDate: addDays(start, 1) });
-    state.days = [[], []];
+    const snap = readSnapshot();
+    if (snap) {
+      // 로그인 전에 만들던 계획 (또는 로그인하고 돌아온 길)
+      resumeSnap = snap;
+      applyState(restoreSnapshot(snap, withUid));
+      toast.show('작성하던 계획을 불러왔어요');
+    } else {
+      resetBlank();
+      const pre = parsePrefill(route.query);
+      if (pre.startDate) {
+        Object.assign(state, { startDate: pre.startDate, endDate: pre.endDate });
+        state.days = Array.from({ length: daysBetween(pre.startDate, pre.endDate) }, () => []);
+      }
+      prefillSido.value = pre.sido;
+    }
     const addNo = Number(route.query.add);
     if (addNo) {
       try {
@@ -513,13 +542,52 @@ onMounted(async () => {
       }
     }
   }
-  selectDay(0);
+  selectDay(state.curDay < state.days.length ? state.curDay : 0);
   relocateAll(); // 예전에 좌표 없이 저장된 교통편 (카카오 검색 실패 등)
   routeLegs.refresh(autoLegs(), true);
   redraw(true);
   map.invalidate();
+  ready = true;
+  // 로그인하고 돌아왔으면 보관한 계획을 한 번 자동 저장
+  if (!state.planId && resumeSnap && auth.isLoggedIn && route.query.resume === '1') await save();
 });
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+
+// ---------------- 비로그인 임시 보관 ----------------
+let ready = false;
+let resumeSnap = null;
+const guestSave = useDebounce(() => { if (!auth.isLoggedIn && !state.planId) writeSnapshot(state); }, 600);
+watch(state, () => { if (ready && !auth.isLoggedIn && !state.planId) guestSave(); }, { deep: true });
+
+function applyState(r) {
+  const { days, transits, curDay, ...rest } = r;
+  Object.assign(state, rest, { curDay });
+  state.days = days;
+  state.transits = transits;
+  state.activeUid = null;
+  selectDay(curDay);
+}
+function resetBlank() {
+  const start = iso(new Date(Date.now() + 7 * DAY_MS));
+  Object.assign(state, {
+    title: '새 여행', startDate: start, endDate: addDays(start, 1), budget: 0, memo: '', isPublic: false,
+    defaultMode: 'TRANSIT', autoWalk: true, dayStart: '09:00', curDay: 0, activeUid: null, transits: {},
+  });
+  state.days = [[], []];
+}
+/** 보관해 둔 계획을 버리고 빈 계획으로 */
+async function startOver() {
+  const ok = await confirm.ask({ title: '새로 시작할까요?', message: '지금 담아 둔 내용이 사라져요.', okText: '새로 시작', danger: true });
+  if (!ok) return;
+  guestSave.cancel();
+  clearSnapshot();
+  resumeSnap = null;
+  resetBlank();
+  selectDay(0);
+  dirty.value = false;
+  routeLegs.refresh(autoLegs(), true);
+  redraw(true);
+}
 </script>
 
 <template>
@@ -572,13 +640,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
             이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
+          <button v-if="!state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <button class="btn btn-forest btn-sm" type="button" :disabled="saving" @click="save">저장</button>
         </div>
       </aside>
       <section class="planner-map">
         <div ref="mapEl" class="map"></div>
         <SearchDock v-show="!sheetOpen" v-model="searchOpen">
-          <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? null" :region-name="activeBlock?.name ?? ''"
+          <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? prefillSido" :region-name="activeBlock?.name ?? ''"
                                @results="onResults" @add="addPlace" @focus="focusPlace" />
         </SearchDock>
         <div class="map-tools">
@@ -587,6 +656,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         </div>
       </section>
     </div>
+    <PlanGuide />
     <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :current="picker.current"
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </main>

@@ -15,7 +15,7 @@
 |---|---|---|
 | `/` | index.html | 메인 (검색, 폴라로이드, 엽서, 탑승권, 여행 노트, 핫플, 커뮤니티) |
 | `/attractions`, `/attractions/{no}` | attraction/list·detail | 관광지 찾기·상세 (F101~F103, F111~F114 위젯) |
-| `/plans` 🔒, `/plans/new` 🔒, `/plans/{id}/edit` 🔒, `/plans/{id}` | plan/list·editor·view | 여행 계획 (F104) — 보기는 공개 계획이면 누구나 |
+| `/plans` 🔒, `/plans/new`, `/plans/{id}/edit` 🔒, `/plans/{id}` | plan/list·editor·view | 여행 계획 (F104) — 보기는 공개 계획이면 누구나. 새 계획은 비로그인도 작성(브라우저 보관), 저장 때 로그인 |
 | `/hotplaces`, `/hotplaces/{id}`, `/hotplaces/new` 🔒, `/hotplaces/{id}/edit` 🔒 | hotplace/* | 핫플레이스 (F105) |
 | `/boards`, `/boards/{id}`, `/boards/new` 🔒, `/boards/{id}/edit` 🔒 | board/* | 공유게시판 (F110) |
 | `/notices`, `/notices/{id}` | notice/* | 공지사항 (F109) — 쓰기·수정·삭제는 관리자 화면 |

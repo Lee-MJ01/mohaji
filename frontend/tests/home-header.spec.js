@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createRouter, createMemoryHistory } from 'vue-router';
+
+vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn() } }));
+vi.mock('@/api/plans', () => ({ plansApi: { publicList: vi.fn() } }));
+
+import { regionsApi } from '@/api/regions';
+import { plansApi } from '@/api/plans';
+import { useAuthStore } from '@/stores/auth';
+import AppHeader from '@/components/layout/AppHeader.vue';
+import HomeView from '@/views/HomeView.vue';
+
+const stub = { template: '<div />' };
+function makeRouter() {
+  const routes = ['/', '/plans', '/rooms', '/attractions', '/ai', '/hotplaces', '/news', '/chargers', '/notices', '/boards', '/qna', '/plans/:id', '/members/login', '/members/join']
+    .map((path) => ({ path, component: stub }));
+  routes.push({ path: '/plans/new', name: 'plan-new', component: stub });
+  return createRouter({ history: createMemoryHistory(), routes });
+}
+
+async function mountWith(comp, { loggedIn = false } = {}) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const auth = useAuthStore();
+  if (loggedIn) { auth.user = { userId: 'u', userName: '테스터', role: 'USER' }; }
+  const router = makeRouter();
+  router.push('/');
+  await router.isReady();
+  const w = mount(comp, { global: { plugins: [pinia, router] } });
+  await flushPromises();
+  return { w, router };
+}
+
+describe('AppHeader', () => {
+  it('주 메뉴 3개와 더보기 6개 항목을 보여 준다 (비로그인은 여행방 없음)', async () => {
+    const { w } = await mountWith(AppHeader);
+    const main = w.findAll('.menu > a').map((a) => a.text());
+    expect(main).toEqual(['여행 계획', '여행지 찾기', 'AI 도우미']);
+    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
+    expect(w.text()).not.toContain('여행방');
+  });
+
+  it('로그인하면 여행방이 여행 계획 바로 뒤에 나온다', async () => {
+    const { w } = await mountWith(AppHeader, { loggedIn: true });
+    expect(w.findAll('.menu > a').map((a) => a.text())).toEqual(['여행 계획', '여행방', '여행지 찾기', 'AI 도우미']);
+  });
+});
+
+describe('HomeView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    regionsApi.sidos.mockResolvedValue([{ sidoCode: 1, sidoName: '서울' }, { sidoCode: 39, sidoName: '제주' }]);
+    plansApi.publicList.mockResolvedValue({ items: [] });
+  });
+
+  it('계획 시작을 누르면 지역·날짜를 query로 plan-new에 간다', async () => {
+    const { w, router } = await mountWith(HomeView);
+    const push = vi.spyOn(router, 'push');
+    await w.find('select').setValue('39');
+    const [s, e] = w.findAll('input[type=date]');
+    await s.setValue('2026-12-10');
+    await e.setValue('2026-12-12');
+    await w.find('form').trigger('submit');
+    expect(push).toHaveBeenCalledWith({ name: 'plan-new', query: { sido: 39, start: '2026-12-10', end: '2026-12-12' } });
+  });
+
+  it('지역을 안 고르면 sido는 빼고, 날짜가 거꾸로면 이동하지 않는다', async () => {
+    const { w, router } = await mountWith(HomeView);
+    const push = vi.spyOn(router, 'push');
+    await w.find('form').trigger('submit');
+    expect(push.mock.calls[0][0].query).not.toHaveProperty('sido');
+    push.mockClear();
+    const [s, e] = w.findAll('input[type=date]');
+    await s.setValue('2026-12-12');
+    await e.setValue('2026-12-10');
+    await w.find('form').trigger('submit');
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('공개 계획이 없으면 안내와 AI 도우미 링크를 보여 준다', async () => {
+    const { w } = await mountWith(HomeView);
+    expect(w.text()).toContain('아직 공개된 계획이 없어요');
+    expect(w.find('a[href="/ai"]').exists()).toBe(true);
+  });
+
+  it('불러오기 실패도 같은 안내로 처리하고, 인기 지역은 6곳', async () => {
+    plansApi.publicList.mockRejectedValue(new Error('x'));
+    const { w } = await mountWith(HomeView);
+    expect(w.text()).toContain('아직 공개된 계획이 없어요');
+    expect(w.findAll('.pass')).toHaveLength(6);
+  });
+
+  it('예시 계획 카드는 계획 상세로 연결된다', async () => {
+    plansApi.publicList.mockResolvedValue({ items: [{ planId: 7, title: '제주 2박', startDate: '2026-12-10', endDate: '2026-12-12', itemCount: 5 }] });
+    const { w } = await mountWith(HomeView);
+    expect(w.find('a.ticket').attributes('href')).toBe('/plans/7');
+    expect(w.text()).toContain('3일');
+  });
+});

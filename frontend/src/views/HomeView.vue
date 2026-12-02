@@ -1,175 +1,121 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { attractionsApi } from '@/api/attractions';
 import { regionsApi } from '@/api/regions';
-import { feedsApi } from '@/api/feeds';
-import { usePopIn } from '@/composables/usePopIn';
-import { fmtRelative, fmtShort } from '@/utils/format';
-import RegionSelect from '@/components/common/RegionSelect.vue';
-import PostcardCard from '@/components/common/PostcardCard.vue';
-import SkeletonCards from '@/components/common/SkeletonCards.vue';
+import { plansApi } from '@/api/plans';
+import { useToastStore } from '@/stores/toast';
+import { fmtShort } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
-import HomeNote from '@/components/home/HomeNote.vue';
 
-const SHORT = { 8: '세종', 31: '경기', 32: '강원', 33: '충북', 34: '충남', 35: '경북', 36: '경남', 37: '전북', 38: '전남', 39: '제주' };
-const CODE = { 1: 'SEL', 2: 'ICN', 3: 'TJN', 4: 'TAE', 5: 'KWJ', 6: 'PUS', 7: 'USN', 8: 'SJN', 31: 'GGI', 32: 'GWN', 33: 'CBK', 34: 'CNM', 35: 'GSB', 36: 'GSN', 37: 'JBK', 38: 'JNM', 39: 'CJU' };
-const PASS_COLORS = ['#ffc93c', '#8ecae6', '#ff9f8f', '#95d5b2'];
-const SEGMENTS = [
-  { type: '', label: '전체' }, { type: '12', label: '🏞 관광지' }, { type: '14', label: '🏛 문화' }, { type: '15', label: '🎪 축제' },
-  { type: '32', label: '🛏 숙박' }, { type: '39', label: '🍜 맛집' }, { type: '38', label: '🛍 쇼핑' },
+// 인기 지역 (시·도 코드는 관광공사 기준)
+const POPULAR = [
+  { sidoCode: 1, name: '서울', sub: '서울' }, { sidoCode: 6, name: '부산', sub: '부산' }, { sidoCode: 39, name: '제주', sub: '제주' },
+  { sidoCode: 32, name: '강릉', sub: '강원' }, { sidoCode: 35, name: '경주', sub: '경북' }, { sidoCode: 38, name: '여수', sub: '전남' },
 ];
-const shortName = (s) => SHORT[s.sidoCode] || s.sidoName;
+const DAY_MS = 86400000;
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (d, n) => { const c = new Date(d); c.setDate(c.getDate() + n); return c; };
+const today = new Date();
 
 const router = useRouter();
-const root = ref(null);
-usePopIn(root);
+const toast = useToastStore();
 
-const search = ref({ sidoCode: '', gugunCode: '', keyword: '', type: '' });
 const sidos = ref([]);
-const picks = ref(null);
-const picksError = ref('');
-const hot = ref(null);
-const memos = ref(null);
-const blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const sido = ref('');
+const start = ref(ymd(addDays(today, 7)));
+const end = ref(ymd(addDays(today, 9)));
+const plans = ref(null);
 
-const total = computed(() => sidos.value.reduce((a, s) => a + (s.attractionCount || 0), 0));
-const polaroids = computed(() => (picks.value || []).filter((a) => a.firstImage1).slice(0, 3));
-
-function submit() {
-  const q = {};
-  if (search.value.sidoCode) q.sidoCode = search.value.sidoCode;
-  if (search.value.gugunCode) q.gugunCode = search.value.gugunCode;
-  if (search.value.type) q.contentTypeId = search.value.type;
-  if (search.value.keyword.trim()) q.keyword = search.value.keyword.trim();
-  router.push({ path: '/attractions', query: q });
+function startPlan() {
+  if (!start.value || !end.value) { toast.show('여행 날짜를 골라 주세요.', 'err'); return; }
+  if (end.value < start.value) { toast.show('도착일은 출발일보다 빠를 수 없어요.', 'err'); return; }
+  const query = {};
+  if (sido.value) query.sido = sido.value;
+  query.start = start.value;
+  query.end = end.value;
+  router.push({ name: 'plan-new', query });
 }
 
-async function loadPicks() {
-  picks.value = null;
-  picksError.value = '';
-  try {
-    picks.value = await attractionsApi.random(6);
-  } catch (e) {
-    picksError.value = e.message;
-  }
-}
-
-const memoRows = (items, toRow) => (items || []).map(toRow);
+const dayCount = (p) => Math.round((new Date(p.endDate) - new Date(p.startDate)) / DAY_MS) + 1;
 
 onMounted(() => {
-  loadPicks();
-  regionsApi.sidos().then((s) => { sidos.value = s; }).catch(() => {});
-  feedsApi.hotplaces({ sort: 'popular', size: 4 }).then((r) => { hot.value = r.items; }).catch(() => { hot.value = []; });
-  Promise.allSettled([feedsApi.notices({ size: 3 }), feedsApi.boards({ size: 3 }), feedsApi.news({ size: 3 })]).then(([nt, bd, nw]) => {
-    const ok = (r) => (r.status === 'fulfilled' ? r.value.items : []);
-    memos.value = [
-      { title: '📢 공지사항', to: '/notices', rows: memoRows(ok(nt), (n) => ({ key: n.noticeId, to: `/notices/${n.noticeId}`, text: n.title, side: fmtShort(n.createdAt) })) },
-      { title: '💬 자유게시판', to: '/boards', rows: memoRows(ok(bd), (b) => ({ key: b.boardId, to: `/boards/${b.boardId}`, text: b.title + (b.commentCount ? ` [${b.commentCount}]` : ''), side: String(b.hit) })) },
-      { title: '📰 여행 뉴스', to: '/news', rows: memoRows(ok(nw), (n) => ({ key: n.link, href: n.link, text: n.title, side: n.publishedAt ? fmtRelative(n.publishedAt) : '' })) },
-    ];
-  });
+  regionsApi.sidos().then((s) => { sidos.value = s || []; }).catch(() => {});
+  plansApi.publicList({ page: 1, size: 3, sort: 'views' })
+    .then((r) => { plans.value = (r?.items || []).slice(0, 3); })
+    .catch(() => { plans.value = []; });
 });
 </script>
 
 <template>
-  <main id="home" ref="root">
-    <!-- 1. 히어로 -->
+  <main id="home">
+    <!-- 1. 계획 시작 -->
     <section class="hero">
-      <div class="wrap hero-grid">
-        <div>
-          <span class="stamp">✈ 우리 동네부터 제주까지 · <b>{{ total ? total.toLocaleString() : '5만여' }}</b>곳</span>
-          <h1>가고 싶은 곳,<br><span class="mark">엽서처럼</span> 모아요 <span class="wave">👋</span></h1>
-          <p class="lead">지역과 테마로 찾고, 마음에 드는 곳은 여행 계획에 쏙. <span class="hand">다녀온 곳은 핫플로 자랑하기!</span></p>
-          <form class="searchbar" @submit.prevent="submit">
-            <RegionSelect v-model:sido="search.sidoCode" v-model:gugun="search.gugunCode" sido-placeholder="어느 지역?" gugun-placeholder="구·군" />
-            <input v-model="search.keyword" placeholder="장소 이름" maxlength="50" aria-label="장소 이름">
-            <button class="btn btn-coral" type="submit">찾기 →</button>
-          </form>
-          <div class="stickers">
-            <button v-for="s in SEGMENTS" :key="s.type" type="button" class="sticker" :class="{ on: search.type === s.type }" @click="search.type = s.type">{{ s.label }}</button>
-          </div>
-        </div>
-        <div class="stack">
-          <figure v-for="(cls, i) in ['p1', 'p2', 'p3']" :key="cls" class="polaroid" :class="cls"
-                  :style="polaroids[i] ? 'cursor:pointer' : ''" @click="polaroids[i] && router.push(`/attractions/${polaroids[i].no}`)">
-            <span class="tape"></span>
-            <img :alt="polaroids[i]?.title || ''" :src="polaroids[i]?.firstImage1 || blank">
-            <figcaption>{{ polaroids[i] ? (polaroids[i].title.length > 10 ? polaroids[i].title.slice(0, 10) + '…' : polaroids[i].title) : ' ' }}</figcaption>
-          </figure>
-          <div class="badge-circle"><div><b>{{ sidos.length || 17 }}</b>개 시·도<br>여행 중</div></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. 흐르는 띠 (2번 반복해야 끊김 없이 흐른다) -->
-    <div class="marquee" aria-hidden="true">
-      <div class="track"><span v-for="(s, i) in [...sidos, ...sidos]" :key="i">{{ shortName(s) }}</span></div>
-    </div>
-
-    <!-- 3. 오늘 도착한 엽서 -->
-    <section id="cards" class="section">
       <div class="wrap">
-        <div class="section-head" data-pop><h2 class="title"><span class="hand">오늘 도착한 엽서</span>이런 곳은 어때요?</h2>
-          <button class="btn btn-yellow" type="button" @click="loadPicks">🎲 다른 엽서 뽑기</button></div>
-        <div class="pc-grid">
-          <SkeletonCards v-if="!picks && !picksError" :count="6" />
-          <EmptyBox v-else-if="picksError" em="😢" title="추천을 불러오지 못했어요" :desc="picksError" />
-          <EmptyBox v-else-if="!picks.length" title="추천할 장소가 없어요" desc="잠시 후 다시 확인해 주세요." />
-          <PostcardCard v-for="a in picks || []" v-else :key="a.no" :a="a" addable />
+        <h1>어디로 가세요?</h1>
+        <p class="lead">지역과 날짜만 고르면 계획 만들기가 시작돼요.</p>
+        <form class="searchbar" @submit.prevent="startPlan">
+          <select v-model="sido" aria-label="지역">
+            <option value="">어느 지역? (나중에 골라도 돼요)</option>
+            <option v-for="s in sidos" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
+          </select>
+          <input v-model="start" type="date" aria-label="출발일">
+          <input v-model="end" type="date" :min="start" aria-label="도착일">
+          <button class="btn btn-coral" type="submit">계획 시작</button>
+        </form>
+        <p style="margin-top:14px"><RouterLink class="link-arrow" to="/ai">AI에게 맡기기 →</RouterLink></p>
+      </div>
+    </section>
+
+    <!-- 2. 예시 계획 -->
+    <section class="section">
+      <div class="wrap">
+        <div class="section-head"><h2 class="title"><span class="hand">다른 여행자들의 계획</span>이렇게 계획해 보세요</h2></div>
+        <div v-if="!plans" class="tickets">
+          <div v-for="n in 3" :key="n" class="sk-card skeleton" style="height:150px"></div>
+        </div>
+        <EmptyBox v-else-if="!plans.length" em="🧳" title="아직 공개된 계획이 없어요">
+          <RouterLink class="link-arrow" to="/ai">AI 도우미로 만들어 보기</RouterLink>
+        </EmptyBox>
+        <div v-else class="tickets">
+          <RouterLink v-for="p in plans" :key="p.planId" class="ticket" :to="`/plans/${p.planId}`">
+            <div class="ph">
+              <img v-if="p.thumbnail" :src="p.thumbnail" :alt="p.title" loading="lazy">
+              <div v-else class="noimg">NO IMAGE</div>
+            </div>
+            <div class="bd">
+              <b>{{ p.title }}</b>
+              <div class="meta">
+                <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }} ({{ dayCount(p) }}일)</span>
+                <span v-if="p.sidoName">📍 {{ p.sidoName }}</span>
+                <span v-else-if="p.itemCount != null">📍 {{ p.itemCount }}곳</span>
+              </div>
+            </div>
+          </RouterLink>
         </div>
       </div>
     </section>
 
-    <!-- 4. 지역별 탑승권 -->
+    <!-- 3. 인기 지역 -->
     <section class="section" style="padding-top:0">
       <div class="wrap">
-        <div class="section-head" data-pop><h2 class="title"><span class="hand">티켓 한 장 끊어 볼까요?</span>지역별 여행</h2>
+        <div class="section-head"><h2 class="title"><span class="hand">많이 찾는 곳</span>인기 지역</h2>
           <RouterLink class="link-arrow" to="/attractions">전체 보기 →</RouterLink></div>
         <div class="passes">
-          <RouterLink v-for="(s, i) in sidos" :key="s.sidoCode" class="pass" :to="{ path: '/attractions', query: { sidoCode: s.sidoCode } }" data-pop>
-            <div class="l"><small>{{ CODE[s.sidoCode] || 'KOR' }} · 관광지 {{ (s.attractionCount ?? 0).toLocaleString() }}</small><b>{{ shortName(s) }}</b></div>
-            <div class="r" :style="{ '--c': PASS_COLORS[i % 4] }">BOARDING</div>
+          <RouterLink v-for="r in POPULAR" :key="r.name" class="pass" :to="{ path: '/attractions', query: { sidoCode: r.sidoCode } }">
+            <div class="l"><small>{{ r.sub }}</small><b>{{ r.name }}</b></div>
+            <div class="r">GO</div>
           </RouterLink>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. 여행 노트 미리보기 -->
-    <HomeNote />
-
-    <!-- 6. 핫플 스크랩북 -->
-    <section id="hot" class="section">
-      <div class="wrap">
-        <div class="section-head" data-pop><h2 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스 스크랩북</h2>
-          <RouterLink class="btn btn-coral" to="/hotplaces/new">📷 내 핫플 붙이기</RouterLink></div>
-        <div v-if="hot && hot.length" class="scrap" style="columns:4 220px">
-          <RouterLink v-for="h in hot" :key="h.hotplaceId" class="sc" :to="`/hotplaces/${h.hotplaceId}`" data-pop>
-            <img :src="h.imagePath" :alt="h.title" loading="lazy">
-            <div class="cap"><div><b>{{ h.title }}</b></div><span class="heart on">♥ {{ h.likeCount }}</span></div>
-          </RouterLink>
-        </div>
-        <EmptyBox v-else-if="hot" em="📷" title="아직 붙여 둔 사진이 없어요" desc="첫 번째 핫플을 붙여 보세요." />
-      </div>
-    </section>
-
-    <!-- 7. 커뮤니티 메모 -->
-    <section id="board" class="section" style="padding-top:40px">
-      <div class="wrap">
-        <div class="section-head" data-pop><h2 class="title"><span class="hand">게시판에 꽂힌 메모</span>여행자 커뮤니티</h2></div>
-        <div class="memos">
-          <div v-for="m in memos || []" :key="m.title" class="memo" data-pop>
-            <h3>{{ m.title }} <RouterLink :to="m.to">더 보기</RouterLink></h3>
-            <ul>
-              <li v-for="r in m.rows" :key="r.key">
-                <a v-if="r.href" :href="r.href" target="_blank" rel="noopener noreferrer"><span>{{ r.text }}</span><span class="muted">{{ r.side }}</span></a>
-                <RouterLink v-else :to="r.to"><span>{{ r.text }}</span><span class="muted">{{ r.side }}</span></RouterLink>
-              </li>
-              <li v-if="!m.rows.length"><span class="muted">아직 없어요</span></li>
-            </ul>
-          </div>
         </div>
       </div>
     </section>
   </main>
 </template>
+
+<style scoped>
+.hero .searchbar { flex-wrap: wrap; }
+.hero .searchbar select { max-width: 280px; }
+@media (max-width: 640px) {
+  .hero .searchbar select, .hero .searchbar input, .hero .searchbar .btn { max-width: none; width: 100%; }
+}
+</style>
