@@ -11,7 +11,7 @@ Figma Starter 요금제는 페이지를 3개까지만 만들 수 있어, 번호 
 |---|---|
 | `00 표지` | 표지 프레임(1440x900), `05 Guidelines` 프레임(Makers' Principle) |
 | `01·02 Foundations & Components` | 섹션 `01 Foundations`(색·글꼴·반경·그림자·간격 견본), 섹션 `02 Components`(컴포넌트 19종) |
-| `03·04 Screens (Desktop 1280 / Mobile 375)` | 섹션 `03 Screens — Desktop 1280`(5화면), 섹션 `04 Screens — Mobile 375`(2화면) |
+| `03·04 Screens (Desktop 1280 / Mobile 375)` | 섹션 `03 Screens — Desktop 1280`(5화면), 섹션 `04 Screens — Mobile 375`(2화면) + 프레임 `Add to itinerary — Mobile 375` |
 
 ## 2. 토큰 표 (CSS 변수 → Figma 변수 → 값)
 
@@ -79,7 +79,7 @@ Figma 컬렉션: `EnjoyTrip/Color`(모드 Light), `EnjoyTrip/Size`(모드 Base).
 | `Input` | 입력칸 | State=default/filled/error |
 | `Select` | 선택 상자 | - |
 | `Tag` | 작은 라벨 | Tone=yellow/coral/forest/sky/plain |
-| `DayTab` | 날짜 탭 | Day=1~3, State=on/off |
+| `DayTab` | 날짜 탭 | Day=1~3, State=on/off, 문구는 `label` 속성(모든 변형 연결) |
 | `ChatBubble` | AI·여행방 대화 말풍선 | Role=user/bot |
 | `InfoCard` | 여행방 한눈에 정보 카드 | - |
 | `MenuItem` | 헤더 메뉴 한 칸 | Active=true/false |
@@ -100,10 +100,10 @@ Figma 컬렉션: `EnjoyTrip/Color`(모드 Light), `EnjoyTrip/Size`(모드 Base).
 ## 4. 화면 (모두 컴포넌트 인스턴스로 구성)
 
 - `03 Screens — Desktop 1280`: Home, Plan editor(검색 도크 + 정보 패널 열림 + 날짜 칸 + 지도 자리표시), Attractions(여행지 찾기), AI assistant(대화 + 초안 카드), Room(여행방)
-- `04 Screens — Mobile 375`: Home (mobile), Plan editor (mobile, 정보 패널을 바텀시트로)
-- 지도는 연한 면 + "지도" 글자, 사진은 "NO IMAGE"/"사진" 자리표시.
-
-알려진 미완성: 모바일 계획 편집의 바텀시트가 지도 아래 끝에 딱 붙지 않고 약간 위에 떠 있다(`Bottom sheet (장소 정보)`의 y를 지도 높이 - 시트 높이로 맞추면 된다). Figma 호출 한도에 걸려 마저 고치지 못했다.
+- `04 Screens — Mobile 375`: Home (mobile), Plan editor (mobile, 정보 패널을 바텀시트로, 시트는 지도 아래 끝에 붙고 제약은 아래 고정)
+- `Add to itinerary — Mobile 375`: 장소를 어느 날에 담을지 고르는 모바일 화면. 섹션 밖 페이지 최상위 프레임이다.
+- 지도는 연한 면 + "지도" 글자(바텀시트 위 보이는 지도 칸 가운데), 사진은 "NO IMAGE"/"사진" 자리표시.
+- 모든 화면에서 글자 잘림·겹침 0건(2026-12-02 점검).
 
 ## 5. 규칙 (Makers' Principle, Figma `05 Guidelines`와 같음)
 
