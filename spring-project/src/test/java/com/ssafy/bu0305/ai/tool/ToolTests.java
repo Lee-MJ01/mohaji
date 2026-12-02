@@ -204,12 +204,12 @@ class ToolTests {
     @Test
     void 날씨_키가_없으면_available_false를_그대로_전한다() {
         when(weatherService.forecast(anyDouble(), anyDouble()))
-                .thenReturn(WeatherResponse.unavailable("날씨는 API 키 설정 후 볼 수 있어요."));
+                .thenReturn(WeatherResponse.unavailable("지금은 날씨를 볼 수 없어요."));
 
         WeatherInfo w = new WeatherTool(weatherService).getWeatherForecast(1, 2, ctx(new ToolTrace(), null));
 
         assertThat(w.available()).isFalse();
-        assertThat(w.message()).contains("API 키");
+        assertThat(w.message()).contains("날씨를 볼 수 없어요");
     }
 
     @Test

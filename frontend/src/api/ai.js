@@ -83,14 +83,14 @@ export async function streamChat({ conversationId, message }, onEvent, signal) {
     });
   } catch (e) {
     if (e && e.name === 'AbortError') throw e;
-    throw httpError(0, '서버에 연결할 수 없어요.');
+    throw httpError(0, '연결이 원활하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
 
   const type = res.headers.get('content-type') || '';
   if (!res.ok || !type.includes('text/event-stream')) {
     let msg = '';
     try { msg = (await res.json())?.message || ''; } catch { /* 본문이 JSON 이 아님 */ }
-    throw httpError(res.status, FRIENDLY[res.status] || msg || '요청을 처리하지 못했어요.');
+    throw httpError(res.status, FRIENDLY[res.status] || msg || '잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
   }
 
   const parser = createSseParser(onEvent);

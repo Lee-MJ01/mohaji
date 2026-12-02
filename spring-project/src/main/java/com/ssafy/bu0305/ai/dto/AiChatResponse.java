@@ -17,7 +17,7 @@ public record AiChatResponse(String mode, String answer, List<ToolCallRecord> to
 
     /** 키가 없어 LLM 을 못 쓰는 single/agent 모드 안내 */
     public static AiChatResponse aiUnavailable(ChatMode mode, long start) {
-        return of(mode, "AI 키(GMS_API_KEY)를 설정하면 쓸 수 있어요. 키 없이도 '플래너' 모드는 조회 결과를 보여 줘요.", List.of(), List.of(),
+        return of(mode, "지금은 AI 도우미를 쓸 수 없어요. 잠시 후 다시 시도해 주세요.", List.of(), List.of(),
                 List.of(), false, start);
     }
 }

@@ -47,9 +47,9 @@ class FallbackAnswerFormatterTest {
     void 날씨_키가_없으면_안내_문구를_그대로() {
         ToolResources res = new ToolResources();
         res.add(new ToolResource("getWeatherForecast", Map.of(), true, "",
-                new WeatherInfo(false, "날씨는 API 키 설정 후 볼 수 있어요.", List.of())));
+                new WeatherInfo(false, "지금은 날씨를 볼 수 없어요.", List.of())));
 
-        assertThat(formatter.format(res, List.of())).contains("API 키 설정");
+        assertThat(formatter.format(res, List.of())).contains("날씨를 볼 수 없어요");
     }
 
     @Test

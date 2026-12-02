@@ -106,7 +106,7 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
     <p v-if="cur === 'loading'" class="muted rp-msg">경로를 찾는 중…</p>
     <p v-else-if="cur?.error" class="muted rp-msg">{{ cur.error }} <button type="button" class="linkish" @click="cache[mode] = null; load(mode)">다시 시도</button></p>
     <template v-else-if="cur">
-      <p v-if="cur.live === false" class="muted rp-msg">카카오 키가 없어 직선거리로 추정했어요.</p>
+      <p v-if="cur.live === false" class="muted rp-msg">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</p>
       <p v-else-if="!list.length" class="muted rp-msg">조건에 맞는 경로가 없어요.</p>
       <button v-for="(o, i) in list" :key="i" type="button" class="rp-opt" :class="{ on: sameAsChoice(o), est: o.estimated }"
               @mouseenter="emit('preview', o.path)" @mouseleave="emit('preview', null)" @focus="emit('preview', o.path)" @blur="emit('preview', null)"

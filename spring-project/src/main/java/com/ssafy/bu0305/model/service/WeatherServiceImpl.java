@@ -42,7 +42,7 @@ public class WeatherServiceImpl implements WeatherService {
         String key = props.api().openweatherKey();
         if (key == null || key.isBlank()) {
             // ENJOYTRIP_MOCK=true 이면 발표·시연용 샘플 날씨, 아니면 안내 문구만
-            return props.api().mock() ? mockWeather() : WeatherResponse.unavailable("날씨는 API 키 설정 후 볼 수 있어요.");
+            return props.api().mock() ? mockWeather() : WeatherResponse.unavailable("지금은 날씨를 볼 수 없어요.");
         }
         // 좌표를 소수 2자리로 맞춰 근처 관광지끼리 캐시를 공유한다
         return cache.get(String.format("%.2f,%.2f", lat, lng), () -> summarize(fetch(lat, lng, key)));
@@ -59,7 +59,7 @@ public class WeatherServiceImpl implements WeatherService {
             days.add(new DailyWeather(today.plusDays(i), Integer.parseInt(p[3]), Integer.parseInt(p[2]),
                     Integer.parseInt(p[4]), p[0], p[1]));
         }
-        return new WeatherResponse(true, "샘플 데이터", days);
+        return new WeatherResponse(true, "예시 날씨", days);
     }
 
     private OwmForecast fetch(double lat, double lng, String key) {

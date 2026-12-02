@@ -7,7 +7,7 @@ http.interceptors.response.use(
   (res) => res,
   (err) => {
     const status = err.response?.status;
-    const message = err.response?.data?.message || (status ? '요청을 처리하지 못했어요.' : '서버에 연결할 수 없어요.');
+    const message = err.response?.data?.message || (status ? '잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.' : '연결이 원활하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
     return Promise.reject(Object.assign(new Error(message), { status }));
   },
 );

@@ -45,8 +45,8 @@ public class EvChargerServiceImpl implements EvChargerService {
     long freshMs = FRESH.toMillis(); // 테스트에서 줄인다
     /** 처음 받는 시도는 이만큼만 기다리고, 넘으면 샘플을 보여 준다 (시도 전체 응답이 20~30초 걸린다) */
     long firstWaitMs = 8000; // 테스트에서 줄인다
-    static final String LOADING_NOTICE = "실시간 충전소 정보를 받아 오는 중이라 샘플을 보여 드려요. 잠시 뒤 다시 보면 실제 정보가 나와요.";
-    static final String FAILED_NOTICE = "실시간 충전소 정보를 불러오지 못해 샘플을 보여 드려요.";
+    static final String LOADING_NOTICE = "실시간 충전소 정보를 받아 오는 중이라 예시 정보를 보여 드려요. 잠시 뒤 다시 보면 실제 정보가 나와요.";
+    static final String FAILED_NOTICE = "실시간 충전소 정보를 불러오지 못해 예시 정보를 보여 드려요.";
 
     /** 샘플 JSON 캐시 */
     private final TtlCache<String, List<RawCharger>> cache = new TtlCache<>(Duration.ofHours(24), 2);

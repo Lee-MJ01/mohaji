@@ -61,7 +61,7 @@ class AiRestControllerTest {
                 .content(body("안녕", "AGENT", null)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.aiAvailable").value(false))
-                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("GMS_API_KEY")));
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("AI 도우미를 쓸 수 없어요")));
     }
 
     @Test

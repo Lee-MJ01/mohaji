@@ -80,7 +80,7 @@ async function loadLocal() {
   const a = props.fromBlock.items[props.fromBlock.items.length - 1];
   const b = props.toBlock.items[0];
   local.value = null;
-  if (!a?.latitude || !b?.latitude) { error.value = '좌표가 있는 장소가 있어야 이동 시간을 계산할 수 있어요.'; return; }
+  if (!a?.latitude || !b?.latitude) { error.value = '위치 정보가 있는 장소가 있어야 이동 시간을 계산할 수 있어요.'; return; }
   try {
     const res = await routesApi.legs([{ from: a, to: b, mode: mode.value }]);
     local.value = res.legs[0];
@@ -177,7 +177,7 @@ onMounted(() => {
         <p v-if="live && mode === 'INTERCITY'" class="muted" style="font-size:13px">
           TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요. 배차는 오늘 것만 조회돼요.
         </p>
-        <p v-if="!live" class="muted" style="font-size:13px">공공데이터 키가 없어 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
+        <p v-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
           <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : '🕒 그날 시간표 보기' }}</button>
           <button class="btn btn-sm" type="button" @click="saveWithout">편 없이 {{ m.name }}만 저장</button>
