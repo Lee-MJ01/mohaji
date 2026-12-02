@@ -92,14 +92,14 @@ public class ItineraryPipeline {
             days = simpleComposer.compose(req, pool);
             own.add("간단 모드로 만들었어요");
         }
-        Validation v = validator.validate(days, judged, pool, req.region());
+        Validation v = validator.validate(DayRouteOrderer.order(days, pool), judged, pool, req.region());
 
         if (v.overLimitDay() != null && !simple) {
             int n = v.overLimitDay();
             String reason = n + "일차 이동이 " + km(v, n, pool) + "km로 길어요";
             try {
                 ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
-                v = validator.validate(retried.days(), judged, pool, req.region());
+                v = validator.validate(DayRouteOrderer.order(retried.days(), pool), judged, pool, req.region());
                 missing = retried.missing(); // 다시 짠 결과가 기준이다
             } catch (AiStepException e) {
                 // 첫 결과를 그대로 쓴다

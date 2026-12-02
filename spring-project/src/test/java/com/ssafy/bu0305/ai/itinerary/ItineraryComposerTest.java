@@ -16,6 +16,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.RegionScope.Kind;
+import com.ssafy.bu0305.model.dto.Gugun;
+import com.ssafy.bu0305.model.mapper.RegionMapper;
 
 class ItineraryComposerTest {
 
@@ -32,7 +34,18 @@ class ItineraryComposerTest {
     }
 
     private ItineraryComposer composer(ChatModel model) {
-        return new ItineraryComposer(AiTestSupport.client(model), AiTestSupport.prompts(), AiTestSupport.available());
+        RegionMapper regionMapper = org.mockito.Mockito.mock(RegionMapper.class);
+        org.mockito.Mockito.when(regionMapper.selectGuguns(6)).thenReturn(List.of(gugun(1, "해운대구"), gugun(2, "영도구")));
+        return new ItineraryComposer(AiTestSupport.client(model), AiTestSupport.prompts(), AiTestSupport.available(),
+                regionMapper);
+    }
+
+    private static Gugun gugun(int code, String name) {
+        Gugun g = new Gugun();
+        g.setSidoCode(6);
+        g.setGugunCode(code);
+        g.setGugunName(name);
+        return g;
     }
 
     @Test
@@ -133,8 +146,29 @@ class ItineraryComposerTest {
             }
         }
         assertThat(ids).containsExactlyInAnyOrder("1001", "1002", "1003");
-        assertThat(text).contains("1001|해운대|관광지|1", "1002|감천마을|관광지|2", "1003|돼지국밥집|음식점|1");
+        assertThat(text).contains("1001|해운대|관광지|해운대구", "1002|감천마을|관광지|영도구", "1003|돼지국밥집|음식점|해운대구");
         assertThat(text).contains("7777").contains("날씨 정보 없음");
+    }
+
+    @Test
+    void gugunLabel_nameThenAddrTokenThenDash() {
+        java.util.Map<Integer, String> names = java.util.Map.of(1, "해운대구");
+        assertThat(ItineraryComposer.gugunLabel(new Candidate(1, "a", 12, 0, 0, 1, "x", 1), names)).isEqualTo("해운대구");
+        assertThat(ItineraryComposer.gugunLabel(new Candidate(1, "a", 12, 0, 0, 9, "부산광역시 기장군 일광면 1", 1), names))
+                .isEqualTo("기장군");
+        assertThat(ItineraryComposer.gugunLabel(new Candidate(1, "a", 12, 0, 0, null, "부산", 1), names)).isEqualTo("-");
+        assertThat(ItineraryComposer.gugunLabel(new Candidate(1, "a", 12, 0, 0, null, null, 1), names)).isEqualTo("-");
+    }
+
+    @Test
+    void promptHasGugunHeaderAndRouteRules() {
+        ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
+        composer(model).compose(REQ, pool(Map.of()), List.of(), null, null);
+
+        ArgumentCaptor<Prompt> cap = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(cap.capture());
+        assertThat(cap.getValue().getContents()).contains("(attractionNo|이름|유형|구군)")
+                .contains("하루는 1~2개 구군 안에서 짜고").contains("되돌아가지 않는 순서");
     }
 
     @Test

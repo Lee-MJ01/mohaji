@@ -108,6 +108,28 @@ class ItineraryPipelineTest {
     }
 
     @Test
+    void zigzagDay_isReorderedBeforeValidation_noOverLimitRetry() {
+        List<Candidate> c = new ArrayList<>(near(6));
+        c.add(new Candidate(9, "Far1", 12, 35.5, 129.0, 1, "a", 1));
+        c.add(new Candidate(10, "Far2", 12, 35.501, 129.0, 1, "a", 1));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(c));
+        List<ItineraryDraft.Day> zig = List.of(
+                new ItineraryDraft.Day(1, D, null,
+                        List.of(item(1, "P1"), item(9, "Far1"), item(2, "P2"), item(10, "Far2"))),
+                new ItineraryDraft.Day(2, D.plusDays(1), null,
+                        List.of(item(4, "P4"), item(5, "P5"), item(6, "P6"))));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(zig));
+
+        PipelineResult r = pipeline.run(REQ, "c1", store, steps);
+
+        verify(composer, times(1)).compose(any(), any(), any(), any(), any());
+        ItineraryDraft draft = ((PipelineResult.Done) r).draft();
+        assertThat(draft.days().get(0).items()).extracting(ItineraryDraft.Item::attractionNo)
+                .isIn(List.of(1, 2, 9, 10), List.of(10, 9, 2, 1));
+        assertThat(draft.warnings()).noneMatch(w -> w.contains("이동이 길어요"));
+    }
+
+    @Test
     void baseDraft_fromAnotherConversation_isIgnored() {
         runWithBase("other-conversation");
         verify(composer).compose(any(), any(), any(), isNull(), any());

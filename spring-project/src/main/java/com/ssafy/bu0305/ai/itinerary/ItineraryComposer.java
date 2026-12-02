@@ -14,6 +14,8 @@ import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
 import com.ssafy.bu0305.ai.prompt.Prompts;
+import com.ssafy.bu0305.model.dto.Gugun;
+import com.ssafy.bu0305.model.mapper.RegionMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,7 @@ public class ItineraryComposer {
     private final ChatClient chatClient;
     private final Prompts prompts;
     private final AiProperties aiProps;
+    private final RegionMapper regionMapper;
 
     public Composed compose(NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
             ItineraryDraft base, String retryReason) {
@@ -48,12 +51,13 @@ public class ItineraryComposer {
             throw new AiStepException("AI를 사용할 수 없어요");
         }
         Map<Integer, Candidate> byNo = new HashMap<>();
+        Map<Integer, String> gugunNames = gugunNames(req.region().sidoCode());
         StringBuilder cands = new StringBuilder();
         for (Candidate c : pool.attractions()) {
             byNo.put(c.attractionNo(), c);
             cands.append(c.attractionNo()).append('|').append(c.name().replace('|', '/')).append('|')
                     .append(ContentTypeLabel.of(c.contentTypeId())).append('|')
-                    .append(c.gugunCode() == null ? "-" : c.gugunCode()).append('\n');
+                    .append(gugunLabel(c, gugunNames)).append('\n');
         }
         int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
         StringBuilder weather = new StringBuilder();
@@ -128,6 +132,37 @@ public class ItineraryComposer {
             days.add(new ItineraryDraft.Day(dayNo, req.start().plusDays(dayNo - 1), null, items));
         }
         return new Composed(days, cleanMissing(out.missing()));
+    }
+
+    /** 구군 코드 → 이름 (조회 실패 시 빈 맵) */
+    private Map<Integer, String> gugunNames(int sidoCode) {
+        Map<Integer, String> names = new HashMap<>();
+        try {
+            List<Gugun> guguns = regionMapper.selectGuguns(sidoCode);
+            if (guguns != null) {
+                for (Gugun g : guguns) {
+                    names.put(g.getGugunCode(), g.getGugunName());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("구군 이름 조회 실패", e);
+        }
+        return names;
+    }
+
+    /** 후보 줄의 구군 : 코드로 찾은 이름 → 주소의 시군구 토큰 → "-" */
+    static String gugunLabel(Candidate c, Map<Integer, String> names) {
+        String name = c.gugunCode() == null ? null : names.get(c.gugunCode());
+        if (name != null && !name.isBlank()) {
+            return name.replace('|', '/');
+        }
+        if (c.addr() != null) {
+            String[] t = c.addr().trim().split("[ ]+");
+            if (t.length >= 2 && t[1].matches(".+[시군구]")) {
+                return t[1].replace('|', '/');
+            }
+        }
+        return "-";
     }
 
     private static List<String> cleanMissing(List<String> missing) {
