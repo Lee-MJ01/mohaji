@@ -15,7 +15,7 @@ import { WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, modeOf, pr
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
-import { transitFareTotal, transitLine, transitStale, transitsByBlock } from '@/utils/transit';
+import { transitFareTotal, transitLine, transitStaleReason, transitsByBlock } from '@/utils/transit';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 // 계획 보기 (읽기 전용) : Day 목록 + 지도, 소유자에게만 수정·삭제, 공유 링크 복사
@@ -60,6 +60,7 @@ const legRes = computed(() => {
 const schedule = computed(() => buildSchedule(days.value, {
   dayStart: plan.value.dayStart ? String(plan.value.dayStart).slice(0, 5) : '09:00',
   links: links.value, transits: transits.value,
+  dates: days.value.map((_, d) => dayIso(d)),
   legMinutes: (uid) => legRes.value.inner[uid]?.minutes ?? null,
   access: (uid) => ({ in: legRes.value.access[uid]?.in?.minutes ?? null, out: legRes.value.access[uid]?.out?.minutes ?? null }),
   gapMinutes: (uid) => {
@@ -83,6 +84,9 @@ const blockTime = (blk) => {
   const s = schedule.value.blocks[blk.uid];
   return s?.start != null ? `⏱ ${fmtClock(s.start)}–${fmtClock(s.end)} · ` : '';
 };
+
+const dayIso = (d) => addDays(String(plan.value.startDate).slice(0, 10), d);
+const staleText = (t, prev, blk, d) => ({ region: '⚠ 블록 순서가 바뀌었어요', date: '⚠ 교통편 날짜가 이 날과 맞지 않아요' })[transitStaleReason(t, prev, blk, dayIso(d))];
 
 const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ');
 const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (spent.value / plan.value.budget) * 100) : 0));
@@ -231,8 +235,8 @@ async function remove() {
               <div v-if="links[d][b].prev && !links[d][b].same" class="region-link" :class="{ empty: !transits[blk.uid] }">
                 <template v-if="transits[blk.uid]">
                   <span>{{ transitLine(transits[blk.uid]) }}</span>
-                  <small>{{ transitStale(transits[blk.uid], links[d][b].prev, blk) ? '⚠ 블록 순서가 바뀌었어요' : transitMeta(transits[blk.uid]) }}</small>
-                  <small v-if="schedule.blocks[blk.uid]?.leaveBy != null" class="access">
+                  <small>{{ staleText(transits[blk.uid], links[d][b].prev, blk, d) || transitMeta(transits[blk.uid]) }}</small>
+                  <small v-if="schedule.blocks[blk.uid]?.leaveBy != null && !staleText(transits[blk.uid], links[d][b].prev, blk, d)" class="access">
                     ↳ {{ fmtClock(schedule.blocks[blk.uid].leaveBy) }}까지 {{ transits[blk.uid].fromName || '출발지' }}로 출발{{ legRes.access[blk.uid]?.in ? ` (${fmtMinutes(legRes.access[blk.uid].in.minutes)})` : '' }}
                   </small>
                 </template>

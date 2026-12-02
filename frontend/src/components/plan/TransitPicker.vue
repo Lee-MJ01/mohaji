@@ -20,6 +20,12 @@ const emit = defineEmits(['save', 'remove', 'close']);
 
 const guest = !useAuthStore().isLoggedIn; // 비로그인은 역·시간표·이동 시간을 서버에 묻지 않는다
 const mode = ref(props.current?.mode || 'TRAIN');
+/** 시간표 날짜 : 도착 블록 Day(기본) 또는 그 전날 (밤 버스·밤 열차처럼 전날 밤에 떠나 이날 도착하는 편) */
+const dayBefore = (iso) => { const t = new Date(`${iso}T00:00:00`); t.setDate(t.getDate() - 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const prevNight = ref(false);
+const searchDate = computed(() => (prevNight.value ? dayBefore(props.date) : props.date));
+/** 전날 시간표에서는 이날 도착하는 편만 (전날 안에 도착하는 편은 이 블록으로 가는 교통편이 아니다) */
+const shown = computed(() => (timetable.value?.options || []).filter((o) => !prevNight.value || String(o.arrTime || '').slice(0, 10) === props.date));
 const m = computed(() => transitModeOf(mode.value));
 const ends = reactive({
   from: { list: [], q: '', id: '', name: '', loading: false },
@@ -68,7 +74,7 @@ async function loadTimetable() {
   error.value = '';
   try {
     timetable.value = await transitApi.timetable({
-      mode: mode.value, from: ends.from.id, to: ends.to.id, date: props.date, fromName: ends.from.name, toName: ends.to.name,
+      mode: mode.value, from: ends.from.id, to: ends.to.id, date: searchDate.value, fromName: ends.from.name, toName: ends.to.name,
     });
   } catch (err) {
     error.value = err.message;
@@ -97,6 +103,7 @@ function reset() {
   error.value = '';
   ['from', 'to'].forEach((side) => Object.assign(ends[side], { list: [], q: '', id: '', name: '' }));
 }
+watch(prevNight, () => { timetable.value = null; });
 watch(mode, () => {
   reset();
   if (guest) return;
@@ -186,14 +193,18 @@ onMounted(() => {
         </p>
         <p v-if="guest" class="muted" style="font-size:13px">로그인하면 시간표도 볼 수 있어요. 지금은 수단과 {{ m.place }} 이름만 저장해요.</p>
         <p v-else-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
+        <label v-if="live && mode !== 'INTERCITY'" class="switch" style="font-size:13px;margin-top:6px">
+          <input v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
+        </label>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
           <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : '🕒 그날 시간표 보기' }}</button>
           <button class="btn btn-sm" type="button" @click="saveWithout">편 없이 {{ m.name }}만 저장</button>
         </div>
         <div v-if="timetable" class="transit-table">
           <p v-if="timetable.notice" class="muted" style="font-size:13px">{{ timetable.notice }}</p>
-          <button v-for="(o, i) in timetable.options" :key="i" type="button" class="transit-row" @click="choose(o)">
-            <b>{{ hhmm(o.depTime) }} → {{ hhmm(o.arrTime) }}</b>
+          <p v-if="prevNight && timetable.options?.length && !shown.length" class="muted" style="font-size:13px">전날 출발해 이날 도착하는 편이 없어요.</p>
+          <button v-for="(o, i) in shown" :key="i" type="button" class="transit-row" @click="choose(o)">
+            <b>{{ prevNight ? '전날 ' : '' }}{{ hhmm(o.depTime) }} → {{ hhmm(o.arrTime) }}</b>
             <span>{{ o.minutes != null ? fmtMinutes(o.minutes) : '' }}</span>
             <span>{{ [o.carrier, o.vehicleNo].filter(Boolean).join(' ') }}</span>
             <span>{{ o.fare ? won(o.fare) : '' }}</span>

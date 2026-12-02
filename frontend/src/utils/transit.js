@@ -15,11 +15,23 @@ export const transitModeOf = (id) => TRANSIT_MODES.find((m) => m.id === id) || T
 /** "2026-12-01T07:20:00" → "07:20" */
 export const hhmm = (t) => (t ? String(t).slice(11, 16) : '');
 
-/** 블록 순서가 바뀌어 고를 때의 출발·도착 지역과 맞지 않으면 true ("다시 선택 필요") */
-export function transitStale(t, prev, block) {
-  if (!t || !prev) return false;
-  return (t.fromKey && t.fromKey !== blockKey(prev)) || (t.toKey && t.toKey !== blockKey(block));
+/**
+ * 교통편을 다시 골라야 하는 이유 : 'region' = 블록 순서가 바뀌어 출발·도착 지역이 다름,
+ * 'date' = 계획 날짜가 바뀌었거나 블록을 다른 Day 로 옮겨 출발·도착 날짜가 그 Day(dayIso) 와 맞지 않음
+ * (전날 밤 출발·그날 도착은 맞는 것으로 본다), 문제없으면 null
+ */
+export function transitStaleReason(t, prev, block, dayIso) {
+  if (!t || !prev) return null;
+  if ((t.fromKey && t.fromKey !== blockKey(prev)) || (t.toKey && t.toKey !== blockKey(block))) return 'region';
+  if (dayIso && t.depTime) {
+    const dep = String(t.depTime).slice(0, 10);
+    const arr = t.arrTime ? String(t.arrTime).slice(0, 10) : dep;
+    if (dep !== dayIso && arr !== dayIso) return 'date';
+  }
+  return null;
 }
+/** 다시 선택 필요 여부 (이유는 transitStaleReason) */
+export const transitStale = (t, prev, block, dayIso) => !!transitStaleReason(t, prev, block, dayIso);
 
 /** 카드 한 줄 : "🚄 KTX 00001 · 07:20 서울 → 09:50 부산" */
 export function transitLine(t) {

@@ -130,6 +130,7 @@ function gapMinutes(blockUid) {
 }
 const schedule = computed(() => buildSchedule(state.days, {
   dayStart: state.dayStart, links: links.value, transits: state.transits,
+  dates: state.startDate ? state.days.map((_, d) => addDays(state.startDate, d)) : null, // 밤을 넘기는 교통편
   legMinutes: (uid) => innerMinutes.value[uid] ?? null,
   access: (uid) => ({ in: accessByBlock.value[uid]?.in?.res.minutes ?? null, out: accessByBlock.value[uid]?.out?.res.minutes ?? null }),
   gapMinutes,
@@ -640,7 +641,7 @@ async function startOver() {
           <button v-for="(_, d) in state.days" :key="d" type="button" :class="{ on: d === state.curDay }" :style="{ '--c': dayColor(d) }" @click="goDay(d)">Day {{ d + 1 }}</button>
         </div>
         <div ref="dayListEl" class="day-list">
-          <PlanDayColumn v-for="(blocks, d) in state.days" :key="d" :d="d" :blocks="blocks" :links="links[d]" :label="dayLabel(d)"
+          <PlanDayColumn v-for="(blocks, d) in state.days" :key="d" :d="d" :blocks="blocks" :links="links[d]" :label="dayLabel(d)" :date="addDays(state.startDate, d)"
                          :default-mode="state.defaultMode" :active-uid="state.activeUid"
                          :legs-by-block="legsByBlock" :optimizing-uid="optimizingUid" :transits="state.transits"
                          :access-by-block="accessByBlock" :schedule="schedule"

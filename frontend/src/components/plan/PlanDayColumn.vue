@@ -9,6 +9,8 @@ import RegionBlock from './RegionBlock.vue';
 const props = defineProps({
   d: { type: Number, required: true },
   label: { type: String, required: true },
+  /** 이 Day 의 날짜 "YYYY-MM-DD" */
+  date: { type: String, default: '' },
   blocks: { type: Array, required: true },
   /** 블록별 prevBlock() 결과 */
   links: { type: Array, required: true },
@@ -52,7 +54,7 @@ useSortable(listEl, {
     <div ref="listEl" class="blocks" :data-d="d">
       <RegionBlock v-for="(blk, b) in blocks" :key="blk.uid" :d="d" :b="b" :block="blk" :link="links[b]"
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
-                   :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null"
+                   :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null" :date="date"
                    :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
                    @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @change="emit('change')"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"

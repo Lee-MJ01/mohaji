@@ -6,7 +6,7 @@ import { dayColor } from '@/utils/constants';
 import { MODES, blockKey, dayKm, modeOf } from '@/utils/plan';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
-import { needsCoords, transitLine, transitStale } from '@/utils/transit';
+import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
 import { fmtClock, stayOf } from '@/utils/schedule';
 
@@ -26,6 +26,8 @@ const props = defineProps({
   optimizing: { type: Boolean, default: false },
   /** 이 블록으로 오는 교통편 (연결 카드) */
   transit: { type: Object, default: null },
+  /** 이 블록 Day 의 날짜 "YYYY-MM-DD" (교통편 날짜 확인) */
+  date: { type: String, default: '' },
   /** 읽기 전용 (계획 보기 화면) */
   readonly: { type: Boolean, default: false },
   /** 역까지 가는 길 { in, out } 각각 { leg, res } */
@@ -73,14 +75,16 @@ const lastTitle = computed(() => props.link.prev?.items[props.link.prev.items.le
 const blockTime = computed(() => (props.sched.start != null && props.block.items.length
   ? `⏱ ${fmtClock(props.sched.start)}–${fmtClock(props.sched.end)}` : ''));
 const inherited = () => modeOf(props.defaultMode);
-const stale = computed(() => transitStale(props.transit, props.link.prev, props.block));
+const staleReason = computed(() => transitStaleReason(props.transit, props.link.prev, props.block, props.date));
+const stale = computed(() => !!staleReason.value);
 const transitMeta = computed(() => {
   const t = props.transit;
   if (!t) {
     const g = props.sched.transitMinutes;
     return g ? `＋ 이동 수단 고르기 · 자동차로 약 ${fmtMinutes(g)}(추정)` : '＋ 이동 수단 고르기';
   }
-  if (stale.value) return '⚠ 블록 순서가 바뀌었어요 — 다시 선택 필요';
+  if (staleReason.value === 'region') return '⚠ 블록 순서가 바뀌었어요 — 다시 선택 필요';
+  if (staleReason.value === 'date') return `⚠ ${String(t.depTime).slice(5, 10).replace('-', '/')} 편이라 이 날짜와 맞지 않아요 — 다시 선택 필요`;
   return [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ') || '시간 미정';
 });
 
@@ -121,6 +125,7 @@ function choose(choice) {
       <span>{{ transit ? transitLine(transit) : `🧭 ${link.prev.name} → ${block.name}` }}</span>
       <small>{{ transitMeta }}</small>
       <template v-if="transit && !stale">
+        <small v-if="sched.overnight" class="access">🌙 전날 밤 출발편 — 전날 일정에 출발 시각이 반영돼요</small>
         <small v-if="access.in" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
                @click.stop="togglePanel('in')" @keydown.enter.stop="togglePanel('in')">
           {{ accessText(access.in, lastTitle, transit.fromName) }}{{ access.in.res.chosen && routeSummary(access.in.res) ? ` (${routeSummary(access.in.res)})` : '' }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }} ▾
