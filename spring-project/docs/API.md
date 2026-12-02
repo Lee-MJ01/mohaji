@@ -109,6 +109,7 @@
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
+| POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것 · 관리자) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
 | POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
 
 ```json
@@ -124,9 +125,11 @@
 지역 블록 : 이동 수단은 `CAR|TRANSIT|WALK`(블록·구간은 `null` = 상속) · 장소의 `regionIdx` 는 같은 Day 블록 · **장소의 실제 지역 = 블록 지역** (특별·광역시·세종 시도코드 1~8 은 시 단위로 `gugunCode` 를 버림, 도는 시·군 단위) · `regions` 가 비면 서버가 자동으로 묶음 (예전 클라이언트 호환).
 `Plan` 요약 : `planId, userId, userName, title, startDate, endDate, budget, memo, isPublic, hit, engagedHit, itemCount, totalCost, thumbnail, createdAt, updatedAt` · 상세를 열면 조회수를 센다(비공개 403 이면 안 셈)
 
-`PlanRegion` : `regionId, dayNo, seq, sidoCode, gugunCode, mode, name`(시 단위는 시도 이름, 시·군 단위는 구군 이름)
+안정 ID (`14_plan_uid.sql`) : 블록·장소의 `uid` 는 요청에 실어 보내면 그대로 저장되고(영문·숫자·하이픈 36자까지, 같은 계획 안에서 겹치면 400), 없으면 서버가 UUID 를 만든다. 저장할 때마다 `itemId`·`regionId` 는 새 번호가 되지만 `uid` 는 유지된다 — 공동 편집 op 는 `uid` 로 위치를 가리킨다 (`ROOM_PLAN_OPS.md`).
 
-`PlanItem` : `itemId, planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(머무는 분, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
+`PlanRegion` : `regionId, uid(안정 ID), dayNo, seq, sidoCode, gugunCode, mode, name`(시 단위는 시도 이름, 시·군 단위는 구군 이름)
+
+`PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(머무는 분, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
 
 ## 길 최적화 (로드맵 2)
 

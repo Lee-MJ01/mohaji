@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 14개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 15개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -83,6 +83,7 @@ cd enjoytrip
 | 12 | `11_plan_transits.sql` | ssafy | **교통편·일정** : 지역 블록 사이 열차·버스·항공·자동차 (`plan_transits`, 역 좌표) + 하루 시작 시각·장소별 머무는 시간 |
 | 13 | `12_leg_choice.sql` | ssafy | **이동 방법 고르기** : 구간마다 고른 경로(대중교통 노선·자동차·도보) 저장 |
 | 14 | `13_trip_room.sql` | ssafy | **여행방** : 방·멤버·대화·가능한 날·찜·할 일 테이블 7개 (`trip_rooms` 외). 외래 키 오류가 나면 `--init-command="SET SESSION restrict_fk_on_non_standard_key=OFF"` 를 붙여 실행 |
+| 15 | `14_plan_uid.sql` | ssafy | **계획 안정 ID** : 지역 블록·장소 `uid`(UUID, 저장해도 유지 — 여행방 공동 편집 준비), 기존 행은 `UUID()` 로 채움 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -92,7 +93,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -564,7 +565,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice 13_trip_room; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice 13_trip_room 14_plan_uid; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -
@@ -646,6 +647,7 @@ npm test             # 프론트 (Vitest, DB·서버 불필요)
 | 로그에 `Unknown column 'engaged_hit'` / `view_logs doesn't exist` | 예전 DB 에 `07_view_count.sql` 미실행 | `07_view_count.sql` 한 번 실행 (두 번 실행하면 `Duplicate column` 오류 — 이미 적용된 것) |
 | 관리자 로그인 실패 | `04_features.sql` 미실행, 또는 사용자 로그인 화면(`/members/login`)에서 시도 | `04` 실행 후 `/admin/login` 으로 로그인 (관리자 계정은 사용자 사이트에서 로그인되지 않는다) |
 | 관리 기록·대시보드 오류, `admin_logs doesn't exist` | 예전 DB 에 `08_admin.sql` 미실행 | `08_admin.sql` 한 번 실행 |
+| 로그에 `Unknown column 'uid'` / `Field 'uid' doesn't have a default value` | 예전 DB 에 `14_plan_uid.sql` 미실행 | `14_plan_uid.sql` 한 번 실행 |
 | 여행방 화면 오류, `trip_rooms doesn't exist` | 예전 DB 에 `13_trip_room.sql` 미실행 | `13_trip_room.sql` 한 번 실행 |
 | 로그에 `Unknown column 'leg_choice'` | 예전 DB 에 `12_leg_choice.sql` 미실행 | `12_leg_choice.sql` 한 번 실행 |
 | 로그에 `plan_transits doesn't exist` | 예전 DB 에 `11_plan_transits.sql` 미실행 | `11_plan_transits.sql` 한 번 실행 |
