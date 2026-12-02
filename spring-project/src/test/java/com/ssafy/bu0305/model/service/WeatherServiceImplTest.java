@@ -31,7 +31,7 @@ class WeatherServiceImplTest {
 
         assertFalse(res.available());
         assertTrue(res.days().isEmpty());
-        assertEquals("날씨는 API 키 설정 후 볼 수 있어요.", res.message());
+        assertEquals("지금은 날씨를 볼 수 없어요.", res.message());
     }
 
     @Test
@@ -76,6 +76,6 @@ class WeatherServiceImplTest {
 
         assertTrue(res.available());
         assertEquals(5, res.days().size());
-        assertEquals("샘플 데이터", res.message());
+        assertEquals("예시 날씨", res.message());
     }
 }

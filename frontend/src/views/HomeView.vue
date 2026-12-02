@@ -115,7 +115,7 @@ onMounted(() => {
         <div class="pc-grid">
           <SkeletonCards v-if="!picks && !picksError" :count="6" />
           <EmptyBox v-else-if="picksError" em="😢" title="추천을 불러오지 못했어요" :desc="picksError" />
-          <EmptyBox v-else-if="!picks.length" title="추천할 장소가 없어요" desc="데이터를 확인해 주세요." />
+          <EmptyBox v-else-if="!picks.length" title="추천할 장소가 없어요" desc="잠시 후 다시 확인해 주세요." />
           <PostcardCard v-for="a in picks || []" v-else :key="a.no" :a="a" addable />
         </div>
       </div>

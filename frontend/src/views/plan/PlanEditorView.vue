@@ -227,7 +227,7 @@ async function loadEv() {
     res.stations.forEach((s) => {
       const st = s.state === 'ok' ? `대기 ${s.available}` : s.state === 'use' ? `충전중 ${s.charging}` : '점검중';
       L.marker([s.lat, s.lng], { icon: evIcon(s.state), zIndexOffset: 300 })
-        .bindPopup(textNode([s.statNm, `${st} / ${s.total}대${res.mock ? ' · 샘플' : ''}`])).addTo(evLayer);
+        .bindPopup(textNode([s.statNm, `${st} / ${s.total}대${res.mock ? ' · 예시' : ''}`])).addTo(evLayer);
     });
   } catch (e) {
     toast.show(e.message, 'err');
@@ -569,7 +569,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                          @choose="chooseRoute" @preview="previewRoute" />
         </div>
         <div class="planner-foot">
-          <span :title="routeLegs.live.value === false ? '카카오 키가 없어 직선거리로 추정했어요' : '블록 안 이동만 (도시 간 이동 제외)'">
+          <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
             이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
           <button class="btn btn-forest btn-sm" type="button" :disabled="saving" @click="save">저장</button>

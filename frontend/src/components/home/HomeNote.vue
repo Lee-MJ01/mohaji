@@ -145,7 +145,7 @@ onMounted(async () => {
             <template v-if="wx.days">
               {{ wx.days.map((d) => `${WEEK_KR[new Date(d.date + 'T00:00:00').getDay()]} ${WEATHER_EMOJI[String(d.icon).slice(0, 2)] || ''} ${d.max}°`).join(' · ') }}<br>
             </template>
-            <template v-else><span class="muted">날씨는 키 설정 후 볼 수 있어요</span><br></template>
+            <template v-else><span class="muted">지금은 날씨를 볼 수 없어요</span><br></template>
             <template v-if="wx.sun">🌅 {{ wx.sun.sunrise }} 🌇 {{ wx.sun.sunset }}</template>
           </div>
         </div>

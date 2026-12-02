@@ -69,9 +69,9 @@ onMounted(() => open(props.initial));
     <EmptyBox v-else-if="error" em="😢" title="불러오지 못했어요" :desc="error" />
 
     <template v-else-if="tab === 'ev' && data">
-      <EmptyBox v-if="data.noPos" em="⚡" title="위치 정보가 없어요" desc="좌표가 없는 관광지는 충전소를 찾을 수 없어요." />
+      <EmptyBox v-if="data.noPos" em="⚡" title="위치 정보가 없어요" desc="위치 정보가 없는 관광지는 충전소를 찾을 수 없어요." />
       <template v-else>
-        <p v-if="data.mock"><span class="tag plain">샘플 데이터</span> <small v-if="data.notice" class="muted">{{ data.notice }}</small></p>
+        <p v-if="data.mock"><span class="tag plain">예시 정보</span> <small v-if="data.notice" class="muted">{{ data.notice }}</small></p>
         <div v-if="data.stations.length" style="display:grid;gap:10px;margin-top:8px">
           <div v-for="x in data.stations.slice(0, 8)" :key="x.statId || x.statNm + x.addr" class="news-item">
             <div><b>{{ x.statNm }}</b><br><small>{{ x.addr }} · {{ x.fast ? '급속' : '완속' }} · {{ x.distanceKm }}km</small></div>

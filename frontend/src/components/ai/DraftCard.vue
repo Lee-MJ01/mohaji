@@ -46,7 +46,7 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
   <section class="ai-draft" aria-label="일정 초안">
     <header class="ai-draft-head">
       <h2 class="ai-h">{{ draft.title || '일정 초안' }}</h2>
-      <span v-if="draft.mode === 'SIMPLE'" class="tag">간단 모드로 만들었어요</span>
+      <span v-if="draft.mode === 'SIMPLE'" class="tag">간단하게 만들었어요</span>
     </header>
     <p v-if="period || draft.people" class="muted">{{ period }}<template v-if="draft.people"> · {{ draft.people }}명</template></p>
 

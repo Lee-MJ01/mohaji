@@ -26,7 +26,7 @@ onMounted(async () => {
     <p v-if="error" class="muted">{{ error }}</p>
     <div v-else-if="!res"><div class="skeleton sk-line" style="height:90px"></div></div>
     <div v-else-if="!res.available" class="empty" style="padding:22px 12px">
-      <b style="font-size:20px">날씨 안내</b><p style="margin:4px 0 0">{{ res.message || 'API 키 설정 후 볼 수 있어요' }}</p>
+      <b style="font-size:20px">날씨 안내</b><p style="margin:4px 0 0">{{ res.message || '지금은 날씨를 볼 수 없어요. 나중에 다시 확인해 주세요' }}</p>
     </div>
     <template v-else>
       <div class="weather-row">
@@ -35,7 +35,7 @@ onMounted(async () => {
           <span class="t">{{ d.max }}° / {{ d.min }}°</span><br><span class="pop">☔ {{ d.pop }}%</span>
         </div>
       </div>
-      <p v-if="res.message" class="muted" style="font-size:12px;margin-top:8px">※ 샘플 데이터예요 (API 키 없이 시연 모드)</p>
+      <p v-if="res.message" class="muted" style="font-size:12px;margin-top:8px">※ 예시 날씨예요. 실제와 다를 수 있어요.</p>
     </template>
   </div>
 </template>

@@ -132,7 +132,7 @@ public class RouteServiceImpl implements RouteService {
     @Override
     public OptionsResponse options(OptionsRequest req) {
         if (req == null) {
-            throw ApiException.badRequest("구간 좌표를 확인해 주세요.");
+            throw ApiException.badRequest("출발지와 도착지 위치를 확인해 주세요.");
         }
         LegRequest l = new LegRequest(req.from(), req.to(), req.mode());
         check(l);
@@ -225,7 +225,7 @@ public class RouteServiceImpl implements RouteService {
 
     private static void check(LegRequest l) {
         if (l == null || l.from() == null || l.to() == null || !inKorea(l.from()) || !inKorea(l.to())) {
-            throw ApiException.badRequest("구간 좌표를 확인해 주세요.");
+            throw ApiException.badRequest("출발지와 도착지 위치를 확인해 주세요.");
         }
         if (l.mode() == null || !TravelMode.isValidOrNull(l.mode())) {
             throw ApiException.badRequest("이동 수단을 확인해 주세요.");

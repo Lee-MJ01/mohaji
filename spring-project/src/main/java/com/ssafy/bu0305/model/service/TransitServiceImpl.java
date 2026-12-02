@@ -36,7 +36,7 @@ public class TransitServiceImpl implements TransitService {
     static final int LIMIT = 30;
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
-    static final String NO_KEY = "공공데이터 키가 없어 시간표를 볼 수 없어요. 수단과 역 이름만 저장할 수 있어요.";
+    static final String NO_KEY = "지금은 시간표를 볼 수 없어요. 수단과 역 이름만 저장할 수 있어요.";
     static final String INTERCITY_TODAY_ONLY = "시외버스는 오늘 배차만 조회돼요. 수단과 터미널만 저장해 두고 여행 당일에 확인해 주세요.";
     static final String PAST_DATE = "지난 날짜라 시간표를 볼 수 없어요.";
     static final String NO_SERVICE = "이 날 운행하는 편이 없어요.";
