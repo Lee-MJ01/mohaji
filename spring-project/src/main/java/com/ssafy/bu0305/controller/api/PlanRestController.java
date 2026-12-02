@@ -78,6 +78,14 @@ public class PlanRestController {
         return Map.of("message", "삭제했어요.");
     }
 
+    /** 계획 복사 (가져가기) : 공개 계획이나 내 계획을 내 계획으로. 본문 { title } 선택 → 201 { planId } */
+    @PostMapping("/{id:\\d+}/copy")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Integer> copy(@LoginMember Member login, @PathVariable int id,
+            @RequestBody(required = false) Map<String, String> body) {
+        return Map.of("planId", planService.copy(login, id, body == null ? null : body.get("title")));
+    }
+
     /** 관광지 상세·목록에서 "계획에 담기" */
     @PostMapping("/{id:\\d+}/items")
     @ResponseStatus(HttpStatus.CREATED)

@@ -76,10 +76,12 @@ class PlanMapperTest {
         r.setSidoCode(key.sidoCode());
         r.setGugunCode(key.gugunCode());
         r.setMode("WALK");
+        r.setUid("8f0c0000-0000-4000-8000-000000000001");
         regionMapper.insert(r);
 
         PlanItem it = item(1, 1, no);
         it.setRegionId(r.getRegionId());
+        it.setUid("1a2b0000-0000-4000-8000-000000000001");
         it.setPinned(true);
         it.setLegMode("CAR");
         it.setStayMinutes(45);
@@ -89,10 +91,12 @@ class PlanMapperTest {
         List<PlanRegion> regions = regionMapper.selectByPlan(plan.getPlanId());
         assertEquals(1, regions.size());
         assertEquals("WALK", regions.get(0).getMode());
+        assertEquals("8f0c0000-0000-4000-8000-000000000001", regions.get(0).getUid()); // 14_plan_uid.sql
         assertEquals(com.ssafy.bu0305.model.dto.RegionKey.name(area.getAreaCode(), area.getSidoName(), area.getGugunName()),
                 regions.get(0).getName());
         PlanItem saved = planItemMapper.selectByPlan(plan.getPlanId()).get(0);
         assertEquals(r.getRegionId(), saved.getRegionId());
+        assertEquals("1a2b0000-0000-4000-8000-000000000001", saved.getUid());
         assertEquals(true, saved.isPinned());
         assertEquals("CAR", saved.getLegMode());
         assertEquals(45, saved.getStayMinutes());
@@ -126,6 +130,7 @@ class PlanMapperTest {
 
     private PlanItem item(int day, int seq, int no) {
         PlanItem it = new PlanItem();
+        it.setUid(java.util.UUID.randomUUID().toString()); // 14_plan_uid.sql 이후 NOT NULL (서비스를 거치면 서버가 채운다)
         it.setDayNo(day);
         it.setSeq(seq);
         it.setAttractionNo(no);

@@ -3,7 +3,7 @@
 <mapper namespace="com.ssafy.bu0305.model.mapper.PlanRegionMapper">
 
     <select id="selectByPlan" parameterType="int" resultType="PlanRegion">
-        SELECT r.region_id, r.plan_id, r.day_no, r.seq, r.sido_code, r.gugun_code, r.mode,
+        SELECT r.region_id, r.uid, r.plan_id, r.day_no, r.seq, r.sido_code, r.gugun_code, r.mode,
                COALESCE(g.gugun_name, s.sido_name, '지역 미상') AS name
         FROM plan_regions r
         LEFT JOIN sidos s ON s.sido_code = r.sido_code
@@ -13,8 +13,8 @@
     </select>
 
     <insert id="insert" parameterType="PlanRegion" useGeneratedKeys="true" keyProperty="regionId">
-        INSERT INTO plan_regions (plan_id, day_no, seq, sido_code, gugun_code, mode)
-        VALUES (#{planId}, #{dayNo}, #{seq}, #{sidoCode}, #{gugunCode}, #{mode})
+        INSERT INTO plan_regions (plan_id, uid, day_no, seq, sido_code, gugun_code, mode)
+        VALUES (#{planId}, #{uid}, #{dayNo}, #{seq}, #{sidoCode}, #{gugunCode}, #{mode})
     </insert>
 
     <delete id="deleteByPlan" parameterType="int">

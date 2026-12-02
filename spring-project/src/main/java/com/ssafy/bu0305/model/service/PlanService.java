@@ -27,4 +27,16 @@ public interface PlanService {
 
     /** 관광지 상세에서 "계획에 담기" : 마지막 Day 끝에 추가 */
     void addItem(Member login, int planId, int attractionNo);
+
+    /**
+     * 계획 복사 (가져가기). 볼 수 있는 계획(공개 · 내 계획 · 관리자)만, 비공개로 새로 만든다.
+     * 블록·장소·교통편과 고른 경로·머무는 시간·고정까지 복사하고 ID·uid 는 새로. title 이 비면 "원래 제목 (복사)"
+     * @return 새 planId
+     */
+    int copy(Member login, int planId, String title);
+
+    /**
+     * 볼 권한 확인 없이 owner 의 계획으로 복사 — <b>호출하는 쪽이 권한을 확인한다</b> (예 : 여행방 계획안을 멤버가 가져가기)
+     */
+    int copyFor(Member owner, int planId, String title);
 }

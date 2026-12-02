@@ -8,6 +8,8 @@ import lombok.Data;
 @Data
 public class PlanRegion {
     private Integer regionId;
+    /** 안정 ID (UUID) — 저장해도 바뀌지 않는다. 공동 편집 op 가 이 값으로 블록을 가리킨다. 없으면 서버가 만든다 */
+    private String uid;
     @JsonIgnore
     private Integer planId;
     private int dayNo;

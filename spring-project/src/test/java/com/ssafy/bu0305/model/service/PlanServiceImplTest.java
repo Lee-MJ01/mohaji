@@ -3,6 +3,7 @@ package com.ssafy.bu0305.model.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -415,6 +416,110 @@ class PlanServiceImplTest {
 
         assertEquals(1, d.getTransits().size());
         assertEquals(1, d.getTransits().get(0).getToRegionIdx());
+    }
+
+    @Test
+    void 화면이_보낸_uid는_그대로_없으면_서버가_만든다() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1), area(11, 1, 2)));
+        stubInsert(20);
+        PlanItem a = item(1, 10, 0);
+        a.setUid("1a2b3c4d-0000-0000-0000-000000000001");
+        PlanItem b = item(1, 11, 0); // uid 없음
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), a, b);
+        PlanRegion r = region(1, 1, null);
+        r.setUid("8f0c0000-0000-0000-0000-000000000001");
+        req.setRegions(new ArrayList<>(List.of(r)));
+
+        service.create(member("ssafy"), req);
+
+        List<PlanItem> saved = savedItems();
+        assertEquals("1a2b3c4d-0000-0000-0000-000000000001", saved.get(0).getUid());
+        assertEquals(36, saved.get(1).getUid().length());
+        assertEquals("8f0c0000-0000-0000-0000-000000000001", savedRegions(1).get(0).getUid());
+    }
+
+    @Test
+    void uid가_겹치거나_형식이_틀리면_400() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1), area(11, 1, 2)));
+        PlanItem a = item(1, 10);
+        a.setUid("same");
+        PlanItem b = item(1, 11);
+        b.setUid("same");
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), a, b), "장소 ID 가 겹쳐요.");
+
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1)));
+        PlanItem c = item(1, 10);
+        c.setUid("<script>");
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), c), "장소 ID 형식을 확인해 주세요.");
+    }
+
+    @Test
+    void 수정해도_uid는_유지된다() {
+        when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false));
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1)));
+        PlanItem a = item(1, 10);
+        a.setUid("keep-me");
+        service.update(member("ssafy"), 6, request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), a));
+
+        assertEquals("keep-me", savedItems().get(0).getUid());
+        verify(planItemMapper).deleteByPlan(6);
+    }
+
+    @Test
+    void 계획_복사는_블록_장소_교통편_고른경로까지_새_uid로() {
+        Plan src = plan(7, "traveler1", true);
+        src.setTitle("부산 여행");
+        src.setDefaultMode("CAR");
+        when(planMapper.selectById(7)).thenReturn(src);
+        PlanRegion r1 = region(1, 1, null);
+        r1.setRegionId(70);
+        r1.setUid("r1");
+        PlanRegion r2 = region(1, 6, null);
+        r2.setRegionId(71);
+        r2.setUid("r2");
+        when(planRegionMapper.selectByPlan(7)).thenReturn(List.of(r1, r2));
+        PlanItem i1 = stored(1, 1, 3, 70);
+        i1.setUid("i1");
+        PlanItem i2 = stored(1, 6, 1, 71);
+        i2.setUid("i2");
+        i2.setStayMinutes(45);
+        i2.setLegChoice("{\"mode\":\"WALK\"}");
+        when(planItemMapper.selectByPlan(7)).thenReturn(List.of(i1, i2));
+        PlanTransit t = transit(0, "TRAIN");
+        t.setToRegionIdx(null);
+        t.setToRegionId(71);
+        t.setInChoice("{\"mode\":\"CAR\"}");
+        when(planTransitMapper.selectByPlan(7)).thenReturn(List.of(t));
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(903, 1, 3), area(901, 6, 1)));
+        stubInsert(99);
+
+        int id = service.copy(member("ssafy"), 7, null); // 공개 계획이라 남의 것도 복사 가능
+
+        assertEquals(99, id);
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertEquals("부산 여행 (복사)", plan.getValue().getTitle());
+        assertEquals("ssafy", plan.getValue().getUserId());
+        assertEquals(false, plan.getValue().getIsPublic());
+        assertEquals("CAR", plan.getValue().getDefaultMode());
+        List<PlanRegion> regions = savedRegions(2);
+        assertEquals(List.of(1, 6), regions.stream().map(PlanRegion::getSidoCode).toList());
+        assertTrue(regions.stream().noneMatch(x -> "r1".equals(x.getUid()) || "r2".equals(x.getUid()))); // uid 는 새로
+        List<PlanItem> items = savedItems();
+        assertEquals(45, items.get(1).getStayMinutes());
+        assertEquals("{\"mode\":\"WALK\"}", items.get(1).getLegChoice());
+        assertTrue(items.stream().noneMatch(x -> "i1".equals(x.getUid())));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<PlanTransit>> tr = ArgumentCaptor.forClass(List.class);
+        verify(planTransitMapper).insertBatch(anyInt(), tr.capture());
+        assertEquals(1, tr.getValue().get(0).getToRegionIdx());
+        assertEquals("{\"mode\":\"CAR\"}", tr.getValue().get(0).getInChoice());
+    }
+
+    @Test
+    void 비공개_남의_계획은_복사할_수_없다() {
+        when(planMapper.selectById(8)).thenReturn(plan(8, "traveler1", false));
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.copy(member("ssafy"), 8, "x")).getStatus());
     }
 
     @Test

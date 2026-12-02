@@ -135,6 +135,7 @@ public class PlanServiceImpl implements PlanService {
         }
         if (idx < 0) {
             PlanRegion r = new PlanRegion();
+            r.setUid(newUid());
             r.setDayNo(lastDay);
             r.setSidoCode(key.sidoCode());
             r.setGugunCode(key.gugunCode());
@@ -142,6 +143,7 @@ public class PlanServiceImpl implements PlanService {
             idx = regions.size() - 1;
         }
         PlanItem item = new PlanItem();
+        item.setUid(newUid());
         item.setDayNo(lastDay);
         item.setAttractionNo(attractionNo);
         item.setRegionIdx(idx);
@@ -149,6 +151,91 @@ public class PlanServiceImpl implements PlanService {
 
         List<PlanItem> ordered = arrange(regions, items, transits);
         replaceAll(planId, regions, ordered, transits);
+    }
+
+    @Override
+    @Transactional
+    public int copy(Member login, int planId, String title) {
+        get(planId, login); // 볼 수 있는 계획만 (공개 · 내 계획 · 관리자)
+        return copyFor(login, planId, title);
+    }
+
+    @Override
+    @Transactional
+    public int copyFor(Member owner, int planId, String title) {
+        Plan src = findPlan(planId);
+        List<PlanItem> items = planItemMapper.selectByPlan(planId);
+        List<PlanRegion> regions = PlanRegions.attach(planRegionMapper.selectByPlan(planId), items);
+        List<PlanTransit> transits = attachTransits(regions, planTransitMapper.selectByPlan(planId));
+        return create(owner, toCopyRequest(src, regions, items, transits, title));
+    }
+
+    /** 복사 본문 : 블록·장소·교통편과 고른 경로·머무는 시간·고정까지 그대로, ID·uid 는 새로 (비공개로 시작) */
+    static PlanRequest toCopyRequest(Plan src, List<PlanRegion> regions, List<PlanItem> items, List<PlanTransit> transits, String title) {
+        PlanRequest req = new PlanRequest();
+        String t = title == null || title.isBlank() ? src.getTitle() + " (복사)" : title.trim();
+        req.setTitle(t.length() > 100 ? t.substring(0, 100) : t);
+        req.setStartDate(src.getStartDate());
+        req.setEndDate(src.getEndDate());
+        req.setBudget(src.getBudget());
+        req.setMemo(src.getMemo());
+        req.setIsPublic(false);
+        req.setDefaultMode(src.getDefaultMode());
+        req.setAutoWalk(src.getAutoWalk());
+        req.setDayStart(src.getDayStart());
+        List<PlanRegion> rs = new ArrayList<>();
+        for (PlanRegion r : regions) {
+            PlanRegion c = new PlanRegion();
+            c.setDayNo(r.getDayNo());
+            c.setSidoCode(r.getSidoCode());
+            c.setGugunCode(r.getGugunCode());
+            c.setMode(r.getMode());
+            rs.add(c);
+        }
+        List<PlanItem> is = new ArrayList<>();
+        for (PlanItem it : items) {
+            PlanItem c = new PlanItem();
+            c.setDayNo(it.getDayNo());
+            c.setRegionIdx(it.getRegionIdx());
+            c.setAttractionNo(it.getAttractionNo());
+            c.setVisitTime(it.getVisitTime());
+            c.setStayMinutes(it.getStayMinutes());
+            c.setCost(it.getCost());
+            c.setMemo(it.getMemo());
+            c.setPinned(it.isPinned());
+            c.setLegMode(it.getLegMode());
+            c.setLegChoice(it.getLegChoice());
+            is.add(c);
+        }
+        List<PlanTransit> ts = new ArrayList<>();
+        for (PlanTransit tr : transits) {
+            PlanTransit c = new PlanTransit();
+            c.setToRegionIdx(tr.getToRegionIdx());
+            c.setMode(tr.getMode());
+            c.setFromKey(tr.getFromKey());
+            c.setToKey(tr.getToKey());
+            c.setFromId(tr.getFromId());
+            c.setFromName(tr.getFromName());
+            c.setToId(tr.getToId());
+            c.setToName(tr.getToName());
+            c.setCarrier(tr.getCarrier());
+            c.setVehicleNo(tr.getVehicleNo());
+            c.setDepTime(tr.getDepTime());
+            c.setArrTime(tr.getArrTime());
+            c.setMinutes(tr.getMinutes());
+            c.setFare(tr.getFare());
+            c.setFromLat(tr.getFromLat());
+            c.setFromLng(tr.getFromLng());
+            c.setToLat(tr.getToLat());
+            c.setToLng(tr.getToLng());
+            c.setInChoice(tr.getInChoice());
+            c.setOutChoice(tr.getOutChoice());
+            ts.add(c);
+        }
+        req.setRegions(rs);
+        req.setItems(is);
+        req.setTransits(ts);
+        return req;
     }
 
     // ------------------------------------------------------------------
@@ -236,6 +323,7 @@ public class PlanServiceImpl implements PlanService {
             }
         }
         fillAreas(items);
+        fillUids(items.stream().map(it -> new UidRef(it::getUid, it::setUid)).toList(), "장소");
 
         List<PlanRegion> regions = req.getRegions() == null ? new ArrayList<>() : new ArrayList<>(req.getRegions());
         if (regions.isEmpty()) {
@@ -283,6 +371,7 @@ public class PlanServiceImpl implements PlanService {
             }
             r.setGugunCode(r.key().gugunCode()); // 시 단위 지역의 구군 코드는 버린다
         }
+        fillUids(regions.stream().map(r -> new UidRef(r::getUid, r::setUid)).toList(), "지역 블록");
         for (PlanItem it : items) {
             Integer idx = it.getRegionIdx();
             if (idx == null || idx < 0 || idx >= regions.size() || regions.get(idx).getDayNo() != it.getDayNo()) {
@@ -342,6 +431,31 @@ public class PlanServiceImpl implements PlanService {
             transits.forEach(t -> t.setToRegionId(regions.get(t.getToRegionIdx()).getRegionId()));
             planTransitMapper.insertBatch(planId, transits);
         }
+    }
+
+    /** uid 를 읽고 쓰는 손잡이 (블록·장소 공통 검사) */
+    private record UidRef(java.util.function.Supplier<String> get, java.util.function.Consumer<String> set) {
+    }
+
+    /** 화면이 만든 uid 는 그대로(영문·숫자·하이픈 36자까지), 없으면 UUID 를 만든다. 같은 계획 안에서 겹치면 400 */
+    private static void fillUids(List<UidRef> refs, String what) {
+        Set<String> seen = new java.util.HashSet<>();
+        for (UidRef ref : refs) {
+            String u = ref.get().get();
+            if (u == null || u.isBlank()) {
+                u = newUid();
+                ref.set().accept(u);
+            } else if (!u.matches("[A-Za-z0-9-]{1,36}")) {
+                throw ApiException.badRequest(what + " ID 형식을 확인해 주세요.");
+            }
+            if (!seen.add(u)) {
+                throw ApiException.badRequest(what + " ID 가 겹쳐요.");
+            }
+        }
+    }
+
+    static String newUid() {
+        return java.util.UUID.randomUUID().toString();
     }
 
     /** 교통편 검증 : 도착 블록은 첫 블록이 아니고 블록마다 하나, 수단·요금·글자 수 */

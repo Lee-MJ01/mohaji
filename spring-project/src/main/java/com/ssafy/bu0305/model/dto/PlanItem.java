@@ -10,6 +10,8 @@ import lombok.Data;
 @Data
 public class PlanItem {
     private Integer itemId;
+    /** 안정 ID (UUID) — 저장해도 바뀌지 않는다. 공동 편집 op 가 이 값으로 장소를 가리킨다. 없으면 서버가 만든다 */
+    private String uid;
     private Integer planId;
     /** DB 지역 블록 번호 (응답에는 regionIdx 로 대신 알려 준다) */
     @JsonIgnore
