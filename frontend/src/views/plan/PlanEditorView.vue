@@ -22,6 +22,7 @@ import {
   DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, MODES, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
   daysBetween, daysFromDetail, iso, moveBlock, moveItem, newBlock, normalizeDays, placeKey, placeRegionName, prevBlock,
   resizeDays, spentTotal, toDate,
+  newUid,
 } from '@/utils/plan';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, parseChoice } from '@/utils/route';
 import { buildSchedule } from '@/utils/schedule';
@@ -40,8 +41,8 @@ const auth = useAuthStore();
 const confirm = useConfirmStore();
 const toast = useToastStore();
 
-let uid = 0;
-const withUid = (it) => ({ ...it, uid: ++uid });
+/** 장소 uid : 서버가 준 안정 ID 그대로, 새 장소는 새 UUID */
+const withUid = (it) => ({ ...it, uid: it.uid || newUid() });
 const fromAttraction = (a) => withUid({
   attractionNo: a.no, title: a.title, firstImage1: a.firstImage1, latitude: a.latitude, longitude: a.longitude,
   contentTypeId: a.contentTypeId, areaCode: a.areaCode, siGunGuCode: a.siGunGuCode, sidoName: a.sidoName, gugunName: a.gugunName,

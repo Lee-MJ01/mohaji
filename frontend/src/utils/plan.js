@@ -38,14 +38,25 @@ export function placeRegionName(p) {
 }
 export const blockKey = (b) => regionKey(b.sidoCode, b.gugunCode);
 
-let blockUid = 0;
+/**
+ * 안정 ID (UUID) : 블록·장소를 저장해도 바뀌지 않는 이름 — 서버 plan_regions.uid·plan_items.uid (14_plan_uid.sql),
+ * 공동 편집 op 가 이 값으로 위치를 가리킨다 (docs/ROOM_PLAN_OPS.md). 서버가 준 uid 가 있으면 그대로 쓴다
+ */
+export function newUid() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  // crypto.randomUUID 가 없는 환경(오래된 브라우저·http 원격 주소)용 v4 형식
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
 /** 새 지역 블록 uid (저장해 둔 계획을 되살릴 때도 쓴다) */
-export const nextBlockUid = () => `b${++blockUid}`;
+export const nextBlockUid = () => newUid();
 /** 장소 하나로 새 블록 (지역 코드·이름은 장소에서) */
 export function newBlock(place, extra = {}) {
   const city = (Number(place.areaCode) || 0) <= CITY_MAX_CODE;
   return {
-    uid: `b${++blockUid}`, sidoCode: Number(place.areaCode) || 0, gugunCode: city ? null : place.siGunGuCode ?? null,
+    uid: newUid(), sidoCode: Number(place.areaCode) || 0, gugunCode: city ? null : place.siGunGuCode ?? null,
     name: placeRegionName(place), mode: null, items: [], ...extra,
   };
 }
@@ -72,7 +83,7 @@ export function normalizeDays(days) {
 export function daysFromDetail(regions, items, n, mapItem = (it) => it) {
   const days = Array.from({ length: n }, () => []);
   const blocks = regions.map((r) => ({
-    uid: `b${++blockUid}`, sidoCode: r.sidoCode, gugunCode: r.gugunCode ?? null, name: r.name, mode: r.mode ?? null, items: [],
+    uid: r.uid || newUid(), sidoCode: r.sidoCode, gugunCode: r.gugunCode ?? null, name: r.name, mode: r.mode ?? null, items: [],
   }));
   regions.forEach((r, i) => days[r.dayNo - 1]?.push(blocks[i]));
   items.forEach((it) => blocks[it.regionIdx]?.items.push(mapItem(it)));
@@ -156,9 +167,9 @@ export function buildPlanBody(s) {
       const json = (v) => (v ? (typeof v === 'string' ? v : JSON.stringify(v)) : null);
       transits.push({ ...rest, inChoice: json(t.inChoice), outChoice: json(t.outChoice), toRegionIdx: idx });
     }
-    regions.push({ dayNo: di + 1, sidoCode: b.sidoCode, gugunCode: b.gugunCode ?? null, mode: b.mode || null });
+    regions.push({ uid: b.uid, dayNo: di + 1, sidoCode: b.sidoCode, gugunCode: b.gugunCode ?? null, mode: b.mode || null });
     b.items.forEach((it) => items.push({
-      dayNo: di + 1, regionIdx: idx, attractionNo: it.attractionNo,
+      uid: it.uid, dayNo: di + 1, regionIdx: idx, attractionNo: it.attractionNo,
       visitTime: it.visitTime || null, stayMinutes: it.stayMinutes ?? null, cost: it.cost ?? null, memo: it.memo || null,
       pinned: !!it.pinned, legMode: it.legMode || null,
       legChoice: it.legChoice ? (typeof it.legChoice === 'string' ? it.legChoice : JSON.stringify(it.legChoice)) : null,

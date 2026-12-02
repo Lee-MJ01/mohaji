@@ -109,10 +109,13 @@ describe('plan utils', () => {
     expect(body.title).toBe('새 여행');
     expect(body.budget).toBeNull();
     expect(body).toMatchObject({ defaultMode: 'CAR', autoWalk: false });
-    expect(body.regions).toEqual([
+    expect(body.regions.map(({ uid, ...r }) => r)).toEqual([
       { dayNo: 1, sidoCode: 1, gugunCode: null, mode: null },
       { dayNo: 2, sidoCode: 6, gugunCode: null, mode: 'WALK' },
     ]);
+    // 안정 ID : 블록·장소 uid 를 그대로 보낸다 (서버가 저장해도 유지)
+    expect(body.regions.every((r) => typeof r.uid === 'string' && r.uid.length === 36)).toBe(true);
+    expect(body.items.map((i) => i.uid)).toEqual([5, 6, 7]);
     expect(body.items.map((i) => [i.dayNo, i.regionIdx, i.attractionNo])).toEqual([[1, 0, 5], [2, 1, 6], [2, 1, 7]]);
     expect(body.items[1].cost).toBe(0);
     expect(body.items[2]).toMatchObject({ visitTime: '10:00', pinned: true, legMode: null });

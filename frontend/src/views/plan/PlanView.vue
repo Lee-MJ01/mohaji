@@ -37,7 +37,7 @@ const id = computed(() => Number(route.params.id));
 const plan = computed(() => res.value.plan);
 const n = computed(() => daysBetween(plan.value.startDate, plan.value.endDate));
 /** days[d] = 지역 블록 배열 */
-const days = computed(() => daysFromDetail(res.value.regions || [], res.value.items, n.value, (it) => ({ ...it, uid: it.itemId })));
+const days = computed(() => daysFromDetail(res.value.regions || [], res.value.items, n.value, (it) => ({ ...it, uid: it.uid || String(it.itemId) })));
 const links = computed(() => days.value.map((bs, d) => bs.map((_, b) => prevBlock(days.value, d, b))));
 const startOf = (blocks, b) => blocks.slice(0, b).reduce((a, x) => a + x.items.length, 1);
 const transits = computed(() => transitsByBlock(days.value, res.value.transits || []));
