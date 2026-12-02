@@ -1,0 +1,1871 @@
+{
+  "_doc": "docs/ROOM_PLAN_OPS.md 8절 공통 케이스. 화면(frontend/tests/plan-ops.spec.js)·서버 테스트가 같이 읽는다. 상태는 1절 모양. 장소의 지역 키는 attractions 표(관광지 번호 → areaCode·siGunGuCode)로 계산한다. error 가 있으면 errorAt 번째 op(없으면 마지막)에서 그 코드로 거절되고, after 가 있으면 거절 직전 상태다.",
+  "attractions": {
+    "1001": {
+      "areaCode": 6,
+      "siGunGuCode": 16
+    },
+    "1002": {
+      "areaCode": 6,
+      "siGunGuCode": 7
+    },
+    "1003": {
+      "areaCode": 6,
+      "siGunGuCode": 2
+    },
+    "2001": {
+      "areaCode": 35,
+      "siGunGuCode": 2
+    }
+  },
+  "cases": [
+    {
+      "name": "1 기존 블록 중간에 추가",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i3",
+            "attractionNo": 1003,
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i1"
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "2 새 블록으로 추가 (지역은 장소에서)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": 2001,
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "newBlock": {
+              "uid": "b2",
+              "dayNo": 1,
+              "afterBlockUid": "b1",
+              "mode": null
+            }
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "3 가운데 블록이 비면 지우고 앞뒤 같은 지역 합침 (교통편 정리)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b3",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          },
+          "b3": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "부산",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        }
+      },
+      "ops": [
+        {
+          "type": "REMOVE_ITEM",
+          "uid": "i2"
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "4 다른 Day 로 옮기면 빈 Day 가 남음",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "MOVE_ITEM",
+          "uid": "i2",
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i1"
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          []
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "5 다른 지역 블록으로 옮기기는 거절",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "MOVE_ITEM",
+          "uid": "i1",
+          "to": {
+            "blockUid": "b2",
+            "afterUid": null
+          }
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "6 순서 최적화 결과",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "REORDER_BLOCK",
+          "blockUid": "b1",
+          "order": [
+            "i3",
+            "i1",
+            "i2"
+          ]
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "7 장소가 바뀐 뒤 순서 바꾸기는 TARGET_GONE (첫 op 는 적용)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "REMOVE_ITEM",
+          "uid": "i2"
+        },
+        {
+          "type": "REORDER_BLOCK",
+          "blockUid": "b1",
+          "order": [
+            "i2",
+            "i1"
+          ]
+        }
+      ],
+      "error": "TARGET_GONE",
+      "errorAt": 1,
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "8 없는 기준 장소 뒤 → 맨 뒤",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i3",
+            "attractionNo": 1003,
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i9"
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "9 Day 삭제 (그날 블록으로 오는 교통편도)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "b1": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "부산",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          },
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        }
+      },
+      "ops": [
+        {
+          "type": "REMOVE_DAY",
+          "dayNo": 1
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        }
+      }
+    },
+    {
+      "name": "10 블록을 맨 앞으로",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "MOVE_BLOCK",
+          "blockUid": "b2",
+          "dayNo": 1,
+          "afterBlockUid": null
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "11 장소 필드 일부만 바꿈",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": 60,
+                  "cost": null,
+                  "memo": "a",
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i1",
+          "set": {
+            "stayMinutes": 90
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": 90,
+                  "cost": null,
+                  "memo": "a",
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "13 블록째 옮겨 붙으면 합침 (앞 블록 uid·mode 유지, 뒤 블록 교통편 삭제)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": "CAR",
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "uid": "b3",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          },
+          "b3": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "부산",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        }
+      },
+      "ops": [
+        {
+          "type": "MOVE_BLOCK",
+          "blockUid": "b3",
+          "dayNo": 1,
+          "afterBlockUid": "b1"
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": "CAR",
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i3",
+                  "attractionNo": 1003,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          []
+        ],
+        "transits": {
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        }
+      }
+    },
+    {
+      "name": "14 지워진 장소 고치기는 TARGET_GONE",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i9",
+          "set": {
+            "pinned": true
+          }
+        }
+      ],
+      "error": "TARGET_GONE"
+    },
+    {
+      "name": "15 교통편 설정·삭제, 블록 이동 수단",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_TRANSIT",
+          "toBlockUid": "b2",
+          "transit": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": null,
+            "outChoice": null
+          }
+        },
+        {
+          "type": "SET_BLOCK_MODE",
+          "blockUid": "b2",
+          "mode": "CAR"
+        },
+        {
+          "type": "SET_TRANSIT",
+          "toBlockUid": "b2",
+          "transit": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": "{\"mode\":\"CAR\"}",
+            "outChoice": null
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": "CAR",
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "b2": {
+            "mode": "TRAIN",
+            "carrier": "KTX",
+            "fromName": "서울",
+            "toName": "경주",
+            "depTime": "2026-12-10T09:00:00",
+            "arrTime": "2026-12-10T11:40:00",
+            "minutes": 160,
+            "fare": 59800,
+            "inChoice": "{\"mode\":\"CAR\"}",
+            "outChoice": null
+          }
+        }
+      }
+    },
+    {
+      "name": "16 Day 추가 후 새 블록, 계획 값 일부",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_DAY"
+        },
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": 1002,
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "newBlock": {
+              "uid": "b2",
+              "dayNo": 2,
+              "afterBlockUid": null,
+              "mode": "WALK"
+            }
+          }
+        },
+        {
+          "type": "SET_PLAN",
+          "set": {
+            "title": "부산 B안",
+            "budget": 300000
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 B안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": 300000,
+          "memo": null
+        },
+        "dayCount": 2,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": "WALK",
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "17 범위 밖 Day 는 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "MOVE_BLOCK",
+          "blockUid": "b1",
+          "dayNo": 3,
+          "afterBlockUid": null
+        }
+      ],
+      "error": "INVALID_OP"
+    }
+  ]
+}

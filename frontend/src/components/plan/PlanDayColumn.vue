@@ -27,7 +27,7 @@ const props = defineProps({
   /** buildSchedule() 결과 */
   schedule: { type: Object, default: () => ({ items: {}, blocks: {} }) },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
 const listEl = ref(null);
 const items = computed(() => dayItems(props.blocks));
@@ -56,7 +56,7 @@ useSortable(listEl, {
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
                    :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null" :date="date"
                    :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
-                   @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @change="emit('change')"
+                   @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @update="(...a) => emit('update', ...a)"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"

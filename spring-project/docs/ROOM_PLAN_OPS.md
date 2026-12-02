@@ -136,7 +136,7 @@ op를 적용한 뒤 매번:
 
 ## 8. 공통 테스트 케이스
 
-화면·서버 테스트가 **같은 파일**을 읽는다(위치는 팀원과 정하기: 예 `spring-project/src/test/resources/room-ops/cases.json`, 프론트 테스트는 상대 경로로 읽음). 형식: `{ name, before, ops[], after | error }`. 아래는 최소 묶음(상태는 줄여 씀: 블록 `B(uid, 지역키)[장소 uid…]`).
+화면·서버 테스트가 **같은 파일**을 읽는다: `spring-project/src/test/resources/room-ops/cases.json` (화면 `frontend/tests/plan-ops.spec.js` 가 읽음). 파일 맨 위 `attractions` 표(관광지 번호 → `areaCode`·`siGunGuCode`)로 장소 지역 키를 계산하고(서버 테스트는 관광지 조회를 이 표로 대신), `error` 가 있으면 `errorAt` 번째 op(없으면 마지막)에서 거절, 그때 `after` 는 거절 직전 상태다. 아래 1~11 + 추가 케이스(합치기 교통편 정리·교통편·Day 추가·범위 밖 Day). 화면 구현은 `frontend/src/utils/planOps.js`. 형식: `{ name, before, ops[], after | error }`. 아래는 최소 묶음(상태는 줄여 씀: 블록 `B(uid, 지역키)[장소 uid…]`).
 
 | # | before | ops | after / error |
 | --- | --- | --- | --- |

@@ -1,0 +1,226 @@
+import { MAX_DAYS, MAX_ITEMS, blockKey, newBlock, placeKey } from './plan';
+
+/**
+ * 계획 편집 동작(op) 적용 — docs/ROOM_PLAN_OPS.md (여행방 계획안 공동 편집) 와 같은 규칙.
+ * 화면(이 파일)과 서버(Java)가 같은 op 를 같은 상태에 적용하면 같은 결과가 나와야 한다.
+ * 공통 테스트 : spring-project/src/test/resources/room-ops/cases.json
+ *
+ * 상태(doc) 는 편집기 상태와 같은 모양이다 :
+ *   { title, defaultMode, autoWalk, dayStart, budget, memo,   // 계획 값 (SET_PLAN)
+ *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo, ...저장 필드, ...표시 필드 } ] } ] ],
+ *     transits: { 도착 블록 uid → 교통편 스냅샷 } }
+ * 문서의 전송 모양({ plan: {...}, dayCount, days, transits }) 과는 toWire / fromWire 로 바꾼다.
+ *
+ * applyOp 는 원본을 바꾸지 않고 새 상태를 돌려주며(블록·장소 배열을 새로 만든다), 적용 뒤 5절 정리를 한다.
+ * 거절은 OpError(code = 'TARGET_GONE' | 'INVALID_OP') 를 던진다.
+ */
+
+export class OpError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** UPDATE_ITEM 으로 바꿀 수 있는 장소 필드 · SET_PLAN 으로 바꿀 수 있는 계획 값 */
+export const ITEM_FIELDS = ['stayMinutes', 'cost', 'memo', 'pinned', 'legMode', 'legChoice', 'visitTime'];
+export const PLAN_FIELDS = ['title', 'defaultMode', 'autoWalk', 'dayStart', 'budget', 'memo'];
+const MODES = ['CAR', 'TRANSIT', 'WALK'];
+
+const gone = (what) => new OpError('TARGET_GONE', what);
+const invalid = (what) => new OpError('INVALID_OP', what);
+
+/** 블록·장소 배열만 새로 (장소 객체는 그대로 공유 — 바꿀 장소만 새 객체로 만든다) */
+function clone(doc) {
+  return {
+    ...doc,
+    days: doc.days.map((bs) => bs.map((b) => ({ ...b, items: b.items.slice() }))),
+    transits: { ...(doc.transits || {}) },
+  };
+}
+
+function findItem(doc, uid) {
+  for (let d = 0; d < doc.days.length; d++) {
+    for (let b = 0; b < doc.days[d].length; b++) {
+      const i = doc.days[d][b].items.findIndex((it) => it.uid === uid);
+      if (i >= 0) return { d, b, i };
+    }
+  }
+  return null;
+}
+function findBlock(doc, uid) {
+  for (let d = 0; d < doc.days.length; d++) {
+    const b = doc.days[d].findIndex((x) => x.uid === uid);
+    if (b >= 0) return { d, b };
+  }
+  return null;
+}
+const itemCount = (doc) => doc.days.reduce((a, bs) => a + bs.reduce((x, b) => x + b.items.length, 0), 0);
+
+/** afterUid 다음 위치 (null = 맨 앞, 없는 uid = 맨 뒤 — "거절하지 않고 맨 뒤") */
+function indexAfter(list, afterUid) {
+  if (afterUid == null) return 0;
+  const i = list.findIndex((x) => x.uid === afterUid);
+  return i < 0 ? list.length : i + 1;
+}
+
+const dayOk = (doc, dayNo) => Number.isInteger(dayNo) && dayNo >= 1 && dayNo <= doc.days.length;
+
+/** 배치 to : { blockUid, afterUid } 기존 블록 · { newBlock: { uid, dayNo, afterBlockUid, mode } } 새 블록 */
+function place(doc, item, to) {
+  if (!to) throw invalid('배치(to)가 없어요.');
+  if (to.newBlock) {
+    const nb = to.newBlock;
+    if (!nb.uid || findBlock(doc, nb.uid)) throw invalid('새 블록 uid 를 확인해 주세요.');
+    if (!dayOk(doc, nb.dayNo)) throw invalid('없는 Day 예요.');
+    if (nb.mode != null && !MODES.includes(nb.mode)) throw invalid('이동 수단을 확인해 주세요.');
+    // 새 블록의 지역은 op 에 쓰지 않고 장소에서 계산한다 (양쪽 같은 결과)
+    const blk = { ...newBlock(item, { mode: nb.mode ?? null }), uid: nb.uid, items: [item] };
+    const day = doc.days[nb.dayNo - 1];
+    day.splice(indexAfter(day, nb.afterBlockUid), 0, blk);
+    return;
+  }
+  const loc = findBlock(doc, to.blockUid);
+  if (!loc) throw gone('그 사이 지역 블록이 사라졌어요.');
+  const blk = doc.days[loc.d][loc.b];
+  if (blockKey(blk) !== placeKey(item)) throw invalid('다른 지역 블록에는 넣을 수 없어요.');
+  blk.items.splice(indexAfter(blk.items, to.afterUid), 0, item);
+}
+
+/** 5절 정리 : 빈 블록 삭제(교통편도), 같은 Day 에 붙은 같은 지역 블록 합치기(앞 블록 uid·mode 유지, 뒤 블록 교통편 삭제) */
+export function normalizeDoc(doc) {
+  const transits = { ...(doc.transits || {}) };
+  const days = doc.days.map((bs) => {
+    const out = [];
+    bs.forEach((b) => {
+      if (!b.items.length) { delete transits[b.uid]; return; }
+      const prev = out[out.length - 1];
+      if (prev && blockKey(prev) === blockKey(b)) {
+        prev.items = [...prev.items, ...b.items];
+        delete transits[b.uid];
+      } else {
+        out.push({ ...b, items: b.items.slice() });
+      }
+    });
+    return out;
+  });
+  // 남아 있지 않은 블록으로 가는 교통편도 지운다
+  const alive = new Set(days.flat().map((b) => b.uid));
+  Object.keys(transits).forEach((k) => { if (!alive.has(k)) delete transits[k]; });
+  return { ...doc, days, transits };
+}
+
+/**
+ * op 하나 적용 → 새 상태. ctx.maxDays(기본 30, 여행방 10) · ctx.maxItems(기본 100)
+ */
+export function applyOp(doc, op, ctx = {}) {
+  const maxDays = ctx.maxDays ?? MAX_DAYS;
+  const maxItems = ctx.maxItems ?? MAX_ITEMS;
+  if (!op || !op.type) throw invalid('op 형식을 확인해 주세요.');
+  const s = clone(doc);
+  switch (op.type) {
+    case 'ADD_ITEM': {
+      const it = op.item;
+      if (!it?.uid || !it.attractionNo) throw invalid('장소 정보를 확인해 주세요.');
+      if (findItem(s, it.uid)) throw invalid('이미 있는 장소 uid 예요.');
+      if (itemCount(s) >= maxItems) throw invalid(`장소는 ${maxItems}개까지 담을 수 있어요.`);
+      place(s, { ...it }, op.to);
+      break;
+    }
+    case 'MOVE_ITEM': {
+      const loc = findItem(s, op.uid);
+      if (!loc) throw gone('그 사이 지워진 장소예요.');
+      const [it] = s.days[loc.d][loc.b].items.splice(loc.i, 1);
+      place(s, it, op.to);
+      break;
+    }
+    case 'REMOVE_ITEM': {
+      const loc = findItem(s, op.uid);
+      if (!loc) throw gone('그 사이 지워진 장소예요.');
+      s.days[loc.d][loc.b].items.splice(loc.i, 1);
+      break;
+    }
+    case 'UPDATE_ITEM': {
+      const loc = findItem(s, op.uid);
+      if (!loc) throw gone('그 사이 지워진 장소예요.');
+      const set = op.set || {};
+      if (set.legMode != null && !MODES.includes(set.legMode)) throw invalid('이동 수단을 확인해 주세요.');
+      const items = s.days[loc.d][loc.b].items;
+      const next = { ...items[loc.i] };
+      ITEM_FIELDS.forEach((f) => { if (Object.prototype.hasOwnProperty.call(set, f)) next[f] = set[f]; });
+      items[loc.i] = next;
+      break;
+    }
+    case 'MOVE_BLOCK': {
+      const loc = findBlock(s, op.blockUid);
+      if (!loc) throw gone('그 사이 지역 블록이 사라졌어요.');
+      if (!dayOk(s, op.dayNo)) throw invalid('없는 Day 예요.');
+      const [blk] = s.days[loc.d].splice(loc.b, 1);
+      const day = s.days[op.dayNo - 1];
+      day.splice(indexAfter(day, op.afterBlockUid), 0, blk);
+      break;
+    }
+    case 'SET_BLOCK_MODE': {
+      const loc = findBlock(s, op.blockUid);
+      if (!loc) throw gone('그 사이 지역 블록이 사라졌어요.');
+      if (op.mode != null && !MODES.includes(op.mode)) throw invalid('이동 수단을 확인해 주세요.');
+      s.days[loc.d][loc.b] = { ...s.days[loc.d][loc.b], mode: op.mode ?? null };
+      break;
+    }
+    case 'REORDER_BLOCK': {
+      const loc = findBlock(s, op.blockUid);
+      if (!loc) throw gone('그 사이 지역 블록이 사라졌어요.');
+      const blk = s.days[loc.d][loc.b];
+      const order = op.order || [];
+      const byUid = new Map(blk.items.map((it) => [it.uid, it]));
+      if (order.length !== byUid.size || new Set(order).size !== order.length || !order.every((u) => byUid.has(u))) {
+        throw gone('그 사이 장소가 바뀌었어요.');
+      }
+      blk.items = order.map((u) => byUid.get(u));
+      break;
+    }
+    case 'SET_TRANSIT': {
+      if (!findBlock(s, op.toBlockUid)) throw gone('그 사이 지역 블록이 사라졌어요.');
+      if (op.transit) s.transits[op.toBlockUid] = { ...op.transit };
+      else delete s.transits[op.toBlockUid];
+      break;
+    }
+    case 'ADD_DAY': {
+      if (s.days.length >= maxDays) throw invalid(`여행은 ${maxDays}일까지예요.`);
+      s.days.push([]);
+      break;
+    }
+    case 'REMOVE_DAY': {
+      if (!dayOk(s, op.dayNo)) throw invalid('없는 Day 예요.');
+      if (s.days.length <= 1) throw invalid('Day 는 하나 이상 있어야 해요.');
+      s.days[op.dayNo - 1].forEach((b) => delete s.transits[b.uid]);
+      s.days.splice(op.dayNo - 1, 1);
+      break;
+    }
+    case 'SET_PLAN': {
+      const set = op.set || {};
+      if (set.defaultMode != null && !MODES.includes(set.defaultMode)) throw invalid('이동 수단을 확인해 주세요.');
+      PLAN_FIELDS.forEach((f) => { if (Object.prototype.hasOwnProperty.call(set, f)) s[f] = set[f]; });
+      break;
+    }
+    default:
+      throw invalid(`모르는 op 예요 (${op.type}).`);
+  }
+  return normalizeDoc(s);
+}
+
+// ------------------------------------------------------------------ 전송 모양 (ROOM_PLAN_OPS.md 1절)
+
+/** 편집기 상태 → 문서의 상태 모양 { plan, dayCount, days, transits } (표시용 필드는 그대로 실림) */
+export function toWire(doc) {
+  const plan = {};
+  PLAN_FIELDS.forEach((f) => { plan[f] = doc[f] ?? null; });
+  return { plan, dayCount: doc.days.length, days: doc.days, transits: doc.transits || {} };
+}
+
+/** 문서의 상태 모양 → 편집기 상태 조각 (블록 이름은 장소에서 다시 계산할 수 있도록 그대로 둔다) */
+export function fromWire(wire) {
+  const days = (wire.days || []).map((bs) => bs.map((b) => ({ name: b.name ?? '', mode: null, ...b, items: (b.items || []).slice() })));
+  while (days.length < (wire.dayCount || 0)) days.push([]);
+  return { ...(wire.plan || {}), days, transits: { ...(wire.transits || {}) } };
+}

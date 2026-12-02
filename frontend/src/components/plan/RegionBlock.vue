@@ -37,7 +37,7 @@ const props = defineProps({
   /** 이 블록 일정 { start, end, leaveBy, dep, arr, until, slack, miss, transitMinutes, estimated } */
   sched: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['moved', 'remove', 'change', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
 const guest = !useAuthStore().isLoggedIn; // 비로그인은 순서 최적화(서버 길찾기)를 쓸 수 없다
 const listEl = ref(null);
@@ -54,9 +54,10 @@ useSortable(listEl, {
 });
 
 const toggle = (uid) => { openUid.value = openUid.value === uid ? null : uid; };
-const onCost = (it, v) => { it.cost = v === '' ? null : Math.max(0, Number(v)); emit('change'); };
-const onField = (it, f, v) => { it[f] = v || null; emit('change'); };
-const onStay = (it, v) => { it.stayMinutes = v === '' ? null : Math.min(1440, Math.max(0, Math.round(Number(v)))); emit('change'); };
+// 장소 값은 직접 바꾸지 않고 'update'(장소 uid, 바꿀 필드) 로 올린다 → 편집기가 UPDATE_ITEM op 로 적용
+const onCost = (it, v) => emit('update', it.uid, { cost: v === '' ? null : Math.max(0, Number(v)) });
+const onField = (it, f, v) => emit('update', it.uid, { [f]: v || null });
+const onStay = (it, v) => emit('update', it.uid, { stayMinutes: v === '' ? null : Math.min(1440, Math.max(0, Math.round(Number(v)))) });
 const isLastOfDay = (i) => i === props.block.items.length - 1; // 블록 마지막이면 그날 마지막일 수 있다 (숙소 기본 0분 안내용)
 
 /** 장소 한 줄 시간 : "10:20 도착 · 1시간 30분" + 고정·기다림·늦음·숙박 */
