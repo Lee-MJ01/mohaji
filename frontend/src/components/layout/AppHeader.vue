@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
@@ -11,6 +11,15 @@ const toast = useToastStore();
 
 const drawer = ref(false);
 const active = (key) => route.meta.nav === key;
+const MORE = [
+  { to: '/hotplaces', label: '핫플레이스' },
+  { to: '/news', label: '여행 뉴스' },
+  { to: '/chargers', label: '충전소' },
+  { to: '/notices', label: '공지사항' },
+  { to: '/boards', label: '자유게시판' },
+  { to: '/qna', label: 'QnA' },
+];
+const moreActive = computed(() => ['hotplaces', 'chargers', 'community'].includes(route.meta.nav));
 
 // 화면을 옮기면 모바일 메뉴를 닫는다
 watch(() => route.fullPath, () => { drawer.value = false; });
@@ -30,21 +39,16 @@ async function logout() {
     <div class="bar">
       <RouterLink class="logo" to="/" aria-label="EnjoyTrip 홈"><span>Enjoy</span>Trip</RouterLink>
       <nav class="menu" aria-label="주 메뉴">
-        <RouterLink to="/attractions" :class="{ active: active('attractions') }">관광지</RouterLink>
         <RouterLink to="/plans" :class="{ active: active('plans') }">여행 계획</RouterLink>
         <RouterLink v-if="auth.isLoggedIn" to="/rooms" :class="{ active: active('rooms') }">여행방</RouterLink>
-        <RouterLink to="/hotplaces" :class="{ active: active('hotplaces') }">핫플레이스</RouterLink>
-        <div class="dd" :class="{ active: active('community') }">
-          <button type="button" aria-haspopup="true">커뮤니티 ▾</button>
+        <RouterLink to="/attractions" :class="{ active: active('attractions') }">여행지 찾기</RouterLink>
+        <RouterLink to="/ai" :class="{ active: active('ai') }">AI 도우미</RouterLink>
+        <div class="dd" :class="{ active: moreActive }">
+          <button type="button" aria-haspopup="true">더보기 ▾</button>
           <div class="dd-panel"><div>
-            <RouterLink to="/notices">공지사항</RouterLink>
-            <RouterLink to="/boards">자유게시판</RouterLink>
-            <RouterLink to="/qna">QnA</RouterLink>
-            <RouterLink to="/news">여행 뉴스</RouterLink>
+            <RouterLink v-for="m in MORE" :key="m.to" :to="m.to">{{ m.label }}</RouterLink>
           </div></div>
         </div>
-        <RouterLink to="/chargers" :class="{ active: active('chargers') }">충전소</RouterLink>
-        <RouterLink to="/ai" :class="{ active: active('ai') }">AI 도우미</RouterLink>
       </nav>
       <div class="user">
         <template v-if="!auth.isLoggedIn">
@@ -61,16 +65,12 @@ async function logout() {
     </div>
     <div class="drawer" :class="{ open: drawer }" @click.self="drawer = false">
       <nav aria-label="모바일 메뉴">
-        <RouterLink to="/attractions">관광지</RouterLink>
         <RouterLink to="/plans">여행 계획</RouterLink>
         <RouterLink v-if="auth.isLoggedIn" to="/rooms">여행방</RouterLink>
-        <RouterLink to="/hotplaces">핫플레이스</RouterLink>
-        <RouterLink to="/notices">공지사항</RouterLink>
-        <RouterLink to="/boards">자유게시판</RouterLink>
-        <RouterLink to="/qna">QnA</RouterLink>
-        <RouterLink to="/news">여행 뉴스</RouterLink>
-        <RouterLink to="/chargers">충전소</RouterLink>
+        <RouterLink to="/attractions">여행지 찾기</RouterLink>
         <RouterLink to="/ai">AI 도우미</RouterLink>
+        <small class="drawer-label">더보기</small>
+        <RouterLink v-for="m in MORE" :key="m.to" :to="m.to">{{ m.label }}</RouterLink>
         <template v-if="auth.isLoggedIn">
           <RouterLink to="/members/mypage">내 정보</RouterLink>
           <a href="#" @click.prevent="logout">로그아웃</a>
@@ -83,3 +83,7 @@ async function logout() {
     </div>
   </header>
 </template>
+
+<style scoped>
+.drawer-label { display: block; padding: 10px 12px 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+</style>
