@@ -21,12 +21,20 @@ public class TtlCache<K, V> {
     }
 
     public V get(K key, Supplier<V> loader) {
+        return get(key, loader, v -> true);
+    }
+
+    /** keep 이 false 인 값(예: 일시적인 빈 응답)은 돌려주기만 하고 캐시하지 않는다 */
+    public V get(K key, Supplier<V> loader, java.util.function.Predicate<V> keep) {
         long now = System.currentTimeMillis();
         Entry<V> e = map.get(key);
         if (e != null && e.expireAt() > now) {
             return e.value();
         }
         V v = loader.get(); // 실패하면 예외가 그대로 올라감 (캐시하지 않음)
+        if (!keep.test(v)) {
+            return v;
+        }
         if (map.size() >= maxSize) {
             map.clear();
         }

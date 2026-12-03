@@ -38,6 +38,33 @@ class AttractionMapperTest {
     }
 
     @Test
+    void selectList_nearSort_returnsClosestFirst_andPagesContinue() {
+        // 감천문화마을 좌표 근처 기준 → 첫 결과는 거리 순, 2페이지는 1페이지와 겹치지 않는다
+        Attraction g = attractionMapper.selectByNo(58727);
+        com.ssafy.bu0305.model.dto.SearchCondition c = new com.ssafy.bu0305.model.dto.SearchCondition();
+        c.setSidoCode(BUSAN);
+        c.setNearLat(g.getLatitude());
+        c.setNearLng(g.getLongitude());
+        c.setSize(20);
+        List<Attraction> p1 = attractionMapper.selectList(c);
+        c.setPage(2);
+        List<Attraction> p2 = attractionMapper.selectList(c);
+
+        assertThat(p1).hasSize(20);
+        double d0 = dist(p1.get(0), g);
+        double d19 = dist(p1.get(19), g);
+        assertThat(d0).isLessThanOrEqualTo(d19);
+        assertThat(dist(p2.get(0), g)).isGreaterThanOrEqualTo(d19);
+        assertThat(nos(p2)).doesNotContainAnyElementsOf(nos(p1));
+    }
+
+    private static double dist(Attraction a, Attraction b) {
+        double dy = a.getLatitude() - b.getLatitude();
+        double dx = (a.getLongitude() - b.getLongitude()) * 0.81;
+        return dy * dy + dx * dx;
+    }
+
+    @Test
     void selectByTitleKeyword_unknownName_isEmpty() {
         assertThat(attractionMapper.selectByTitleKeyword(BUSAN, "없는장소이름123", 1)).isEmpty();
     }

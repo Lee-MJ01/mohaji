@@ -47,6 +47,17 @@ class TtlCacheTest {
     }
 
     @Test
+    void keep이_거짓인_값은_캐시하지_않는다() {
+        TtlCache<String, String> cache = new TtlCache<>(Duration.ofMinutes(10), 10);
+        AtomicInteger calls = new AtomicInteger();
+
+        assertEquals("", cache.get("k", () -> calls.incrementAndGet() == 1 ? "" : "v", s -> !s.isEmpty()));
+        assertEquals("v", cache.get("k", () -> calls.incrementAndGet() == 1 ? "" : "v", s -> !s.isEmpty()));
+        assertEquals("v", cache.get("k", () -> "x", s -> !s.isEmpty())); // 이번엔 캐시된 값
+        assertEquals(2, calls.get());
+    }
+
+    @Test
     void 최대_개수를_넘으면_비운다() {
         TtlCache<Integer, Integer> cache = new TtlCache<>(Duration.ofSeconds(10), 2);
         AtomicInteger calls = new AtomicInteger();

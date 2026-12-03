@@ -29,7 +29,14 @@
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>
         <include refid="searchWhere"/>
-        ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), a.no
+        <choose>
+            <!-- 가까운 순 : 위도·경도 차의 제곱합 (경도는 위도 36° 근처 cos 값 0.81 로 줄여 거리 비율을 맞춘다), 좌표 없는 곳은 뒤로 -->
+            <when test="nearLat != null and nearLng != null">
+                ORDER BY (a.latitude IS NULL OR a.longitude IS NULL),
+                         POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2), a.no
+            </when>
+            <otherwise>ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), a.no</otherwise>
+        </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
 

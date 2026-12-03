@@ -169,10 +169,26 @@ class PlanServiceImplTest {
     }
 
     @Test
-    void 머무는_시간은_0에서_1440분() {
+    void 체류_시간은_0에서_24시간() {
         PlanItem it = item(1, 10);
         it.setStayMinutes(1441);
-        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), it), "머무는 시간은 0~1440분이에요.");
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21), it), "체류 시간은 0~24시간이에요.");
+    }
+
+    @Test
+    void Day_출발_시각은_HHmm_기간보다_길면_뒤를_자른다() {
+        PlanRequest bad = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21));
+        bad.setDayStarts(new ArrayList<>(List.of("10:00", "25:00")));
+        assertBadRequest(bad, "Day 출발 시각을 확인해 주세요 (HH:mm).");
+
+        stubInsert(7);
+        PlanRequest ok = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21));
+        ok.setDayStarts(new ArrayList<>(java.util.Arrays.asList("10:00", null, "08:00")));
+        service.create(member("ssafy"), ok);
+        ArgumentCaptor<Plan> captor = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(captor.capture());
+        assertEquals("10:00", captor.getValue().getDayStartsCsv()); // 2일 여행 : 셋째 값은 잘리고, 끝의 빈 칸도 자른다
+        assertEquals(java.util.Arrays.asList("10:00"), captor.getValue().getDayStarts());
     }
 
     @Test

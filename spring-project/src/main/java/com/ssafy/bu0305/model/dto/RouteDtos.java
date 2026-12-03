@@ -51,8 +51,15 @@ public final class RouteDtos {
     public record Stop(Double lat, Double lng, boolean pinned, String visitTime) {
     }
 
-    /** mode = 블록 이동 수단, autoWalk = 가까운 구간은 도보 */
-    public record OptimizeRequest(String mode, Boolean autoWalk, List<Stop> stops) {
+    /**
+     * mode = 블록 이동 수단, autoWalk = 가까운 구간은 도보.
+     * start·end (선택) = 블록 앞뒤에 이미 정해진 위치 (앞 블록 마지막 장소·도착역 / 다음 출발역 등, Day 전체 최적화).
+     * start 가 있으면 첫 장소도 옮길 수 있고, 이동 시간에 start→첫 장소 · 마지막 장소→end 가 더해진다
+     */
+    public record OptimizeRequest(String mode, Boolean autoWalk, List<Stop> stops, Point start, Point end) {
+        public OptimizeRequest(String mode, Boolean autoWalk, List<Stop> stops) {
+            this(mode, autoWalk, stops, null, null);
+        }
     }
 
     /** order : 새 순서의 원래 인덱스. before/afterMin : 추정 총 이동 시간(분) */
