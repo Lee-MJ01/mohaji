@@ -37,7 +37,7 @@
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&page=1&size=12` | 조건 검색 → 목록 |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
@@ -115,7 +115,7 @@
 ```json
 // PlanRequest — JSON 키는 isPublic (원시 boolean 이 아니라 래퍼 Boolean 으로 둔 이유)
 { "title":"서울 3일 여행", "startDate":"2026-12-20", "endDate":"2026-12-22", "budget":300000, "memo":"…", "isPublic":true,
-  "defaultMode":"TRANSIT", "autoWalk":true, "dayStart":"09:00",
+  "defaultMode":"TRANSIT", "autoWalk":true, "dayStart":"09:00", "dayStarts":["10:00", null],
   "regions":[ { "dayNo":1, "sidoCode":1, "gugunCode":null, "mode":null } ],
   "items":[ { "dayNo":1, "regionIdx":0, "attractionNo":56664, "visitTime":"09:00", "cost":3000, "memo":"한복 대여",
               "pinned":false, "legMode":null } ] }
@@ -129,7 +129,9 @@
 
 `PlanRegion` : `regionId, uid(안정 ID), dayNo, seq, sidoCode, gugunCode, mode, name`(시 단위는 시도 이름, 시·군 단위는 구군 이름)
 
-`PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(머무는 분, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
+Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"HH:mm"` 또는 `null`(= `dayStart`). Day 수보다 길면 뒤를 자르고, 형식이 틀리면 400. 응답의 `plan.dayStarts` 도 같은 모양(저장된 것이 없으면 빈 배열). 계획 복사에도 따라간다.
+
+`PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(체류 시간 분 0~1440 — 구경·식사·쉬는 시간 포함, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
 
 ## 길 최적화 (로드맵 2)
 
@@ -137,7 +139,7 @@
 |---|---|---|---|
 | POST | `/api/routes/legs` | 🔒 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
 | POST | `/api/routes/options` | 🔒 | `{ from:{lat,lng}, to:{lat,lng}, mode }` → `{ options:[RouteOption], live }` 한 구간의 경로 후보 (이동 방법 고르기) |
-| POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }] }` → `{ order, beforeMin, afterMin, exact }` |
+| POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }], start?, end? }` → `{ order, beforeMin, afterMin, exact }`. `start`·`end` (`{ lat, lng }`, 선택) = 블록 앞뒤에 정해진 위치(도착역·앞 블록 마지막 장소·전날 숙소 / 다음 출발역·다음 블록 첫 장소, Day 전체 최적화). `start` 가 있으면 첫 장소도 옮길 수 있고, 분 합계에 앞뒤 위치까지의 이동이 들어간다 |
 
 - `RouteLeg` : `mode, minutes, meters, fare(대중교통 요금·자동차 통행료, 없으면 null), path([[위도, 경도]…], 200점까지), estimated`
 - `KAKAO_REST_KEY` 가 없으면 `live=false`, 모두 직선거리 추정값. 키가 있어도 카카오 호출이 실패하거나 경로가 없으면 그 구간만 추정값.
@@ -154,7 +156,7 @@
 | GET | `/api/transit/stations?mode=&sidoCode=&region=&sido=` | 🔒 | 블록 지역에 맞는 역·터미널·공항 추천 → `{ stations:[{ id, name, city, recommended }], live }` (30곳까지) |
 | GET | `/api/transit/stations?mode=&q=` | 🔒 | 이름 검색 |
 | GET | `/api/transit/locate?mode=&name=&lat=&lng=` | 🔒 | 역·터미널·공항 좌표 (공항 15곳은 내장 좌표, 역·터미널은 카카오 키워드 검색 블록 주변 20km 먼저·실패하면 한 번 더) → `{ found, placeName, lat, lng }` — 카카오 키가 없거나 못 찾으면 `found:false` |
-| GET | `/api/transit/timetable?mode=&from=&to=&date=YYYY-MM-DD&fromName=&toName=` | 🔒 | 그날 운행편(출발 시각순) → `{ options:[{ mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, minutes, fare }], notice, live }` |
+| GET | `/api/transit/timetable?mode=&from=&to=&date=YYYY-MM-DD&fromName=&toName=` | 🔒 | 그날 운행편(출발 시각순) → `{ options:[{ mode, carrier, vehicleNo, depName, arrName, depTime, arrTime, minutes, fare }], notice, live, referenceDate }`. **고속·시외버스는 날짜와 상관없이 오늘 시간표** 를 요청한 날짜로 옮겨 돌려준다 (`referenceDate`=오늘, `notice` 에 "실제 예매 시간표·요금은 다를 수 있음" 안내) — TAGO 가 고속은 약 2일 뒤까지·시외는 당일만 주고, 고속버스는 대부분 매일 같은 시각에 다닌다. 오늘 편이 없으면 빈 목록 + 안내. 빈 결과는 캐시하지 않는다 |
 
 - `mode` : `TRAIN`(열차) · `EXPRESS`(고속버스) · `INTERCITY`(시외버스) · `AIR`(국내항공). 역 목록은 하루, 시간표는 10분 캐시.
 - `notice` : 키 없음(`live=false`) · 지난 날짜 · **시외버스는 오늘만** · 운행편 없음. TAGO 시외버스 터미널은 전라·경상 위주(서울·경기·강원·충청은 거의 없음).

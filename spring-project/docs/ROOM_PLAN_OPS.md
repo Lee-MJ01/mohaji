@@ -29,6 +29,7 @@
     "memo": null
   },
   "dayCount": 3,                 // room_proposals.day_count (1~10). 날짜는 방이 정한다
+  "dayStarts": ["10:00", null, null], // Day 별 출발 시각 "HH:mm" | null(= plan.dayStart), 길이 = dayCount (16_day_plan.sql)
   "days": [                      // days[0] = Day 1
     [                            // 그날의 지역 블록, 순서대로
       {
@@ -86,13 +87,14 @@ POST /api/rooms/{roomId}/proposals/{proposalId}/ops
 | `ADD_ITEM` | `item`(1절 장소 전체, `uid` 포함), `to` | 장소 추가. `to`는 아래 **배치** |
 | `MOVE_ITEM` | `uid`, `to` | 장소 옮기기(같은 블록·다른 블록·다른 Day) |
 | `REMOVE_ITEM` | `uid` | 장소 삭제 |
-| `UPDATE_ITEM` | `uid`, `set` | `set`에 있는 필드만 바꿈: `stayMinutes`·`cost`·`memo`·`pinned`·`legMode`·`legChoice`·`visitTime`. 필드 단위로 나중 도착이 이김 |
+| `UPDATE_ITEM` | `uid`, `set` | `set`에 있는 필드만 바꿈: `stayMinutes`(체류 시간, 0~1440)·`cost`·`memo`·`pinned`·`legMode`·`legChoice`·`visitTime`. 필드 단위로 나중 도착이 이김 |
 | `MOVE_BLOCK` | `blockUid`, `dayNo`, `afterBlockUid` | 블록째 옮기기(같은 Day·다른 Day) |
 | `SET_BLOCK_MODE` | `blockUid`, `mode` | 블록 이동 수단(`null` = 상속) |
 | `REORDER_BLOCK` | `blockUid`, `order`(장소 uid 배열) | 블록 안 순서를 통째로 바꿈 — **순서 최적화 결과**. `order`가 현재 블록의 장소 uid 집합과 정확히 같아야 함(아니면 `TARGET_GONE`) |
 | `SET_TRANSIT` | `toBlockUid`, `transit`(스냅샷 또는 `null`) | 블록 사이 교통편 설정·삭제. 고른 경로(`inChoice`·`outChoice`) 변경도 스냅샷 통째로 |
 | `ADD_DAY` | — | 맨 뒤에 빈 Day 추가 (`dayCount` ≤ 10) |
 | `REMOVE_DAY` | `dayNo` | 그날 블록·장소·그 블록으로 오는 교통편 삭제, 뒤 Day 당김 (`dayCount` ≥ 1) |
+| `SET_DAY_START` | `dayNo`, `start`("HH:mm" 또는 `null`) | Day 출발 시각 (`null` = 계획의 `dayStart`). `ADD_DAY` 는 `null` 을 붙이고 `REMOVE_DAY` 는 그 Day 값을 뺀다 |
 | `SET_PLAN` | `set` | `title`·`defaultMode`·`autoWalk`·`dayStart`·`budget`·`memo` 중 있는 것만 |
 
 **배치 `to`** (`ADD_ITEM`·`MOVE_ITEM`) — 둘 중 하나:
