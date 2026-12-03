@@ -12,6 +12,8 @@ import NearbyTabs from '@/components/attraction/NearbyTabs.vue';
 const props = defineProps({
   /** 검색 결과 한 건 (AttractionSearchPanel 이 focus/add 로 내보내는 것과 같은 객체) */
   attraction: { type: Object, required: true },
+  /** 검색 서랍 안 검색 창 자리에 겹쳐 띄운다 (넓은 화면). 좁은 화면은 그대로 아래 시트 */
+  docked: { type: Boolean, default: false },
 });
 const emit = defineEmits(['add', 'close']);
 
@@ -54,7 +56,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <aside class="place-peek" role="dialog" aria-label="장소 정보">
+  <aside class="place-peek" :class="{ docked }" role="dialog" aria-label="장소 정보">
+    <button v-if="docked" class="pp-back" type="button" @click="emit('close')">← 검색 결과</button>
     <header class="pp-head">
       <div class="pp-title">
         <span class="tag" :data-type="a.contentTypeId">{{ typeName(a.contentTypeId) }}</span>
@@ -102,7 +105,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .pp-title h3 { font-size: 17px; line-height: 1.3; margin: 6px 0 2px; word-break: keep-all; }
 .pp-title p { font-size: 12.5px; }
 .pp-close { flex: none; width: 32px; height: 32px; border: var(--bd); border-radius: 50%; background: var(--white); font-size: 20px; line-height: 1; cursor: pointer; }
-.pp-body { flex: 1; overflow-y: auto; padding: 12px 14px; display: grid; gap: 12px; align-content: start; min-height: 0; }
+/* 칸 폭을 패널 폭에 묶는다 : 기본(auto) 이면 사진·날씨 위젯의 최소 폭만큼 넓어져 오른쪽이 잘리고 가로 스크롤이 생긴다 */
+.pp-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }
+.pp-body > * { min-width: 0; max-width: 100%; }
+.pp-body :deep(img) { max-width: 100%; }
 .pp-error { font-size: 13px; }
 .pp-overview p { font-size: 13.5px; line-height: 1.6; white-space: pre-line; }
 .pp-overview p.clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -114,6 +120,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .pp-body :deep(.tabs button) { padding: 6px 10px; font-size: 13px; }
 .pp-body :deep(.scrap) { columns: 2 120px !important; }
 .pp-body :deep(.pc-grid) { grid-template-columns: 1fr; }
+/* 검색 서랍 안 (넓은 화면) : 검색 창과 같은 자리·크기로 겹친다 — 서랍 높이를 다 쓴다 */
+.pp-back { display: none; }
+@media (min-width: 1101px) {
+  .place-peek.docked { position: relative; top: auto; left: auto; right: auto; width: 100%; max-width: none; height: 100%; max-height: 100%; }
+  .place-peek.docked .pp-back { display: block; flex: none; text-align: left; border: 0; border-bottom: 1px dashed var(--line); background: var(--mustard-s); padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .place-peek.docked .pp-back:hover { background: var(--mustard); }
+}
 /* 1100px 이하는 편집 패널이 지도 아래로 겹쳐 올라오므로 화면 아래 시트로 띄운다 */
 @media (max-width: 1100px) {
   .place-peek { position: fixed; z-index: 1100; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 70vh; border-radius: 20px 20px 0 0; border-bottom: 0; }

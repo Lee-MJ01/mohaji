@@ -4,6 +4,7 @@
  * - 방문 시각(visitTime) 은 "그 시각에 도착" 고정 : 일찍 도착하면 기다리고, 늦으면 late 로 알린다
  * - 시각이 정해진 교통편(열차·버스·항공) : 출발 시각에서 거꾸로 "숙소·장소에서 떠날 시각"(leaveBy) 을 구하고,
  *   앞 블록에 머물 수 있는 끝 시각(until)·여유(slack) 를 알려 준다. Day 첫 블록이면 그 시각에 하루를 시작한다
+ * - Day 별 출발 시각(ctx.dayStarts[d]) 이 있으면 그날은 그 시각에 시작한다 (없으면 ctx.dayStart)
  * 시각은 모두 "그날 0시부터 분" 정수 (자정을 넘기면 1440 이상, 전날이면 음수)
  * ctx.dates(Day 별 "YYYY-MM-DD") 가 있으면 교통편 시각을 날짜까지 보고 그 Day 기준으로 바꾼다 —
  * 전날 밤 출발편(밤 버스·밤 열차)은 출발이 음수, 다음 날 도착은 1440 이상. 전날 출발이면 전날 마지막 블록에 until·slack 을 단다
@@ -50,6 +51,27 @@ export function fmtClock(min) {
   return day > 0 ? `+${day} ${s}` : day < 0 ? `전날 ${s}` : s;
 }
 
+/** 분 → 체류 시간 "1:30" (시:분, 0 이면 "0:00") */
+export function fmtHm(min) {
+  if (min == null || !Number.isFinite(Number(min))) return '';
+  const m = Math.max(0, Math.round(Number(min)));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+}
+/**
+ * 체류 시간 입력 → 분. "1:30"·"01:30"(시:분) · "90"(숫자만 = 분) · "1시간 30분"·"2시간"·"45분".
+ * 못 읽거나 24시간을 넘으면 null
+ */
+export function parseHm(text) {
+  const s = String(text ?? '').trim().replace(/\s+/g, '');
+  if (!s) return null;
+  let m = null;
+  let r;
+  if ((r = /^(\d{1,2}):([0-5]?\d)$/.exec(s))) m = Number(r[1]) * 60 + Number(r[2]);
+  else if ((r = /^(\d{1,4})$/.exec(s))) m = Number(r[1]);
+  else if ((r = /^(?:(\d{1,2})시간)?(?:(\d{1,4})분)?$/.exec(s)) && (r[1] || r[2])) m = Number(r[1] || 0) * 60 + Number(r[2] || 0);
+  return m != null && m <= 1440 ? m : null;
+}
+
 /** 머무는 시간 : 직접 넣은 값 → 유형별 기본값. 숙소가 그날 마지막이면 0 (잠자는 곳) */
 export function stayOf(it, lastOfDay = false) {
   if (it.stayMinutes != null && it.stayMinutes !== '') return Number(it.stayMinutes);
@@ -60,11 +82,11 @@ export function stayOf(it, lastOfDay = false) {
 
 /**
  * @param days  Day 별 블록 배열
- * @param ctx   { dayStart: "09:00", dates: Day 별 "YYYY-MM-DD"(선택), links: prevBlock() 결과[d][b], transits: { 블록 uid → 교통편 },
+ * @param ctx   { dayStart: "09:00", dayStarts: Day 별 "HH:mm"|null (선택), dates: Day 별 "YYYY-MM-DD"(선택), links: prevBlock() 결과[d][b], transits: { 블록 uid → 교통편 },
  *                legMinutes(itemUid) → 앞 장소에서 오는 구간(분)|null,
  *                access(blockUid) → { in: 앞 장소→출발역(분)|null, out: 도착역→첫 장소(분)|null },
  *                gapMinutes(blockUid) → 교통편을 안 골랐을 때 지역 사이 추정(분) }
- * @returns { items: { uid → { arrive, depart, stay, wait, late, night } },
+ * @returns { items: { uid → { arrive, depart, stay, wait, late, night, fixed } },
  *            blocks: { uid → { start, end, leaveBy, dep, arr, until, slack, miss, transitMinutes, estimated } },
  *            days: [{ start, end }] }
  */
@@ -78,7 +100,8 @@ export function buildSchedule(days, ctx) {
 
   days.forEach((bs, d) => {
     const dayIso = ctx.dates?.[d];
-    let cursor = dayStart;
+    const ownStart = toMin(ctx.dayStarts?.[d]);
+    let cursor = ownStart ?? dayStart;
     let first = null;
     let prevInfo = null; // 같은 Day 앞 블록 (until·slack 을 채운다)
     bs.forEach((blk, b) => {
@@ -101,7 +124,7 @@ export function buildSchedule(days, ctx) {
           Object.assign(info, { leaveBy, dep, arr });
           if (b === 0) {
             if (leaveBy < 0) { info.overnight = true; overnight.push({ d, uid: blk.uid, leaveBy }); } // 전날 밤에 떠남
-            else cursor = leaveBy; // 그날 아침 숙소 등에서 이 시각에 떠난다
+            else if (ownStart != null && ownStart > leaveBy) info.miss = ownStart - leaveBy; // 직접 정한 출발이 이 편에 늦다
           } else if (prevInfo) {
             prevInfo.until = leaveBy;
             prevInfo.slack = leaveBy - cursor;
@@ -143,7 +166,7 @@ export function buildSchedule(days, ctx) {
       prevInfo = info;
     });
     lastInfo[d] = prevInfo;
-    dayOut.push({ start: first ?? dayStart, end: cursor });
+    dayOut.push({ start: first ?? ownStart ?? dayStart, end: cursor, own: ownStart != null });
   });
   // 전날 밤 출발편 : 앞 Day(비어 있으면 그 앞) 마지막 블록이 그 시각까지 머물 수 있다
   overnight.forEach(({ d, uid, leaveBy }) => {

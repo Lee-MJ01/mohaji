@@ -59,6 +59,7 @@ const legRes = computed(() => {
 });
 const schedule = computed(() => buildSchedule(days.value, {
   dayStart: plan.value.dayStart ? String(plan.value.dayStart).slice(0, 5) : '09:00',
+  dayStarts: plan.value.dayStarts || [],
   links: links.value, transits: transits.value,
   dates: days.value.map((_, d) => dayIso(d)),
   legMinutes: (uid) => legRes.value.inner[uid]?.minutes ?? null,

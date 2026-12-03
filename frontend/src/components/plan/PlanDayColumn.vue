@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useSortable } from '@/composables/useSortable';
+import { useAuthStore } from '@/stores/auth';
 import { dayColor } from '@/utils/constants';
 import { dayItems, dayKm } from '@/utils/plan';
 import RegionBlock from './RegionBlock.vue';
@@ -20,6 +21,11 @@ const props = defineProps({
   /** 블록 uid → { 도착 장소 uid → { leg, res } } */
   legsByBlock: { type: Object, default: () => ({}) },
   optimizingUid: { type: String, default: null },
+  /** 이 Day 전체 최적화 중 */
+  optimizingDay: { type: Boolean, default: false },
+  /** 이 Day 출발 시각 "HH:mm" ('' = 계획의 하루 시작 defaultStart) */
+  dayStart: { type: String, default: '' },
+  defaultStart: { type: String, default: '09:00' },
   /** 도착 블록 uid → 교통편 */
   transits: { type: Object, default: () => ({}) },
   /** 블록 uid → { in, out } 역까지 가는 길 */
@@ -27,10 +33,13 @@ const props = defineProps({
   /** buildSchedule() 결과 */
   schedule: { type: Object, default: () => ({ items: {}, blocks: {} }) },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview']);
 
+const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 const listEl = ref(null);
 const items = computed(() => dayItems(props.blocks));
+/** Day 최적화 버튼 : 장소 3곳 이상이고 2곳 이상 담긴 블록이 있을 때 */
+const canOptimize = computed(() => items.value.length >= 3 && props.blocks.some((b) => b.items.length >= 2));
 // 블록마다 Day 안 번호를 이어서 매긴다
 const starts = computed(() => {
   let n = 1;
@@ -50,7 +59,18 @@ useSortable(listEl, {
     <h4>
       <i></i>Day {{ d + 1 }} · {{ label }}
       <small>{{ items.length }}곳{{ items.length > 1 ? ` · ${dayKm(items).toFixed(1)}km` : '' }}</small>
+      <button v-if="canOptimize" class="btn btn-sm opt-btn day-opt" type="button" :disabled="optimizingDay || guest"
+              :title="guest ? '로그인하면 볼 수 있어요' : '블록마다 도착역·앞 블록·전날 숙소에서 이어지게, 다음 출발역 쪽으로 끝나게 순서를 바꿔요 (지역 순서·📌·방문 시각은 그대로)'"
+              @click="emit('optimize-day', d)">
+        {{ optimizingDay ? '계산 중…' : '✨ Day 최적화' }}
+      </button>
     </h4>
+    <label class="day-start" :class="{ own: !!dayStart }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
+      🏨 출발
+      <input type="time" :value="dayStart || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
+      <button v-if="dayStart" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본({{ defaultStart }})으로</button>
+      <small v-else class="muted">기본</small>
+    </label>
     <div ref="listEl" class="blocks" :data-d="d">
       <RegionBlock v-for="(blk, b) in blocks" :key="blk.uid" :d="d" :b="b" :block="blk" :link="links[b]"
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"

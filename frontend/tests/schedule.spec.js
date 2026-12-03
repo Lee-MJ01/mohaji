@@ -28,7 +28,7 @@ describe('schedule', () => {
     expect(s.items[1]).toMatchObject({ arrive: 540, depart: 630 });        // 09:00 ~ 10:30
     expect(s.items[2]).toMatchObject({ arrive: 650, depart: 710 });        // 10:50 ~ 11:50
     expect(s.items[3]).toMatchObject({ arrive: 725, stay: 0, night: true }); // 12:05 숙소 (잠자는 곳)
-    expect(s.days[0]).toEqual({ start: 540, end: 725 });
+    expect(s.days[0]).toEqual({ start: 540, end: 725, own: false }); // own : Day 출발 시각을 직접 정했는지
   });
 
   it('방문 시각은 고정 도착 : 일찍 오면 기다리고 늦으면 알린다', () => {

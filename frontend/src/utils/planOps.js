@@ -7,6 +7,7 @@ import { MAX_DAYS, MAX_ITEMS, blockKey, newBlock, placeKey } from './plan';
  *
  * 상태(doc) 는 편집기 상태와 같은 모양이다 :
  *   { title, defaultMode, autoWalk, dayStart, budget, memo,   // 계획 값 (SET_PLAN)
+ *     dayStarts: [ Day 별 출발 "HH:mm" | null ],                // SET_DAY_START (null = dayStart)
  *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo, ...저장 필드, ...표시 필드 } ] } ] ],
  *     transits: { 도착 블록 uid → 교통편 스냅샷 } }
  * 문서의 전송 모양({ plan: {...}, dayCount, days, transits }) 과는 toWire / fromWire 로 바꾼다.
@@ -26,6 +27,7 @@ export class OpError extends Error {
 export const ITEM_FIELDS = ['stayMinutes', 'cost', 'memo', 'pinned', 'legMode', 'legChoice', 'visitTime'];
 export const PLAN_FIELDS = ['title', 'defaultMode', 'autoWalk', 'dayStart', 'budget', 'memo'];
 const MODES = ['CAR', 'TRANSIT', 'WALK'];
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const gone = (what) => new OpError('TARGET_GONE', what);
 const invalid = (what) => new OpError('INVALID_OP', what);
@@ -36,6 +38,7 @@ function clone(doc) {
     ...doc,
     days: doc.days.map((bs) => bs.map((b) => ({ ...b, items: b.items.slice() }))),
     transits: { ...(doc.transits || {}) },
+    dayStarts: doc.days.map((_, d) => doc.dayStarts?.[d] || null),
   };
 }
 
@@ -145,6 +148,9 @@ export function applyOp(doc, op, ctx = {}) {
       if (!loc) throw gone('그 사이 지워진 장소예요.');
       const set = op.set || {};
       if (set.legMode != null && !MODES.includes(set.legMode)) throw invalid('이동 수단을 확인해 주세요.');
+      if (set.stayMinutes != null && !(Number.isInteger(set.stayMinutes) && set.stayMinutes >= 0 && set.stayMinutes <= 1440)) {
+        throw invalid('체류 시간은 0~24시간이에요.');
+      }
       const items = s.days[loc.d][loc.b].items;
       const next = { ...items[loc.i] };
       ITEM_FIELDS.forEach((f) => { if (Object.prototype.hasOwnProperty.call(set, f)) next[f] = set[f]; });
@@ -188,6 +194,7 @@ export function applyOp(doc, op, ctx = {}) {
     case 'ADD_DAY': {
       if (s.days.length >= maxDays) throw invalid(`여행은 ${maxDays}일까지예요.`);
       s.days.push([]);
+      s.dayStarts.push(null);
       break;
     }
     case 'REMOVE_DAY': {
@@ -195,6 +202,13 @@ export function applyOp(doc, op, ctx = {}) {
       if (s.days.length <= 1) throw invalid('Day 는 하나 이상 있어야 해요.');
       s.days[op.dayNo - 1].forEach((b) => delete s.transits[b.uid]);
       s.days.splice(op.dayNo - 1, 1);
+      s.dayStarts.splice(op.dayNo - 1, 1);
+      break;
+    }
+    case 'SET_DAY_START': {
+      if (!dayOk(s, op.dayNo)) throw invalid('없는 Day 예요.');
+      if (op.start != null && !HHMM.test(op.start)) throw invalid('출발 시각을 확인해 주세요 (HH:mm).');
+      s.dayStarts[op.dayNo - 1] = op.start || null;
       break;
     }
     case 'SET_PLAN': {
@@ -215,12 +229,12 @@ export function applyOp(doc, op, ctx = {}) {
 export function toWire(doc) {
   const plan = {};
   PLAN_FIELDS.forEach((f) => { plan[f] = doc[f] ?? null; });
-  return { plan, dayCount: doc.days.length, days: doc.days, transits: doc.transits || {} };
+  return { plan, dayCount: doc.days.length, dayStarts: doc.days.map((_, d) => doc.dayStarts?.[d] || null), days: doc.days, transits: doc.transits || {} };
 }
 
 /** 문서의 상태 모양 → 편집기 상태 조각 (블록 이름은 장소에서 다시 계산할 수 있도록 그대로 둔다) */
 export function fromWire(wire) {
   const days = (wire.days || []).map((bs) => bs.map((b) => ({ name: b.name ?? '', mode: null, ...b, items: (b.items || []).slice() })));
   while (days.length < (wire.dayCount || 0)) days.push([]);
-  return { ...(wire.plan || {}), days, transits: { ...(wire.transits || {}) } };
+  return { ...(wire.plan || {}), dayStarts: days.map((_, d) => wire.dayStarts?.[d] || null), days, transits: { ...(wire.transits || {}) } };
 }

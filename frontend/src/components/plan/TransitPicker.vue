@@ -20,6 +20,8 @@ const emit = defineEmits(['save', 'remove', 'close']);
 
 const guest = !useAuthStore().isLoggedIn; // 비로그인은 역·시간표·이동 시간을 서버에 묻지 않는다
 const mode = ref(props.current?.mode || 'TRAIN');
+/** 고속·시외버스 : 서버가 날짜와 상관없이 오늘 시간표를 그 날짜로 옮겨 준다 (참고 시간표) */
+const bus = computed(() => mode.value === 'EXPRESS' || mode.value === 'INTERCITY');
 /** 시간표 날짜 : 도착 블록 Day(기본) 또는 그 전날 (밤 버스·밤 열차처럼 전날 밤에 떠나 이날 도착하는 편) */
 const dayBefore = (iso) => { const t = new Date(`${iso}T00:00:00`); t.setDate(t.getDate() - 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 const prevNight = ref(false);
@@ -127,7 +129,9 @@ const emitSave = async (t) => emit('save', guest ? { ...t, fromLat: null, fromLn
 function choose(o) {
   emitSave({
     ...base(), fromId: ends.from.id || null, toId: ends.to.id || null, fromName: o.depName || ends.from.name, toName: o.arrName || ends.to.name,
-    carrier: o.carrier, vehicleNo: o.vehicleNo, depTime: o.depTime, arrTime: o.arrTime, minutes: o.minutes, fare: o.fare,
+    // 참고 시간표(고속·시외버스 먼 날짜)에서 고른 편은 등급 뒤에 표시를 남긴다 (연결 카드·보기 화면에서 보이게)
+    carrier: timetable.value?.referenceDate ? `${o.carrier || ''} (참고 시간표)`.trim().slice(0, 50) : o.carrier,
+    vehicleNo: o.vehicleNo, depTime: o.depTime, arrTime: o.arrTime, minutes: o.minutes, fare: o.fare,
   });
 }
 /** 편을 고르지 않고 수단·역만 저장 (시외버스 다른 날, 키 없음 등) */
@@ -189,21 +193,23 @@ onMounted(() => {
           </div>
         </div>
         <p v-if="live && mode === 'INTERCITY'" class="muted" style="font-size:13px">
-          TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요. 배차는 오늘 것만 조회돼요.
+          TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요.
         </p>
+        <p v-if="live && bus && !timetable" class="transit-ref" role="note">📋 {{ mode === 'EXPRESS' ? '고속버스는 대부분 매일 같은 시각에 다녀서' : '시외버스는 당일 배차만 조회돼서' }} <b>오늘 시간표를 기준으로</b> 보여 드려요. 실제 예매 시간표·요금은 이와 다를 수 있어요.</p>
         <p v-if="guest" class="muted" style="font-size:13px">로그인하면 시간표도 볼 수 있어요. 지금은 수단과 {{ m.place }} 이름만 저장해요.</p>
         <p v-else-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
         <label v-if="live && mode !== 'INTERCITY'" class="switch" style="font-size:13px;margin-top:6px">
           <input v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
         </label>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
-          <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : '🕒 그날 시간표 보기' }}</button>
+          <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : bus ? '🕒 오늘 기준 시간표 보기' : '🕒 그날 시간표 보기' }}</button>
           <button class="btn btn-sm" type="button" @click="saveWithout">편 없이 {{ m.name }}만 저장</button>
         </div>
         <div v-if="timetable" class="transit-table">
-          <p v-if="timetable.notice" class="muted" style="font-size:13px">{{ timetable.notice }}</p>
+          <p v-if="timetable.referenceDate" class="transit-ref" role="note">📋 <b>참고 시간표</b> · {{ timetable.notice }}</p>
+          <p v-else-if="timetable.notice" class="muted" style="font-size:13px">{{ timetable.notice }}</p>
           <p v-if="prevNight && timetable.options?.length && !shown.length" class="muted" style="font-size:13px">전날 출발해 이날 도착하는 편이 없어요.</p>
-          <button v-for="(o, i) in shown" :key="i" type="button" class="transit-row" @click="choose(o)">
+          <button v-for="(o, i) in shown" :key="i" type="button" class="transit-row" :class="{ ref: timetable.referenceDate }" @click="choose(o)">
             <b>{{ prevNight ? '전날 ' : '' }}{{ hhmm(o.depTime) }} → {{ hhmm(o.arrTime) }}</b>
             <span>{{ o.minutes != null ? fmtMinutes(o.minutes) : '' }}</span>
             <span>{{ [o.carrier, o.vehicleNo].filter(Boolean).join(' ') }}</span>
