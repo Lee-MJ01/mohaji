@@ -30,6 +30,13 @@ public final class TransitDtos {
     }
 
     /** notice : 시외버스 당일만·지난 날짜·키 없음 등 안내 */
-    public record TimetableResponse(List<TransitOption> options, String notice, boolean live) {
+    /**
+     * referenceDate : 참고 시간표면 실제로 조회한 날짜(보통 오늘), 그날 배차를 요청한 날짜로 옮겨 담았다는 뜻.
+     * 고속버스(약 2일 뒤까지)·시외버스(당일만)는 먼 날짜의 배차를 주지 않아, 날마다 비슷한 오늘 배차로 대신 보여 준다
+     */
+    public record TimetableResponse(List<TransitOption> options, String notice, boolean live, java.time.LocalDate referenceDate) {
+        public TimetableResponse(List<TransitOption> options, String notice, boolean live) {
+            this(options, notice, live, null);
+        }
     }
 }

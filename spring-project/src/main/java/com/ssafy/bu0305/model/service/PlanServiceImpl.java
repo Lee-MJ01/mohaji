@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.DayStarts;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Plan;
@@ -183,6 +184,7 @@ public class PlanServiceImpl implements PlanService {
         req.setDefaultMode(src.getDefaultMode());
         req.setAutoWalk(src.getAutoWalk());
         req.setDayStart(src.getDayStart());
+        req.setDayStarts(new ArrayList<>(src.getDayStarts()));
         List<PlanRegion> rs = new ArrayList<>();
         for (PlanRegion r : regions) {
             PlanRegion c = new PlanRegion();
@@ -267,6 +269,7 @@ public class PlanServiceImpl implements PlanService {
         plan.setDefaultMode(req.getDefaultMode());
         plan.setAutoWalk(req.getAutoWalk());
         plan.setDayStart(req.getDayStart());
+        plan.setDayStartsCsv(DayStarts.toCsv(req.getDayStarts()));
         return plan;
     }
 
@@ -300,6 +303,17 @@ public class PlanServiceImpl implements PlanService {
         if (req.getAutoWalk() == null) {
             req.setAutoWalk(true);
         }
+        // Day 별 출발 시각 : Day 수를 넘으면 뒤를 자른다(기간을 줄인 경우), 형식이 틀리면 400
+        List<String> starts = req.getDayStarts() == null ? new ArrayList<>() : new ArrayList<>(req.getDayStarts());
+        while (starts.size() > days) {
+            starts.remove(starts.size() - 1);
+        }
+        for (String s : starts) {
+            if ("".equals(DayStarts.normalize(s))) {
+                throw ApiException.badRequest("Day 출발 시각을 확인해 주세요 (HH:mm).");
+            }
+        }
+        req.setDayStarts(starts);
 
         List<PlanItem> items = req.getItems() == null ? new ArrayList<>() : new ArrayList<>(req.getItems());
         if (items.size() > MAX_ITEMS) {
@@ -319,7 +333,7 @@ public class PlanServiceImpl implements PlanService {
                 throw ApiException.badRequest("고른 경로 정보가 너무 커요.");
             }
             if (it.getStayMinutes() != null && (it.getStayMinutes() < 0 || it.getStayMinutes() > 1440)) {
-                throw ApiException.badRequest("머무는 시간은 0~1440분이에요.");
+                throw ApiException.badRequest("체류 시간은 0~24시간이에요.");
             }
         }
         fillAreas(items);

@@ -178,18 +178,35 @@ public class RouteServiceImpl implements RouteService {
             throw ApiException.badRequest("이동 수단을 확인해 주세요.");
         }
         boolean autoWalk = req == null || !Boolean.FALSE.equals(req.autoWalk());
-        int n = stops.size();
+        Point start = req == null ? null : req.start();
+        Point end = req == null ? null : req.end();
+        if ((start != null && !inKorea(start)) || (end != null && !inKorea(end))) {
+            throw ApiException.badRequest("앞뒤 위치를 확인해 주세요.");
+        }
+        // 앞뒤 위치는 맨 앞·맨 뒤에 고정된 가상 장소로 넣는다 (결과에서는 뺀다)
+        int off = start != null ? 1 : 0;
+        List<Stop> nodes = new ArrayList<>();
+        if (start != null) {
+            nodes.add(new Stop(start.lat(), start.lng(), true, null));
+        }
+        nodes.addAll(stops);
+        if (end != null) {
+            nodes.add(new Stop(end.lat(), end.lng(), true, null));
+        }
+        int n = nodes.size();
         boolean[] fixed = new boolean[n];
         Integer[] time = new Integer[n];
         for (int i = 0; i < n; i++) {
-            Stop s = stops.get(i);
-            fixed[i] = i == 0 || s.pinned() || s.lat() == null || s.lng() == null; // 블록 첫 장소는 늘 고정
-            time[i] = minuteOfDay(s.visitTime());
+            Stop s = nodes.get(i);
+            boolean virtual = i < off || i >= off + stops.size();
+            // 앞 위치를 모르면 블록 첫 장소가 출발점이라 고정
+            fixed[i] = virtual || (start == null && i == 0) || s.pinned() || s.lat() == null || s.lng() == null;
+            time[i] = virtual ? null : minuteOfDay(s.visitTime());
         }
         int[][] cost = new int[n][n];
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
-                cost[i][j] = i == j ? 0 : estimateMinutes(stops.get(i), stops.get(j), mode, autoWalk);
+                cost[i][j] = i == j ? 0 : estimateMinutes(nodes.get(i), nodes.get(j), mode, autoWalk);
             }
         }
         int[] identity = new int[n];
@@ -199,7 +216,9 @@ public class RouteServiceImpl implements RouteService {
         RouteOptimizer.Result r = RouteOptimizer.optimize(cost, fixed, time);
         List<Integer> order = new ArrayList<>();
         for (int v : r.order()) {
-            order.add(v);
+            if (v >= off && v < off + stops.size()) {
+                order.add(v - off);
+            }
         }
         return new OptimizeResult(order, RouteOptimizer.total(cost, identity), RouteOptimizer.total(cost, r.order()), r.exact());
     }

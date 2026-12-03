@@ -31,6 +31,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -97,6 +100,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -157,6 +163,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -216,6 +225,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -273,6 +285,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -377,6 +392,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -426,6 +444,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -492,6 +514,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -542,6 +568,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -610,6 +639,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -678,6 +710,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -738,6 +773,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -800,6 +838,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -838,6 +879,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -904,6 +948,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -964,6 +1011,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -1051,6 +1102,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1102,6 +1156,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1164,6 +1221,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1221,6 +1281,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1265,6 +1328,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1303,6 +1369,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -1411,6 +1481,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -1493,6 +1567,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1541,6 +1618,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1634,6 +1714,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1704,6 +1787,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1773,6 +1859,10 @@
           "memo": null
         },
         "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
         "days": [
           [
             {
@@ -1832,6 +1922,9 @@
           "memo": null
         },
         "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
         "days": [
           [
             {
@@ -1863,6 +1956,233 @@
           "blockUid": "b1",
           "dayNo": 3,
           "afterBlockUid": null
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "18 Day 출발 시각 · Day 추가·삭제 때 출발 시각도 따라감",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "dayStarts": [
+          null,
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_DAY_START",
+          "dayNo": 2,
+          "start": "10:30"
+        },
+        {
+          "type": "ADD_DAY"
+        },
+        {
+          "type": "SET_DAY_START",
+          "dayNo": 3,
+          "start": "08:00"
+        },
+        {
+          "type": "REMOVE_DAY",
+          "dayNo": 1
+        },
+        {
+          "type": "SET_DAY_START",
+          "dayNo": 2,
+          "start": null
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 2,
+        "dayStarts": [
+          "10:30",
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b2",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ],
+          []
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "19 잘못된 출발 시각은 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_DAY_START",
+          "dayNo": 1,
+          "start": "25:00"
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "20 체류 시간은 0~1440분 (구경·식사·쉬는 시간 포함 한 값)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i1",
+          "set": {
+            "stayMinutes": 1500
+          }
         }
       ],
       "error": "INVALID_OP"

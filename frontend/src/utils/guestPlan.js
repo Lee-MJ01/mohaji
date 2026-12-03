@@ -4,7 +4,7 @@ import { MAX_DAYS, addDays, daysBetween, nextBlockUid } from '@/utils/plan';
 export const GUEST_KEY = 'enjoytrip.guestPlan';
 export const GUIDE_KEY = 'enjoytrip.planGuideSeen';
 const VERSION = 1;
-const FIELDS = ['title', 'startDate', 'endDate', 'budget', 'memo', 'isPublic', 'defaultMode', 'autoWalk', 'dayStart'];
+const FIELDS = ['title', 'startDate', 'endDate', 'budget', 'memo', 'isPublic', 'defaultMode', 'autoWalk', 'dayStart', 'dayStarts'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -14,7 +14,7 @@ const remove = (k) => { try { localStorage.removeItem(k); } catch { /* 무시 */
 /** 편집 상태 → 평범한 JSON 스냅샷 (uid·반응형 프록시 제거) */
 export function makeSnapshot(state) {
   const snap = { v: VERSION, curDay: state.curDay || 0 };
-  FIELDS.forEach((f) => { snap[f] = state[f]; });
+  FIELDS.forEach((f) => { snap[f] = Array.isArray(state[f]) ? [...state[f]] : state[f]; });
   snap.days = JSON.parse(JSON.stringify(state.days || []));
   snap.transits = JSON.parse(JSON.stringify(state.transits || {}));
   return snap;

@@ -9,6 +9,9 @@ public class SearchCondition {
     private Integer gugunCode;
     private Integer contentTypeId;
     private String keyword;
+    /** 가까운 순 정렬 기준 (선택, 계획 편집기 : 활성 블록 장소들의 가운데). 없으면 사진 있는 곳 먼저·번호순 */
+    private Double nearLat;
+    private Double nearLng;
     private int page = 1;
     private int size = 12;
 

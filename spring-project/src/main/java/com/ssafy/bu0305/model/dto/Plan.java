@@ -3,6 +3,9 @@ package com.ssafy.bu0305.model.dto;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.Data;
 
@@ -23,6 +26,9 @@ public class Plan {
     private Boolean autoWalk;
     /** 하루 일정 시작 시각 (기본 09:00) */
     private LocalTime dayStart;
+    /** Day 별 출발 시각 (DB day_starts, "10:00,,08:30") — 응답은 dayStarts 배열 (16_day_plan.sql) */
+    @JsonIgnore
+    private String dayStartsCsv;
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;
@@ -34,4 +40,9 @@ public class Plan {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** Day 별 출발 시각 ["10:00", null, …] (null = dayStart 그대로), 없으면 빈 배열 */
+    public List<String> getDayStarts() {
+        return DayStarts.fromCsv(dayStartsCsv);
+    }
 }

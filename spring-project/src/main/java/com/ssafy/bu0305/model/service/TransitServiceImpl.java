@@ -37,9 +37,15 @@ public class TransitServiceImpl implements TransitService {
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     static final String NO_KEY = "지금은 시간표를 볼 수 없어요. 수단과 역 이름만 저장할 수 있어요.";
-    static final String INTERCITY_TODAY_ONLY = "시외버스는 오늘 배차만 조회돼요. 수단과 터미널만 저장해 두고 여행 당일에 확인해 주세요.";
     static final String PAST_DATE = "지난 날짜라 시간표를 볼 수 없어요.";
     static final String NO_SERVICE = "이 날 운행하는 편이 없어요.";
+    /** 고속·시외버스 : 오늘 시간표 기준 (%d/%d = 오늘 월/일) */
+    static final String EXPRESS_REFERENCE = "고속버스는 대부분 매일 같은 시각에 다녀서 오늘(%d/%d) 시간표를 기준으로 보여 드려요. 실제 예매 시간표·요금은 이와 다를 수 있어요.";
+    static final String INTERCITY_REFERENCE = "시외버스는 당일 배차만 조회돼서 오늘(%d/%d) 시간표를 보여 드려요. 실제 예매 시간표·요금은 이와 다를 수 있어요.";
+    static final String EXPRESS_NONE = "오늘 이 구간 고속버스 시간표가 없어요. 수단과 터미널만 저장해 두고 예매할 때 확인해 주세요.";
+    static final String INTERCITY_NONE = "오늘 이 구간 시외버스 시간표가 없어요. 수단과 터미널만 저장해 두고 예매할 때 확인해 주세요.";
+    /** 날짜와 상관없이 오늘 시간표를 보여 주는 수단 (TAGO 가 먼 날짜 배차를 주지 않는다 : 고속 약 2일 뒤까지, 시외 당일만 — 2026-12-02 실측) */
+    static final Set<String> BUS_MODES = Set.of("EXPRESS", "INTERCITY");
 
     /** 지역 이름(어간) → 가까운 공항 이름에 들어가는 말 (공항이 없는 도시용) */
     static final Map<String, String> AIRPORT_ALIAS = Map.ofEntries(
@@ -178,12 +184,34 @@ public class TransitServiceImpl implements TransitService {
         if (date.isBefore(today)) {
             return new TimetableResponse(List.of(), PAST_DATE, true);
         }
-        if ("INTERCITY".equals(mode) && !date.equals(today)) {
-            return new TimetableResponse(List.of(), INTERCITY_TODAY_ONLY, true);
+        if (!BUS_MODES.contains(mode)) {
+            List<TransitOption> options = fetch(mode, from, to, date, fromName, toName, key);
+            return new TimetableResponse(options, options.isEmpty() ? NO_SERVICE : null, true);
         }
-        List<TransitOption> options = timetableCache.get(mode + ":" + from + ">" + to + "@" + date,
-                () -> sorted(tago.timetable(mode, from, to, date, fromName, toName, key)));
-        return new TimetableResponse(options, options.isEmpty() ? NO_SERVICE : null, true);
+        // 고속·시외버스 : 날짜와 상관없이 오늘 시간표를 보여 준다 (그 날짜로 옮겨서).
+        // 고속버스는 TAGO 가 며칠 뒤까지만, 시외버스는 당일만 주는 데다 대부분 매일 같은 시각에 다닌다
+        boolean intercity = "INTERCITY".equals(mode);
+        List<TransitOption> ref = fetch(mode, from, to, today, fromName, toName, key);
+        if (ref.isEmpty()) {
+            return new TimetableResponse(List.of(), intercity ? INTERCITY_NONE : EXPRESS_NONE, true);
+        }
+        List<TransitOption> moved = ref.stream().map(o -> onDate(o, today, date)).toList();
+        String notice = String.format(intercity ? INTERCITY_REFERENCE : EXPRESS_REFERENCE, today.getMonthValue(), today.getDayOfMonth());
+        return new TimetableResponse(moved, notice, true, today);
+    }
+
+    private List<TransitOption> fetch(String mode, String from, String to, LocalDate date, String fromName, String toName, String key) {
+        // 빈 결과는 캐시하지 않는다 : TAGO 가 잠깐 빈 목록을 주면 10분 동안 "시간표 없음" 으로 굳는 일이 있었다 (2026-12-03)
+        return timetableCache.get(mode + ":" + from + ">" + to + "@" + date,
+                () -> sorted(tago.timetable(mode, from, to, date, fromName, toName, key)), list -> !list.isEmpty());
+    }
+
+    /** 참고 시간표 : 기준일(from) 배차의 시각을 요청한 날짜(to)로 옮긴다 (자정을 넘는 도착은 날짜 차이 그대로) */
+    static TransitOption onDate(TransitOption o, LocalDate from, LocalDate to) {
+        long shift = java.time.temporal.ChronoUnit.DAYS.between(from, to);
+        return new TransitOption(o.mode(), o.carrier(), o.vehicleNo(), o.depName(), o.arrName(),
+                o.depTime() == null ? null : o.depTime().plusDays(shift), o.arrTime() == null ? null : o.arrTime().plusDays(shift),
+                o.minutes(), o.fare());
     }
 
     // ------------------------------------------------------------------

@@ -59,6 +59,19 @@ class TagoClientTest {
     }
 
     @Test
+    void 자정_도착을_24시로_주면_다음_날_0시_범위_밖_값은_그_시각만_비운다() {
+        // 2026-12-02 실제 응답 : 서울경부 → 부산 19:50 출발 "arrPlandTime": 202612022400 (예전엔 예외로 시간표 전체가 500)
+        assertEquals(LocalDateTime.of(2026, 12, 3, 0, 0), TagoClient.time(202612022400L));
+        assertEquals(LocalDateTime.of(2027, 1, 1, 0, 0), TagoClient.time("202612312400"));
+        assertNull(TagoClient.time("202612022410"));
+        assertNull(TagoClient.time("202612022500"));
+        assertNull(TagoClient.time("202602300900")); // 2월 30일
+        List<Map<String, Object>> items = TagoClient.items(read(wrap("""
+                { "item": { "depPlandTime": 202612021950, "arrPlandTime": 202612022400, "charge": 43300, "gradeNm": "우등" } }""")));
+        assertEquals(250, TagoClient.toOption("EXPRESS", items.get(0), "서울경부", "부산").minutes());
+    }
+
+    @Test
     void 시외버스는_이름이_없어_요청한_이름을_쓴다() {
         TransitOption o = TagoClient.toOption("INTERCITY", TagoClient.items(read(wrap("""
                 { "item": [ { "routeId": "NAIRT1", "depPlandTime": 20261130115000, "arrPlandTime": 20261130143100,

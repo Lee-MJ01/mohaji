@@ -41,6 +41,9 @@ public class PlanRequest {
     /** 하루 일정 시작 시각 "HH:mm" (없으면 09:00) */
     private java.time.LocalTime dayStart;
 
+    /** Day 별 출발 시각 "HH:mm" (null·빈 값 = dayStart 그대로), Day 수 이하 (16_day_plan.sql) */
+    private List<String> dayStarts = new ArrayList<>();
+
     /** 지역 블록 (Day·순서대로). 비어 있으면 서버가 같은 Day 안 연속한 같은 지역 장소를 묶는다 */
     @Valid
     @Size(max = 60, message = "지역 블록은 60개까지 만들 수 있어요.")

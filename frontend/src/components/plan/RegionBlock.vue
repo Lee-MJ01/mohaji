@@ -8,7 +8,7 @@ import { fmtMinutes, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
-import { fmtClock, stayOf } from '@/utils/schedule';
+import { fmtClock, fmtHm, parseHm, stayOf } from '@/utils/schedule';
 
 // 지역 블록 한 칸 : (앞 블록과 지역이 다르면) 연결 카드 + 블록 머리(지역·이동 수단·순서 최적화) + 장소 목록(사이사이 구간 칩)
 const props = defineProps({
@@ -54,10 +54,26 @@ useSortable(listEl, {
 });
 
 const toggle = (uid) => { openUid.value = openUid.value === uid ? null : uid; };
+/**
+ * 장소 카드 클릭 : 접혀 있으면 카드 어디를 눌러도 펼치고, 펼쳐져 있으면 위쪽 헤더(번호·사진·이름·시간 줄)를 눌러야 접는다.
+ * 펼친 세부 설정 칸(입력칸) 안의 클릭은 무시 — 입력하다 접히지 않게
+ */
+function onStopClick(e, uid) {
+  if (e.target.closest('.stop-detail')) return;
+  toggle(uid);
+}
 // 장소 값은 직접 바꾸지 않고 'update'(장소 uid, 바꿀 필드) 로 올린다 → 편집기가 UPDATE_ITEM op 로 적용
 const onCost = (it, v) => emit('update', it.uid, { cost: v === '' ? null : Math.max(0, Number(v)) });
 const onField = (it, f, v) => emit('update', it.uid, { [f]: v || null });
-const onStay = (it, v) => emit('update', it.uid, { stayMinutes: v === '' ? null : Math.min(1440, Math.max(0, Math.round(Number(v)))) });
+/** 체류 시간 "시:분" 입력 (Enter·칸 나가기) — 비우면 유형별 기본값, 못 읽으면 원래 값으로 되돌린다 */
+function onStay(it, el) {
+  const v = el.value.trim();
+  if (v === '') { emit('update', it.uid, { stayMinutes: null }); return; }
+  const m = parseHm(v);
+  if (m == null) { el.value = it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''; return; }
+  emit('update', it.uid, { stayMinutes: m });
+  el.value = fmtHm(m);
+}
 const isLastOfDay = (i) => i === props.block.items.length - 1; // 블록 마지막이면 그날 마지막일 수 있다 (숙소 기본 0분 안내용)
 
 /** 장소 한 줄 시간 : "10:20 도착 · 1시간 30분" + 고정·기다림·늦음·숙박 */
@@ -176,26 +192,33 @@ function choose(choice) {
         <RouteOptionsPanel v-if="i > 0 && legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"
                            :from-name="block.items[i - 1].title" :to-name="it.title"
                            @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('inner', i)" />
-        <div class="stop" :style="{ '--c': dayColor(d) }">
+        <div class="stop" :class="{ open: openUid === it.uid }" :style="{ '--c': dayColor(d) }"
+             :title="openUid === it.uid ? '위쪽을 눌러 접기' : '눌러서 도착 고정·체류 시간·비용·메모'" @click="onStopClick($event, it.uid)">
           <span class="n">{{ start + i }}</span>
           <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
           <img v-else alt="" style="visibility:hidden">
           <div>
-            <b style="cursor:pointer" @click="toggle(it.uid)">{{ it.title }}</b>
+            <b>{{ it.title }}</b>
             <small :class="{ warn: times[it.uid]?.late }">{{ timeText(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
           </div>
           <div class="stop-acts">
+            <button class="more" :class="{ on: openUid === it.uid }" type="button" :aria-expanded="openUid === it.uid"
+                    :title="openUid === it.uid ? '세부 설정 접기' : '세부 설정 (도착 고정·체류 시간·비용·메모)'"
+                    :aria-label="openUid === it.uid ? '세부 설정 접기' : '세부 설정 펼치기'" @click.stop="toggle(it.uid)">{{ openUid === it.uid ? '▴' : '▾' }}</button>
             <button class="pin" :class="{ on: it.pinned || i === 0 }" type="button" :disabled="i === 0"
-                    :title="i === 0 ? '블록 첫 장소는 최적화 때 늘 제자리' : it.pinned ? '고정 풀기' : '최적화 때 제자리 고정'"
+                    :title="i === 0 ? '블록 최적화 때 첫 장소는 늘 제자리 (Day 최적화는 도착역·앞 블록을 알면 옮길 수 있어요)' : it.pinned ? '고정 풀기' : '최적화 때 제자리 고정'"
                     :aria-label="it.pinned ? '고정 풀기' : '제자리 고정'" @click.stop="emit('pin', d, b, i)">📌</button>
             <button class="x" type="button" title="빼기" aria-label="빼기" @click.stop="emit('remove', d, b, i)">✕</button>
           </div>
-          <div class="stop-detail" :class="{ hidden: openUid !== it.uid }">
+          <div class="stop-detail" :class="{ hidden: openUid !== it.uid }" @keydown.esc.stop="openUid = null">
             <label>도착 고정<input type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
-            <label>머무는 분<input type="number" min="0" max="1440" step="10" :value="it.stayMinutes ?? ''" :placeholder="`기본 ${stayOf({ ...it, stayMinutes: null }, isLastOfDay(i))}`"
-                   aria-label="머무는 시간(분)" @input="onStay(it, $event.target.value)"></label>
+            <label title="구경·식사·쉬는 시간까지 이곳에서 보내는 시간 · 시:분 (예 1:30), 숫자만 쓰면 분 · 비우면 유형별 기본값">체류 시간
+              <input type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
+                     :placeholder="`기본 ${fmtHm(stayOf({ ...it, stayMinutes: null }, isLastOfDay(i)))}`" aria-label="체류 시간 (시:분)"
+                     @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
             <label>비용<input type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
             <input class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <button class="detail-close" type="button" title="접기 (Esc)" @click.stop="openUid = null">▴ 접기</button>
           </div>
         </div>
       </template>

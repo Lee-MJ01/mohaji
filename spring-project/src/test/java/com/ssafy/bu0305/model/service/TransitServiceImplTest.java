@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -209,11 +210,50 @@ class TransitServiceImplTest {
     }
 
     @Test
-    void 시외버스는_오늘만_지난_날짜는_안내() {
+    void 지난_날짜는_TAGO를_부르지_않고_안내() {
         TransitServiceImpl s = service("k");
-        assertEquals(TransitServiceImpl.INTERCITY_TODAY_ONLY, s.timetable("INTERCITY", "A1", "B2", tomorrow(), null, null).notice());
         assertEquals(TransitServiceImpl.PAST_DATE, s.timetable("TRAIN", "A1", "B2", tomorrow().minusDays(3), null, null).notice());
         verifyNoInteractions(tago);
+    }
+
+    @Test
+    void 시외버스_다른_날은_오늘_배차를_참고_시간표로_날짜를_옮겨_보여준다() {
+        LocalDate today = LocalDate.now(TransitServiceImpl.SEOUL);
+        LocalDate trip = today.plusDays(10);
+        TransitOption night = new TransitOption("INTERCITY", "일반", null, "A", "B", today.atTime(23, 30), today.plusDays(1).atTime(1, 10), 100, 15000);
+        when(tago.timetable(eq("INTERCITY"), any(), any(), eq(today), any(), any(), any())).thenReturn(List.of(night));
+
+        TimetableResponse t = service("k").timetable("INTERCITY", "A1", "B2", trip, null, null);
+
+        assertEquals(today, t.referenceDate());
+        assertEquals(trip.atTime(23, 30), t.options().get(0).depTime());
+        assertEquals(trip.plusDays(1).atTime(1, 10), t.options().get(0).arrTime()); // 자정을 넘는 도착도 그대로
+        assertTrue(t.notice().contains("당일 배차만") && t.notice().contains("실제 예매 시간표"));
+        verify(tago, never()).timetable(eq("INTERCITY"), any(), any(), eq(trip), any(), any(), any()); // 그 날짜는 묻지 않는다
+    }
+
+    @Test
+    void 고속버스는_어느_날이든_오늘_시간표를_기준으로_오늘도_없으면_안내() {
+        LocalDate today = LocalDate.now(TransitServiceImpl.SEOUL);
+        TransitOption ref = new TransitOption("EXPRESS", "우등", null, "서울경부", "부산", today.atTime(7, 0), null, 255, 43300);
+        when(tago.timetable(eq("EXPRESS"), eq("NAEK010"), any(), eq(today), any(), any(), any())).thenReturn(List.of(ref));
+        TransitServiceImpl s = service("k");
+
+        TimetableResponse near = s.timetable("EXPRESS", "NAEK010", "NAEK700", today.plusDays(1), null, null);
+        assertEquals(today, near.referenceDate());
+        assertEquals(today.plusDays(1).atTime(7, 0), near.options().get(0).depTime());
+        assertTrue(near.notice().contains("매일 같은 시각") && near.notice().contains("실제 예매 시간표"));
+
+        TimetableResponse same = s.timetable("EXPRESS", "NAEK010", "NAEK700", today, null, null);
+        assertEquals(today.atTime(7, 0), same.options().get(0).depTime());
+
+        TimetableResponse far = s.timetable("EXPRESS", "NAEK010", "NAEK700", today.plusDays(20), null, null);
+        assertEquals(today.plusDays(20).atTime(7, 0), far.options().get(0).depTime());
+        verify(tago, never()).timetable(eq("EXPRESS"), any(), any(), eq(today.plusDays(1)), any(), any(), any());
+
+        TimetableResponse none = s.timetable("EXPRESS", "NAEK999", "NAEK700", today.plusDays(20), null, null);
+        assertEquals(TransitServiceImpl.EXPRESS_NONE, none.notice());
+        assertTrue(none.options().isEmpty());
     }
 
     @Test

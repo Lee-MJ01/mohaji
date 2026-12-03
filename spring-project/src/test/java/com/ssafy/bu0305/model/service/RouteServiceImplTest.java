@@ -145,6 +145,45 @@ class RouteServiceImplTest {
         assertEquals(List.of(0, 1, 2), service("").optimize(new OptimizeRequest("CAR", true, stops)).order());
     }
 
+    @Test
+    void 앞_위치가_있으면_첫_장소도_옮긴다() {
+        // 광화문 근처에서 출발 : 강남 → 시청 → 광화문 보다 광화문 → 시청 → 강남 이 빠르다
+        List<Stop> stops = List.of(stop(GANGNAM, false, null), stop(CITY_HALL, false, null), stop(GWANGHWAMUN, false, null));
+        Point start = new Point(37.5790, 126.9770);
+
+        OptimizeResult r = service("").optimize(new OptimizeRequest("CAR", true, stops, start, null));
+
+        assertEquals(List.of(2, 1, 0), r.order());
+        assertTrue(r.afterMin() < r.beforeMin());
+    }
+
+    @Test
+    void 뒤_위치가_있으면_거기와_가까운_곳으로_끝낸다() {
+        // 시청 출발(앞 위치 없음 → 고정), 다음에 강남 쪽으로 가야 하면 광화문을 먼저 들르고 강남으로 끝낸다
+        List<Stop> stops = List.of(stop(CITY_HALL, false, null), stop(GANGNAM, false, null), stop(GWANGHWAMUN, false, null));
+        Point end = new Point(37.4900, 127.0300);
+
+        OptimizeResult r = service("").optimize(new OptimizeRequest("CAR", true, stops, null, end));
+
+        assertEquals(List.of(0, 2, 1), r.order());
+        assertEquals(3, r.order().size()); // 가상 장소는 결과에 없다
+    }
+
+    @Test
+    void 앞_위치가_있어도_고정한_장소는_제자리() {
+        List<Stop> stops = List.of(stop(GANGNAM, true, null), stop(CITY_HALL, false, null), stop(GWANGHWAMUN, false, null));
+
+        OptimizeResult r = service("").optimize(new OptimizeRequest("CAR", true, stops, new Point(37.5790, 126.9770), null));
+
+        assertEquals(0, r.order().get(0));
+    }
+
+    @Test
+    void 앞뒤_위치가_한국_밖이면_400() {
+        List<Stop> stops = List.of(stop(CITY_HALL, false, null), stop(GANGNAM, false, null));
+        assertThrows(ApiException.class, () -> service("").optimize(new OptimizeRequest("CAR", true, stops, new Point(0, 0), null)));
+    }
+
     private Stop stop(Point p, boolean pinned, String time) {
         return new Stop(p.lat(), p.lng(), pinned, time);
     }

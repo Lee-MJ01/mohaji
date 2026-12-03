@@ -168,7 +168,11 @@ public class TagoClient {
         return out;
     }
 
-    /** 202612010720 / "20261201051300" → LocalDateTime */
+    /**
+     * 202612010720 / "20261201051300" → LocalDateTime.
+     * 고속버스는 자정 도착을 "202612032400" 처럼 24시로 주기도 한다 → 다음 날 00:00 (예전에는 여기서 예외가 나 시간표 전체가 실패했다).
+     * 그 밖의 범위 밖 값(25시·61분·없는 날짜)은 그 편 시각만 비운다
+     */
     static LocalDateTime time(Object v) {
         if (v == null) {
             return null;
@@ -177,8 +181,18 @@ public class TagoClient {
         if (!t.matches("\\d{12}(\\d{2})?")) {
             return null;
         }
-        return LocalDateTime.of(Integer.parseInt(t.substring(0, 4)), Integer.parseInt(t.substring(4, 6)),
-                Integer.parseInt(t.substring(6, 8)), Integer.parseInt(t.substring(8, 10)), Integer.parseInt(t.substring(10, 12)));
+        int hour = Integer.parseInt(t.substring(8, 10));
+        int minute = Integer.parseInt(t.substring(10, 12));
+        if (hour > 24 || minute > 59 || (hour == 24 && minute > 0)) {
+            return null;
+        }
+        try {
+            LocalDateTime day = java.time.LocalDate.of(Integer.parseInt(t.substring(0, 4)), Integer.parseInt(t.substring(4, 6)),
+                    Integer.parseInt(t.substring(6, 8))).atStartOfDay();
+            return day.plusHours(hour).plusMinutes(minute);
+        } catch (java.time.DateTimeException e) {
+            return null;
+        }
     }
 
     private static Integer money(Object v) {

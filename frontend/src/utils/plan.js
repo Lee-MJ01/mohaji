@@ -179,6 +179,10 @@ export function buildPlanBody(s) {
     title: s.title.trim(), startDate: s.startDate, endDate: s.endDate,
     budget: s.budget || null, memo: s.memo || null, isPublic: s.isPublic,
     defaultMode: s.defaultMode || 'TRANSIT', autoWalk: s.autoWalk !== false, dayStart: s.dayStart || '09:00',
+    dayStarts: s.days.map((_, d) => s.dayStarts?.[d] || null),
     regions, items, transits,
   };
 }
+
+/** Day 수가 바뀔 때 Day 별 출발 시각 목록 길이를 맞춘다 (null = 계획의 하루 시작) */
+export const fitDayStarts = (list, n) => Array.from({ length: n }, (_, d) => list?.[d] || null);

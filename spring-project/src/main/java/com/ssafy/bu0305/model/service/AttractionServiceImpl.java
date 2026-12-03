@@ -43,6 +43,13 @@ public class AttractionServiceImpl implements AttractionService {
         if (cond.getSidoCode() == null) {
             cond.setGugunCode(null);
         }
+        // 가까운 순 기준은 둘 다 있고 국내 범위일 때만 (아니면 기본 정렬)
+        Double lat = cond.getNearLat();
+        Double lng = cond.getNearLng();
+        if (lat == null || lng == null || lat < 32 || lat > 39.5 || lng < 124 || lng > 132) {
+            cond.setNearLat(null);
+            cond.setNearLng(null);
+        }
 
         int total = attractionMapper.count(cond);
         List<Attraction> items = total == 0 ? List.of() : attractionMapper.selectList(cond);

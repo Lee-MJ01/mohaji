@@ -9,6 +9,39 @@ const FACTOR = { WALK: 1.25, CAR: 1.35, TRANSIT: 1.3 };
 const hasXY = (p) => p && p.latitude != null && p.longitude != null;
 export const legKm = (a, b) => (hasXY(a) && hasXY(b) ? haversineKm([a.latitude, a.longitude], [b.latitude, b.longitude]) : null);
 
+const HOTEL = 32;
+const pt = (p) => (hasXY(p) ? { lat: p.latitude, lng: p.longitude } : null);
+const station = (lat, lng) => (lat != null && lng != null ? { lat, lng } : null);
+const lastXY = (items) => pt([...items].reverse().find(hasXY));
+
+/**
+ * Day 전체 순서 최적화용 블록 앞뒤 위치 { start, end } (모르면 null — 서버는 start 가 없으면 첫 장소를 고정)
+ * start : 이 블록으로 오는 교통편의 도착역 · (교통편이 없으면) 같은 Day 앞 블록 마지막 장소 · (Day 첫 블록이면) 전날 마지막이 숙소일 때 그 숙소
+ * end   : 다음 블록으로 가는 교통편의 출발역 · (교통편이 없으면) 다음 블록 첫 장소
+ * 교통편이 있는데 역 위치를 모르면 그쪽은 null (다른 도시 장소를 기준으로 삼지 않는다)
+ */
+export function blockAnchors(days, d, b, transits = {}) {
+  const day = days[d] || [];
+  const blk = day[b];
+  if (!blk) return { start: null, end: null };
+  const t = transits[blk.uid];
+  let start = null;
+  if (t) start = station(t.toLat, t.toLng);
+  else if (b > 0) start = lastXY(day[b - 1].items);
+  else if (d > 0) {
+    const prevItems = (days[d - 1] || []).flatMap((x) => x.items);
+    const last = prevItems[prevItems.length - 1];
+    if (last && Number(last.contentTypeId) === HOTEL) start = pt(last);
+  }
+  const next = day[b + 1];
+  let end = null;
+  if (next) {
+    const nt = transits[next.uid];
+    end = nt ? station(nt.fromLat, nt.fromLng) : pt(next.items.find(hasXY));
+  }
+  return { start, end };
+}
+
 /** 직선거리로 이동 시간(분) 추정 — 서버 TravelEstimator.minutes 와 같은 식 */
 export function estimateMinutes(km, mode) {
   const road = km * (FACTOR[mode] || FACTOR.TRANSIT);
