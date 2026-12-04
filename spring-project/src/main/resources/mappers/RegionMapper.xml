@@ -23,4 +23,16 @@
         FROM contenttypes
         ORDER BY content_type_id
     </select>
+
+    <select id="selectSidoName" parameterType="int" resultType="string">
+        SELECT sido_name FROM sidos WHERE sido_code = #{sidoCode}
+    </select>
+
+    <!-- 경도 1도는 위도 1도의 약 0.8배 거리 (한국 위도) -->
+    <select id="selectNearestGugun" resultType="int">
+        SELECT si_gun_gu_code FROM attractions
+        WHERE area_code = #{sidoCode} AND latitude IS NOT NULL AND si_gun_gu_code IS NOT NULL
+        ORDER BY POW(latitude - #{lat}, 2) + POW((longitude - #{lng}) * 0.8, 2)
+        LIMIT 1
+    </select>
 </mapper>

@@ -2186,6 +2186,589 @@
         }
       ],
       "error": "INVALID_OP"
+    },
+    {
+      "name": "21 직접 고른 위치를 같은 지역 블록에 추가 (지역은 place 코드로)",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": null,
+            "place": {
+              "name": "경주 OO호텔",
+              "addr": "경북 경주시 보문로 1",
+              "lat": 35.84,
+              "lng": 129.28,
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "kind": "HOTEL",
+              "kakaoId": "123"
+            },
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i1"
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": null,
+                  "place": {
+                    "name": "경주 OO호텔",
+                    "addr": "경북 경주시 보문로 1",
+                    "lat": 35.84,
+                    "lng": 129.28,
+                    "sidoCode": 35,
+                    "gugunCode": 2,
+                    "kind": "HOTEL",
+                    "kakaoId": "123"
+                  },
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "22 직접 고른 위치로 새 블록 (블록 지역 = place 의 시도·구군)",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": null,
+            "place": {
+              "name": "경주 OO호텔",
+              "addr": "경북 경주시 보문로 1",
+              "lat": 35.84,
+              "lng": 129.28,
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "kind": "HOTEL",
+              "kakaoId": "123"
+            },
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "newBlock": {
+              "uid": "b2",
+              "dayNo": 1,
+              "afterBlockUid": "b1",
+              "mode": null
+            }
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            },
+            {
+              "uid": "b2",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i2",
+                  "attractionNo": null,
+                  "place": {
+                    "name": "경주 OO호텔",
+                    "addr": "경북 경주시 보문로 1",
+                    "lat": 35.84,
+                    "lng": 129.28,
+                    "sidoCode": 35,
+                    "gugunCode": 2,
+                    "kind": "HOTEL",
+                    "kakaoId": "123"
+                  },
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "23 다른 지역 블록에 직접 위치를 넣으면 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": null,
+            "place": {
+              "name": "경주 OO호텔",
+              "addr": "경북 경주시 보문로 1",
+              "lat": 35.84,
+              "lng": 129.28,
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "kind": "HOTEL",
+              "kakaoId": "123"
+            },
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i1"
+          }
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "24 관광지와 위치가 둘 다 있거나 위치 이름이 비면 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "ADD_ITEM",
+          "item": {
+            "uid": "i2",
+            "attractionNo": 2001,
+            "place": {
+              "name": "경주 OO호텔",
+              "addr": "경북 경주시 보문로 1",
+              "lat": 35.84,
+              "lng": 129.28,
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "kind": "HOTEL",
+              "kakaoId": "123"
+            },
+            "stayMinutes": null,
+            "cost": null,
+            "memo": null,
+            "pinned": false,
+            "legMode": null,
+            "legChoice": null,
+            "visitTime": null
+          },
+          "to": {
+            "blockUid": "b1",
+            "afterUid": "i1"
+          }
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "25 위치 이름 비우기는 INVALID_OP (첫 op 이름 바꾸기는 적용)",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": null,
+                  "place": {
+                    "name": "경주 OO호텔",
+                    "addr": "경북 경주시 보문로 1",
+                    "lat": 35.84,
+                    "lng": 129.28,
+                    "sidoCode": 35,
+                    "gugunCode": 2,
+                    "kind": "HOTEL",
+                    "kakaoId": "123"
+                  },
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i1",
+          "set": {
+            "placeName": "  친구네 펜션 "
+          }
+        },
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i1",
+          "set": {
+            "placeName": " "
+          }
+        }
+      ],
+      "error": "INVALID_OP",
+      "after": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": null,
+                  "place": {
+                    "name": "친구네 펜션",
+                    "addr": "경북 경주시 보문로 1",
+                    "lat": 35.84,
+                    "lng": 129.28,
+                    "sidoCode": 35,
+                    "gugunCode": 2,
+                    "kind": "HOTEL",
+                    "kakaoId": "123"
+                  },
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "26 관광지 장소 이름은 바꿀 수 없다 (INVALID_OP)",
+      "before": {
+        "plan": {
+          "title": "경주 여행",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 35,
+              "gugunCode": 2,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 2001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "UPDATE_ITEM",
+          "uid": "i1",
+          "set": {
+            "placeName": "불국사"
+          }
+        }
+      ],
+      "error": "INVALID_OP"
     }
   ]
 }

@@ -84,10 +84,10 @@ POST /api/rooms/{roomId}/proposals/{proposalId}/ops
 
 | type | 필드 | 뜻 / 규칙 |
 | --- | --- | --- |
-| `ADD_ITEM` | `item`(1절 장소 전체, `uid` 포함), `to` | 장소 추가. `to`는 아래 **배치** |
+| `ADD_ITEM` | `item`(1절 장소 전체, `uid` 포함), `to` | 장소 추가. `to`는 아래 **배치**. 장소는 `attractionNo` **또는** `place`(직접 고른 위치 — `CUSTOM_PLACES_PLAN.md` 2절) 둘 중 하나, 위치면 지역 키를 `place.sidoCode·gugunCode` 로 계산 (17번 스크립트) |
 | `MOVE_ITEM` | `uid`, `to` | 장소 옮기기(같은 블록·다른 블록·다른 Day) |
 | `REMOVE_ITEM` | `uid` | 장소 삭제 |
-| `UPDATE_ITEM` | `uid`, `set` | `set`에 있는 필드만 바꿈: `stayMinutes`(체류 시간, 0~1440)·`cost`·`memo`·`pinned`·`legMode`·`legChoice`·`visitTime`. 필드 단위로 나중 도착이 이김 |
+| `UPDATE_ITEM` | `uid`, `set` | `set`에 있는 필드만 바꿈: `stayMinutes`(체류 시간, 0~1440)·`cost`·`memo`·`pinned`·`legMode`·`legChoice`·`visitTime`·`placeName`(직접 고른 위치 이름 1~100자 — 관광지 장소면 `INVALID_OP`, 좌표·지역은 못 바꿈). 필드 단위로 나중 도착이 이김 |
 | `MOVE_BLOCK` | `blockUid`, `dayNo`, `afterBlockUid` | 블록째 옮기기(같은 Day·다른 Day) |
 | `SET_BLOCK_MODE` | `blockUid`, `mode` | 블록 이동 수단(`null` = 상속) |
 | `REORDER_BLOCK` | `blockUid`, `order`(장소 uid 배열) | 블록 안 순서를 통째로 바꿈 — **순서 최적화 결과**. `order`가 현재 블록의 장소 uid 집합과 정확히 같아야 함(아니면 `TARGET_GONE`) |

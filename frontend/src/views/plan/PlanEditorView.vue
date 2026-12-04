@@ -7,6 +7,7 @@ import { NO_VIEW } from '@/api/views';
 import { attractionsApi } from '@/api/attractions';
 import { feedsApi } from '@/api/feeds';
 import { routesApi } from '@/api/routes';
+import { placesApi } from '@/api/places';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
@@ -22,6 +23,7 @@ import { fmtShort, won } from '@/utils/format';
 import {
   DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, MODES, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
   daysBetween, daysFromDetail, iso, newUid, placeKey, placeRegionName, prevBlock, resizeDays, spentTotal, toDate, fitDayStarts,
+  isCustom, itemFromPlace, samePlace,
 } from '@/utils/plan';
 import { OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
 import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, parseChoice } from '@/utils/route';
@@ -34,6 +36,7 @@ import TransitPicker from '@/components/plan/TransitPicker.vue';
 import SearchDock from '@/components/plan/SearchDock.vue';
 import PlacePeek from '@/components/plan/PlacePeek.vue';
 import PlanGuide from '@/components/plan/PlanGuide.vue';
+import CustomPlaceForm from '@/components/plan/CustomPlaceForm.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 /**
@@ -97,6 +100,8 @@ function setLayout(m) {
   if (m === 'plan' && layout.mode.value === 'plan') searchOpen.value = false;
 }
 let searchLayer = null;
+/** 카카오 장소 검색 결과 핀 · 지도에서 찍은 곳 표시 */
+let placeLayer = null;
 let evLayer = null;
 let searchResults = [];
 
@@ -237,7 +242,7 @@ function drawRoute(fit) {
       bounds.push(p);
       const tip = document.createElement('span');
       tip.textContent = it.title;
-      map.addMarker(p, numIcon(i + 1, dayColor(d)), { tooltip: tip });
+      map.addMarker(p, numIcon(i + 1, dayColor(d), isCustom(it)), { tooltip: tip });
     });
     if (!showRoute.value) return;
     // 역·터미널·공항 핀
@@ -343,6 +348,84 @@ function toggleEv() {
   evOn.value = !evOn.value;
   if (evOn.value) { evLayer.addTo(map.getMap()); loadEv(); } else { map.getMap().removeLayer(evLayer); evLayer.clearLayers(); }
 }
+// ---------------- 직접 고른 위치 (카카오 장소 검색 · 지도 찍기, 로그인만) ----------------
+const kindLabel = (k) => (k === 'HOTEL' ? '🏨 숙소로' : '📍');
+function placeButton(text, onClick, extra = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `btn btn-sm ${extra}`.trim();
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+/** 카카오 검색 결과 핀 : 유형 핀(숙소면 숙박 모양) + 담기 버튼 */
+function onPlaces(list) {
+  if (!placeLayer) return;
+  placeLayer.clearLayers();
+  list.forEach((p) => {
+    const box = textNode([p.name, p.addr || '']);
+    box.appendChild(placeButton(`${kindLabel(p.kind)} 담기`, () => { addCustom(p, p.kind); map.getMap().closePopup(); }, 'btn-yellow'));
+    L.marker([p.lat, p.lng], { icon: pinIcon(p.kind === 'HOTEL' ? 32 : 0) }).bindPopup(box).addTo(placeLayer);
+  });
+  if (list.length) map.fitTo(list.map((p) => [p.lat, p.lng]), { padding: [60, 60], maxZoom: 14 });
+}
+function focusKakao(p) { map.getMap().flyTo([p.lat, p.lng], 16, { duration: 0.6 }); }
+
+/** 직접 고른 위치 담기 (카카오 결과·지도 찍기) — 지역 블록 고르기는 관광지와 같다 */
+async function addCustom(r, kind) {
+  if (allItems.value.length >= MAX_ITEMS) { toast.show('장소는 100개까지 담을 수 있어요', 'err'); return; }
+  const item = withUid(itemFromPlace(r, kind));
+  if (dayItems(state.days[state.curDay]).some((it) => samePlace(it, item))) { toast.show('이미 담긴 장소예요', 'err'); return; }
+  const blk = await targetBlock(item);
+  if (!blk) return;
+  if (!dispatch({ type: 'ADD_ITEM', item, to: blk.to })) return;
+  state.activeUid = blk.uid;
+  toast.show(`Day ${state.curDay + 1} · ${blk.name} 에 ${item.place.kind === 'HOTEL' ? '숙소로 ' : ''}담았어요`, 'ok');
+  nextTick(() => dayListEl.value?.querySelector(`[data-b-uid="${blk.uid}"] .stops`)?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+}
+
+/** 지도 찍기 : 켜면 다음 클릭 한 번을 위치로 받는다 (Esc·다시 누르면 끔) */
+const picking = ref(false);
+const pickForm = ref(null);
+const pickBusy = ref(false);
+function onPickKey(e) { if (e.key === 'Escape') stopPick(); }
+function stopPick() {
+  if (!picking.value) return;
+  picking.value = false;
+  map.getMap().off('click', onPick);
+  window.removeEventListener('keydown', onPickKey);
+}
+function togglePick() {
+  if (!auth.isLoggedIn) { toast.show('로그인하면 지도에서 찍어 담을 수 있어요'); return; }
+  if (picking.value) { stopPick(); return; }
+  picking.value = true;
+  map.getMap().on('click', onPick);
+  window.addEventListener('keydown', onPickKey);
+  toast.show('지도에서 담을 곳을 눌러 주세요 (Esc 로 취소)');
+}
+async function onPick(e) {
+  stopPick();
+  const { lat, lng } = e.latlng;
+  placeLayer?.clearLayers();
+  L.marker([lat, lng], { icon: pinIcon(0, true) }).addTo(placeLayer);
+  pickBusy.value = true;
+  try {
+    pickForm.value = await placesApi.reverse(lat, lng);
+  } catch (err) {
+    placeLayer?.clearLayers();
+    toast.show(err.message || '이 위치는 넣을 수 없어요', 'err');
+  } finally {
+    pickBusy.value = false;
+  }
+}
+function closePick() { pickForm.value = null; placeLayer?.clearLayers(); }
+async function addPicked(p, kind) {
+  pickForm.value = null;
+  await addCustom(p, kind);
+  placeLayer?.clearLayers();
+}
+onBeforeUnmount(stopPick);
+
 function toggleRoute() { showRoute.value = !showRoute.value; redraw(false); }
 function toggleSheet() {
   sheetOpen.value = !sheetOpen.value;
@@ -462,7 +545,7 @@ function selectItem(uid) {
 /** Day 출발 시각 (비우면 계획의 하루 시작) */
 function setDayStart(d, v) { dispatch({ type: 'SET_DAY_START', dayNo: d + 1, start: v || null }, { redraw: false }); }
 /** 장소 칸 입력 (머무는 분·비용·메모·도착 고정) — 타이핑 중엔 지도를 다시 그리지 않는다 */
-function setItem(uid, set) { updateItem(uid, set, { redraw: false }); }
+function setItem(uid, set) { updateItem(uid, set, { redraw: 'placeName' in set }); } // 이름을 바꾸면 지도 핀 이름도
 
 /** 블록 안 순서 최적화 → 바로 반영 + 토스트 "되돌리기" */
 async function optimize(d, b) {
@@ -669,6 +752,7 @@ onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
   map.whenReady(() => {
     searchLayer = L.layerGroup().addTo(map.getMap());
+    placeLayer = L.layerGroup().addTo(map.getMap());
     previewLayer = L.layerGroup().addTo(map.getMap());
     evLayer = L.layerGroup();
     map.onMoveEnd(() => reloadEv());
@@ -853,22 +937,28 @@ async function startOver() {
            title="끌어서 넓이 조절 · 두 번 누르면 기본" @pointerdown="layout.startDrag" @dblclick="layout.reset" @keydown="layout.onKey">
         <button v-if="collapsed" type="button" class="split-open" @pointerdown.stop @click="layout.reset">계획 ▸</button>
       </div>
-      <section class="planner-map">
+      <section class="planner-map" :class="{ picking }">
         <div ref="mapEl" class="map"></div>
         <!-- 장소 정보는 검색 서랍 안, 검색 창 자리에 겹쳐 뜬다 (닫으면 보던 검색 결과 그대로) — 좁은 화면은 아래 시트 -->
         <SearchDock v-show="!sheetOpen" v-model="searchOpen" :class="{ peeking: !!peek && wideScreen }">
           <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? prefillSido" :region-name="activeBlock?.name ?? ''" :near="blockCenter"
-                               @results="onResults" @add="addPlace" @focus="focusPlace" />
+                               @results="onResults" @add="addPlace" @focus="focusPlace"
+                               @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao" />
           <PlacePeek v-if="peek && wideScreen" :key="peek.no" docked :attraction="peek" @add="addPlace" @close="peek = null" />
         </SearchDock>
         <PlacePeek v-if="peek && !wideScreen" :key="peek.no" :attraction="peek" @add="addPlace" @close="peek = null" />
         <div class="map-tools">
           <button class="btn btn-sm" :class="{ on: showRoute }" type="button" @click="toggleRoute">🧭 경로</button>
           <button class="btn btn-sm" :class="{ on: evOn }" type="button" @click="toggleEv">⚡ 충전소</button>
+          <button class="btn btn-sm" :class="{ on: picking }" type="button" :disabled="pickBusy"
+                  :title="auth.isLoggedIn ? '지도에서 눌러 관광지가 아닌 곳(숙소·친구 집 등)을 담기' : '로그인하면 쓸 수 있어요'" @click="togglePick">
+            {{ pickBusy ? '찾는 중…' : picking ? '✕ 찍기 취소' : '📍 지도에서 찍기' }}
+          </button>
         </div>
       </section>
     </div>
     <PlanGuide />
+    <CustomPlaceForm v-if="pickForm" :place="pickForm" @add="addPicked" @close="closePick" />
     <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :current="picker.current"
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </main>

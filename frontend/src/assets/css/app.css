@@ -293,6 +293,7 @@ main { min-height: calc(100vh - 260px); }
 .pin.is-active { transform: rotate(-45deg) scale(1.35); }
 /* 번호 핀 (여행 계획) : <div class="pin-num" style="--c:var(--day1)">1</div> */
 .pin-num { width: 30px; height: 30px; border-radius: 50%; background: var(--c, var(--coral)); color: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); display: grid; place-items: center; font-family: var(--disp); font-size: 15px; animation: popIn .4s var(--spring) both; }
+.pin-num.custom { border-style: dashed; } /* 직접 고른 위치 */
 /* 충전소 핀 */
 .pin-ev { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--ink); display: grid; place-items: center; font-size: 13px; background: #95d5b2; }
 .pin-ev.use { background: var(--mustard); } .pin-ev.off { background: #ccc; }
@@ -371,6 +372,12 @@ main { min-height: calc(100vh - 260px); }
 .stop-detail label input { width: 100%; }
 .stop-detail input { height: 32px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font-size: 13px; min-width: 0; }
 .stop-detail input.memo { grid-column: 1 / -1; }
+/* 직접 고른 위치 (카카오 검색·지도 찍기) */
+.stop-kind { width: 44px; height: 44px; border-radius: 10px; border: 1.5px dashed var(--ink); display: grid; place-items: center; font-size: 22px; background: var(--paper); }
+.custom-badge { margin-left: 6px; font-style: normal; font-size: 10.5px; font-weight: 700; border: 1px dashed var(--ink); border-radius: 999px; padding: 0 6px; vertical-align: 2px; color: var(--muted); }
+.stop-detail .place-name { grid-column: 1 / -1; }
+.stop-detail .place-addr { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.stop-detail .place-addr a { color: var(--ink); }
 /* 시간표 보기 (PlanTimeline) : 왼쪽 시각 축 + Day 칸을 가로로, 칸은 시각 위치에 */
 .day-list.tl { padding-top: 0; }
 .planner.wide .day-list.tl { display: block; overflow: auto; }
@@ -588,9 +595,25 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .result-item img, .result-item .noimg { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--ink); font-size: 12px; }
 .result-item b { font-size: 13.5px; color: var(--ink); display: block; line-height: 1.3; }
 .result-item small { color: var(--muted); font-size: 12px; }
+/* 카카오 장소 (직접 고른 위치) */
+.kakao-find { padding: 8px 10px 10px; display: grid; gap: 6px; font-size: 12.5px; border-top: 1.5px dashed var(--line); }
+.kakao-find .muted { margin: 0; }
+.kakao-btn { justify-self: stretch; text-align: left; white-space: normal; }
+.kakao-head { margin: 0; display: flex; gap: 6px; align-items: baseline; }
+.kakao-head .linkish { margin-left: auto; }
+.result-item.kakao { cursor: pointer; }
+.result-item .noimg.kind { font-size: 20px; background: var(--paper); }
+.kakao-acts { display: flex; gap: 4px; }
 .map-tools { position: absolute; z-index: 600; top: 14px; right: 14px; display: grid; gap: 6px; }
 .map-tools .btn { height: 36px; font-size: 13px; }
 .map-tools .btn.on { background: var(--ink); color: #fff; }
+.planner-map.picking .leaflet-container { cursor: crosshair; }
+.custom-place-modal { width: min(420px, 100%); display: grid; gap: 10px; }
+.cp-field { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.cp-kinds { display: flex; gap: 6px; }
+.cp-kind { border: 1.5px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; background: var(--white); }
+.cp-kind.on { background: var(--mustard); }
+.cp-kind input { position: absolute; opacity: 0; pointer-events: none; }
 /* 화면 비율 버튼 : Day 탭 줄 오른쪽 끝 */
 .day-tabs .layout-tools { display: flex; gap: 4px; margin-left: auto; padding-left: 8px; flex: none; }
 .day-tabs .layout-tools + .layout-tools { margin-left: 0; border-left: 1px dashed var(--line); }

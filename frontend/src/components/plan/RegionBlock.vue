@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useSortable } from '@/composables/useSortable';
 import { dayColor } from '@/utils/constants';
-import { MODES, blockKey, dayKm, modeOf } from '@/utils/plan';
+import { MODES, PLACE_KINDS, blockKey, dayKm, isCustom, kakaoPlaceUrl, modeOf } from '@/utils/plan';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
@@ -65,6 +65,12 @@ function onStopClick(e, uid) {
 // 장소 값은 직접 바꾸지 않고 'update'(장소 uid, 바꿀 필드) 로 올린다 → 편집기가 UPDATE_ITEM op 로 적용
 const onCost = (it, v) => emit('update', it.uid, { cost: v === '' ? null : Math.max(0, Number(v)) });
 const onField = (it, f, v) => emit('update', it.uid, { [f]: v || null });
+/** 직접 고른 위치 이름 고치기 (비우면 되돌림) */
+function onPlaceName(it, el) {
+  const v = el.value.trim().slice(0, 100);
+  if (!v) { el.value = it.place.name; return; }
+  if (v !== it.place.name) emit('update', it.uid, { placeName: v });
+}
 /** 체류 시간 "시:분" 입력 (Enter·칸 나가기) — 비우면 유형별 기본값, 못 읽으면 원래 값으로 되돌린다 */
 function onStay(it, el) {
   const v = el.value.trim();
@@ -196,9 +202,10 @@ function choose(choice) {
              :title="openUid === it.uid ? '위쪽을 눌러 접기' : '눌러서 도착 고정·체류 시간·비용·메모'" @click="onStopClick($event, it.uid)">
           <span class="n">{{ start + i }}</span>
           <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
+          <span v-else-if="isCustom(it)" class="stop-kind" :title="PLACE_KINDS[it.place.kind]?.name">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
           <img v-else alt="" style="visibility:hidden">
           <div>
-            <b>{{ it.title }}</b>
+            <b>{{ it.title }}<em v-if="isCustom(it)" class="custom-badge" title="관광지가 아닌 직접 고른 위치">직접</em></b>
             <small :class="{ warn: times[it.uid]?.late }">{{ timeText(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
           </div>
           <div class="stop-acts">
@@ -211,6 +218,12 @@ function choose(choice) {
             <button class="x" type="button" title="빼기" aria-label="빼기" @click.stop="emit('remove', d, b, i)">✕</button>
           </div>
           <div class="stop-detail" :class="{ hidden: openUid !== it.uid }" @keydown.esc.stop="openUid = null">
+            <template v-if="isCustom(it)">
+              <label class="place-name">이름<input type="text" maxlength="100" :value="it.place.name" aria-label="위치 이름"
+                                                  @change="onPlaceName(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
+              <small class="place-addr">{{ it.place.addr || '주소 없음' }}
+                <a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer" @click.stop>카카오맵에서 보기 ↗</a></small>
+            </template>
             <label>도착 고정<input type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
             <label title="구경·식사·쉬는 시간까지 이곳에서 보내는 시간 · 시:분 (예 1:30), 숫자만 쓰면 분 · 비우면 유형별 기본값">체류 시간
               <input type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"

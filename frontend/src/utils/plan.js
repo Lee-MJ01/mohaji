@@ -30,11 +30,53 @@ export function regionKey(areaCode, siGunGuCode) {
   const sido = Number(areaCode) || 0;
   return sido <= CITY_MAX_CODE ? String(sido) : `${sido}-${siGunGuCode ?? ''}`;
 }
-/** 장소(관광지)의 지역 키 · 이름 */
-export const placeKey = (p) => regionKey(p.areaCode, p.siGunGuCode);
+/**
+ * 장소의 지역 코드 { areaCode, siGunGuCode } : 직접 고른 위치(place)면 그 코드가 우선 (op 로 받은 장소도 같은 결과),
+ * 관광지면 조회해 둔 areaCode·siGunGuCode
+ */
+export function placeArea(p) {
+  if (p?.place) return { areaCode: p.place.sidoCode, siGunGuCode: p.place.gugunCode ?? null };
+  return { areaCode: p.areaCode, siGunGuCode: p.siGunGuCode };
+}
+/** 장소(관광지·직접 고른 위치)의 지역 키 · 이름 */
+export const placeKey = (p) => { const a = placeArea(p); return regionKey(a.areaCode, a.siGunGuCode); };
 export function placeRegionName(p) {
-  const n = (Number(p.areaCode) || 0) <= CITY_MAX_CODE ? p.sidoName : p.gugunName || p.sidoName;
+  const n = (Number(placeArea(p).areaCode) || 0) <= CITY_MAX_CODE ? p.sidoName : p.gugunName || p.sidoName;
   return n || '지역 미상';
+}
+
+// ---------------------------------------------------------------- 직접 고른 위치 (docs/CUSTOM_PLACES_PLAN.md)
+
+export const PLACE_KINDS = { PLACE: { em: '📍', name: '장소' }, HOTEL: { em: '🏨', name: '숙소' } };
+/** 관광지 숙박 유형 — 직접 고른 숙소도 같게 (다음 날 출발 기준·자동 📌) */
+export const HOTEL_TYPE = 32;
+export const isCustom = (it) => !!it?.place;
+/** 카카오맵 장소 링크 (지도에서 찍은 곳은 null) */
+export const kakaoPlaceUrl = (it) => (it?.place?.kakaoId ? `https://place.map.kakao.com/${encodeURIComponent(it.place.kakaoId)}` : null);
+
+/**
+ * /api/places 결과(PlaceResult) → 계획 장소. kind 를 주면 그걸로(사용자가 숙소로 담기 등), 아니면 결과의 추천값.
+ * place 는 서버 저장 모양 그대로, 나머지는 관광지 장소와 같은 표시 값
+ */
+export function itemFromPlace(r, kind = r.kind) {
+  const k = kind === 'HOTEL' ? 'HOTEL' : 'PLACE';
+  const place = {
+    name: String(r.name || '').trim().slice(0, 100), addr: r.addr || null, lat: r.lat, lng: r.lng,
+    sidoCode: r.sidoCode, gugunCode: r.gugunCode ?? null, kind: k, kakaoId: r.kakaoId || null,
+  };
+  return {
+    attractionNo: null, place, title: place.name, firstImage1: null, latitude: r.lat, longitude: r.lng,
+    contentTypeId: k === 'HOTEL' ? HOTEL_TYPE : null, areaCode: r.sidoCode, siGunGuCode: r.gugunCode ?? null,
+    sidoName: r.sidoName || '', gugunName: r.gugunName || '',
+    visitTime: null, stayMinutes: null, cost: null, memo: null, pinned: k === 'HOTEL', legMode: null,
+  };
+}
+/** 같은 Day 에 이미 담긴 같은 곳인지 (카카오 ID, 없으면 이름 + 좌표 약 10m) */
+export function samePlace(a, b) {
+  if (!a?.place || !b?.place) return false;
+  if (a.place.kakaoId && b.place.kakaoId) return a.place.kakaoId === b.place.kakaoId;
+  const near = Math.abs(a.place.lat - b.place.lat) < 1e-4 && Math.abs(a.place.lng - b.place.lng) < 1e-4;
+  return near && a.place.name === b.place.name;
 }
 export const blockKey = (b) => regionKey(b.sidoCode, b.gugunCode);
 
@@ -54,9 +96,10 @@ export function newUid() {
 export const nextBlockUid = () => newUid();
 /** 장소 하나로 새 블록 (지역 코드·이름은 장소에서) */
 export function newBlock(place, extra = {}) {
-  const city = (Number(place.areaCode) || 0) <= CITY_MAX_CODE;
+  const area = placeArea(place);
+  const city = (Number(area.areaCode) || 0) <= CITY_MAX_CODE;
   return {
-    uid: newUid(), sidoCode: Number(place.areaCode) || 0, gugunCode: city ? null : place.siGunGuCode ?? null,
+    uid: newUid(), sidoCode: Number(area.areaCode) || 0, gugunCode: city ? null : area.siGunGuCode ?? null,
     name: placeRegionName(place), mode: null, items: [], ...extra,
   };
 }
@@ -169,7 +212,7 @@ export function buildPlanBody(s) {
     }
     regions.push({ uid: b.uid, dayNo: di + 1, sidoCode: b.sidoCode, gugunCode: b.gugunCode ?? null, mode: b.mode || null });
     b.items.forEach((it) => items.push({
-      uid: it.uid, dayNo: di + 1, regionIdx: idx, attractionNo: it.attractionNo,
+      uid: it.uid, dayNo: di + 1, regionIdx: idx, attractionNo: it.place ? null : it.attractionNo, place: it.place || null,
       visitTime: it.visitTime || null, stayMinutes: it.stayMinutes ?? null, cost: it.cost ?? null, memo: it.memo || null,
       pinned: !!it.pinned, legMode: it.legMode || null,
       legChoice: it.legChoice ? (typeof it.legChoice === 'string' ? it.legChoice : JSON.stringify(it.legChoice)) : null,

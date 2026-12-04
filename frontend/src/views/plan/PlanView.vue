@@ -11,7 +11,7 @@ import { handleApiError } from '@/utils/apiError';
 import { numIcon, stationIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
-import { WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, modeOf, prevBlock, toDate, iso } from '@/utils/plan';
+import { PLACE_KINDS, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, modeOf, prevBlock, toDate, iso } from '@/utils/plan';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
@@ -115,7 +115,7 @@ function drawMap() {
       blk.items.forEach((it) => {
         n += 1;
         if (!it.latitude || !it.longitude) return;
-        mark([it.latitude, it.longitude], numIcon(n, dayColor(d)), it.title);
+        mark([it.latitude, it.longitude], numIcon(n, dayColor(d), isCustom(it)), it.title);
       });
     });
     map.addRoute(pts, dayColor(d));
@@ -250,9 +250,11 @@ async function remove() {
               <div v-for="(it, i) in blk.items" :key="it.itemId" class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
                 <span class="n">{{ startOf(blocks, b) + i }}</span>
                 <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
+                <span v-else-if="isCustom(it)" class="stop-kind">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
                 <img v-else alt="" style="visibility:hidden">
                 <div>
-                  <b><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
+                  <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
+                  <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
                   <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
                 </div>
                 <span></span>

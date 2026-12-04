@@ -25,6 +25,7 @@ import org.springframework.http.HttpStatus;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.CustomPlace;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
@@ -581,5 +582,99 @@ class PlanServiceImplTest {
         when(planMapper.selectById(anyInt())).thenReturn(null);
 
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.get(9, null)).getStatus());
+    }
+
+    // ------------------------------------------------------------------ 직접 고른 위치 (17_custom_places.sql)
+
+    private PlanItem custom(int day, String name, int sido, Integer gugun, String kind) {
+        PlanItem it = new PlanItem();
+        it.setDayNo(day);
+        it.setPlace(new CustomPlace(name, "경북 경주시 어딘가", 35.83, 129.21, sido, gugun, kind, "12345"));
+        return it;
+    }
+
+    private Attraction regionName(int sido, Integer gugun, String gugunName) {
+        Attraction a = new Attraction();
+        a.setAreaCode(sido);
+        a.setSidoName("경상북도");
+        a.setSiGunGuCode(gugunName == null ? null : gugun);
+        a.setGugunName(gugunName);
+        return a;
+    }
+
+    @Test
+    void 직접_고른_위치는_place의_지역으로_관광지와_같은_블록에_묶여_저장된다() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(77, 35, 2)));
+        when(planItemMapper.selectRegionName(35, 2)).thenReturn(regionName(35, 2, "경주시"));
+        stubInsert(3);
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20),
+                item(1, 77), custom(1, "  경주 OO호텔 ", 35, 2, "HOTEL"));
+
+        service.create(member("ssafy"), req);
+
+        List<PlanRegion> regions = savedRegions(1);
+        assertEquals(35, regions.get(0).getSidoCode());
+        assertEquals(2, regions.get(0).getGugunCode());
+        List<PlanItem> saved = savedItems();
+        PlanItem hotel = saved.get(1);
+        assertNull(hotel.getAttractionNo());
+        assertEquals("경주 OO호텔", hotel.getPlace().getName()); // 앞뒤 공백 정리
+        assertEquals(32, hotel.getContentTypeId()); // 숙소 = 관광지 숙박과 같게
+        assertEquals("경주시", hotel.getGugunName());
+    }
+
+    @Test
+    void 관광지와_직접_위치가_둘_다거나_둘_다_없으면_400() {
+        PlanItem both = custom(1, "a", 35, 2, null);
+        both.setAttractionNo(10);
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), both), "장소는 관광지 또는 직접 고른 위치 중 하나여야 해요.");
+        PlanItem none = new PlanItem();
+        none.setDayNo(1);
+        assertBadRequest(request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), none), "장소는 관광지 또는 직접 고른 위치 중 하나여야 해요.");
+    }
+
+    @Test
+    void 직접_위치_검증_이름_좌표_종류_카카오번호() {
+        LocalDate d = LocalDate.of(2026, 12, 20);
+        assertBadRequest(request(d, d, custom(1, "  ", 35, 2, null)), "위치 이름은 1~100자예요.");
+        assertBadRequest(request(d, d, custom(1, "a".repeat(101), 35, 2, null)), "위치 이름은 1~100자예요.");
+        PlanItem far = custom(1, "a", 35, 2, null);
+        far.getPlace().setLat(48.0);
+        assertBadRequest(request(d, d, far), "위치 좌표를 확인해 주세요.");
+        assertBadRequest(request(d, d, custom(1, "a", 35, 2, "HOME")), "위치 종류를 확인해 주세요.");
+        PlanItem badId = custom(1, "a", 35, 2, null);
+        badId.getPlace().setKakaoId("12a");
+        assertBadRequest(request(d, d, badId), "카카오 장소 번호를 확인해 주세요.");
+    }
+
+    @Test
+    void 없는_시도나_구군의_직접_위치면_400() {
+        LocalDate d = LocalDate.of(2026, 12, 20);
+        when(planItemMapper.selectRegionName(99, null)).thenReturn(null);
+        assertBadRequest(request(d, d, custom(1, "a", 99, null, null)), "위치의 지역을 확인해 주세요.");
+        when(planItemMapper.selectRegionName(35, 999)).thenReturn(regionName(35, 999, null));
+        assertBadRequest(request(d, d, custom(1, "a", 35, 999, null)), "위치의 지역을 확인해 주세요.");
+    }
+
+    @Test
+    void 계획_복사는_직접_고른_위치도_따로_복사한다() {
+        when(planMapper.selectById(7)).thenReturn(plan(7, "ssafy", false));
+        PlanRegion r1 = region(1, 35, 2);
+        r1.setRegionId(70);
+        when(planRegionMapper.selectByPlan(7)).thenReturn(List.of(r1));
+        PlanItem it = custom(1, "경주 OO호텔", 35, 2, "HOTEL");
+        it.setRegionId(70);
+        it.setAreaCode(35);
+        it.setSiGunGuCode(2);
+        when(planItemMapper.selectByPlan(7)).thenReturn(List.of(it));
+        when(planItemMapper.selectRegionName(35, 2)).thenReturn(regionName(35, 2, "경주시"));
+        stubInsert(99);
+
+        service.copy(member("ssafy"), 7, null);
+
+        PlanItem copied = savedItems().get(0);
+        assertEquals("경주 OO호텔", copied.getPlace().getName());
+        assertEquals("HOTEL", copied.getPlace().getKind());
+        assertTrue(copied.getPlace() != it.getPlace()); // 같은 객체를 나눠 쓰지 않는다
     }
 }

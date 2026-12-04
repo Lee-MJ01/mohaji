@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.CustomPlace;
 import com.ssafy.bu0305.model.dto.DayStarts;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
@@ -44,6 +46,10 @@ public class PlanServiceImpl implements PlanService {
     static final int MAX_REGIONS = 60;
     /** 고른 경로 JSON 상한 (경로선 200점 + 단계 정보가 들어가도 넉넉하게) */
     static final int MAX_CHOICE = 20000;
+    static final int MAX_PLACE_NAME = 100;
+    static final int MAX_PLACE_ADDR = 200;
+    /** 관광지 숙박 유형 — 직접 고른 숙소도 같게 취급 (다음 날 출발 기준) */
+    static final int HOTEL_TYPE = 32;
     private static final int MAX_SIZE = 50;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
 
@@ -200,6 +206,9 @@ public class PlanServiceImpl implements PlanService {
             c.setDayNo(it.getDayNo());
             c.setRegionIdx(it.getRegionIdx());
             c.setAttractionNo(it.getAttractionNo());
+            CustomPlace p = it.getPlace();
+            c.setPlace(p == null ? null : new CustomPlace(p.getName(), p.getAddr(), p.getLat(), p.getLng(), p.getSidoCode(),
+                    p.getGugunCode(), p.getKind(), p.getKakaoId()));
             c.setVisitTime(it.getVisitTime());
             c.setStayMinutes(it.getStayMinutes());
             c.setCost(it.getCost());
@@ -335,6 +344,7 @@ public class PlanServiceImpl implements PlanService {
             if (it.getStayMinutes() != null && (it.getStayMinutes() < 0 || it.getStayMinutes() > 1440)) {
                 throw ApiException.badRequest("체류 시간은 0~24시간이에요.");
             }
+            checkPlace(it);
         }
         fillAreas(items);
         fillUids(items.stream().map(it -> new UidRef(it::getUid, it::setUid)).toList(), "장소");
@@ -352,21 +362,75 @@ public class PlanServiceImpl implements PlanService {
         req.setTransits(transits);
     }
 
-    /** 관광지의 시도·구군 코드를 채운다 (지역 블록 검증·자동 묶기). 없는 관광지가 있으면 400 */
-    private void fillAreas(List<PlanItem> items) {
-        Set<Integer> nos = items.stream().map(PlanItem::getAttractionNo).collect(Collectors.toSet());
-        if (nos.isEmpty()) {
+    /**
+     * 관광지 또는 직접 고른 위치 둘 중 하나만. 위치는 이름 1~100자, 국내 좌표, 시도 코드, 종류 PLACE|HOTEL (없으면 PLACE)
+     */
+    static void checkPlace(PlanItem it) {
+        CustomPlace p = it.getPlace();
+        if ((it.getAttractionNo() == null) == (p == null)) {
+            throw ApiException.badRequest("장소는 관광지 또는 직접 고른 위치 중 하나여야 해요.");
+        }
+        if (p == null) {
             return;
         }
-        Map<Integer, Attraction> areas = planItemMapper.selectAreas(nos).stream()
+        String name = p.getName() == null ? "" : p.getName().strip();
+        if (name.isEmpty() || name.length() > MAX_PLACE_NAME) {
+            throw ApiException.badRequest("위치 이름은 1~100자예요.");
+        }
+        p.setName(name);
+        if (p.getAddr() != null) {
+            p.setAddr(p.getAddr().strip().isEmpty() ? null : p.getAddr().strip());
+        }
+        if (tooLong(p.getAddr(), MAX_PLACE_ADDR)) {
+            throw ApiException.badRequest("주소가 너무 길어요.");
+        }
+        if (p.getLat() == null || p.getLng() == null || badCoord(p.getLat(), p.getLng())) {
+            throw ApiException.badRequest("위치 좌표를 확인해 주세요.");
+        }
+        if (p.getSidoCode() == null) {
+            throw ApiException.badRequest("위치의 지역을 확인해 주세요.");
+        }
+        if (p.getKind() == null) {
+            p.setKind(CustomPlace.PLACE);
+        }
+        if (!CustomPlace.PLACE.equals(p.getKind()) && !CustomPlace.HOTEL.equals(p.getKind())) {
+            throw ApiException.badRequest("위치 종류를 확인해 주세요.");
+        }
+        if (p.getKakaoId() != null && !p.getKakaoId().matches("[0-9]{1,20}")) {
+            throw ApiException.badRequest("카카오 장소 번호를 확인해 주세요.");
+        }
+    }
+
+    /**
+     * 장소의 시도·구군 코드·이름을 채운다 (지역 블록 검증·자동 묶기).
+     * 관광지는 DB 에서(없는 관광지면 400), 직접 고른 위치는 place 의 코드로(없는 시도·구군이면 400) — 표시 값(title·좌표)도 채운다
+     */
+    private void fillAreas(List<PlanItem> items) {
+        Set<Integer> nos = items.stream().map(PlanItem::getAttractionNo).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Integer, Attraction> areas = nos.isEmpty() ? Map.of() : planItemMapper.selectAreas(nos).stream()
                 .collect(Collectors.toMap(Attraction::getNo, Function.identity(), (x, y) -> x));
         if (areas.size() != nos.size()) {
             throw ApiException.badRequest("없는 관광지가 있어요.");
         }
+        Map<String, Attraction> regionNames = new HashMap<>();
         for (PlanItem it : items) {
-            Attraction a = areas.get(it.getAttractionNo());
+            CustomPlace p = it.getPlace();
+            Attraction a;
+            if (p == null) {
+                a = areas.get(it.getAttractionNo());
+            } else {
+                a = regionNames.computeIfAbsent(p.getSidoCode() + "-" + p.getGugunCode(),
+                        k -> planItemMapper.selectRegionName(p.getSidoCode(), p.getGugunCode()));
+                if (a == null || (p.getGugunCode() != null && a.getGugunName() == null)) {
+                    throw ApiException.badRequest("위치의 지역을 확인해 주세요.");
+                }
+                it.setTitle(p.getName());
+                it.setLatitude(p.getLat());
+                it.setLongitude(p.getLng());
+                it.setContentTypeId(CustomPlace.HOTEL.equals(p.getKind()) ? HOTEL_TYPE : null);
+            }
             it.setAreaCode(a.getAreaCode());
-            it.setSiGunGuCode(a.getSiGunGuCode());
+            it.setSiGunGuCode(p == null ? a.getSiGunGuCode() : p.getGugunCode());
             it.setSidoName(a.getSidoName());
             it.setGugunName(a.getGugunName());
         }

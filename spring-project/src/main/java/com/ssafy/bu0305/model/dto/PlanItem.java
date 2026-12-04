@@ -20,7 +20,10 @@ public class PlanItem {
     private Integer regionIdx;
     private int dayNo;
     private int seq;
-    private int attractionNo;
+    /** 관광지 번호 — 직접 고른 위치(place)면 null. 둘 중 하나만 있어야 한다 */
+    private Integer attractionNo;
+    /** 직접 고른 위치 — 관광지면 null */
+    private CustomPlace place;
     private LocalTime visitTime;
     /** 머무는 시간(분), null = 장소 유형별 기본값 (화면에서 계산) */
     private Integer stayMinutes;
@@ -33,7 +36,7 @@ public class PlanItem {
     /** 앞 장소 → 이 장소 구간에서 고른 경로 (화면이 만든 JSON, null = 자동) */
     private String legChoice;
 
-    // 조인 컬럼 (attractions + sidos + guguns)
+    // 조인 컬럼 (attractions + sidos + guguns). 직접 고른 위치면 place 값으로 채운다 (숙소면 contentTypeId 32)
     private String title;
     private String firstImage1;
     private Double latitude;

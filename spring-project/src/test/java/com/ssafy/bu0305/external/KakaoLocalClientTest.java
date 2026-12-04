@@ -1,0 +1,82 @@
+package com.ssafy.bu0305.external;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.ssafy.bu0305.external.KakaoLocalClient.LocalAddress;
+import com.ssafy.bu0305.external.KakaoLocalClient.LocalPlace;
+
+class KakaoLocalClientTest {
+
+    @Test
+    void 키워드_검색_결과_분류_마지막_마디_숙박_주소_앞_두_마디() {
+        Map<String, Object> res = Map.of("documents", List.of(
+                Map.of("id", "26338954", "place_name", "라한셀렉트 경주", "category_name", "여행 > 숙박 > 호텔",
+                        "category_group_code", "AD5", "address_name", "경북 경주시 신평동 410-2",
+                        "road_address_name", "경북 경주시 보문로 338", "x", "129.2843", "y", "35.8418", "distance", "1234"),
+                Map.of("id", "1", "place_name", "좌표 없음"),
+                Map.of("id", "2", "place_name", "행궁동 카페", "category_name", "음식점 > 카페", "category_group_code", "CE7",
+                        "address_name", "경기 수원시 팔달구 신풍동 1", "road_address_name", "", "x", "127.01", "y", "37.28",
+                        "distance", "")));
+
+        List<LocalPlace> list = KakaoLocalClient.parseSearch(res);
+
+        assertEquals(2, list.size()); // 좌표 없는 곳은 뺀다
+        LocalPlace hotel = list.get(0);
+        assertEquals("라한셀렉트 경주", hotel.name());
+        assertEquals("경북 경주시 보문로 338", hotel.addr()); // 도로명 우선
+        assertEquals("호텔", hotel.category());
+        assertTrue(hotel.lodging());
+        assertEquals(35.8418, hotel.lat());
+        assertEquals("경북", hotel.region1());
+        assertEquals("경주시", hotel.region2());
+        assertEquals(1234, hotel.distance());
+        LocalPlace cafe = list.get(1);
+        assertFalse(cafe.lodging());
+        assertEquals("경기 수원시 팔달구 신풍동 1", cafe.addr()); // 도로명이 비면 지번
+        assertNull(cafe.distance());
+    }
+
+    @Test
+    void 좌표_주소는_건물_이름_우선_행정구역은_지번_주소에서() {
+        Map<String, Object> res = Map.of("documents", List.of(Map.of(
+                "road_address", Map.of("address_name", "서울 종로구 사직로 161", "building_name", "경복궁",
+                        "region_1depth_name", "서울", "region_2depth_name", "종로구"),
+                "address", Map.of("address_name", "서울 종로구 세종로 1-91", "region_1depth_name", "서울", "region_2depth_name", "종로구"))));
+
+        LocalAddress a = KakaoLocalClient.parseAddress(res);
+
+        assertEquals("경복궁", a.name());
+        assertEquals("서울 종로구 사직로 161", a.addr());
+        assertEquals("서울", a.region1());
+        assertEquals("종로구", a.region2());
+    }
+
+    @Test
+    void 도로명이_없으면_지번_주소가_이름_결과_없으면_null() {
+        Map<String, Object> res = Map.of("documents", List.of(Map.of(
+                "address", Map.of("address_name", "경기 수원시 팔달구 남창동 1", "region_1depth_name", "경기", "region_2depth_name", "수원시 팔달구"))));
+        LocalAddress a = KakaoLocalClient.parseAddress(res);
+        assertEquals("경기 수원시 팔달구 남창동 1", a.name());
+        assertEquals("수원시 팔달구", a.region2());
+
+        assertNull(KakaoLocalClient.parseAddress(Map.of("documents", List.of())));
+    }
+
+    @Test
+    void 행정구역은_법정동_우선() {
+        Map<String, Object> res = Map.of("documents", List.of(
+                Map.of("region_type", "H", "address_name", "강원특별자치도 강릉시 주문진읍", "region_1depth_name", "강원특별자치도", "region_2depth_name", "강릉시"),
+                Map.of("region_type", "B", "address_name", "강원특별자치도 강릉시 주문진읍 교항리", "region_1depth_name", "강원특별자치도", "region_2depth_name", "강릉시")));
+        LocalAddress a = KakaoLocalClient.parseRegion(res);
+        assertEquals("강원특별자치도 강릉시 주문진읍 교항리", a.addr());
+        assertNull(KakaoLocalClient.parseRegion(Map.of("documents", List.of())));
+    }
+}

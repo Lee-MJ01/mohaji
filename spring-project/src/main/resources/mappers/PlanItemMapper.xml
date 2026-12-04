@@ -2,23 +2,33 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.bu0305.model.mapper.PlanItemMapper">
 
+    <!-- 관광지 또는 직접 고른 위치 : 표시 값(title·좌표·지역)은 둘 중 있는 쪽, 직접 위치는 place.* 로도 돌려준다 -->
     <select id="selectByPlan" parameterType="int" resultType="PlanItem">
         SELECT i.item_id, i.uid, i.plan_id, i.region_id, i.day_no, i.seq, i.attraction_no, i.visit_time, i.stay_minutes, i.cost, i.memo,
                i.pinned, i.leg_mode, i.leg_choice,
-               a.title, a.first_image1, a.latitude, a.longitude, a.content_type_id, a.area_code, a.si_gun_gu_code,
-               s.sido_name, g.gugun_name
+               COALESCE(a.title, i.place_name) AS title, a.first_image1,
+               COALESCE(a.latitude, i.place_lat) AS latitude, COALESCE(a.longitude, i.place_lng) AS longitude,
+               COALESCE(a.content_type_id, CASE WHEN i.place_kind = 'HOTEL' THEN 32 END) AS content_type_id,
+               COALESCE(a.area_code, i.place_sido) AS area_code, COALESCE(a.si_gun_gu_code, i.place_gugun) AS si_gun_gu_code,
+               s.sido_name, g.gugun_name,
+               i.place_name AS "place.name", i.place_addr AS "place.addr", i.place_lat AS "place.lat", i.place_lng AS "place.lng",
+               i.place_sido AS "place.sidoCode", i.place_gugun AS "place.gugunCode", i.place_kind AS "place.kind", i.kakao_id AS "place.kakaoId"
         FROM plan_items i
-        JOIN attractions a ON a.no = i.attraction_no
-        LEFT JOIN sidos s ON s.sido_code = a.area_code
-        LEFT JOIN guguns g ON g.sido_code = a.area_code AND g.gugun_code = a.si_gun_gu_code
+        LEFT JOIN attractions a ON a.no = i.attraction_no
+        LEFT JOIN sidos s ON s.sido_code = COALESCE(a.area_code, i.place_sido)
+        LEFT JOIN guguns g ON g.sido_code = COALESCE(a.area_code, i.place_sido) AND g.gugun_code = COALESCE(a.si_gun_gu_code, i.place_gugun)
         WHERE i.plan_id = #{planId}
         ORDER BY i.day_no, i.seq
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO plan_items (plan_id, uid, region_id, day_no, seq, attraction_no, visit_time, stay_minutes, cost, memo, pinned, leg_mode, leg_choice) VALUES
+        INSERT INTO plan_items (plan_id, uid, region_id, day_no, seq, attraction_no,
+                                place_name, place_addr, place_lat, place_lng, place_sido, place_gugun, place_kind, kakao_id,
+                                visit_time, stay_minutes, cost, memo, pinned, leg_mode, leg_choice) VALUES
         <foreach collection="items" item="it" separator=",">
-            (#{planId}, #{it.uid}, #{it.regionId}, #{it.dayNo}, #{it.seq}, #{it.attractionNo}, #{it.visitTime}, #{it.stayMinutes}, #{it.cost}, #{it.memo},
+            (#{planId}, #{it.uid}, #{it.regionId}, #{it.dayNo}, #{it.seq}, #{it.attractionNo},
+             #{it.place.name}, #{it.place.addr}, #{it.place.lat}, #{it.place.lng}, #{it.place.sidoCode}, #{it.place.gugunCode}, #{it.place.kind}, #{it.place.kakaoId},
+             #{it.visitTime}, #{it.stayMinutes}, #{it.cost}, #{it.memo},
              #{it.pinned}, #{it.legMode}, #{it.legChoice})
         </foreach>
     </insert>
@@ -34,6 +44,14 @@
     <select id="existsInDay" resultType="int">
         SELECT COUNT(*) FROM plan_items
         WHERE plan_id = #{planId} AND day_no = #{dayNo} AND attraction_no = #{attractionNo}
+    </select>
+
+    <!-- 직접 고른 위치 검증용 : 시도(+구군) 이름. 없는 시도면 결과 없음, 없는 구군이면 gugun_name 이 NULL -->
+    <select id="selectRegionName" resultType="Attraction">
+        SELECT s.sido_code AS area_code, s.sido_name, g.gugun_code AS si_gun_gu_code, g.gugun_name
+        FROM sidos s
+        LEFT JOIN guguns g ON g.sido_code = s.sido_code AND g.gugun_code = #{gugunCode}
+        WHERE s.sido_code = #{sidoCode}
     </select>
 
     <!-- 지역 블록 검증용 : 관광지의 시도·구군 코드와 이름 -->

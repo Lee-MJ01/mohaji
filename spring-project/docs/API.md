@@ -131,7 +131,19 @@
 
 Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"HH:mm"` 또는 `null`(= `dayStart`). Day 수보다 길면 뒤를 자르고, 형식이 틀리면 400. 응답의 `plan.dayStarts` 도 같은 모양(저장된 것이 없으면 빈 배열). 계획 복사에도 따라간다.
 
-`PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo, visitTime(도착 고정), stayMinutes(체류 시간 분 0~1440 — 구경·식사·쉬는 시간 포함, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
+직접 고른 위치 (`17_custom_places.sql`, 설계 `CUSTOM_PLACES_PLAN.md`) : 장소는 `attractionNo` **또는** `place` 둘 중 하나만(둘 다·둘 다 없음 400). `place = { name(1~100자), addr(200자), lat, lng(국내), sidoCode, gugunCode(시 단위면 null), kind: PLACE|HOTEL(없으면 PLACE), kakaoId(숫자 20자, 찍은 곳은 null) }` — 지역 코드는 `/api/places` 가 준 값을 그대로 보낸다(없는 시도·구군 400). 블록 지역은 관광지와 같은 규칙으로 `place.sidoCode·gugunCode` 에서 계산. 조회 응답에서 표시 값(`title, latitude, longitude, areaCode, siGunGuCode, sidoName, gugunName`)은 위치 값으로 채우고, `kind=HOTEL` 이면 `contentTypeId=32`(숙박과 같게). 복사에도 따라간다.
+
+`PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo(직접 위치면 null), place(관광지면 null), visitTime(도착 고정), stayMinutes(체류 시간 분 0~1440 — 구경·식사·쉬는 시간 포함, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
+
+## 직접 고른 위치 (로드맵 3-1, 카카오 로컬)
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/places/search?q=&lat=&lng=` | 🔒 | 카카오 키워드 검색(정확도순 15곳) → `{ places:[PlaceResult], live, notice }`. `lat·lng` 를 주면 `distance`(m). 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 키가 없으면 `live:false` + 안내 |
+| GET | `/api/places/reverse?lat=&lng=` | 🔒 | 지도 찍기 : 좌표 → `PlaceResult`(이름 = 건물 이름, 없으면 주소). 국외 좌표·주소 없는 곳(바다) 400 |
+
+- `PlaceResult` : `{ kakaoId, name, addr(도로명 우선), lat, lng, sidoCode, gugunCode, sidoName, gugunName, category, kind(숙박이면 HOTEL — 추천값), distance }` → 그대로 계획 장소의 `place` 로 쓴다.
+- 지역 코드 : 카카오 주소 앞 두 마디("경기 수원시 팔달구")를 시도 이름표 + `guguns` 이름으로 바꾼다. 구군을 못 맞추면 그 시도에서 가장 가까운 관광지의 구군. 비로그인 401 (카카오 쿼터).
 
 ## 길 최적화 (로드맵 2)
 

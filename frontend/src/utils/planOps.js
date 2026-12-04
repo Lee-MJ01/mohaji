@@ -8,7 +8,7 @@ import { MAX_DAYS, MAX_ITEMS, blockKey, newBlock, placeKey } from './plan';
  * 상태(doc) 는 편집기 상태와 같은 모양이다 :
  *   { title, defaultMode, autoWalk, dayStart, budget, memo,   // 계획 값 (SET_PLAN)
  *     dayStarts: [ Day 별 출발 "HH:mm" | null ],                // SET_DAY_START (null = dayStart)
- *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo, ...저장 필드, ...표시 필드 } ] } ] ],
+ *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo | place, ...저장 필드, ...표시 필드 } ] } ] ],
  *     transits: { 도착 블록 uid → 교통편 스냅샷 } }
  * 문서의 전송 모양({ plan: {...}, dayCount, days, transits }) 과는 toWire / fromWire 로 바꾼다.
  *
@@ -25,6 +25,8 @@ export class OpError extends Error {
 
 /** UPDATE_ITEM 으로 바꿀 수 있는 장소 필드 · SET_PLAN 으로 바꿀 수 있는 계획 값 */
 export const ITEM_FIELDS = ['stayMinutes', 'cost', 'memo', 'pinned', 'legMode', 'legChoice', 'visitTime'];
+/** 직접 고른 위치 종류 (출발지·귀가지 HOME 은 장소로 못 넣는다) */
+const PLACE_KINDS = ['PLACE', 'HOTEL'];
 export const PLAN_FIELDS = ['title', 'defaultMode', 'autoWalk', 'dayStart', 'budget', 'memo'];
 const MODES = ['CAR', 'TRANSIT', 'WALK'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -65,6 +67,22 @@ function indexAfter(list, afterUid) {
   if (afterUid == null) return 0;
   const i = list.findIndex((x) => x.uid === afterUid);
   return i < 0 ? list.length : i + 1;
+}
+
+/**
+ * 장소는 관광지(attractionNo) 또는 직접 고른 위치(place) 둘 중 하나 — 서버 PlanServiceImpl.checkPlace 와 같은 규칙
+ * (지역 코드가 실제 있는지는 서버만 본다)
+ */
+function checkPlace(it) {
+  if (!it?.uid || (it.attractionNo == null) === (it.place == null)) throw invalid('장소 정보를 확인해 주세요.');
+  const p = it.place;
+  if (!p) return;
+  const name = typeof p.name === 'string' ? p.name.trim() : '';
+  if (!name || name.length > 100) throw invalid('위치 이름은 1~100자예요.');
+  const inKorea = Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat >= 32 && p.lat <= 39.5 && p.lng >= 124 && p.lng <= 132;
+  if (!inKorea) throw invalid('위치 좌표를 확인해 주세요.');
+  if (!Number.isInteger(p.sidoCode)) throw invalid('위치의 지역을 확인해 주세요.');
+  if (p.kind != null && !PLACE_KINDS.includes(p.kind)) throw invalid('위치 종류를 확인해 주세요.');
 }
 
 const dayOk = (doc, dayNo) => Number.isInteger(dayNo) && dayNo >= 1 && dayNo <= doc.days.length;
@@ -124,7 +142,7 @@ export function applyOp(doc, op, ctx = {}) {
   switch (op.type) {
     case 'ADD_ITEM': {
       const it = op.item;
-      if (!it?.uid || !it.attractionNo) throw invalid('장소 정보를 확인해 주세요.');
+      checkPlace(it);
       if (findItem(s, it.uid)) throw invalid('이미 있는 장소 uid 예요.');
       if (itemCount(s) >= maxItems) throw invalid(`장소는 ${maxItems}개까지 담을 수 있어요.`);
       place(s, { ...it }, op.to);
@@ -154,6 +172,14 @@ export function applyOp(doc, op, ctx = {}) {
       const items = s.days[loc.d][loc.b].items;
       const next = { ...items[loc.i] };
       ITEM_FIELDS.forEach((f) => { if (Object.prototype.hasOwnProperty.call(set, f)) next[f] = set[f]; });
+      // 직접 고른 위치 이름 고치기 (좌표·지역은 못 바꾼다 — 블록 지역이 바뀌지 않게)
+      if (Object.prototype.hasOwnProperty.call(set, 'placeName')) {
+        const name = typeof set.placeName === 'string' ? set.placeName.trim() : '';
+        if (!next.place) throw invalid('직접 고른 위치만 이름을 바꿀 수 있어요.');
+        if (!name || name.length > 100) throw invalid('위치 이름은 1~100자예요.');
+        next.place = { ...next.place, name };
+        if ('title' in next) next.title = name; // 화면 표시 값도 같이 (전송 상태에는 없다)
+      }
       items[loc.i] = next;
       break;
     }
