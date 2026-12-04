@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth';
 import { MODES } from '@/utils/plan';
 import { estimateMinutes, fmtMinutes, toChoice } from '@/utils/route';
 import { won } from '@/utils/format';
+import { barSegments } from '@/utils/routeSteps';
 
 // 구간 칩을 눌러 여는 "이동 방법" : 수단 탭(시간 비교) → 경로 후보 카드(단계·환승·요금) → 고르기 / 자동
 // 마우스를 올린 후보는 preview(path) 로 알려 지도에 진하게 그린다
@@ -119,7 +120,10 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
           <b>{{ o.estimated ? '약 ' : '' }}{{ meta(o) }}</b>
           <span class="rp-label">{{ sameAsChoice(o) ? '✔ 선택됨' : o.label }}</span>
         </span>
-        <span v-if="o.steps?.length" class="rp-steps">{{ o.steps.map(stepText).join(' ─ ') }}</span>
+        <span v-if="barSegments(o).length" class="journey-bar" :title="o.steps.map(stepText).join(' ─ ')">
+          <i v-for="(sg, k) in barSegments(o)" :key="k" :class="{ walk: sg.walk }" :style="{ width: `${sg.pct}%`, '--c': sg.color }"><span>{{ sg.label }}</span></i>
+        </span>
+        <span v-if="o.steps?.length && o.mode === 'TRANSIT'" class="rp-steps">{{ o.steps.filter((st) => st.type !== 'WALKING').map(stepText).join(' ─ ') }}</span>
       </button>
       <button v-if="!more && total > SHOW && (mode !== 'TRANSIT' || filter === 'ALL')" type="button" class="linkish rp-more" @click="more = true">
         경로 {{ Math.min(total, MAX) - SHOW }}개 더 보기 ▾

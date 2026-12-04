@@ -7,6 +7,7 @@ import { blockKey } from '@/utils/plan';
 import { TRANSIT_MODES, blockSido, hhmm, locateTransit, transitModeOf } from '@/utils/transit';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import { won } from '@/utils/format';
+import RouteJourney from './RouteJourney.vue';
 
 // 연결 카드의 교통편 고르기 : 수단 탭 → (도시 간) 출발·도착 역 → 그날 시간표에서 한 편 / (근교) 자동차·대중교통 이동 시간
 const props = defineProps({
@@ -189,21 +190,10 @@ function saveWithout() {
 }
 /** 대중교통 경로를 못 찾아 직선거리로 어림잡은 값 (먼 도시 사이 — 카카오 대중교통 길찾기는 도시 안·근교 위주) */
 const noTransit = computed(() => mode.value === 'TRANSIT' && local.value?.estimated);
-/**
- * "어떻게 가는지" 한 줄씩 : 자동차는 지나는 큰 도로, 대중교통은 타는 것(정류장·역 → 정류장·역, 몇 분)
- * 연결 카드에는 요약(경부고속도로 → 중앙고속도로 / 🚌 9300 → 🚌 8543)을 등급 칸(carrier)에 남긴다
- */
-const STEP_EM = { ROAD: '🛣', BUS: '🚌', SUBWAY: '🚇', WALKING: '🚶', TRAIN: '🚆', EXPRESSBUS: '🚌', INTERCITYBUS: '🚌', AIRPLANE: '✈' };
-function stepText(st) {
-  const em = STEP_EM[st.type] || '•';
-  const km = st.meters ? ` · ${(st.meters / 1000).toFixed(st.meters >= 10000 ? 0 : 1)}km` : '';
-  if (st.type === 'ROAD') return `${em} ${st.name} · ${fmtMinutes(st.minutes)}${km}`;
-  if (st.type === 'WALKING') return `${em} 걷기 ${fmtMinutes(st.minutes)}${st.to ? ` → ${st.to}` : ''}`;
-  const where = st.from && st.to ? ` · ${st.from} → ${st.to}` : '';
-  const stops = st.stops ? ` (${st.stops}정거장)` : '';
-  return `${em} ${st.name || ''}${where} · ${fmtMinutes(st.minutes)}${stops}`;
-}
-const howSteps = (o) => (o?.steps || []).filter((st) => st.type !== 'WALKING' || st.minutes >= 3);
+/** 근교 길찾기의 출발·도착 이름 : 앞 블록 마지막 장소 → 뒤 블록 첫 장소 */
+const localFrom = computed(() => props.fromBlock.items[props.fromBlock.items.length - 1]?.title || props.fromBlock.name);
+const localTo = computed(() => props.toBlock.items[0]?.title || props.toBlock.name);
+/** 연결 카드에는 요약(경부고속도로 → 중앙고속도로 / 🚌 9300 → 🚌 8543)을 등급 칸(carrier)에 남긴다 */
 const localSummary = (o) => (routeSummary(o) || '').slice(0, 50) || null;
 function saveLocal() {
   emit('save', {
@@ -297,26 +287,14 @@ onMounted(() => {
       </template>
 
       <template v-else>
-        <p style="font-size:14px">
-          {{ fromBlock.items[fromBlock.items.length - 1]?.title || fromBlock.name }} → {{ toBlock.items[0]?.title || toBlock.name }}
-        </p>
+        <p style="font-size:14px">{{ localFrom }} → {{ localTo }}</p>
         <template v-if="local">
           <p v-if="noTransit" class="route-none" role="note">
             ⚠ 이 두 곳 사이는 대중교통 길찾기 결과가 없어요 (카카오 대중교통 길찾기는 도시 안·근교 위주예요). 멀리 갈 때는 열차·고속버스 탭에서 골라 보세요.
           </p>
           <template v-else>
-            <div v-if="localOptions.length > 1" class="route-chips" role="radiogroup" aria-label="경로 후보">
-              <button v-for="(o, i) in localOptions.slice(0, 4)" :key="i" type="button" class="route-chip" :class="{ on: i === localIdx }"
-                      role="radio" :aria-checked="i === localIdx" @click="localIdx = i">{{ o.label }} <b>{{ fmtMinutes(o.minutes) }}</b></button>
-            </div>
-            <p style="font-size:15px">
-              <b>{{ local.estimated ? '약 ' : '' }}{{ fmtMinutes(local.minutes) }}</b> · {{ (local.meters / 1000).toFixed(1) }}km{{ local.fare ? ` · ${mode === 'CAR' ? '통행료 ' : ''}${won(local.fare)}` : '' }}
-              <small v-if="local.estimated" class="muted">(직선거리 추정)</small>
-            </p>
-            <div v-if="howSteps(local).length" class="route-how">
-              <small class="muted">어떻게 가나요</small>
-              <ol><li v-for="(st, i) in howSteps(local)" :key="i">{{ stepText(st) }}</li></ol>
-            </div>
+            <RouteJourney v-model="localIdx" :options="localOptions" :from-name="localFrom" :to-name="localTo" />
+            <small v-if="local.estimated" class="muted">(직선거리로 어림잡은 시간)</small>
           </template>
         </template>
         <p v-else-if="guest" class="muted">로그인하면 이동 시간을 볼 수 있어요</p>
