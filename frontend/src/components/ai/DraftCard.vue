@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import http from '@/api/http';
 import { aiApi } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
@@ -35,6 +36,17 @@ async function save() {
   } finally {
     saving.value = false;
   }
+}
+async function propose() {
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    const roomId = route.query.roomId;
+    await http.post('/rooms/' + encodeURIComponent(roomId) + '/proposals', { draftId: props.draft.draftId ?? props.draft.id });
+    toast.show('여행방에 계획안을 만들었어요', 'ok');
+    await router.push({name:'room',params:{id:roomId},query:{tab:'plans'}});
+  } catch(e) { toast.show(e.message,'err'); }
+  finally { saving.value = false; }
 }
 function goLogin() {
   router.push({ name: 'login', query: { redirect: route.fullPath } });
@@ -90,6 +102,7 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
     </ul>
 
     <div class="ai-draft-foot">
+      <button v-if="auth.isLoggedIn && route?.query?.roomId" type="button" class="btn" :disabled="saving" @click="propose">여행방에 제안</button>
       <template v-if="savedPlanId != null">
         <span class="muted">저장했어요 · </span>
         <router-link class="btn" :to="{ name: 'plan-view', params: { id: savedPlanId } }">계획 열기</router-link>

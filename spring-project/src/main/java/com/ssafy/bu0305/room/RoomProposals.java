@@ -1,0 +1,202 @@
+package com.ssafy.bu0305.room;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.service.PlanService;
+import com.ssafy.bu0305.room.dto.TripRoom;
+import com.ssafy.bu0305.room.event.RoomEvent.Actor;
+import com.ssafy.bu0305.room.event.RoomEventPublisher;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class RoomProposals {
+    private final JdbcTemplate db;
+    private final RoomAccess access;
+    private final PlanService plans;
+    private final RoomEventPublisher events;
+
+    private final RoomChatService chat;
+    private final TripRoomMapper roomMapper;
+    private final ProposalEditor editor;
+    private final tools.jackson.databind.ObjectMapper json;
+
+    public record Edit(java.util.UUID opId, Long baseVersion, Map<String,Object> op) {}
+
+    private Member owner(TripRoom room) {
+        Member owner = new Member();
+        owner.setUserId(room.getOwnerId());
+        return owner;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> snapshot(String id, Member me, int proposal) {
+        TripRoom room = access.requireMember(id, me.getUserId());
+        int plan = planId(id, proposal);
+        var row = db.queryForMap("SELECT day_count,version FROM room_proposals WHERE proposal_id=?", proposal);
+        var detail = plans.getRoomPlan(plan,owner(room));
+        var doc = new ProposalDocument(detail, ((Number)row.get("day_count")).intValue(),json);
+        var snapshot = new java.util.LinkedHashMap<>(doc.snapshot(((Number)row.get("version")).longValue(), proposal));
+        snapshot.put("startDate",detail.getPlan().getStartDate());
+        return snapshot;
+    }
+
+    public Map<String,Object> edit(String id, Member me, int proposal, Edit edit) {
+        TripRoom room = access.requireMember(id, me.getUserId(), true);
+        int plan = planId(id, proposal);
+        if (edit.opId()==null || edit.baseVersion()==null || edit.baseVersion()<0 || edit.op()==null)
+            throw ApiException.badRequest("편집 요청 형식을 확인해 주세요.");
+        String opId=edit.opId().toString();
+        var row=db.queryForMap("SELECT day_count,version FROM room_proposals WHERE proposal_id=? FOR UPDATE",proposal);
+        var receipt=db.queryForList("SELECT actor_id,result FROM room_proposal_ops WHERE proposal_id=? AND op_id=?",proposal,opId);
+        if (!receipt.isEmpty()) {
+            if (!me.getUserId().equals(receipt.getFirst().get("actor_id"))) throw ApiException.conflict("이미 사용한 편집 번호예요.");
+            return json.readValue(receipt.getFirst().get("result").toString(), new tools.jackson.core.type.TypeReference<Map<String,Object>>(){});
+        }
+        access.requirePlanning(room);
+        long version=((Number)row.get("version")).longValue();
+        if (edit.baseVersion()>version) throw ApiException.conflict("계획안을 다시 받아 주세요.");
+        Member owner=owner(room);
+        var detail=plans.getRoomPlan(plan,owner);
+        var doc=new ProposalDocument(detail, ((Number)row.get("day_count")).intValue(),json);
+        try {
+            editor.apply(doc,edit.op());
+            plans.updateRoomPlan(owner,plan,doc.request(detail.getPlan().getStartDate()));
+        } catch (tools.jackson.core.JacksonException | IllegalArgumentException ex) {
+            throw ApiException.badRequest("편집 값의 형식을 확인해 주세요.");
+        }
+        db.update("UPDATE room_proposals SET version=?,day_count=? WHERE proposal_id=?",version+1,doc.days.size(),proposal);
+        Map<String,Object> ack=Map.of("proposalId",proposal,"opId",opId,"version",version+1,"op",edit.op());
+        db.update("INSERT INTO room_proposal_ops(proposal_id,op_id,version,actor_id,result) VALUES(?,?,?,?,?)",
+                proposal,opId,version+1,me.getUserId(),json.writeValueAsString(ack));
+        roomMapper.touchActivity(id);
+        if ("REMOVE_DAY".equals(edit.op().get("type"))) chat.system(id,me.getUserName()+"님이 계획안에서 하루를 지웠어요.");
+        events.publish("PROPOSAL_OP",id,new Actor(me.getUserId(),me.getUserName()),ack);
+        return ack;
+    }
+
+    public record Board(String status, Integer confirmedProposalId, boolean owner, List<Map<String,Object>> proposals) {}
+
+    @Transactional(readOnly = true)
+    public Board board(String id, Member me) {
+        TripRoom room = access.requireMember(id, me.getUserId());
+        var rows = db.queryForList("""
+            SELECT rp.proposal_id AS proposalId, p.title, rp.day_count AS dayCount, rp.version,
+                   COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
+                   COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
+                   (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id) AS votes,
+                   (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id AND v.user_id=?) AS myVote
+            FROM room_proposals rp JOIN plans p ON p.plan_id=rp.plan_id
+            WHERE rp.room_id=? ORDER BY rp.proposal_id
+            """, me.getUserId(), id);
+        return new Board(room.getStatus(), room.getConfirmedProposalId(), me.getUserId().equals(room.getOwnerId()), rows);
+    }
+
+    public int create(String id, Member me, String title) {
+        return create(id, me, title, null, null);
+    }
+
+    public int create(String id, Member me, String title, Integer original, PlanRequest draft) {
+        TripRoom room = access.requirePlanning(access.requireMember(id, me.getUserId(), true));
+        LocalDate start = room.getTripStart();
+        LocalDate end = room.getTripEnd();
+        if (start == null) {
+            start = room.getDateWindowStart() == null ? LocalDate.now() : room.getDateWindowStart();
+            end = start;
+        }
+        var request = new PlanRequest();
+        request.setTitle(title);
+        request.setStartDate(start);
+        request.setEndDate(end);
+        Member owner = new Member();
+        owner.setUserId(room.getOwnerId());
+        String source = "MANUAL";
+        int plan;
+        if (original != null) {
+            var detail = plans.get(original, me);
+            if (!detail.isMine()) throw ApiException.forbidden("내 계획만 가져올 수 있어요.");
+            long days = ChronoUnit.DAYS.between(detail.getPlan().getStartDate(),detail.getPlan().getEndDate()) + 1;
+            if (days > 10) throw ApiException.badRequest("여행방 계획안은 10일까지예요.");
+            plan = plans.copyFor(owner,original,title);
+            end = start.plusDays(days-1);
+            db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",start,end,plan);
+            source = "COPY";
+        } else if (draft != null) {
+            long days = ChronoUnit.DAYS.between(draft.getStartDate(),draft.getEndDate()) + 1;
+            if (days < 1 || days > 10) throw ApiException.badRequest("여행방 계획안은 1~10일이에요.");
+            end = start.plusDays(days-1);
+            draft.setStartDate(start);
+            draft.setEndDate(end);
+            plan = plans.create(owner,draft);
+            source = "AI";
+        } else {
+            plan = plans.create(owner, request);
+        }
+        db.update("INSERT INTO room_proposals(room_id,plan_id,created_by,source,day_count) VALUES(?,?,?,?,?)",
+                id, plan, me.getUserId(), source, ChronoUnit.DAYS.between(start, end) + 1);
+        changed(id, me);
+        return db.queryForObject("SELECT proposal_id FROM room_proposals WHERE plan_id=?", Integer.class, plan);
+    }
+
+    int planId(String id, int proposal) {
+        var result = db.queryForList("SELECT plan_id FROM room_proposals WHERE room_id=? AND proposal_id=?", Integer.class, id, proposal);
+        if (result.isEmpty()) throw ApiException.notFound("이 방에서 계획안을 찾을 수 없어요.");
+        return result.getFirst();
+    }
+
+    public void remove(String id, Member me, int proposal) {
+        access.requirePlanning(access.requireMember(id,me.getUserId(),true));
+        int plan = planId(id,proposal);
+        db.update("DELETE FROM plans WHERE plan_id=?",plan);
+        changed(id,me);
+    }
+
+    public void vote(String id, Member me, int proposal) {
+        access.requirePlanning(access.requireMember(id, me.getUserId(), true));
+        planId(id, proposal);
+        db.update("INSERT INTO room_votes(room_id,user_id,proposal_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE proposal_id=?",
+                id, me.getUserId(), proposal, proposal);
+        changed(id, me);
+    }
+
+    public void confirm(String id, Member me, int proposal) {
+        access.requirePlanning(access.requireOwner(id, me.getUserId(), true));
+        planId(id, proposal);
+        db.update("UPDATE trip_rooms SET status='CONFIRMED',confirmed_proposal_id=? WHERE room_id=?", proposal, id);
+        changed(id, me);
+    }
+
+    public void reopen(String id, Member me) {
+        access.requireOwner(id, me.getUserId(), true);
+        db.update("UPDATE trip_rooms SET status='PLANNING',confirmed_proposal_id=NULL WHERE room_id=?", id);
+        changed(id, me);
+    }
+
+    public int take(String id, Member me) {
+        TripRoom room = access.requireMember(id, me.getUserId(), true);
+        if (!"CONFIRMED".equals(room.getStatus()) || room.getConfirmedProposalId() == null)
+            throw ApiException.conflict("확정된 계획안이 있어야 가져갈 수 있어요.");
+        var existing = db.queryForList("SELECT plan_id FROM room_takeaways WHERE room_id=? AND user_id=?",
+                Integer.class, id, me.getUserId());
+        if (!existing.isEmpty()) return existing.getFirst();
+        int copy = plans.copyFor(me, planId(id, room.getConfirmedProposalId()), null);
+        db.update("INSERT INTO room_takeaways(room_id,user_id,plan_id) VALUES(?,?,?)", id, me.getUserId(), copy);
+        return copy;
+    }
+
+    private void changed(String id, Member me) {
+        roomMapper.touchActivity(id);
+        events.publish("PROPOSALS_CHANGED", id, new Actor(me.getUserId(), me.getUserName()), Map.of());
+    }
+}

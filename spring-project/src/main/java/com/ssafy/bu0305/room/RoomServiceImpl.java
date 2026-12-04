@@ -106,7 +106,7 @@ public class RoomServiceImpl implements RoomService {
     public void delete(String roomId, String userId) {
         access.requireOwner(roomId, userId, true);
         Actor actor = actor(roomId, userId);
-        mapper.deleteRoom(roomId);
+        deleteRoomAndPlans(roomId);
         publisher.publish("ROOM_DELETED", roomId, actor, Map.of());
     }
 
@@ -182,7 +182,7 @@ public class RoomServiceImpl implements RoomService {
                     throw ApiException.badRequest("방장은 방장을 넘긴 뒤 나갈 수 있어요.");
                 }
                 Actor actor = actor(roomId, requesterId);
-                mapper.deleteRoom(roomId); // 혼자 남은 방장이 나가면 방 삭제
+                deleteRoomAndPlans(roomId); // 혼자 남은 방장이 나가면 방 삭제
                 publisher.publish("ROOM_DELETED", roomId, actor, Map.of());
                 return;
             }
@@ -233,7 +233,7 @@ public class RoomServiceImpl implements RoomService {
             if (userId.equals(room.getOwnerId())) {
                 RoomMember next = mapper.findEarliestOtherMember(roomId, userId);
                 if (next == null) {
-                    mapper.deleteRoom(roomId);
+                    deleteRoomAndPlans(roomId);
                     publisher.publish("ROOM_DELETED", roomId, me == null ? null : actorOf(me), Map.of());
                     continue;
                 }
@@ -264,7 +264,13 @@ public class RoomServiceImpl implements RoomService {
     }
 
     /** 방장 역할 교환 (예전 방장은 편집자로) */
+    private void deleteRoomAndPlans(String roomId) {
+        mapper.deleteProposalPlans(roomId);
+        mapper.deleteRoom(roomId);
+    }
+
     private void changeOwner(TripRoom room, RoomMember newOwner) {
+        mapper.transferProposalPlans(room.getRoomId(), newOwner.getUserId());
         mapper.updateOwner(room.getRoomId(), newOwner.getUserId());
         mapper.updateRole(room.getRoomId(), room.getOwnerId(), "EDITOR");
         mapper.updateRole(room.getRoomId(), newOwner.getUserId(), "OWNER");

@@ -17,6 +17,7 @@ import RoomChat from '@/components/room/RoomChat.vue';
 import RoomOverview from '@/components/room/RoomOverview.vue';
 import DatePoll from '@/components/room/DatePoll.vue';
 import WishBoard from '@/components/room/WishBoard.vue';
+import ProposalBoard from '@/components/room/ProposalBoard.vue';
 import TaskList from '@/components/room/TaskList.vue';
 
 const route = useRoute();
@@ -25,6 +26,7 @@ const room = useRoomStore();
 const toast = useToastStore();
 const auth = useAuthStore();
 const roomId = route.params.id;
+const proposalRevision = ref(0);
 
 const loadError = ref('');
 const loading = ref(true);
@@ -52,6 +54,7 @@ function sessionExpired() {
 async function reload() {
   try {
     await room.load(roomId);
+    proposalRevision.value++;
     loadError.value = '';
   } catch (e) {
     const next = decideAfterReloadFailure(e.status);
@@ -78,6 +81,9 @@ room.$reset();
 const socket = useRoomSocket(roomId, {
   onEvent: (e) => {
     room.applyEvent(e);
+    if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET'].includes(e.type)) proposalRevision.value++;
+    if (e.type === 'PROPOSAL_OP' && e.actor?.userId !== room.myId && tab.value === 'plans')
+      toast.show((e.actor?.name || '멤버') + (e.payload?.op?.type === 'MOVE_ITEM' ? '님이 장소를 옮겼어요.' : '님이 계획안을 수정했어요.'));
     const f = flashOf(e, room.myId);
     if (f) flash(f);
   },
@@ -100,7 +106,7 @@ const TABS = [
   { id: 'plans', label: '계획안' },
   { id: 'tasks', label: '할 일' },
 ];
-const tab = ref('overview');
+const tab = ref(route.query.tab === 'plans' ? 'plans' : 'overview');
 
 // ---------- 대화 (모바일은 아래 창) ----------
 const chatOpen = ref(false);
@@ -134,10 +140,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <RoomOverview v-if="tab === 'overview'" @goto="tab = $event" />
           <DatePoll v-else-if="tab === 'dates'" />
           <WishBoard v-else-if="tab === 'wishes'" />
-          <div v-else-if="tab === 'plans'" class="soon">
-            <b>계획안은 곧 열려요</b>
-            <p class="muted">날짜와 찜이 모이면, 여기서 계획안을 함께 보고 투표할 수 있게 될 거예요.</p>
-          </div>
+          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" />
           <TaskList v-else-if="tab === 'tasks'" />
         </section>
 

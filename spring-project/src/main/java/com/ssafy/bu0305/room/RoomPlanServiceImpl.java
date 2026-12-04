@@ -116,6 +116,7 @@ public class RoomPlanServiceImpl implements RoomPlanService {
         change.setTripStart(clear ? null : start);
         change.setTripEnd(clear ? null : end);
         mapper.updateRoom(change, false, true, false);
+        mapper.alignProposalDates(roomId,clear ? room.getDateWindowStart() : start);
         mapper.touchActivity(roomId);
 
         Map<String, Object> payload = new LinkedHashMap<>();

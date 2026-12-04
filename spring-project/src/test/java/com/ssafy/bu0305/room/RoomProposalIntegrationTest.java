@@ -1,0 +1,138 @@
+package com.ssafy.bu0305.room;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.service.PlanService;
+
+@SpringBootTest(properties="enjoytrip.news.auto-crawl=false")
+class RoomProposalIntegrationTest {
+    @Autowired RoomService rooms;
+    @Autowired RoomProposals service;
+    @Autowired JdbcTemplate db;
+    @Autowired PlanService plans;
+    Member owner,editor;
+    String room;
+    int proposal;
+
+    Member member() {
+        String id="rp"+UUID.randomUUID().toString().substring(0,12);
+        db.update("INSERT INTO members(user_id,user_name,user_pw,email_id,email_domain) VALUES(?,?,'x',?,'test.com')",id,id,id);
+        Member m=new Member();
+        m.setUserId(id);
+        m.setUserName(id);
+        return m;
+    }
+    @BeforeEach void create() {
+        owner=member();
+        editor=member();
+        var snap=rooms.create(owner.getUserId(),"공동 편집");
+        room=snap.room().getRoomId();
+        rooms.join(snap.inviteToken(),editor.getUserId());
+        proposal=service.create(room,editor,"함께 만드는 안");
+    }
+    @AfterEach void clean() {
+        if (room!=null) db.update("DELETE FROM trip_rooms WHERE room_id=?",room);
+        for (Member m : Arrays.asList(editor,owner)) if (m!=null)
+            db.update("DELETE FROM members WHERE user_id=?",m.getUserId());
+    }
+    RoomProposals.Edit op(Map<String,Object> op) {
+        return new RoomProposals.Edit(UUID.randomUUID(),0L,op);
+    }
+    RoomProposals.Edit add(int sido,String after) {
+        Map<String,Object> block=new HashMap<>();
+        block.put("uid",UUID.randomUUID().toString());
+        block.put("dayNo",1);
+        block.put("afterBlockUid",after);
+        var place=Map.of("name","산책", "lat",37.5,"lng",127.0,"sidoCode",sido,"kind","PLACE");
+        var item=Map.of("uid",UUID.randomUUID().toString(),"place",place);
+        return op(Map.of("type","ADD_ITEM","item",item,"to",Map.of("newBlock",block)));
+    }
+
+    @Test void replayVoteConfirmTakeAndReopen() {
+        var edit=op(Map.of("type","ADD_DAY"));
+        service.edit(room,editor,proposal,edit);
+        assertEquals(1L,((Number)service.edit(room,editor,proposal,edit).get("version")).longValue());
+        assertEquals(2,service.snapshot(room,owner,proposal).get("dayCount"));
+        for (int i=2;i<10;i++) service.edit(room,owner,proposal,op(Map.of("type","ADD_DAY")));
+        assertThrows(ApiException.class,()->service.edit(room,editor,proposal,op(Map.of("type","ADD_DAY"))));
+        int other=service.create(room,owner,"다른 안");
+        service.vote(room,editor,other);
+        service.vote(room,editor,proposal);
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM room_votes WHERE room_id=?",Integer.class,room));
+        assertThrows(ApiException.class,()->service.confirm(room,editor,proposal));
+        service.confirm(room,owner,proposal);
+        assertThrows(ApiException.class,()->service.vote(room,editor,other));
+        assertThrows(ApiException.class,()->service.edit(room,owner,proposal,op(Map.of("type","ADD_DAY"))));
+        int copy=service.take(room,editor);
+        assertEquals(copy,service.take(room,editor));
+        assertEquals(editor.getUserId(),plans.get(copy,editor).getPlan().getUserId());
+        assertThrows(ApiException.class,()->plans.get(service.planId(room,proposal),owner));
+        service.reopen(room,owner);
+        assertEquals("PLANNING",service.board(room,editor).status());
+    }
+
+    @Test void copiedPlansArePrivateAndRemovalIsScopedToRoom() {
+        int original=plans.create(editor,personalRequest("내 일정"));
+        int copy=service.create(room,editor,"복사한 안",original,null);
+        assertNotEquals(original,service.planId(room,copy));
+        assertThrows(ApiException.class,()->service.create(room,owner,"무단 복사",original,null));
+        assertEquals(1,plans.mine(editor).size());
+        assertTrue(plans.mine(owner).isEmpty());
+        rooms.transferOwner(room,owner.getUserId(),editor.getUserId());
+        assertEquals("복사한 안",service.snapshot(room,editor,copy).get("plan") instanceof Map<?,?> p ? p.get("title") : null);
+        service.remove(room,editor,copy);
+        assertThrows(ApiException.class,()->service.snapshot(room,owner,copy));
+        assertEquals("내 일정",plans.get(original,editor).getPlan().getTitle());
+    }
+
+    private com.ssafy.bu0305.model.dto.PlanRequest personalRequest(String title) {
+        var request=new com.ssafy.bu0305.model.dto.PlanRequest();
+        request.setTitle(title);
+        request.setStartDate(java.time.LocalDate.now());
+        request.setEndDate(request.getStartDate().plusDays(1));
+        return request;
+    }
+
+    @Test void concurrentNormalizedCandidatesFrom59Blocks() throws Exception {
+        int plan=service.planId(room,proposal);
+        String last=null;
+        for(int i=0;i<59;i++) {
+            int sido=1+i%2;
+            last=UUID.randomUUID().toString();
+            db.update("INSERT INTO plan_regions(plan_id,uid,day_no,seq,sido_code) VALUES(?,?,1,?,?)",plan,last,i+1,sido);
+            db.update("""
+                INSERT INTO plan_items(plan_id,uid,region_id,day_no,seq,place_name,place_lat,place_lng,place_sido)
+                SELECT ?,UUID(),region_id,1,?,'산책',37.5,127,? FROM plan_regions WHERE plan_id=? AND uid=?
+                """,plan,i+1,sido,plan,last);
+        }
+        final String anchor=last;
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            List<Future<Boolean>> result=new ArrayList<>();
+            for(int sido:List.of(3,4)) result.add(pool.submit(()->{
+                start.await();
+                try {
+                    service.edit(room,sido==3?owner:editor,proposal,add(sido,anchor));
+                    return true;
+                } catch(ApiException e) {
+                    assertTrue(e.getMessage().contains("60"),e.getMessage());
+                    return false;
+                }
+            }));
+            start.countDown();
+            assertNotEquals(result.get(0).get(30,TimeUnit.SECONDS),result.get(1).get(30,TimeUnit.SECONDS));
+        }
+        assertEquals(60,db.queryForObject("SELECT COUNT(*) FROM plan_regions WHERE plan_id=?",Integer.class,plan));
+        assertEquals(1L,service.snapshot(room,editor,proposal).get("version"));
+        service.edit(room,editor,proposal,add(1,null)); // 앞의 같은 지역과 합쳐 여전히 60개
+        assertEquals(60,db.queryForObject("SELECT COUNT(*) FROM plan_regions WHERE plan_id=?",Integer.class,plan));
+    }
+}

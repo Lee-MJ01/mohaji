@@ -60,7 +60,7 @@ const tripText = computed(() => (r.value.tripStart
 
     <section class="card wide soon">
       <h3>계획안과 투표</h3>
-      <p class="muted">계획안은 곧 열려요.</p>
+      <button class="btn btn-sm" type="button" @click="emit('goto', 'plans')">계획안과 투표 보기</button>
     </section>
   </div>
 </template>

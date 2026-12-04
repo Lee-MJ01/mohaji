@@ -17,6 +17,9 @@ public interface PlanMapper {
 
     int countPublic();
 
+    @org.apache.ibatis.annotations.Select("SELECT EXISTS(SELECT 1 FROM room_proposals WHERE plan_id=#{planId})")
+    boolean isRoomProposal(int planId);
+
     Plan selectById(int planId);
 
     int insert(Plan plan);

@@ -74,6 +74,12 @@ public class PlanServiceImpl implements PlanService {
 
     @Override
     public PlanDetail get(int planId, Member login) {
+        requirePersonalPlan(planId);
+        return getRoomPlan(planId, login);
+    }
+
+    @Override
+    public PlanDetail getRoomPlan(int planId, Member login) {
         Plan plan = findPlan(planId);
         boolean owner = login != null && plan.getUserId().equals(login.getUserId());
         boolean visible = Boolean.TRUE.equals(plan.getIsPublic()) || owner;
@@ -99,6 +105,13 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public void update(Member login, int planId, PlanRequest req) {
+        requirePersonalPlan(planId);
+        updateRoomPlan(login, planId, req);
+    }
+
+    @Override
+    @Transactional
+    public void updateRoomPlan(Member login, int planId, PlanRequest req) {
         Plan current = findOwned(planId, login);
         validate(req);
         Plan plan = toPlan(req);
@@ -110,6 +123,7 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public void remove(Member login, int planId) {
+        requirePersonalPlan(planId);
         findOwned(planId, login);
         planMapper.delete(planId); // 항목은 ON DELETE CASCADE
     }
@@ -117,6 +131,7 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public void addItem(Member login, int planId, int attractionNo) {
+        requirePersonalPlan(planId);
         Plan plan = findOwned(planId, login);
         List<Attraction> found = planItemMapper.selectAreas(Set.of(attractionNo));
         if (found.size() != 1) {
@@ -250,6 +265,10 @@ public class PlanServiceImpl implements PlanService {
     }
 
     // ------------------------------------------------------------------
+
+    private void requirePersonalPlan(int id) {
+        if (planMapper.isRoomProposal(id)) throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
+    }
 
     private Plan findPlan(int planId) {
         Plan plan = planMapper.selectById(planId);
