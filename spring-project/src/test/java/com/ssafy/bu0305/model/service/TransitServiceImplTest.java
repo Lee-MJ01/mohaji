@@ -41,6 +41,8 @@ class TransitServiceImplTest {
     }
 
     private TransitServiceImpl service(String key, String kakaoKey) {
+        TransitServiceImpl.paceMs = 0; // 테스트에서는 호출 간격·재시도 대기 없이
+        TransitServiceImpl.RETRY_MS = 0;
         return new TransitServiceImpl(tago, new EnjoyTripProperties(new EnjoyTripProperties.Api("", key, false),
                 new EnjoyTripProperties.Upload("./uploads")), kakao, new RouteProperties(kakaoKey));
     }
@@ -161,6 +163,62 @@ class TransitServiceImplTest {
 
         assertEquals(List.of("서울경부", "센트럴시티(서울)"), r.stations().stream().map(Station::name).toList());
         verify(tago, times(1)).expressTerminals(anyString());
+    }
+
+    @Test
+    void 같은_이름_터미널은_하나로_보여주고_시간표는_모든_ID를_물어_합친다() {
+        // 2026-12-04 실측 : 진주는 NAEK720·NAEK722 두 ID, 서울경부→진주 노선은 722 에만 있다
+        when(tago.expressTerminals(anyString())).thenReturn(List.of(st("NAEK010", "서울경부", null), st("NAEK720", "진주", null), st("NAEK722", "진주", null)));
+        LocalDate today = LocalDate.now(TransitServiceImpl.SEOUL);
+        TransitOption o = new TransitOption("EXPRESS", "우등", null, "서울경부", "진주", today.atTime(9, 0), null, 220, 30000);
+        when(tago.timetable(eq("EXPRESS"), eq("NAEK010"), eq("NAEK722"), eq(today), any(), any(), any())).thenReturn(List.of(o));
+        TransitServiceImpl s = service("k");
+
+        assertEquals(List.of("NAEK720"), s.stations("EXPRESS", null, "진주", "경상남도", null).stations().stream().map(Station::id).toList());
+        TimetableResponse t = s.timetable("EXPRESS", "NAEK010", "NAEK720", today.plusDays(5), null, null);
+        assertEquals(1, t.options().size());
+        assertEquals(today.plusDays(5).atTime(9, 0), t.options().get(0).depTime());
+    }
+
+    @Test
+    void 노선_찾기는_편이_있는_터미널_쌍을_편_많은_순으로_없으면_안내() {
+        when(tago.expressTerminals(anyString())).thenReturn(List.of(st("A1", "서울경부", null), st("A2", "센트럴시티(서울)", null),
+                st("B1", "전주", null), st("C1", "대구용계", null)));
+        LocalDate today = LocalDate.now(TransitServiceImpl.SEOUL);
+        TransitOption o = new TransitOption("EXPRESS", "우등", null, "센트럴시티(서울)", "전주", today.atTime(7, 0), null, 160, 20000);
+        when(tago.timetable(eq("EXPRESS"), eq("A2"), eq("B1"), eq(today), any(), any(), any())).thenReturn(List.of(o, o));
+        TransitServiceImpl s = service("k");
+
+        var r = s.routes("EXPRESS", 1, "서울", "서울특별시", null, "전주시", "전북특별자치도");
+        assertEquals(1, r.pairs().size());
+        assertEquals("센트럴시티(서울)", r.pairs().get(0).fromName());
+        assertEquals("A2", r.pairs().get(0).fromId());
+
+        var none = s.routes("EXPRESS", 1, "서울", "서울특별시", null, "대구", "대구광역시");
+        assertTrue(none.pairs().isEmpty());
+        assertTrue(none.notice().contains("직행 고속버스"));
+        var noTerminal = s.routes("EXPRESS", 1, "서울", "서울특별시", null, "통영시", "경상남도");
+        assertTrue(noTerminal.notice().contains("통영"));
+    }
+
+    @Test
+    void TAGO_호출이_한_번_실패하면_다시_묻는다() {
+        LocalDate today = LocalDate.now(TransitServiceImpl.SEOUL);
+        TransitOption o = new TransitOption("EXPRESS", "우등", null, "A", "B", today.atTime(8, 0), null, 100, 10000);
+        when(tago.expressTerminals(anyString())).thenReturn(List.of(st("A1", "A", null), st("B1", "B", null)));
+        when(tago.timetable(eq("EXPRESS"), eq("A1"), eq("B1"), eq(today), any(), any(), any()))
+                .thenThrow(new com.ssafy.bu0305.exception.ExternalApiException("429")).thenReturn(List.of(o));
+
+        assertEquals(1, service("k").timetable("EXPRESS", "A1", "B1", today, null, null).options().size());
+    }
+
+    @Test
+    void 방위가_붙은_큰_터미널도_앞_순위() {
+        assertEquals(1, TransitServiceImpl.rank("동대구", "대구"));
+        assertEquals(1, TransitServiceImpl.rank("동서울", "서울"));
+        assertEquals(1, TransitServiceImpl.rank("대구용계", "대구"));
+        assertEquals(2, TransitServiceImpl.rank("센트럴시티(서울)", "서울"));
+        assertEquals(2, TransitServiceImpl.rank("동대구혁신", "대구"));
     }
 
     @Test

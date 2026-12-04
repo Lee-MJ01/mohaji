@@ -132,6 +132,25 @@ class KakaoRouteClientTest {
     }
 
     @Test
+    void 자동차_후보는_큰_도로를_지나는_순서대로_이어지는_같은_길은_합친다() {
+        var o = KakaoRouteClient.parseCarOption(read("""
+                { "routes": [ { "result_code": 0, "summary": { "fare": { "taxi": 0, "toll": 20900 }, "distance": 400000, "duration": 18000 },
+                  "sections": [
+                    { "roads": [ { "name": "세종대로", "distance": 1200, "duration": 300, "vertexes": [] },
+                                 { "name": "경부고속도로", "distance": 150000, "duration": 5400, "vertexes": [] } ] },
+                    { "roads": [ { "name": "경부고속도로", "distance": 90000, "duration": 3300, "vertexes": [] },
+                                 { "name": "", "distance": 30000, "duration": 900, "vertexes": [] },
+                                 { "name": "중앙고속도로", "distance": 120000, "duration": 4800, "vertexes": [] },
+                                 { "name": "해운대로", "distance": 8800, "duration": 1300, "vertexes": [] } ] } ] } ] }
+                """), "추천");
+        // 세종대로(1.2km)·이름 없는 길은 빼고, 해운대로(8.8km)는 전체의 5%(20km) 미만이라 뺀다. 경부고속도로 두 조각은 하나로
+        assertEquals(List.of("경부고속도로", "중앙고속도로"), o.steps().stream().map(s -> s.name()).toList());
+        assertEquals(240000, o.steps().get(0).meters());
+        assertEquals(145, o.steps().get(0).minutes());
+        assertEquals("ROAD", o.steps().get(0).type());
+    }
+
+    @Test
     void 도보() {
         RouteLeg r = KakaoRouteClient.parseWalk(read("""
                 { "status": "OK", "route": { "properties": { "totalDistance": 4025, "totalTime": 3914 },

@@ -40,7 +40,15 @@ public class TransitRestController {
         return transitService.locate(mode, name, lat, lng);
     }
 
-    /** 그날 운행편 (출발 시각순). 시외버스는 당일만 */
+    /** 고속·시외버스 : 두 지역 사이 편이 있는 터미널 쌍 (교통편 고르기에서 자동 선택) */
+    @GetMapping("/routes")
+    public com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse routes(@LoginMember Member login, @RequestParam String mode,
+            @RequestParam(required = false) Integer fromSidoCode, @RequestParam String fromRegion, @RequestParam(required = false) String fromSido,
+            @RequestParam(required = false) Integer toSidoCode, @RequestParam String toRegion, @RequestParam(required = false) String toSido) {
+        return transitService.routes(mode, fromSidoCode, fromRegion, fromSido, toSidoCode, toRegion, toSido);
+    }
+
+    /** 그날 운행편 (출발 시각순). 고속·시외버스는 오늘 시간표 기준 */
     @GetMapping("/timetable")
     public TimetableResponse timetable(@LoginMember Member login, @RequestParam String mode, @RequestParam String from,
             @RequestParam String to, @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,

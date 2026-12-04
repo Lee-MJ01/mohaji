@@ -18,4 +18,11 @@ public interface TransitService {
     Located locate(String mode, String name, Double nearLat, Double nearLng);
 
     TimetableResponse timetable(String mode, String from, String to, LocalDate date, String fromName, String toName);
+
+    /**
+     * 고속·시외버스 : 두 블록 지역의 추천 터미널 가운데 오늘 실제로 편이 있는 쌍 (편 많은 순).
+     * 같은 이름 터미널이 ID 여러 개로 나뉘어 있어(동대구 7개 등) 이름 단위로 모든 ID 를 본다
+     */
+    com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse routes(String mode, Integer fromSidoCode, String fromRegion, String fromSido,
+            Integer toSidoCode, String toRegion, String toSido);
 }

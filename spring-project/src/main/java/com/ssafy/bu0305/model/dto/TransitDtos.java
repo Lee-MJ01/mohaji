@@ -29,6 +29,14 @@ public final class TransitDtos {
     public record Located(boolean found, String placeName, Double lat, Double lng) {
     }
 
+    /** 두 지역 사이 실제로 편이 있는 터미널 쌍 (오늘 시간표 기준 편 수) */
+    public record RoutePair(String fromId, String fromName, String toId, String toName, int count) {
+    }
+
+    /** pairs : 편이 많은 순. 없으면 빈 목록 + notice (직행 없음 / 이 지역 정보 없음) */
+    public record RoutesResponse(List<RoutePair> pairs, String notice, boolean live) {
+    }
+
     /** notice : 시외버스 당일만·지난 날짜·키 없음 등 안내 */
     /**
      * referenceDate : 참고 시간표면 실제로 조회한 날짜(보통 오늘), 그날 배차를 요청한 날짜로 옮겨 담았다는 뜻.

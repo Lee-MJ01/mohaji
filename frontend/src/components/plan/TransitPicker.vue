@@ -5,7 +5,7 @@ import { routesApi } from '@/api/routes';
 import { useAuthStore } from '@/stores/auth';
 import { blockKey } from '@/utils/plan';
 import { TRANSIT_MODES, blockSido, hhmm, locateTransit, transitModeOf } from '@/utils/transit';
-import { fmtMinutes } from '@/utils/route';
+import { fmtMinutes, routeSummary } from '@/utils/route';
 import { won } from '@/utils/format';
 
 // 연결 카드의 교통편 고르기 : 수단 탭 → (도시 간) 출발·도착 역 → 그날 시간표에서 한 편 / (근교) 자동차·대중교통 이동 시간
@@ -37,7 +37,10 @@ const live = ref(!guest); // false = 공공데이터 키 없음·비로그인 �
 const timetable = ref(null); // { options, notice }
 const ttLoading = ref(false);
 const error = ref('');
-const local = ref(null); // 근교 이동 결과 RouteLeg
+/** 자동차·대중교통 : 카카오 경로 후보들 (RouteOption[]) · 고른 후보 · 고른 것 */
+const localOptions = ref(null);
+const localIdx = ref(0);
+const local = computed(() => localOptions.value?.[localIdx.value] || null);
 
 const blockOf = (side) => (side === 'from' ? props.fromBlock : props.toBlock);
 
@@ -89,19 +92,62 @@ async function loadTimetable() {
 async function loadLocal() {
   const a = props.fromBlock.items[props.fromBlock.items.length - 1];
   const b = props.toBlock.items[0];
-  local.value = null;
+  localOptions.value = null;
+  localIdx.value = 0;
   if (!a?.latitude || !b?.latitude) { error.value = '위치 정보가 있는 장소가 있어야 이동 시간을 계산할 수 있어요.'; return; }
   try {
-    const res = await routesApi.legs([{ from: a, to: b, mode: mode.value }]);
-    local.value = res.legs[0];
+    const res = await routesApi.options(a, b, mode.value);
+    localOptions.value = res.options || [];
   } catch (err) {
     error.value = err.message;
   }
 }
 
-function reset() {
+/**
+ * 고속·시외버스 노선 찾기 : 두 지역 추천 터미널 가운데 오늘 실제로 편이 있는 쌍 (편 많은 순).
+ * 지금 고른 쌍에 편이 없으면 가장 많은 쌍으로 바꿔 준다 — 서울 → 전주는 서울경부가 아니라 센트럴시티처럼
+ */
+const routes = ref(null); // { pairs: [{ fromId, fromName, toId, toName, count }], notice } | null
+const routesLoading = ref(false);
+let routesSeq = 0;
+async function loadRoutes() {
+  routes.value = null;
+  if (!bus.value || guest || !live.value) return;
+  const my = ++routesSeq;
+  routesLoading.value = true;
+  try {
+    const f = props.fromBlock;
+    const t = props.toBlock;
+    const r = await transitApi.routes({
+      mode: mode.value, fromSidoCode: f.sidoCode, fromRegion: f.name, fromSido: blockSido(f),
+      toSidoCode: t.sidoCode, toRegion: t.name, toSido: blockSido(t),
+    });
+    if (my !== routesSeq) return; // 그 사이 수단을 바꿨다
+    routes.value = r;
+    const hasCurrent = r.pairs.some((p) => p.fromId === ends.from.id && p.toId === ends.to.id);
+    if (!hasCurrent && r.pairs.length && !props.current?.fromId) usePair(r.pairs[0]);
+  } catch {
+    if (my === routesSeq) routes.value = null; // 노선 찾기가 안 돼도 터미널을 직접 고를 수 있다
+  } finally {
+    if (my === routesSeq) routesLoading.value = false;
+  }
+}
+/** 노선 쌍을 출발·도착 터미널로 (목록에 없으면 넣는다) */
+function usePair(p) {
+  [['from', p.fromId, p.fromName], ['to', p.toId, p.toName]].forEach(([side, id, name]) => {
+    const e = ends[side];
+    if (!e.list.some((x) => x.id === id)) e.list = [{ id, name, city: null, recommended: true }, ...e.list];
+    e.id = id;
+    e.name = name;
+  });
   timetable.value = null;
-  local.value = null;
+}
+const isPair = (p) => p.fromId === ends.from.id && p.toId === ends.to.id;
+
+function reset() {
+  routes.value = null;
+  timetable.value = null;
+  localOptions.value = null;
   error.value = '';
   ['from', 'to'].forEach((side) => Object.assign(ends[side], { list: [], q: '', id: '', name: '' }));
 }
@@ -109,7 +155,7 @@ watch(prevNight, () => { timetable.value = null; });
 watch(mode, () => {
   reset();
   if (guest) return;
-  if (m.value.tago) { loadStations('from'); loadStations('to'); } else loadLocal();
+  if (m.value.tago) { loadStations('from'); loadStations('to'); loadRoutes(); } else loadLocal();
 });
 
 const base = () => ({ mode: mode.value, fromKey: blockKey(props.fromBlock), toKey: blockKey(props.toBlock) });
@@ -141,10 +187,29 @@ function saveWithout() {
     toName: ends.to.name.trim() || null, carrier: null, vehicleNo: null, depTime: null, arrTime: null, minutes: null, fare: null,
   });
 }
+/** 대중교통 경로를 못 찾아 직선거리로 어림잡은 값 (먼 도시 사이 — 카카오 대중교통 길찾기는 도시 안·근교 위주) */
+const noTransit = computed(() => mode.value === 'TRANSIT' && local.value?.estimated);
+/**
+ * "어떻게 가는지" 한 줄씩 : 자동차는 지나는 큰 도로, 대중교통은 타는 것(정류장·역 → 정류장·역, 몇 분)
+ * 연결 카드에는 요약(경부고속도로 → 중앙고속도로 / 🚌 9300 → 🚌 8543)을 등급 칸(carrier)에 남긴다
+ */
+const STEP_EM = { ROAD: '🛣', BUS: '🚌', SUBWAY: '🚇', WALKING: '🚶', TRAIN: '🚆', EXPRESSBUS: '🚌', INTERCITYBUS: '🚌', AIRPLANE: '✈' };
+function stepText(st) {
+  const em = STEP_EM[st.type] || '•';
+  const km = st.meters ? ` · ${(st.meters / 1000).toFixed(st.meters >= 10000 ? 0 : 1)}km` : '';
+  if (st.type === 'ROAD') return `${em} ${st.name} · ${fmtMinutes(st.minutes)}${km}`;
+  if (st.type === 'WALKING') return `${em} 걷기 ${fmtMinutes(st.minutes)}${st.to ? ` → ${st.to}` : ''}`;
+  const where = st.from && st.to ? ` · ${st.from} → ${st.to}` : '';
+  const stops = st.stops ? ` (${st.stops}정거장)` : '';
+  return `${em} ${st.name || ''}${where} · ${fmtMinutes(st.minutes)}${stops}`;
+}
+const howSteps = (o) => (o?.steps || []).filter((st) => st.type !== 'WALKING' || st.minutes >= 3);
+const localSummary = (o) => (routeSummary(o) || '').slice(0, 50) || null;
 function saveLocal() {
   emit('save', {
-    ...base(), fromName: props.fromBlock.name, toName: props.toBlock.name, carrier: null, vehicleNo: null,
-    depTime: null, arrTime: null, minutes: local.value?.minutes ?? null, fare: local.value?.fare ?? null,
+    ...base(), fromName: props.fromBlock.name, toName: props.toBlock.name,
+    carrier: noTransit.value ? null : localSummary(local.value), vehicleNo: null,
+    depTime: null, arrTime: null, minutes: noTransit.value ? null : local.value?.minutes ?? null, fare: local.value?.fare ?? null,
     fromLat: null, fromLng: null, toLat: null, toLng: null,
   });
 }
@@ -159,7 +224,7 @@ onMounted(() => {
     Object.assign(ends.from, { id: c.fromId || '', name: c.fromName || '' });
     Object.assign(ends.to, { id: c.toId || '', name: c.toName || '' });
   }
-  if (m.value.tago) { loadStations('from'); loadStations('to'); } else loadLocal();
+  if (m.value.tago) { loadStations('from'); loadStations('to'); loadRoutes(); } else loadLocal();
 });
 </script>
 
@@ -192,6 +257,19 @@ onMounted(() => {
             <input v-else v-model="ends[side].name" class="input" maxlength="50" :placeholder="`${m.place} 이름 (직접 입력)`">
           </div>
         </div>
+        <div v-if="bus && live && !guest" class="route-pairs">
+          <p v-if="routesLoading" class="muted">🔎 두 지역 사이 {{ m.name }} 노선 찾는 중…</p>
+          <template v-else-if="routes">
+            <template v-if="routes.pairs.length">
+              <small class="muted">편이 있는 터미널 (오늘 기준) — 눌러서 바꾸기</small>
+              <div class="route-chips">
+                <button v-for="p in routes.pairs" :key="`${p.fromId}>${p.toId}`" type="button" class="route-chip" :class="{ on: isPair(p) }"
+                        :aria-pressed="isPair(p)" @click="usePair(p)">{{ p.fromName }} → {{ p.toName }} <b>{{ p.count }}편</b></button>
+              </div>
+            </template>
+            <p v-else class="route-none" role="note">⚠ {{ routes.notice }}</p>
+          </template>
+        </div>
         <p v-if="live && mode === 'INTERCITY'" class="muted" style="font-size:13px">
           TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요.
         </p>
@@ -222,12 +300,27 @@ onMounted(() => {
         <p style="font-size:14px">
           {{ fromBlock.items[fromBlock.items.length - 1]?.title || fromBlock.name }} → {{ toBlock.items[0]?.title || toBlock.name }}
         </p>
-        <p v-if="local" style="font-size:15px">
-          <b>{{ local.estimated ? '약 ' : '' }}{{ fmtMinutes(local.minutes) }}</b> · {{ (local.meters / 1000).toFixed(1) }}km{{ local.fare ? ` · ${won(local.fare)}` : '' }}
-          <small v-if="local.estimated" class="muted">(직선거리 추정)</small>
-        </p>
+        <template v-if="local">
+          <p v-if="noTransit" class="route-none" role="note">
+            ⚠ 이 두 곳 사이는 대중교통 길찾기 결과가 없어요 (카카오 대중교통 길찾기는 도시 안·근교 위주예요). 멀리 갈 때는 열차·고속버스 탭에서 골라 보세요.
+          </p>
+          <template v-else>
+            <div v-if="localOptions.length > 1" class="route-chips" role="radiogroup" aria-label="경로 후보">
+              <button v-for="(o, i) in localOptions.slice(0, 4)" :key="i" type="button" class="route-chip" :class="{ on: i === localIdx }"
+                      role="radio" :aria-checked="i === localIdx" @click="localIdx = i">{{ o.label }} <b>{{ fmtMinutes(o.minutes) }}</b></button>
+            </div>
+            <p style="font-size:15px">
+              <b>{{ local.estimated ? '약 ' : '' }}{{ fmtMinutes(local.minutes) }}</b> · {{ (local.meters / 1000).toFixed(1) }}km{{ local.fare ? ` · ${mode === 'CAR' ? '통행료 ' : ''}${won(local.fare)}` : '' }}
+              <small v-if="local.estimated" class="muted">(직선거리 추정)</small>
+            </p>
+            <div v-if="howSteps(local).length" class="route-how">
+              <small class="muted">어떻게 가나요</small>
+              <ol><li v-for="(st, i) in howSteps(local)" :key="i">{{ stepText(st) }}</li></ol>
+            </div>
+          </template>
+        </template>
         <p v-else-if="guest" class="muted">로그인하면 이동 시간을 볼 수 있어요</p>
-        <p v-else-if="!error" class="muted">계산 중…</p>
+        <p v-else-if="!error" class="muted">경로 찾는 중…</p>
         <div class="form-actions" style="justify-content:flex-start">
           <button class="btn btn-sm btn-yellow" type="button" @click="saveLocal">{{ m.em }} {{ m.name }}로 저장</button>
         </div>

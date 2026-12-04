@@ -76,10 +76,10 @@ public class TransitServiceImpl implements TransitService {
         String query = q == null ? "" : q.trim();
         if (!query.isEmpty()) {
             List<Station> all = "TRAIN".equals(mode) ? allTrainStations(key) : list(mode, null, key);
-            return new StationsResponse(all.stream().filter(s -> s.name() != null && s.name().contains(query))
-                    .map(s -> s.withRecommended(recommended(mode, s, region, sido))).limit(LIMIT).toList(), true);
+            return new StationsResponse(names(mode, all.stream().filter(s -> s.name() != null && s.name().contains(query))
+                    .map(s -> s.withRecommended(recommended(mode, s, region, sido))).toList()).stream().limit(LIMIT).toList(), true);
         }
-        List<Station> base = list(mode, sidoCode, key);
+        List<Station> base = names(mode, list(mode, sidoCode, key));
         String regionStem = stem(region);
         // 추천 안에서는 이름이 지역과 똑같은 곳(부산 → "부산"역) → 지역 이름으로 시작하는 곳 → 나머지 (같으면 원래 순서)
         List<Station> rec = base.stream().filter(s -> recommended(mode, s, region, sido)).map(s -> s.withRecommended(true))
@@ -191,7 +191,7 @@ public class TransitServiceImpl implements TransitService {
         // 고속·시외버스 : 날짜와 상관없이 오늘 시간표를 보여 준다 (그 날짜로 옮겨서).
         // 고속버스는 TAGO 가 며칠 뒤까지만, 시외버스는 당일만 주는 데다 대부분 매일 같은 시각에 다닌다
         boolean intercity = "INTERCITY".equals(mode);
-        List<TransitOption> ref = fetch(mode, from, to, today, fromName, toName, key);
+        List<TransitOption> ref = busToday(mode, idsOf(mode, from, key), idsOf(mode, to, key), fromName, toName, key);
         if (ref.isEmpty()) {
             return new TimetableResponse(List.of(), intercity ? INTERCITY_NONE : EXPRESS_NONE, true);
         }
@@ -202,8 +202,213 @@ public class TransitServiceImpl implements TransitService {
 
     private List<TransitOption> fetch(String mode, String from, String to, LocalDate date, String fromName, String toName, String key) {
         // 빈 결과는 캐시하지 않는다 : TAGO 가 잠깐 빈 목록을 주면 10분 동안 "시간표 없음" 으로 굳는 일이 있었다 (2026-12-03)
-        return timetableCache.get(mode + ":" + from + ">" + to + "@" + date,
-                () -> sorted(tago.timetable(mode, from, to, date, fromName, toName, key)), list -> !list.isEmpty());
+        return timetableCache.get(mode + ":" + from + ">" + to + "@" + date, () -> {
+            try {
+                TAGO_SLOTS.acquire(); // TAGO 동시 호출 제한
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExternalApiException("교통편 정보를 잠시 불러올 수 없어요.", e);
+            }
+            try {
+                pace();
+                try {
+                    return sorted(tago.timetable(mode, from, to, date, fromName, toName, key));
+                } catch (ExternalApiException e) {
+                    // 초당 요청 한도(429) 등 잠깐의 실패 : 1초 쉬고 한 번 더
+                    sleep(RETRY_MS);
+                    pace();
+                    return sorted(tago.timetable(mode, from, to, date, fromName, toName, key));
+                }
+            } finally {
+                TAGO_SLOTS.release();
+            }
+        }, list -> !list.isEmpty());
+    }
+
+    // ------------------------------------------------------------------ 고속·시외버스 : 같은 이름 터미널 · 노선 찾기
+
+    /** 같은 이름 터미널 ID 를 모두 볼 때 한 번에 묻는 조합 상한 (TAGO 하루 호출량 보호) */
+    static final int MAX_COMBOS = 12;
+    /** 노선 찾기 : 지역마다 볼 터미널 이름 수 */
+    static final int ROUTE_NAMES = 6;
+    /** TAGO 동시 호출 수 */
+    private static final java.util.concurrent.Semaphore TAGO_SLOTS = new java.util.concurrent.Semaphore(3);
+    /**
+     * TAGO 호출 사이 최소 간격 (초당 약 6~7회). 개발 키는 초당 요청 수를 넘으면 429 LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR
+     * 를 준다 (2026-12-04 노선 찾기 중 실측)
+     */
+    static long paceMs = 150;
+    static long RETRY_MS = 1000;
+    private static final Object PACE_LOCK = new Object();
+    private static long nextCallAt = 0;
+
+    /** 호출 간격 맞추기 : 앞 호출에서 paceMs 가 지나지 않았으면 기다린다 */
+    static void pace() {
+        long wait;
+        synchronized (PACE_LOCK) {
+            long now = System.currentTimeMillis();
+            long at = Math.max(now, nextCallAt);
+            nextCallAt = at + paceMs;
+            wait = at - now;
+        }
+        sleep(wait);
+    }
+
+    private static void sleep(long ms) {
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExternalApiException("교통편 정보를 잠시 불러올 수 없어요.", e);
+        }
+    }
+    /** 터미널 이름 쌍 → 오늘 편 수 (0 포함, 노선은 잘 바뀌지 않아 반나절) */
+    private final TtlCache<String, Integer> pairCountCache = new TtlCache<>(Duration.ofHours(12), 3000);
+
+    /**
+     * 같은 이름의 터미널 ID 전부 (요청한 ID 가 맨 앞). TAGO 는 동대구 7개·진주 2개처럼 한 터미널을 ID 여러 개로 나누고,
+     * 노선은 그중 일부에만 걸려 있다 — 첫 ID 로만 물으면 편이 없다고 나온다 (2026-12-04 서울경부→진주 · 동대구 0편)
+     */
+    List<String> idsOf(String mode, String id, String key) {
+        List<Station> all = list(mode, null, key);
+        String same = all.stream().filter(s -> id.equals(s.id())).map(TransitServiceImpl::sameKey).findFirst().orElse(null);
+        List<String> ids = new ArrayList<>();
+        ids.add(id);
+        if (same != null) {
+            all.stream().filter(s -> same.equals(sameKey(s)) && !id.equals(s.id())).forEach(s -> ids.add(s.id()));
+        }
+        return ids;
+    }
+
+    /** 출발·도착 ID 조합을 모두 물어 오늘 편을 합친다 (같은 출발 시각·등급·터미널은 한 번만) */
+    private List<TransitOption> busToday(String mode, List<String> froms, List<String> tos, String fromName, String toName, String key) {
+        LocalDate today = LocalDate.now(SEOUL);
+        List<String[]> combos = new ArrayList<>();
+        for (String f : froms) {
+            for (String t : tos) {
+                if (!f.equals(t) && combos.size() < MAX_COMBOS) {
+                    combos.add(new String[] { f, t });
+                }
+            }
+        }
+        if (combos.size() == 1) {
+            return fetch(mode, combos.get(0)[0], combos.get(0)[1], today, fromName, toName, key);
+        }
+        List<List<TransitOption>> results = parallel(combos, c -> fetch(mode, c[0], c[1], today, fromName, toName, key));
+        if (results.stream().allMatch(java.util.Objects::isNull)) { // 전부 실패 : "편 없음" 으로 굳히지 않고 오류로
+            throw new ExternalApiException("교통편 정보를 잠시 불러올 수 없어요.");
+        }
+        Map<String, TransitOption> merged = new java.util.LinkedHashMap<>();
+        results.stream().filter(java.util.Objects::nonNull).forEach(list -> list.forEach(o -> merged.putIfAbsent(o.depTime() + "|" + o.carrier() + "|" + o.depName() + "|" + o.arrName(), o)));
+        return sorted(new ArrayList<>(merged.values()));
+    }
+
+    /**
+     * 가상 스레드로 나란히. 동시 호출 제한(TAGO_SLOTS)은 여기서 걸지 않고 실제 TAGO 호출(fetch)에서만 건다 —
+     * 여기서 잡으면 바깥 작업(노선 쌍)이 칸을 다 차지한 채 안쪽 호출을 기다려 멈춘다 (2026-12-04 교착)
+     */
+    private static <T, R> List<R> parallel(List<T> inputs, java.util.function.Function<T, R> fn) {
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            List<java.util.concurrent.Future<R>> fs = inputs.stream().map(in -> pool.submit(() -> fn.apply(in))).toList();
+            List<R> out = new ArrayList<>();
+            for (var f : fs) {
+                try {
+                    out.add(f.get());
+                } catch (java.util.concurrent.ExecutionException e) {
+                    out.add(null);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    out.add(null);
+                }
+            }
+            return out;
+        }
+    }
+
+    static final String ROUTES_NONE = "두 지역 사이 직행 %s를 찾지 못했어요. 터미널을 직접 찾아 보거나 열차 등 다른 수단을 골라 주세요.";
+    static final String ROUTES_NO_TERMINAL = "%s 쪽 %s 터미널 정보가 없어요. %s";
+    static final String INTERCITY_COVERAGE = "TAGO 시외버스는 전라·경남 지역 위주예요.";
+
+    @Override
+    public com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse routes(String mode, Integer fromSidoCode, String fromRegion, String fromSido,
+            Integer toSidoCode, String toRegion, String toSido) {
+        checkMode(mode);
+        if (!BUS_MODES.contains(mode)) {
+            throw ApiException.badRequest("노선 찾기는 고속·시외버스만 돼요.");
+        }
+        String key = key();
+        if (key == null) {
+            return new com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse(List.of(), NO_KEY, false);
+        }
+        String what = "INTERCITY".equals(mode) ? "시외버스" : "고속버스";
+        List<Station> froms = routeCandidates(mode, fromRegion, fromSido, key);
+        List<Station> tos = routeCandidates(mode, toRegion, toSido, key);
+        if (froms.isEmpty() || tos.isEmpty()) {
+            String side = froms.isEmpty() ? stem(fromRegion) : stem(toRegion);
+            return new com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse(List.of(),
+                    String.format(ROUTES_NO_TERMINAL, side, what, "INTERCITY".equals(mode) ? INTERCITY_COVERAGE : "터미널을 직접 찾아 보세요.").trim(), true);
+        }
+        List<Station[]> pairs = new ArrayList<>();
+        froms.forEach(f -> tos.forEach(t -> {
+            if (!sameKey(f).equals(sameKey(t))) {
+                pairs.add(new Station[] { f, t });
+            }
+        }));
+        List<Integer> counts = parallel(pairs, p -> pairCount(mode, p[0], p[1], key));
+        List<com.ssafy.bu0305.model.dto.TransitDtos.RoutePair> found = new ArrayList<>();
+        for (int i = 0; i < pairs.size(); i++) {
+            Integer c = counts.get(i);
+            if (c != null && c > 0) {
+                found.add(new com.ssafy.bu0305.model.dto.TransitDtos.RoutePair(pairs.get(i)[0].id(), pairs.get(i)[0].name(),
+                        pairs.get(i)[1].id(), pairs.get(i)[1].name(), c));
+            }
+        }
+        found.sort(Comparator.comparingInt(com.ssafy.bu0305.model.dto.TransitDtos.RoutePair::count).reversed());
+        return new com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse(found.stream().limit(6).toList(),
+                found.isEmpty() ? String.format(ROUTES_NONE, what) : null, true);
+    }
+
+    /** 지역의 추천 터미널을 이름 단위로 (같은 이름은 하나만, 이름이 지역과 가까운 순) */
+    private List<Station> routeCandidates(String mode, String region, String sido, String key) {
+        String r = stem(region);
+        return dedupeByName(list(mode, null, key).stream().filter(s -> recommended(mode, s, region, sido))
+                .sorted(Comparator.comparingInt(s -> rank(s.name(), r))).toList()).stream().limit(ROUTE_NAMES).toList();
+    }
+
+    /** 터미널 이름 쌍의 오늘 편 수 (같은 이름의 모든 ID 조합, 반나절 캐시 — 0 도 캐시해 같은 쌍을 다시 묻지 않는다) */
+    private Integer pairCount(String mode, Station from, Station to, String key) {
+        LocalDate today = LocalDate.now(SEOUL);
+        String k = mode + ":" + sameKey(from) + ">" + sameKey(to) + "@" + today;
+        return pairCountCache.get(k, () -> {
+            // 대표 ID 끼리 먼저 (대부분 여기서 나온다), 없을 때만 같은 이름의 다른 ID 까지 — TAGO 호출 수를 줄인다
+            int first = fetch(mode, from.id(), to.id(), today, from.name(), to.name(), key).size();
+            if (first > 0) {
+                return first;
+            }
+            List<String> fi = idsOf(mode, from.id(), key);
+            List<String> ti = idsOf(mode, to.id(), key);
+            return fi.size() == 1 && ti.size() == 1 ? 0 : busToday(mode, fi, ti, from.name(), to.name(), key).size();
+        });
+    }
+
+    /** 버스 터미널은 이름 하나로 보여 준다 (시간표는 같은 이름의 모든 ID 를 묻는다) */
+    private static List<Station> names(String mode, List<Station> list) {
+        return BUS_MODES.contains(mode) ? dedupeByName(list) : list;
+    }
+
+    /** 같은 터미널인지 : 이름 + 시도 (시외버스는 경기 광주·광주광역시 광주처럼 이름이 같은 다른 곳이 있다) */
+    static String sameKey(Station s) {
+        return s.name() + "|" + sidoNorm(s.city());
+    }
+
+    /** 같은 터미널(이름+시도)은 처음 것만 (TAGO 터미널 목록의 중복 정리) */
+    static List<Station> dedupeByName(List<Station> list) {
+        Map<String, Station> m = new java.util.LinkedHashMap<>();
+        list.forEach(s -> m.putIfAbsent(sameKey(s), s));
+        return new ArrayList<>(m.values());
     }
 
     /** 참고 시간표 : 기준일(from) 배차의 시각을 요청한 날짜(to)로 옮긴다 (자정을 넘는 도착은 날짜 차이 그대로) */
@@ -260,7 +465,12 @@ public class TransitServiceImpl implements TransitService {
             return 2;
         }
         String n = name.replace("역", "").replace("터미널", "").trim();
-        return n.equals(region) ? 0 : n.startsWith(region) ? 1 : 2;
+        if (n.equals(region)) {
+            return 0;
+        }
+        // "동대구"·"동서울"·"서대구"처럼 방위 + 지역 이름은 그 도시의 큰 터미널인 경우가 많다 → 지역으로 시작하는 곳과 같은 순위
+        boolean compass = n.length() == region.length() + 1 && "동서남북".indexOf(n.charAt(0)) >= 0 && n.endsWith(region);
+        return n.startsWith(region) || compass ? 1 : 2;
     }
 
     /** "경주시" → "경주", "세종특별자치시" → "세종", "서울특별시" → "서울", "경상북도" → "경상북도" (도는 그대로) */

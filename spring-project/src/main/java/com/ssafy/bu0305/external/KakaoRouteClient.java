@@ -193,7 +193,54 @@ public class KakaoRouteClient {
         }
         Map<?, ?> route = first(list(res, "routes"));
         int taxi = toInt(map(map(route.get("summary")).get("fare")).get("taxi"));
-        return new RouteOption("CAR", label, r.minutes(), r.meters(), r.fare(), taxi > 0 ? taxi : null, null, null, List.of(), r.path(), false);
+        return new RouteOption("CAR", label, r.minutes(), r.meters(), r.fare(), taxi > 0 ? taxi : null, null, null, roadSteps(route, r.meters()), r.path(), false);
+    }
+
+    /** 자동차 경로 설명 : 큰 도로만 지나는 순서대로 ("경부고속도로 → 중부내륙고속도로") */
+    static final int ROAD_MIN_METERS = 3000;
+    static final int MAX_ROAD_STEPS = 6;
+
+    /**
+     * sections[].roads[] 의 name·distance·duration 으로 "어떤 길로 가는지" 단계를 만든다 (type = "ROAD").
+     * 같은 이름이 이어지면 하나로 합치고, 이름 없는 길과 짧은 길(3km 또는 전체의 5% 미만)은 뺀다. 6개까지, 긴 길 위주
+     */
+    static List<RouteStep> roadSteps(Map<?, ?> route, int totalMeters) {
+        List<String> names = new ArrayList<>();
+        List<int[]> sums = new ArrayList<>(); // [meters, seconds]
+        for (Object sec : list(route, "sections")) {
+            for (Object road : list(map(sec), "roads")) {
+                Map<?, ?> rd = map(road);
+                Object n = rd.get("name");
+                String name = n == null ? "" : String.valueOf(n).trim();
+                int m = toInt(rd.get("distance"));
+                int s = toInt(rd.get("duration"));
+                if (!names.isEmpty() && names.get(names.size() - 1).equals(name)) {
+                    int[] last = sums.get(sums.size() - 1);
+                    last[0] += m;
+                    last[1] += s;
+                } else {
+                    names.add(name);
+                    sums.add(new int[] { m, s });
+                }
+            }
+        }
+        int min = Math.max(ROAD_MIN_METERS, totalMeters / 20);
+        List<Integer> keep = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            if (!names.get(i).isEmpty() && sums.get(i)[0] >= min) {
+                keep.add(i);
+            }
+        }
+        // 너무 많으면 긴 길 6개만 (지나는 순서는 유지)
+        if (keep.size() > MAX_ROAD_STEPS) {
+            List<Integer> longest = keep.stream().sorted((a, b) -> sums.get(b)[0] - sums.get(a)[0]).limit(MAX_ROAD_STEPS).sorted().toList();
+            keep = new ArrayList<>(longest);
+        }
+        List<RouteStep> out = new ArrayList<>();
+        for (int i : keep) {
+            out.add(new RouteStep("ROAD", names.get(i), null, null, (int) Math.round(sums.get(i)[1] / 60.0), sums.get(i)[0], null));
+        }
+        return out;
     }
 
     static RouteOption parseWalkOption(Map<String, Object> res, String label) {

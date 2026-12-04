@@ -460,6 +460,17 @@ button.region-link:hover { box-shadow: var(--sh-sm); }
 .transit-row { display: grid; grid-template-columns: 1.3fr .9fr 1.4fr 1fr; gap: 8px; align-items: center; text-align: left; border: var(--bd); border-radius: 10px; background: var(--white); padding: 8px 10px; font-size: 13px; cursor: pointer; }
 .transit-row:hover { background: var(--mustard-s); }
 .transit-row.ref { border-style: dashed; }
+/* 고속·시외버스 노선 찾기 : 편이 있는 터미널 쌍 */
+.route-pairs { display: grid; gap: 6px; margin: 4px 0 8px; font-size: 13px; }
+.route-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.route-chip { border: 1.5px solid var(--ink); border-radius: 999px; background: var(--white); padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
+.route-chip b { margin-left: 4px; }
+.route-chip.on { background: var(--mustard); }
+.route-chip:hover { background: var(--mustard-s); }
+/* 자동차·대중교통 "어떻게 가나요" */
+.route-how { display: grid; gap: 4px; margin: 4px 0 10px; padding: 8px 12px; border: 1.5px dashed var(--line); border-radius: 10px; background: var(--paper); }
+.route-how ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; line-height: 1.45; }
+.route-none { padding: 8px 10px; border-radius: 10px; background: #fff1ec; border: 1.5px dashed var(--coral); }
 .transit-ref { font-size: 13px; line-height: 1.5; padding: 8px 10px; border: 1.5px dashed var(--ink); border-radius: 10px; background: #fff7e0; }
 @media (max-width: 560px) {
   .transit-ends { grid-template-columns: 1fr; }
