@@ -88,7 +88,10 @@ async function unfriend(f) {
         <h1 class="title"><span class="hand">같이 떠나요</span>친구</h1>
         <p>친구가 되면 여행방에 링크 없이 바로 초대할 수 있어요.</p>
       </div>
-      <RouterLink class="btn" to="/rooms">여행방으로</RouterLink>
+      <div class="head-acts">
+        <RouterLink class="btn btn-yellow" to="/taste">🎯 내 여행 취향</RouterLink>
+        <RouterLink class="btn" to="/rooms">여행방으로</RouterLink>
+      </div>
     </div>
 
     <form class="panel add" @submit.prevent="send()">
@@ -165,6 +168,7 @@ async function unfriend(f) {
 </template>
 
 <style scoped>
+.head-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .add { display: grid; gap: 8px; margin-bottom: 22px; }
 .add-row { display: flex; gap: 8px; }
 .add-row .input { flex: 1; min-width: 0; }

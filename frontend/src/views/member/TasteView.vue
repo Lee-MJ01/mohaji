@@ -1,0 +1,182 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { tasteApi } from '@/api/taste';
+import { useConfirmStore } from '@/stores/confirm';
+import { useToastStore } from '@/stores/toast';
+import { handleApiError } from '@/utils/apiError';
+import { barPercent, fromAnswerString, leanText, pickedCount, toAnswerString } from '@/utils/taste';
+import EmptyBox from '@/components/common/EmptyBox.vue';
+
+// 여행 취향 밸런스 게임 : 한 문제씩 둘 중 하나 → 6개 축 점수와 유형 이름.
+// 결과는 친구·여행방에서 취향을 맞출 때 쓴다.
+const confirm = useConfirmStore();
+const toast = useToastStore();
+
+const meta = ref(null); // 질문 목록
+const profile = ref(null); // 저장된 결과 (없으면 null)
+const error = ref('');
+const mode = ref('loading'); // loading | intro | play | result
+const step = ref(0);
+const answers = ref([]);
+const saving = ref(false);
+
+const questions = computed(() => meta.value?.questions || []);
+const q = computed(() => questions.value[step.value]);
+const axisOf = (key) => meta.value?.axes.find((a) => a.key === key);
+const picked = computed(() => pickedCount(answers.value));
+const needMore = computed(() => Math.max(0, (meta.value?.minPicked || 0) - picked.value));
+
+onMounted(async () => {
+  try {
+    const [m, p] = await Promise.all([tasteApi.questions(), tasteApi.mine()]);
+    meta.value = m;
+    profile.value = p;
+    mode.value = p ? 'result' : 'intro';
+  } catch (e) {
+    if (e.status === 401) { handleApiError(e); return; }
+    error.value = e.message;
+  }
+});
+
+function start(keep = false) {
+  answers.value = keep && profile.value ? fromAnswerString(profile.value.answers) : [];
+  step.value = 0;
+  mode.value = 'play';
+}
+
+async function choose(v) {
+  answers.value[step.value] = v;
+  if (step.value < questions.value.length - 1) { step.value += 1; return; }
+  if (needMore.value > 0) {
+    toast.show(`${needMore.value}개만 더 골라 주세요. '상관없어요'가 너무 많아요.`, 'err');
+    step.value = answers.value.findIndex((a) => a !== 'A' && a !== 'B');
+    return;
+  }
+  saving.value = true;
+  try {
+    profile.value = await tasteApi.save(toAnswerString(answers.value, questions.value.length));
+    mode.value = 'result';
+  } catch (e) {
+    handleApiError(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+function back() {
+  if (step.value > 0) step.value -= 1;
+  else mode.value = profile.value ? 'result' : 'intro';
+}
+
+async function reset() {
+  const ok = await confirm.ask({ title: '취향 결과를 지울까요?', message: '친구·여행방에서도 내 취향이 빠져요.', okText: '지우기', danger: true });
+  if (!ok) return;
+  try {
+    await tasteApi.reset();
+    profile.value = null;
+    mode.value = 'intro';
+  } catch (e) {
+    handleApiError(e);
+  }
+}
+</script>
+
+<template>
+  <main id="taste" class="wrap">
+    <div class="page-head">
+      <div>
+        <h1 class="title"><span class="hand">둘 중 하나!</span>여행 취향 테스트</h1>
+        <p>밸런스 게임 {{ questions.length || 12 }}문제로 내 여행 스타일을 알아봐요. 친구와 여행을 짤 때 서로의 취향을 맞추는 데 써요.</p>
+      </div>
+    </div>
+
+    <EmptyBox v-if="error" em="😢" title="취향 테스트를 불러오지 못했어요" :desc="error" />
+    <div v-else-if="mode === 'loading'" class="skeleton" style="height:320px;border-radius:var(--r-lg)"></div>
+
+    <section v-else-if="mode === 'intro'" class="panel intro">
+      <b class="big">🎯 나는 어떤 여행자일까?</b>
+      <p class="muted">고민하지 말고 먼저 끌리는 쪽을 골라 주세요. 정말 둘 다 좋으면 "상관없어요"도 괜찮아요.</p>
+      <button class="btn btn-coral" type="button" @click="start()">시작하기</button>
+    </section>
+
+    <section v-else-if="mode === 'play' && q" class="panel play" aria-live="polite">
+      <div class="progress" :aria-label="`${step + 1} / ${questions.length}`">
+        <span :style="{ width: `${((step + 1) / questions.length) * 100}%` }"></span>
+      </div>
+      <small class="muted">{{ step + 1 }} / {{ questions.length }}</small>
+      <b class="ask">여행 가서 더 끌리는 쪽은?</b>
+      <div class="vs">
+        <button type="button" class="pick" :class="{ on: answers[step] === 'A' }" :disabled="saving" @click="choose('A')">
+          <span class="em" aria-hidden="true">{{ q.emojiA }}</span>{{ q.a }}
+        </button>
+        <span class="vs-mark" aria-hidden="true">VS</span>
+        <button type="button" class="pick" :class="{ on: answers[step] === 'B' }" :disabled="saving" @click="choose('B')">
+          <span class="em" aria-hidden="true">{{ q.emojiB }}</span>{{ q.b }}
+        </button>
+      </div>
+      <div class="play-foot">
+        <button class="link" type="button" :disabled="saving" @click="back">← 이전</button>
+        <button class="link" type="button" :class="{ on: answers[step] === '-' }" :disabled="saving" @click="choose('-')">상관없어요</button>
+      </div>
+      <p v-if="saving" class="muted" role="status">결과를 계산하는 중…</p>
+    </section>
+
+    <section v-else-if="mode === 'result' && profile" class="result">
+      <div class="panel card">
+        <small class="muted">나의 여행 유형</small>
+        <b class="type">{{ profile.typeName }}</b>
+        <div class="tags"><span v-for="t in profile.tags" :key="t" class="tag">{{ t }}</span></div>
+      </div>
+      <div class="panel axes">
+        <div v-for="a in meta.axes" :key="a.key" class="axis">
+          <div class="axis-head">
+            <span>{{ a.left }}</span>
+            <b>{{ leanText(a, profile.scores[a.key]) }}</b>
+            <span>{{ a.right }}</span>
+          </div>
+          <div class="track"><span class="dot" :style="{ left: `${barPercent(profile.scores[a.key])}%` }"></span></div>
+        </div>
+      </div>
+      <div class="result-acts">
+        <button class="btn" type="button" @click="start(true)">다시 하기</button>
+        <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
+        <RouterLink class="btn btn-coral" to="/rooms">여행방에서 같이 짜기</RouterLink>
+        <button class="link danger" type="button" @click="reset">결과 지우기</button>
+      </div>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.intro { display: grid; gap: 12px; justify-items: start; padding: 28px; }
+.big { font-family: var(--disp); font-weight: 400; font-size: 26px; }
+.play { display: grid; gap: 10px; padding: 24px; max-width: 760px; margin: 0 auto; }
+.progress { height: 10px; border: var(--bd); border-radius: 999px; background: var(--white); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--mustard); transition: width .25s; }
+.ask { font-family: var(--disp); font-weight: 400; font-size: 24px; text-align: center; margin-top: 8px; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; }
+.pick { display: grid; gap: 10px; place-items: center; min-height: 170px; padding: 18px; border: var(--bd); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--sh-sm); font: inherit; font-weight: 700; font-size: 18px; cursor: pointer; transition: translate var(--t) var(--spring); text-align: center; }
+.pick:hover:not(:disabled) { translate: 0 -3px; background: var(--mustard-s); }
+.pick.on { background: var(--mustard); }
+.pick .em { font-size: 44px; line-height: 1; }
+.vs-mark { align-self: center; font-family: var(--disp); font-size: 22px; color: var(--coral); }
+.play-foot { display: flex; justify-content: space-between; }
+.link { border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: 14px; }
+.link.on { color: var(--ink); font-weight: 700; }
+.link.danger { color: var(--danger); }
+.result { display: grid; gap: 18px; max-width: 760px; margin: 0 auto; }
+.card { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 26px; }
+.type { font-family: var(--disp); font-weight: 400; font-size: clamp(26px, 4vw, 36px); color: var(--ink); }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.axes { display: grid; gap: 16px; padding: 22px; }
+.axis-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); }
+.axis-head b { color: var(--ink); font-size: 14px; }
+.track { position: relative; height: 10px; margin-top: 6px; border: var(--bd); border-radius: 999px; background: linear-gradient(90deg, var(--sky-s), var(--white) 50%, var(--coral-s, #ffd9cf)); }
+.dot { position: absolute; top: 50%; width: 20px; height: 20px; border: var(--bd); border-radius: 50%; background: var(--mustard); transform: translate(-50%, -50%); }
+.result-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+@media (max-width: 560px) {
+  .vs { grid-template-columns: 1fr; }
+  .vs-mark { justify-self: center; }
+  .pick { min-height: 120px; font-size: 16px; }
+}
+</style>

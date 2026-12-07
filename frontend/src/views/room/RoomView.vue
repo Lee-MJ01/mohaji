@@ -110,6 +110,9 @@ const tab = ref(route.query.tab === 'plans' ? 'plans' : 'overview');
 
 // ---------- 대화 (모바일은 아래 창) ----------
 const chatOpen = ref(false);
+// 계획안을 함께 편집하는 동안은 PC 에서도 대화를 접고(💬 버튼으로 열기) 편집기·지도를 넓게 쓴다
+const editingPlan = ref(false);
+const wide = computed(() => editingPlan.value && tab.value === 'plans');
 const unread = ref(0);
 const lastMessageId = computed(() => room.snapshot?.messages?.at(-1)?.messageId);
 watch(lastMessageId, (id, old) => {
@@ -120,7 +123,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
 </script>
 
 <template>
-  <main class="wrap room-page">
+  <main class="wrap room-page" :class="{ wide }">
     <div v-if="loading && !loadError" class="sk-card skeleton" style="height:160px"></div>
     <EmptyBox v-else-if="loadError || !room.snapshot" em="🚫" title="방을 열 수 없어요" :desc="loadError">
       <RouterLink class="btn" to="/rooms">내 여행방 보기</RouterLink>
@@ -140,7 +143,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <RoomOverview v-if="tab === 'overview'" @goto="tab = $event" />
           <DatePoll v-else-if="tab === 'dates'" />
           <WishBoard v-else-if="tab === 'wishes'" />
-          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" />
+          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" />
           <TaskList v-else-if="tab === 'tasks'" />
         </section>
 
@@ -164,6 +167,14 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
 .soon { background: var(--cream); border: 2px dashed var(--ink); border-radius: var(--r-lg); padding: 28px 20px; text-align: center; display: grid; gap: 6px; }
 .chat-col { position: sticky; top: calc(var(--header-h, 72px) + 24px); height: calc(100vh - var(--header-h, 72px) - 56px); min-height: 360px; }
 .chat-fab, .chat-back { display: none; }
+
+/* 넓게 편집 : 대화 칸을 빼고 편집기를 전체 폭으로, 대화는 오른쪽 아래에서 여는 창 */
+.wide .layout { grid-template-columns: minmax(0, 1fr); }
+.wide .chat-col { display: none; position: fixed; right: 16px; bottom: 16px; top: auto; left: auto; width: min(380px, calc(100vw - 32px)); height: min(70vh, 620px); min-height: 0; z-index: calc(var(--z-modal, 100) + 1); }
+.wide .chat-col.open { display: block; animation: sheetUp .25s ease-out; }
+.wide .chat-back { display: block; position: fixed; inset: 0; z-index: var(--z-modal, 100); background: rgba(43, 33, 24, .25); }
+.wide .chat-fab { display: inline-flex; position: fixed; right: 16px; bottom: 16px; z-index: 30; box-shadow: var(--sh-sm); }
+.wide .chat-fab .badge { margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--white); color: var(--coral); font-size: 12px; line-height: 20px; }
 
 @media (max-width: 767px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

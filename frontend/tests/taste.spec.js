@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ fullPath: '/taste' }) }));
+vi.mock('@/router', () => ({ default: { push: vi.fn(), currentRoute: { value: { fullPath: '/taste' } } } }));
+vi.mock('@/api/taste', () => ({ tasteApi: { questions: vi.fn(), mine: vi.fn(), save: vi.fn(), reset: vi.fn() } }));
+
+import TasteView from '@/views/member/TasteView.vue';
+import { tasteApi } from '@/api/taste';
+import { useToastStore } from '@/stores/toast';
+import { barPercent, fromAnswerString, leanText, pickedCount, toAnswerString } from '@/utils/taste';
+
+const AXES = [
+  { key: 'pace', left: '여유', right: '빡빡' },
+  { key: 'food', left: '구경', right: '먹방' },
+];
+const QUESTIONS = [1, 2, 3].map((no) => ({ no, axis: no === 2 ? 'food' : 'pace', emojiA: 'A', a: `가${no}`, emojiB: 'B', b: `나${no}` }));
+const PROFILE = { typeName: '느긋한 먹방파', tags: ['#여유', '#먹방'], scores: { pace: -100, food: 50 }, answers: 'BA-' };
+
+describe('취향 유틸', () => {
+  it('답 배열 ↔ 문자열 (빈 칸은 상관없음)', () => {
+    expect(toAnswerString(['A', undefined, 'B', '-'], 5)).toBe('A-B--');
+    expect(fromAnswerString('A-B')).toEqual(['A', '-', 'B']);
+    expect(pickedCount(['A', '-', 'B', undefined])).toBe(2);
+  });
+
+  it('막대 위치와 기울기 글', () => {
+    expect(barPercent(-100)).toBe(0);
+    expect(barPercent(0)).toBe(50);
+    expect(barPercent(100)).toBe(100);
+    expect(leanText(AXES[0], 0)).toBe('반반');
+    expect(leanText(AXES[0], -50)).toBe('조금 여유');
+    expect(leanText(AXES[0], 100)).toBe('확실히 빡빡');
+  });
+});
+
+function build() {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(TasteView, { global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } } });
+  return { wrapper, toast: useToastStore() };
+}
+
+describe('취향 테스트 화면', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tasteApi.questions.mockResolvedValue({ set: 1, minPicked: 2, axes: AXES, questions: QUESTIONS });
+  });
+
+  it('처음이면 시작 → 한 문제씩 → 끝나면 저장하고 결과', async () => {
+    tasteApi.mine.mockResolvedValue(null);
+    tasteApi.save.mockResolvedValue(PROFILE);
+    const { wrapper } = build();
+    await flushPromises();
+    await wrapper.find('.intro .btn').trigger('click');
+    expect(wrapper.find('.play').text()).toContain('1 / 3');
+
+    await wrapper.findAll('.pick')[1].trigger('click'); // 1번 B
+    await wrapper.findAll('.pick')[0].trigger('click'); // 2번 A
+    expect(wrapper.text()).toContain('3 / 3');
+    await wrapper.findAll('.play-foot .link')[1].trigger('click'); // 3번 상관없어요
+    await flushPromises();
+
+    expect(tasteApi.save).toHaveBeenCalledWith('BA-');
+    expect(wrapper.find('.type').text()).toBe('느긋한 먹방파');
+    expect(wrapper.findAll('.axis-head b').map((b) => b.text())).toEqual(['확실히 여유', '조금 먹방']);
+  });
+
+  it('고른 답이 모자라면 저장하지 않고 빈 문제로 돌아간다', async () => {
+    tasteApi.mine.mockResolvedValue(null);
+    const { wrapper, toast } = build();
+    await flushPromises();
+    await wrapper.find('.intro .btn').trigger('click');
+    const skip = () => wrapper.findAll('.play-foot .link')[1].trigger('click');
+    await wrapper.findAll('.pick')[0].trigger('click');
+    await skip();
+    await skip();
+    await flushPromises();
+    expect(tasteApi.save).not.toHaveBeenCalled();
+    expect(toast.items[0].message).toContain('1개만 더 골라 주세요');
+    expect(wrapper.text()).toContain('2 / 3');
+  });
+
+  it('이미 했으면 결과부터, 다시 하기는 예전 답을 표시', async () => {
+    tasteApi.mine.mockResolvedValue(PROFILE);
+    const { wrapper } = build();
+    await flushPromises();
+    expect(wrapper.find('.type').text()).toBe('느긋한 먹방파');
+    await wrapper.find('.result-acts .btn').trigger('click');
+    expect(wrapper.findAll('.pick')[1].classes()).toContain('on'); // 1번은 B 였음
+  });
+});

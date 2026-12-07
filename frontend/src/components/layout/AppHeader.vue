@@ -12,6 +12,7 @@ const toast = useToastStore();
 const drawer = ref(false);
 const active = (key) => route.meta.nav === key;
 const MORE = [
+  { to: '/taste', label: '여행 취향 테스트' },
   { to: '/hotplaces', label: '핫플레이스' },
   { to: '/news', label: '여행 뉴스' },
   { to: '/chargers', label: '충전소' },

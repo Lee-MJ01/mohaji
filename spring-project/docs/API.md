@@ -359,6 +359,19 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | 친구 200명 · 대기 중인 보낸 요청 50개 넘음 | `409` |
 | 대기 요청이 없는데 수락·거절 / 친구가 아닌데 끊기 | `404` |
 
+## 여행 취향 밸런스 게임 (`TasteRestController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| GET | `/api/taste/questions` | → `{ set, minPicked, axes:[{key,left,right}], questions:[{no,axis,emojiA,a,emojiB,b}] }` (어느 쪽이 + 인지는 안 보냄) | 누구나 |
+| GET | `/api/taste/me` | → `TasteProfile`, 아직 안 했으면 `204` | 🔒 |
+| PUT | `/api/taste/me` | `{ answers }` → `TasteProfile` (다시 하면 덮어씀) | 🔒 |
+| DELETE | `/api/taste/me` | → `{ message }` 결과 지우기 | 🔒 |
+
+- `answers` : 질문 순서대로 `A`·`B`·`-`(상관없어요) 12글자. 길이·글자가 틀리면 `400 모든 질문에 답해 주세요.`, 고른 답(A·B)이 6개보다 적으면 `400 적어도 6개는 골라 주세요.`
+- `TasteProfile` : `{ userId, typeName, tags, scores, answers, updatedAt }`. `scores` 는 축 6개(`pace` 여유↔빡빡 · `active` 힐링↔액티브 · `nature` 도시↔자연 · `food` 구경↔먹방 · `culture` 트렌드↔역사·문화 · `budget` 가성비↔플렉스) 각각 -100 ~ 100. `typeName` 은 가장 센 축의 형용사 + 두 번째 축 이름(예 "느긋한 자연파"), `tags` 는 센 순서로 최대 3개(`#여유`).
+- 질문 목록을 바꾸면 `set` 을 올리고, 예전 `set` 결과는 없는 것(다시 하기)으로 본다.
+
 ## 여행방 계획안
 
 아래 경로의 공통 접두사는 `/api/rooms/{id}`이다. 방 멤버만 읽을 수 있고 계획 중인 방에서 편집과 투표를 받는다.

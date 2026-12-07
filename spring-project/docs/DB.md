@@ -175,6 +175,12 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 - 생성 열(`LEAST`·`GREATEST`)로 쌍을 만들면 그 기준 열에 CASCADE 외래 키를 걸 수 없어서(MySQL 제약), 정렬한 두 열을 그대로 기본 키로 쓴다.
 - 친구 200명 · 보낸 대기 요청 50개는 서비스가 센다.
 
+### 여행 취향 (20_taste.sql)
+
+| 테이블 | 핵심 컬럼 | 제약 | 설명 |
+|---|---|---|---|
+| user_tastes | user_id PK, question_set TINYINT, answers VARCHAR(40), pace·active·nature·food·culture·budget TINYINT(-100~100), updated_at | FK → members **CASCADE** | 밸런스 게임 결과. 답 문자열(A·B·-)과, 서버가 답에서 계산한 축 점수를 같이 저장 (친구·여행방 합의 계산 때 다시 계산하지 않도록) |
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의

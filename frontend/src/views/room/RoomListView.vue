@@ -62,6 +62,7 @@ const confirmed = (r) => r.status === 'CONFIRMED';
         <p>친구들과 날짜·장소·할 일을 한곳에서 맞춰 보세요.</p>
       </div>
       <div class="head-acts">
+        <RouterLink class="btn" to="/taste">🎯 여행 취향</RouterLink>
         <RouterLink class="btn" to="/friends">👥 친구</RouterLink>
         <button class="btn btn-coral" type="button" @click="openNew">+ 새 방 만들기</button>
       </div>

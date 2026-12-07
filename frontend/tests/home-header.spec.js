@@ -34,11 +34,11 @@ async function mountWith(comp, { loggedIn = false } = {}) {
 }
 
 describe('AppHeader', () => {
-  it('주 메뉴 3개와 더보기 6개 항목을 보여 준다 (비로그인은 여행방 없음)', async () => {
+  it('주 메뉴 3개와 더보기 7개 항목을 보여 준다 (비로그인은 여행방 없음)', async () => {
     const { w } = await mountWith(AppHeader);
     const main = w.findAll('.menu > a').map((a) => a.text());
     expect(main).toEqual(['여행 계획', '여행지 찾기', 'AI 도우미']);
-    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
+    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['여행 취향 테스트', '핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
     expect(w.text()).not.toContain('여행방');
   });
 

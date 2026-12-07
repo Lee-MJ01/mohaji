@@ -18,6 +18,7 @@ export const routes = [
   // 여행방 (7단계) — /rooms/join/:token 이 /rooms/:id 보다 먼저
   { path: '/rooms', name: 'rooms', component: () => import('@/views/room/RoomListView.vue'), meta: { title: '여행방', nav: 'rooms', requiresAuth: true } },
   { path: '/rooms/join/:token', name: 'room-join', component: () => import('@/views/room/RoomJoinView.vue'), meta: { title: '여행방 들어가기', nav: 'rooms', requiresAuth: true } },
+  { path: '/taste', name: 'taste', component: () => import('@/views/member/TasteView.vue'), meta: { title: '여행 취향 테스트', requiresAuth: true } },
   { path: '/friends', name: 'friends', component: () => import('@/views/member/FriendsView.vue'), meta: { title: '친구', nav: 'rooms', requiresAuth: true } },
   { path: '/rooms/:id', name: 'room', component: () => import('@/views/room/RoomView.vue'), meta: { title: '여행방', nav: 'rooms', requiresAuth: true } },
   // 핫플레이스 (F105)

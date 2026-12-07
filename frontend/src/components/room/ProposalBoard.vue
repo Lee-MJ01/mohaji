@@ -5,6 +5,8 @@ import ProposalEditor from './ProposalEditor.vue';
 import http from '@/api/http';
 
 const props = defineProps({ roomId: String, revision: Number, budget: Number });
+// 함께 편집 중이면 true : 방 화면이 대화를 접고 편집기를 넓게 보여 준다
+const emit = defineEmits(['editing']);
 const router = useRouter();
 const board = ref(null);
 const selected = ref(null);
@@ -36,6 +38,7 @@ async function reload() {
   }
 }
 watch(() => [props.roomId, props.revision], reload, { immediate: true });
+watch(() => Boolean(selected.value && board.value?.status === 'PLANNING'), (v) => emit('editing', v), { immediate: true });
 
 async function act(method, path, data) {
   if (busy.value) return;

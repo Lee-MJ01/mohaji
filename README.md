@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 20개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 21개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -89,6 +89,7 @@ cd enjoytrip
 | 18 | `17_custom_places.sql` | ssafy | **직접 고른 위치** : 관광지가 아닌 곳(숙소·친구 집 등)을 계획 장소로 저장 (`plan_items` 위치 열) |
 | 19 | `18_plan_endpoints.sql` | ssafy | **출발지·귀가지** : `plans.origin`·`return_mode`·`return_to` + 귀가 교통편(`plan_transits.to_region_id` NULL 허용). 개인 계획 전용, 남에게는 안 보임 |
 | 20 | `19_friends.sql` | ssafy | **친구** : `friendships` (요청·수락, 한 쌍 한 줄). 친구는 여행방에 링크 없이 바로 넣을 수 있음 |
+| 21 | `20_taste.sql` | ssafy | **여행 취향** : `user_tastes` (밸런스 게임 답과 6개 축 점수) |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -98,7 +99,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends","20_taste") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -278,7 +279,7 @@ flowchart LR
       │  ├─ ai          agent · chat · client · config · dto · itinerary · planner · prompt · resource · tool  (12회차 + 6단계)
       │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
-         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 19
+         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 20
          ├─ prompts/*.st (AI 프롬프트)  ├─ sample/ev-sample.json
          └─ static/sample/hotplaces   (샘플 핫플 사진 — 화면 자체는 frontend/dist 에서 서빙)
 ```
@@ -482,7 +483,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `19`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `20`).
 
 ---
 
