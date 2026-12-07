@@ -166,6 +166,15 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 - **`DATETIME(3)`(밀리초)** : `activity_at` · `last_seen_at` 은 "새 소식" 표시를 위한 비교(`activity_at > last_seen_at`)가 같은 초 안에서도 맞아야 하고, `joined_at` 은 같은 초에 들어온 두 사람 중 **먼저 들어온 사람**을 가려 방장 승계 순서를 정해야 해서 밀리초까지 저장한다. 나머지 `created_at`·`updated_at` 은 기존 스크립트처럼 `DATETIME`.
 - 인원 20명 · 방장인 방 20개 · 찜·할 일 100개 같은 상한은 DB 제약이 아니라 서비스가 방 행을 `SELECT ... FOR UPDATE` 로 잠그고 센다 (동시에 21번째가 들어와도 초과 불가).
 
+### 친구 (19_friends.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| friendships | (user_lo, user_hi) PK, requester_id, status ENUM(PENDING/ACCEPTED), created_at, accepted_at NULL | CHECK `user_lo < user_hi`, CHECK `requester_id` ∈ 둘, INDEX(user_hi), FK 둘 다 → members **CASCADE** | 한 쌍은 한 줄 (A→B, B→A 요청이 따로 생기지 않음). 두 아이디의 작은 쪽·큰 쪽을 서비스가 정렬해 넣는다 (`FriendServiceImpl.pair`, 아이디 비교는 대소문자 무시 — DB 정렬 규칙과 같게). 거절·취소·끊기는 행 삭제 |
+
+- 생성 열(`LEAST`·`GREATEST`)로 쌍을 만들면 그 기준 열에 CASCADE 외래 키를 걸 수 없어서(MySQL 제약), 정렬한 두 열을 그대로 기본 키로 쓴다.
+- 친구 200명 · 보낸 대기 요청 50개는 서비스가 센다.
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의

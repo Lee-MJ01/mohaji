@@ -1,14 +1,16 @@
 <script setup>
 /*
- * 방 머리글: 이름(방장은 눌러서 바꾸기)·상태 배지·멤버 얼굴·링크 복사·방장 메뉴/나가기.
+ * 방 머리글: 이름(방장은 눌러서 바꾸기)·상태 배지·멤버 얼굴·링크 복사·친구 초대·방장 메뉴/나가기.
  * 서버가 보내는 이벤트와 같은 결과를 내 화면에도 바로 적용한다(같은 이벤트가 또 와도 결과는 같다).
  */
 import { computed, inject, nextTick, ref } from 'vue';
+import { friendsApi } from '@/api/friends';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
 import { inviteUrl } from '@/utils/room';
+import { invitableFriends } from '@/utils/friends';
 
 defineProps({ offline: { type: Boolean, default: false } });
 const emit = defineEmits(['gone']); // 내가 나갔거나 방을 지웠을 때 → 화면 쪽에서 목록으로 이동
@@ -63,6 +65,36 @@ async function copyLink() {
     ta.remove();
   }
   toast.show('링크를 복사했어요', 'ok');
+}
+
+// ---------- 친구 초대 (링크 없이 바로) ----------
+const inviting = ref(false);
+const friendList = ref(null); // null = 불러오는 중
+const adding = ref('');
+const candidates = computed(() => invitableFriends(friendList.value || [], snap.value.members));
+
+async function openInvite() {
+  inviting.value = true;
+  friendList.value = null;
+  try {
+    friendList.value = (await friendsApi.list()).friends;
+  } catch (e) {
+    inviting.value = false;
+    toast.show(e.message, 'err');
+  }
+}
+
+async function addFriend(f) {
+  adding.value = f.userId;
+  try {
+    const member = await roomsApi.addFriend(roomId.value, f.userId);
+    room.applyEvent({ type: 'MEMBER_JOINED', roomId: roomId.value, payload: member });
+    toast.show(`${f.userName}님을 방에 넣었어요`, 'ok');
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    adding.value = '';
+  }
 }
 
 // ---------- 방장 메뉴 ----------
@@ -175,6 +207,7 @@ async function leave() {
 
       <div class="rh-actions">
         <button class="btn btn-sm btn-yellow" type="button" @click="copyLink">🔗 링크 복사</button>
+        <button class="btn btn-sm" type="button" @click="openInvite">👥 친구 초대</button>
         <div v-if="room.isOwner" class="menu-wrap">
           <button
             class="btn btn-sm" type="button" aria-haspopup="menu" :aria-expanded="menuOpen"
@@ -201,6 +234,25 @@ async function leave() {
       </li>
     </ul>
 
+    <!-- 친구 초대 창 -->
+    <div v-if="inviting" class="modal-backdrop" @click.self="inviting = false" @keydown.esc="inviting = false">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+        <h3 id="invite-title">친구 초대</h3>
+        <p>누르면 링크 없이 바로 이 방에 들어와요.</p>
+        <p v-if="!friendList" class="muted">불러오는 중…</p>
+        <p v-else-if="!friendList.length" class="muted">
+          아직 친구가 없어요. <RouterLink to="/friends">친구 화면</RouterLink>에서 아이디로 요청하거나, 링크를 복사해 보내 주세요.
+        </p>
+        <p v-else-if="!candidates.length" class="muted">친구가 모두 이 방에 있어요.</p>
+        <div v-else class="list-pick">
+          <button v-for="f in candidates" :key="f.userId" type="button" :disabled="!!adding" @click="addFriend(f)">
+            {{ f.userName }} <small class="muted">{{ f.userId }}</small>{{ adding === f.userId ? ' · 넣는 중…' : '' }}
+          </button>
+        </div>
+        <div class="form-actions"><button class="btn btn-sm" type="button" @click="inviting = false">닫기</button></div>
+      </div>
+    </div>
+
     <!-- 멤버 고르기 창 (내보내기·방장 넘기기) -->
     <div v-if="pick" class="modal-backdrop" @click.self="pick = null" @keydown.esc="pick = null">
       <div class="modal" role="dialog" aria-modal="true">
@@ -225,7 +277,7 @@ async function leave() {
 .pen { margin-left: 8px; font-size: .5em; opacity: .35; vertical-align: middle; }
 .title-input { width: min(360px, 80vw); font-size: 18px; font-weight: 700; }
 .conn { color: var(--muted); font-size: 13px; }
-.rh-actions { display: flex; gap: 8px; align-items: center; }
+.rh-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .menu-wrap { position: relative; }
 .menu-back { position: fixed; inset: 0; z-index: 20; }
 .menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 200px; display: grid; padding: 6px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-sm); }

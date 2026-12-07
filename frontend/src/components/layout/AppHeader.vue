@@ -72,6 +72,7 @@ async function logout() {
         <small class="drawer-label">더보기</small>
         <RouterLink v-for="m in MORE" :key="m.to" :to="m.to">{{ m.label }}</RouterLink>
         <template v-if="auth.isLoggedIn">
+          <RouterLink to="/friends">친구</RouterLink>
           <RouterLink to="/members/mypage">내 정보</RouterLink>
           <a href="#" @click.prevent="logout">로그아웃</a>
         </template>

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.friend.FriendService;
 import com.ssafy.bu0305.room.dto.JoinPreview;
 import com.ssafy.bu0305.room.dto.MemberInfo;
 import com.ssafy.bu0305.room.dto.RoomAvailability;
@@ -47,6 +48,7 @@ public class RoomServiceImpl implements RoomService {
     private final RoomEventPublisher publisher;
     private final RoomChatService chat;
     private final RoomPresence presence;
+    private final FriendService friends;
 
     // ======================= 방 =======================
 
@@ -152,23 +154,41 @@ public class RoomServiceImpl implements RoomService {
         if (mapper.countMembers(roomId) >= MAX_MEMBERS) {
             throw ApiException.conflict("방이 꽉 찼어요.");
         }
-        RoomMember member = new RoomMember();
-        member.setRoomId(roomId);
-        member.setUserId(userId);
-        member.setRole("EDITOR");
-        try {
-            mapper.insertMember(member);
-        } catch (DuplicateKeyException e) {
+        RoomMember saved = insertEditor(roomId, userId);
+        if (saved == null) {
             return roomId; // 같은 사람이 동시에 두 번 누른 경우
         }
-        mapper.touchActivity(roomId);
-        RoomMember saved = mapper.findMember(roomId, userId);
         publisher.publish("MEMBER_JOINED", roomId, actorOf(saved), MemberInfo.of(saved, false));
         chat.system(roomId, saved.getUserName() + "님이 들어왔어요");
         return roomId;
     }
 
     // ======================= 나가기·내보내기·방장 =======================
+
+    @Override
+    @Transactional
+    public MemberInfo addFriend(String roomId, String userId, String friendId) {
+        TripRoom room = access.requireMember(roomId, userId, true); // 방 행을 잠가 인원을 한 번에 한 명씩 센다
+        String target = friendId == null ? "" : friendId.trim();
+        if (!friends.areFriends(userId, target)) {
+            throw ApiException.forbidden("친구만 바로 넣을 수 있어요. 다른 사람은 초대 링크를 보내 주세요.");
+        }
+        if (mapper.findMember(room.getRoomId(), target) != null) {
+            throw ApiException.conflict("이미 이 방에 있어요.");
+        }
+        if (mapper.countMembers(roomId) >= MAX_MEMBERS) {
+            throw ApiException.conflict("방이 꽉 찼어요.");
+        }
+        RoomMember saved = insertEditor(roomId, target);
+        if (saved == null) {
+            throw ApiException.conflict("이미 이 방에 있어요.");
+        }
+        Actor inviter = actor(roomId, userId);
+        MemberInfo info = MemberInfo.of(saved, false);
+        publisher.publish("MEMBER_JOINED", roomId, inviter, info);
+        chat.system(roomId, inviter.name() + "님이 " + saved.getUserName() + "님을 초대했어요");
+        return info;
+    }
 
     @Override
     @Transactional
@@ -248,6 +268,21 @@ public class RoomServiceImpl implements RoomService {
     }
 
     // ======================= 내부 =======================
+
+    /** 편집자로 넣고 저장된 멤버를 돌려준다 (이미 있으면 null) */
+    private RoomMember insertEditor(String roomId, String userId) {
+        RoomMember member = new RoomMember();
+        member.setRoomId(roomId);
+        member.setUserId(userId);
+        member.setRole("EDITOR");
+        try {
+            mapper.insertMember(member);
+        } catch (DuplicateKeyException e) {
+            return null;
+        }
+        mapper.touchActivity(roomId);
+        return mapper.findMember(roomId, userId);
+    }
 
     /** 멤버 한 명을 방에서 뺀다: 가능한 날·👍 삭제, 담당자 비우기, 찜·할 일·대화는 남김 */
     private void leave(TripRoom room, String targetId, String eventType, String messageSuffix, String actorId) {

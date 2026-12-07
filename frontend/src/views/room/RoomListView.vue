@@ -61,7 +61,10 @@ const confirmed = (r) => r.status === 'CONFIRMED';
         <h1 class="title"><span class="hand">같이 정해요</span>여행방</h1>
         <p>친구들과 날짜·장소·할 일을 한곳에서 맞춰 보세요.</p>
       </div>
-      <button class="btn btn-coral" type="button" @click="openNew">+ 새 방 만들기</button>
+      <div class="head-acts">
+        <RouterLink class="btn" to="/friends">👥 친구</RouterLink>
+        <button class="btn btn-coral" type="button" @click="openNew">+ 새 방 만들기</button>
+      </div>
     </div>
 
     <div v-if="!rooms && !error" class="room-grid">
@@ -70,7 +73,7 @@ const confirmed = (r) => r.status === 'CONFIRMED';
     <EmptyBox v-else-if="error" em="😢" title="방 목록을 불러오지 못했어요" :desc="error">
       <button class="btn" type="button" @click="load">다시 불러오기</button>
     </EmptyBox>
-    <EmptyBox v-else-if="!rooms.length" em="🧳" title="아직 들어간 방이 없어요" desc="새 방을 만들거나, 친구가 보내 준 초대 링크로 들어와 보세요.">
+    <EmptyBox v-else-if="!rooms.length" em="🧳" title="아직 들어간 방이 없어요" desc="새 방을 만들어 친구를 초대하거나, 친구가 보내 준 초대 링크로 들어와 보세요.">
       <button class="btn btn-coral" type="button" @click="openNew">+ 첫 방 만들기</button>
     </EmptyBox>
     <div v-else class="room-grid">
@@ -106,6 +109,7 @@ const confirmed = (r) => r.status === 'CONFIRMED';
 </template>
 
 <style scoped>
+.head-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .room-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
 .room-card { display: grid; gap: 8px; padding: 18px 20px; background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); transition: translate var(--t) var(--spring); }
 .room-card:hover { translate: 0 -4px; }

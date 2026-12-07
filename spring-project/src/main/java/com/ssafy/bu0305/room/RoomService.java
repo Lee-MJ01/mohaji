@@ -3,6 +3,7 @@ package com.ssafy.bu0305.room;
 import java.util.List;
 
 import com.ssafy.bu0305.room.dto.JoinPreview;
+import com.ssafy.bu0305.room.dto.MemberInfo;
 import com.ssafy.bu0305.room.dto.RoomSnapshot;
 import com.ssafy.bu0305.room.dto.RoomSummary;
 
@@ -27,6 +28,9 @@ public interface RoomService {
 
     /** 입장하고 roomId를 돌려준다. 이미 멤버면 그대로 roomId만 */
     String join(String token, String userId);
+
+    /** 멤버가 자기 친구를 링크 없이 바로 넣는다 (친구 사이만, 인원 제한은 링크와 같다) */
+    MemberInfo addFriend(String roomId, String userId, String friendId);
 
     /** 본인이면 나가기, 남이면 방장의 내보내기 */
     void removeMember(String roomId, String requesterId, String targetId);

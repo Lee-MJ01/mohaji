@@ -60,6 +60,7 @@ async function withdraw() {
             <RouterLink class="tag" to="/plans">계획 {{ stats.plans }}</RouterLink>
             <RouterLink class="tag forest" to="/hotplaces">핫플 {{ stats.hotplaces }}</RouterLink>
             <RouterLink class="tag sky" to="/boards">글 {{ stats.boards }}</RouterLink>
+            <RouterLink class="tag coral" to="/friends">친구</RouterLink>
           </template>
         </div>
       </div>

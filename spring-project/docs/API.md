@@ -338,6 +338,27 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
+## 친구 (가벼운 친구 기능, `FriendRestController`)
+
+친구가 되면 여행방에 링크 없이 바로 넣을 수 있다 (`POST /api/rooms/{id}/members`). 전부 🔒 로그인.
+
+| Method | URL | 요청 → 응답 |
+|---|---|---|
+| GET | `/api/friends` | → `{ friends, received, sent }` — 각 항목 `{ userId, userName, at }` (친구는 친구가 된 시각, 요청은 요청 시각, 최근 순) |
+| GET | `/api/friends/suggestions` | → `[{ userId, userName, rooms }]` 같은 여행방 멤버 중 아직 친구·요청이 아닌 사람 (함께 있는 방 수 순, 10명) |
+| POST | `/api/friends/requests` | `{ userId }` → `{ status, message }` — `PENDING`(요청 보냄). 상대가 먼저 나에게 보내 두었으면 바로 `ACCEPTED` |
+| POST | `/api/friends/requests/{userId}/accept` | → `{ message }` 받은 요청 수락 (보낸 쪽은 수락 못 함 → `404`) |
+| DELETE | `/api/friends/requests/{userId}` | → `{ message }` 받은 요청이면 거절, 보낸 요청이면 취소 |
+| DELETE | `/api/friends/{userId}` | → `{ message }` 친구 끊기 (같이 있는 여행방은 그대로) |
+
+| 상황 | 상태 · 메시지 |
+|---|---|
+| 빈 아이디 / 내 아이디 | `400 친구의 아이디를 써 주세요.` / `400 내 아이디예요.` |
+| 없는 아이디 · 관리자 계정 | `404 없는 아이디예요.` |
+| 이미 친구 / 이미 요청함 | `409 이미 친구예요.` / `409 이미 요청을 보냈어요. …` |
+| 친구 200명 · 대기 중인 보낸 요청 50개 넘음 | `409` |
+| 대기 요청이 없는데 수락·거절 / 친구가 아닌데 끊기 | `404` |
+
 ## 여행방 계획안
 
 아래 경로의 공통 접두사는 `/api/rooms/{id}`이다. 방 멤버만 읽을 수 있고 계획 중인 방에서 편집과 투표를 받는다.
@@ -374,6 +395,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | POST | `/api/rooms/join/{token}` | → `{ roomId }` 편집자로 입장 (이미 멤버면 그대로 `roomId`) | 🔒 |
 | DELETE | `/api/rooms/{id}/members/{userId}` | → `{ message }` — 본인 id 면 **나가기**, 남의 id 면 방장의 **내보내기** | 멤버 / 방장 |
 | POST | `/api/rooms/{id}/owner` | `{ userId }` → `{ message }` 방장 넘기기 (예전 방장은 편집자) | 방장 |
+| POST | `/api/rooms/{id}/members` | `{ userId }` → `MemberInfo` **친구 바로 넣기** (링크 없이 편집자로). 친구가 아니면 `403`, 이미 멤버·방이 꽉 참이면 `409`. 대화에 "A님이 B님을 초대했어요", 이벤트 `MEMBER_JOINED` | 멤버 |
 
 - 초대 링크 : `/rooms/join/{token}`. 토큰은 32바이트 난수(base64url 43자). 스냅샷의 `inviteToken` 으로 멤버에게만 내려가며 로그·오류 메시지에는 쓰지 않는다.
 - 나가기 : 방장은 다른 멤버가 있으면 `400 방장은 방장을 넘긴 뒤 나갈 수 있어요.`, 혼자 남았으면 나가면서 방이 삭제된다. 나가거나 내보내지면 가능한 날·👍 은 지우고 맡은 할 일은 담당자가 비며, 남긴 대화·찜·할 일은 남는다.

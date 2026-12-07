@@ -18,6 +18,7 @@ import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.room.RoomService;
 import com.ssafy.bu0305.room.dto.JoinPreview;
+import com.ssafy.bu0305.room.dto.MemberInfo;
 import com.ssafy.bu0305.room.dto.RoomSnapshot;
 import com.ssafy.bu0305.room.dto.RoomSummary;
 import com.ssafy.bu0305.room.dto.TitleRequest;
@@ -78,6 +79,12 @@ public class RoomRestController {
     }
 
     /** 본인이면 나가기, 남이면 방장의 내보내기 */
+    /** 친구를 링크 없이 바로 넣기 */
+    @PostMapping("/{id}/members")
+    public MemberInfo addFriend(@LoginMember Member login, @PathVariable String id, @RequestBody UserIdRequest req) {
+        return roomService.addFriend(id, login.getUserId(), req.userId());
+    }
+
     @DeleteMapping("/{id}/members/{userId}")
     public Map<String, String> removeMember(@LoginMember Member login, @PathVariable String id,
             @PathVariable String userId) {

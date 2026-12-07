@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.friend.FriendMapper">
+
+    <sql id="cols">
+        user_lo AS userLo, user_hi AS userHi, requester_id AS requesterId, status,
+        created_at AS createdAt, accepted_at AS acceptedAt
+    </sql>
+
+    <select id="find" resultType="com.ssafy.bu0305.friend.Friendship">
+        SELECT <include refid="cols"/> FROM friendships WHERE user_lo = #{lo} AND user_hi = #{hi}
+    </select>
+
+    <select id="findForUpdate" resultType="com.ssafy.bu0305.friend.Friendship">
+        SELECT <include refid="cols"/> FROM friendships WHERE user_lo = #{lo} AND user_hi = #{hi} FOR UPDATE
+    </select>
+
+    <insert id="insert">
+        INSERT INTO friendships (user_lo, user_hi, requester_id) VALUES (#{lo}, #{hi}, #{requesterId})
+    </insert>
+
+    <update id="accept">
+        UPDATE friendships SET status = 'ACCEPTED', accepted_at = NOW()
+        WHERE user_lo = #{lo} AND user_hi = #{hi} AND status = 'PENDING'
+    </update>
+
+    <delete id="delete">
+        DELETE FROM friendships WHERE user_lo = #{lo} AND user_hi = #{hi}
+    </delete>
+
+    <select id="listFor" resultType="com.ssafy.bu0305.friend.Friendship">
+        SELECT f.user_lo AS userLo, f.user_hi AS userHi, f.requester_id AS requesterId, f.status,
+               f.created_at AS createdAt, f.accepted_at AS acceptedAt,
+               m.user_id AS otherId, m.user_name AS otherName
+        FROM friendships f
+        JOIN members m ON m.user_id = IF(f.user_lo = #{userId}, f.user_hi, f.user_lo)
+        WHERE f.user_lo = #{userId} OR f.user_hi = #{userId}
+        ORDER BY COALESCE(f.accepted_at, f.created_at) DESC, m.user_name
+    </select>
+
+    <select id="countAccepted" resultType="int">
+        SELECT COUNT(*) FROM friendships
+        WHERE (user_lo = #{userId} OR user_hi = #{userId}) AND status = 'ACCEPTED'
+    </select>
+
+    <select id="countSentPending" resultType="int">
+        SELECT COUNT(*) FROM friendships WHERE requester_id = #{userId} AND status = 'PENDING'
+    </select>
+
+    <select id="suggestions" resultType="com.ssafy.bu0305.friend.FriendSuggestion">
+        SELECT m.user_id AS userId, m.user_name AS userName, COUNT(DISTINCT b.room_id) AS rooms
+        FROM trip_room_members a
+        JOIN trip_room_members b ON b.room_id = a.room_id AND b.user_id &lt;&gt; a.user_id
+        JOIN members m ON m.user_id = b.user_id AND m.role = 'USER'
+        WHERE a.user_id = #{userId}
+          AND NOT EXISTS (SELECT 1 FROM friendships f
+                          WHERE f.user_lo = LEAST(a.user_id, b.user_id) AND f.user_hi = GREATEST(a.user_id, b.user_id))
+        GROUP BY m.user_id, m.user_name
+        ORDER BY rooms DESC, m.user_name
+        LIMIT #{limit}
+    </select>
+</mapper>

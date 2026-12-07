@@ -16,6 +16,8 @@ export const roomsApi = {
   join: (token) => http.post(`/rooms/join/${encodeURIComponent(token)}`).then(data),
   /** 본인이면 나가기, 남이면 내보내기 */
   removeMember: (id, userId) => http.delete(`${base(id)}/members/${encodeURIComponent(userId)}`).then(data),
+  /** 친구를 링크 없이 바로 넣기 */
+  addFriend: (id, userId) => http.post(`${base(id)}/members`, { userId }).then(data),
   transferOwner: (id, userId) => http.post(`${base(id)}/owner`, { userId }).then(data),
 
   // 대화
