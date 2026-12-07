@@ -36,6 +36,8 @@ const props = defineProps({
   times: { type: Object, default: () => ({}) },
   /** 이 블록 일정 { start, end, leaveBy, dep, arr, until, slack, miss, transitMinutes, estimated } */
   sched: { type: Object, default: () => ({}) },
+  /** 귀가 가짜 블록 (plan.withEndpoints) : 연결 카드와 도착 줄만 */
+  endpoint: { type: Boolean, default: false },
 });
 const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
 
@@ -93,6 +95,8 @@ function timeText(it) {
   return parts.join(' · ');
 }
 const accessText = (v, from, to) => `↳ ${from} → ${to} · ${modeOf(v.res.mode).em} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)}`;
+/** 연결 카드 이름 : 출발지·귀가지 가짜 블록이면 🏠 위치 이름 */
+const blockLabel = (blk) => (blk?.endpoint ? `🏠 ${blk.items[0]?.title || blk.name}` : blk?.name || '');
 const lastTitle = computed(() => props.link.prev?.items[props.link.prev.items.length - 1]?.title || props.link.prev?.name || '');
 /** 블록 시간 : "⏱ 10:30–15:10" */
 const blockTime = computed(() => (props.sched.start != null && props.block.items.length
@@ -142,10 +146,11 @@ function choose(choice) {
 </script>
 
 <template>
-  <div class="region-block" :class="{ active }" :data-b-uid="block.uid" :style="{ '--c': dayColor(d) }" @click="emit('activate', d, b)">
+  <div class="region-block" :class="{ active, 'endpoint-block': endpoint }" :data-b-uid="block.uid" :style="{ '--c': dayColor(d) }"
+       @click="endpoint || emit('activate', d, b)">
     <button v-if="link.prev && !link.same" type="button" class="region-link" :class="{ stale, empty: !transit }"
-            :title="`${link.prev.name} → ${block.name} 이동 수단`" @click.stop="emit('transit', d, b)">
-      <span>{{ transit ? transitLine(transit) : `🧭 ${link.prev.name} → ${block.name}` }}</span>
+            :title="`${blockLabel(link.prev)} → ${blockLabel(block)} 이동 수단`" @click.stop="emit('transit', d, b)">
+      <span>{{ transit ? transitLine(transit) : `🧭 ${blockLabel(link.prev)} → ${blockLabel(block)}` }}</span>
       <small>{{ transitMeta }}</small>
       <template v-if="transit && !stale">
         <small v-if="sched.overnight" class="access">🌙 전날 밤 출발편 — 전날 일정에 출발 시각이 반영돼요</small>
@@ -168,6 +173,11 @@ function choose(choice) {
                        @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('in')" />
     <RouteOptionsPanel v-if="access.out && isOpen('out')" :leg="access.out.leg" :from-name="transit?.toName" :to-name="block.items[0]?.title"
                        @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('out')" />
+    <p v-if="endpoint" class="endpoint-stop" :title="block.items[0]?.place?.addr || ''">
+      <span class="ep-ic" aria-hidden="true">🏁</span>
+      <b>{{ block.items[0]?.title }}</b> 도착<small v-if="times[block.items[0]?.uid]"> · {{ fmtClock(times[block.items[0].uid].arrive) }}</small>
+    </p>
+    <template v-else>
     <div class="block-head" title="잡고 끌어서 블록째 옮기기">
       <span class="grip" aria-hidden="true">⠿</span>
       <b>📍 {{ block.name }}<small v-if="b === 0 && link.same"> (이어서)</small></b>
@@ -190,13 +200,13 @@ function choose(choice) {
     </p>
     <div ref="listEl" class="stops" :data-d="d" :data-b="b" :data-key="blockKey(block)">
       <template v-for="(it, i) in block.items" :key="it.uid">
-        <button v-if="i > 0 && legs[it.uid]" type="button" class="leg" :class="{ est: legs[it.uid].res.estimated, chosen: legs[it.uid].res.chosen, open: isOpen('inner', i) }"
+        <button v-if="legs[it.uid]" type="button" class="leg" :class="{ est: legs[it.uid].res.estimated, chosen: legs[it.uid].res.chosen, open: isOpen('inner', i) }"
                 :title="legTitle(legs[it.uid])" :aria-expanded="isOpen('inner', i)" @click.stop="togglePanel('inner', i)">
           <span>{{ legText(legs[it.uid]) }}</span>
           <small>{{ isOpen('inner', i) ? '▴' : '이동 방법 ▾' }}</small>
         </button>
-        <RouteOptionsPanel v-if="i > 0 && legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"
-                           :from-name="block.items[i - 1].title" :to-name="it.title"
+        <RouteOptionsPanel v-if="legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"
+                           :from-name="legs[it.uid].leg.from.title" :to-name="it.title"
                            @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('inner', i)" />
         <div class="stop" :class="{ open: openUid === it.uid }" :style="{ '--c': dayColor(d) }"
              :title="openUid === it.uid ? '위쪽을 눌러 접기' : '눌러서 도착 고정·체류 시간·비용·메모'" @click="onStopClick($event, it.uid)">
@@ -236,5 +246,6 @@ function choose(choice) {
         </div>
       </template>
     </div>
+    </template>
   </div>
 </template>

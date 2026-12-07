@@ -19,11 +19,13 @@ const lastXY = (items) => pt([...items].reverse().find(hasXY));
  * start : 이 블록으로 오는 교통편의 도착역 · (교통편이 없으면) 같은 Day 앞 블록 마지막 장소 · (Day 첫 블록이면) 전날 마지막이 숙소일 때 그 숙소
  * end   : 다음 블록으로 가는 교통편의 출발역 · (교통편이 없으면) 다음 블록 첫 장소
  * 교통편이 있는데 역 위치를 모르면 그쪽은 null (다른 도시 장소를 기준으로 삼지 않는다)
+ * ends { origin: {lat,lng} — 여행 첫 블록(교통편 없을 때)의 start, ret: {lat,lng}|null — 여행 마지막 블록의 end (귀가 교통편 출발역 또는 귀가지) }
  */
-export function blockAnchors(days, d, b, transits = {}) {
+export function blockAnchors(days, d, b, transits = {}, ends = {}) {
   const day = days[d] || [];
   const blk = day[b];
   if (!blk) return { start: null, end: null };
+  const all = days.flat();
   const t = transits[blk.uid];
   let start = null;
   if (t) start = station(t.toLat, t.toLng);
@@ -33,12 +35,14 @@ export function blockAnchors(days, d, b, transits = {}) {
     const last = prevItems[prevItems.length - 1];
     if (last && Number(last.contentTypeId) === HOTEL) start = pt(last);
   }
+  // 여행 첫 블록은 출발지에서, 마지막 블록은 귀가지(또는 귀가 교통편 출발역)로
+  if (!t && all[0] === blk && ends.origin) start = ends.origin;
   const next = day[b + 1];
   let end = null;
   if (next) {
     const nt = transits[next.uid];
     end = nt ? station(nt.fromLat, nt.fromLng) : pt(next.items.find(hasXY));
-  }
+  } else if (all[all.length - 1] === blk && ends.ret !== undefined) end = ends.ret;
   return { start, end };
 }
 

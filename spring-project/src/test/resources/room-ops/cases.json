@@ -2769,6 +2769,804 @@
         }
       ],
       "error": "INVALID_OP"
+    },
+    {
+      "name": "27 출발지 정하기 (이름 다듬고 종류는 HOME, 귀가 기본 = 출발지로)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_ENDPOINT",
+          "which": "ORIGIN",
+          "place": {
+            "name": "  우리 집 ",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": null,
+            "kakaoId": null
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "28 귀가 교통편은 transits.RETURN 에 (귀가지가 있을 때)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_TRANSIT",
+          "toBlockUid": "RETURN",
+          "transit": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "RETURN": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      }
+    },
+    {
+      "name": "29 편도로 바꾸면 귀가 교통편도 지운다",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "RETURN": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      },
+      "ops": [
+        {
+          "type": "SET_ENDPOINT",
+          "which": "RETURN",
+          "mode": "NONE"
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "NONE",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      }
+    },
+    {
+      "name": "30 귀가지가 없으면 귀가 교통편을 못 넣는다 (TARGET_GONE)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_TRANSIT",
+          "toBlockUid": "RETURN",
+          "transit": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      ],
+      "error": "TARGET_GONE"
+    },
+    {
+      "name": "31 다른 곳으로 귀가 : 귀가지 없이 PLACE 면 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_ENDPOINT",
+          "which": "RETURN",
+          "mode": "PLACE",
+          "place": {
+            "name": "회사",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          }
+        },
+        {
+          "type": "SET_ENDPOINT",
+          "which": "RETURN",
+          "mode": "PLACE"
+        }
+      ],
+      "error": "INVALID_OP"
+    },
+    {
+      "name": "32 다른 곳으로 귀가 (귀가 교통편은 그대로 — 지역이 바뀌면 화면이 다시 선택 안내)",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "SAME",
+          "returnTo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "RETURN": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      },
+      "ops": [
+        {
+          "type": "SET_ENDPOINT",
+          "which": "RETURN",
+          "mode": "PLACE",
+          "place": {
+            "name": "회사",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": null,
+            "kakaoId": null
+          }
+        }
+      ],
+      "after": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null,
+          "origin": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          },
+          "returnMode": "PLACE",
+          "returnTo": {
+            "name": "회사",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 37.5547,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          }
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {
+          "RETURN": {
+            "mode": "TRAIN",
+            "fromName": "부산",
+            "toName": "서울",
+            "fare": 59800
+          }
+        }
+      }
+    },
+    {
+      "name": "33 출발지 좌표가 국내가 아니면 INVALID_OP",
+      "before": {
+        "plan": {
+          "title": "부산 A안",
+          "defaultMode": "TRANSIT",
+          "autoWalk": true,
+          "dayStart": "09:00",
+          "budget": null,
+          "memo": null
+        },
+        "dayCount": 1,
+        "dayStarts": [
+          null
+        ],
+        "days": [
+          [
+            {
+              "uid": "b1",
+              "sidoCode": 6,
+              "gugunCode": null,
+              "mode": null,
+              "items": [
+                {
+                  "uid": "i1",
+                  "attractionNo": 1001,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                },
+                {
+                  "uid": "i2",
+                  "attractionNo": 1002,
+                  "stayMinutes": null,
+                  "cost": null,
+                  "memo": null,
+                  "pinned": false,
+                  "legMode": null,
+                  "legChoice": null,
+                  "visitTime": null
+                }
+              ]
+            }
+          ]
+        ],
+        "transits": {}
+      },
+      "ops": [
+        {
+          "type": "SET_ENDPOINT",
+          "which": "ORIGIN",
+          "place": {
+            "name": "우리 집",
+            "addr": "서울 용산구 한강대로 405",
+            "lat": 0,
+            "lng": 126.9707,
+            "sidoCode": 1,
+            "gugunCode": 21,
+            "kind": "HOME",
+            "kakaoId": null
+          }
+        }
+      ],
+      "error": "INVALID_OP"
     }
   ]
 }

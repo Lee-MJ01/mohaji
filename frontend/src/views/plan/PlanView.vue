@@ -8,10 +8,10 @@ import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { useLeafletMap } from '@/composables/useLeafletMap';
 import { handleApiError } from '@/utils/apiError';
-import { numIcon, stationIcon } from '@/utils/mapIcons';
+import { homeIcon, numIcon, stationIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
-import { PLACE_KINDS, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, modeOf, prevBlock, toDate, iso } from '@/utils/plan';
+import { PLACE_KINDS, RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, linksByUid, modeOf, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
@@ -38,15 +38,28 @@ const plan = computed(() => res.value.plan);
 const n = computed(() => daysBetween(plan.value.startDate, plan.value.endDate));
 /** days[d] = 지역 블록 배열 */
 const days = computed(() => daysFromDetail(res.value.regions || [], res.value.items, n.value, (it) => ({ ...it, uid: it.uid || String(it.itemId) })));
-const links = computed(() => days.value.map((bs, d) => bs.map((_, b) => prevBlock(days.value, d, b))));
+/** 출발지·귀가지를 붙인 Day (내 계획만 — 남의 계획은 서버가 빼고 준다). 연결·구간·일정은 이걸로 */
+const aug = computed(() => withEndpoints(days.value, plan.value));
+const augLinks = computed(() => aug.value.map((bs, d) => bs.map((_, b) => prevBlock(aug.value, d, b))));
+const linkMap = computed(() => linksByUid(aug.value));
+const links = computed(() => days.value.map((bs) => bs.map((b) => linkMap.value[b.uid] || { prev: null, same: false })));
 const startOf = (blocks, b) => blocks.slice(0, b).reduce((a, x) => a + x.items.length, 1);
-const transits = computed(() => transitsByBlock(days.value, res.value.transits || []));
-const transitFare = computed(() => transitFareTotal(transits.value, links.value, days.value));
+const transits = computed(() => {
+  const out = transitsByBlock(days.value, res.value.transits || []);
+  if (res.value.returnTransit) out[RETURN] = res.value.returnTransit;
+  return out;
+});
+const transitFare = computed(() => transitFareTotal(transits.value, augLinks.value, aug.value));
+/** 출발·귀가 줄이 들어갈 Day · 귀가 가짜 블록 (다른 지역일 때) */
+const dayOf = (uid) => aug.value.findIndex((bs) => bs.some((b) => b.items.some((it) => it.uid === uid)));
+const originDay = computed(() => (plan.value.origin ? dayOf('@origin') : -1));
+const returnDay = computed(() => (returnPlace(plan.value) ? dayOf('@return') : -1));
+const returnBlock = computed(() => aug.value.flat().find((b) => b.uid === RETURN) || null);
 const spent = computed(() => res.value.items.reduce((a, it) => a + (Number(it.cost) || 0), 0) + transitFare.value);
 
 // 일정 : 구간 이동 시간(로그인하지 않았으면 직선거리 추정) → 장소별 도착 시각
 const routeLegs = useRouteLegs();
-const legs = computed(() => buildLegs(days.value, {
+const legs = computed(() => buildLegs(aug.value, {
   defaultMode: plan.value.defaultMode, autoWalk: plan.value.autoWalk, transits: transits.value,
 }));
 const legRes = computed(() => {
@@ -57,19 +70,19 @@ const legRes = computed(() => {
   });
   return out;
 });
-const schedule = computed(() => buildSchedule(days.value, {
+const schedule = computed(() => buildSchedule(aug.value, {
   dayStart: plan.value.dayStart ? String(plan.value.dayStart).slice(0, 5) : '09:00',
   dayStarts: plan.value.dayStarts || [],
-  links: links.value, transits: transits.value,
+  links: augLinks.value, transits: transits.value,
   dates: days.value.map((_, d) => dayIso(d)),
   legMinutes: (uid) => legRes.value.inner[uid]?.minutes ?? null,
   access: (uid) => ({ in: legRes.value.access[uid]?.in?.minutes ?? null, out: legRes.value.access[uid]?.out?.minutes ?? null }),
   gapMinutes: (uid) => {
-    for (let d = 0; d < days.value.length; d++) {
-      const b = days.value[d].findIndex((x) => x.uid === uid);
+    for (let d = 0; d < aug.value.length; d++) {
+      const b = aug.value[d].findIndex((x) => x.uid === uid);
       if (b < 0) continue;
-      const prev = links.value[d][b]?.prev;
-      const km = prev ? legKm(prev.items[prev.items.length - 1], days.value[d][b].items[0]) : null;
+      const prev = augLinks.value[d][b]?.prev;
+      const km = prev ? legKm(prev.items[prev.items.length - 1], aug.value[d][b].items[0]) : null;
       return km == null ? 0 : estimateMinutes(km, 'CAR');
     }
     return 0;
@@ -81,6 +94,9 @@ function stopTime(it) {
   return [`${t.fixed ? '🔒' : ''}${fmtClock(t.arrive)} 도착`, t.night ? '숙박' : t.stay ? fmtMinutes(t.stay) : '잠깐',
     t.late ? `⚠ ${fmtMinutes(t.late)} 늦음` : ''].filter(Boolean).join(' · ');
 }
+/** 출발지·귀가지 시각 */
+const endTime = (uid, key) => { const t = schedule.value.items[uid]; return t ? ` · ${fmtClock(t[key])}` : ''; };
+const prevName = (p) => (p?.endpoint ? `🏠 ${p.items[0]?.title}` : p?.name || '');
 const blockTime = (blk) => {
   const s = schedule.value.blocks[blk.uid];
   return s?.start != null ? `⏱ ${fmtClock(s.start)}–${fmtClock(s.end)} · ` : '';
@@ -98,7 +114,7 @@ const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).sl
 function drawMap() {
   map.clear();
   const bounds = [];
-  days.value.forEach((blocks, d) => {
+  aug.value.forEach((blocks, d) => {
     const pts = [];
     let n = 0;
     const mark = (pt, icon, text) => {
@@ -113,9 +129,10 @@ function drawMap() {
       if (t?.fromLat != null) mark([t.fromLat, t.fromLng], stationIcon(t.mode, dayColor(d)), t.fromName);
       if (t?.toLat != null) mark([t.toLat, t.toLng], stationIcon(t.mode, dayColor(d)), t.toName);
       blk.items.forEach((it) => {
-        n += 1;
+        if (!it.endpoint) n += 1;
         if (!it.latitude || !it.longitude) return;
-        mark([it.latitude, it.longitude], numIcon(n, dayColor(d), isCustom(it)), it.title);
+        if (it.endpoint) mark([it.latitude, it.longitude], homeIcon(dayColor(d)), `${it.endpoint === 'ORIGIN' ? '출발' : '귀가'} · ${it.title}`);
+        else mark([it.latitude, it.longitude], numIcon(n, dayColor(d), isCustom(it)), it.title);
       });
     });
     map.addRoute(pts, dayColor(d));
@@ -232,6 +249,9 @@ async function remove() {
               <i></i>Day {{ d + 1 }} · {{ label(d) }}<small>{{ dayItems(blocks).length }}곳</small>
               <span v-if="weather[d]" :title="weather[d].title" style="font-size:13px;font-weight:600">{{ weather[d].text }}</span>
             </h4>
+            <p v-if="originDay === d" class="endpoint-stop" :title="plan.origin.addr || ''">
+              <span class="ep-ic" aria-hidden="true">🏠</span><b>{{ plan.origin.name }}</b> 출발<small>{{ endTime('@origin', 'depart') }}</small>
+            </p>
             <div v-for="(blk, b) in blocks" :key="blk.uid" class="region-block" :style="{ '--c': dayColor(d) }">
               <div v-if="links[d][b].prev && !links[d][b].same" class="region-link" :class="{ empty: !transits[blk.uid] }">
                 <template v-if="transits[blk.uid]">
@@ -241,7 +261,7 @@ async function remove() {
                     ↳ {{ fmtClock(schedule.blocks[blk.uid].leaveBy) }}까지 {{ transits[blk.uid].fromName || '출발지' }}로 출발{{ legRes.access[blk.uid]?.in ? ` (${fmtMinutes(legRes.access[blk.uid].in.minutes)})` : '' }}
                   </small>
                 </template>
-                <span v-else>🧭 {{ links[d][b].prev.name }} → {{ blk.name }}</span>
+                <span v-else>🧭 {{ prevName(links[d][b].prev) }} → {{ blk.name }}</span>
               </div>
               <div class="block-head" style="cursor:default">
                 <b>📍 {{ blk.name }}<small v-if="b === 0 && links[d][b].same"> (이어서)</small></b>
@@ -261,6 +281,15 @@ async function remove() {
                 <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
               </div>
             </div>
+            <template v-if="returnDay === d">
+              <div v-if="returnBlock" class="region-link" :class="{ empty: !transits.RETURN }">
+                <template v-if="transits.RETURN"><span>{{ transitLine(transits.RETURN) }}</span><small>{{ transitMeta(transits.RETURN) }}</small></template>
+                <span v-else>🧭 {{ blocks[blocks.length - 1]?.name }} → 🏠 {{ returnPlace(plan).name }}</span>
+              </div>
+              <p class="endpoint-stop" :title="returnPlace(plan).addr || ''">
+                <span class="ep-ic" aria-hidden="true">🏁</span><b>{{ returnPlace(plan).name }}</b> 도착<small>{{ endTime('@return', 'arrive') }}</small>
+              </p>
+            </template>
             <p v-if="!blocks.length" class="muted" style="font-size:13px;padding:6px">담긴 장소가 없어요.</p>
           </div>
         </div>

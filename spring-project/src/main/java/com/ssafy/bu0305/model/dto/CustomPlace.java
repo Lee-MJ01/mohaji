@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.model.dto;
 
-import lombok.AllArgsConstructor;
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -10,10 +11,11 @@ import lombok.NoArgsConstructor;
  */
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 public class CustomPlace {
     public static final String PLACE = "PLACE";
     public static final String HOTEL = "HOTEL";
+    /** 출발지·귀가지 (계획 장소로는 못 넣는다) */
+    public static final String HOME = "HOME";
 
     private String name;
     private String addr;
@@ -26,4 +28,21 @@ public class CustomPlace {
     private String kind;
     /** 카카오 장소 ID (지도에서 찍었으면 null) */
     private String kakaoId;
+    /** 출발지·귀가지만 : 시도·구군 이름 (서버가 검증할 때 DB 값으로 채운다 — 블록 이름·역 찾기용). 계획 장소는 null */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String sidoName;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String gugunName;
+
+    public CustomPlace(String name, String addr, Double lat, Double lng, Integer sidoCode, Integer gugunCode, String kind,
+            String kakaoId) {
+        this.name = name;
+        this.addr = addr;
+        this.lat = lat;
+        this.lng = lng;
+        this.sidoCode = sidoCode;
+        this.gugunCode = gugunCode;
+        this.kind = kind;
+        this.kakaoId = kakaoId;
+    }
 }

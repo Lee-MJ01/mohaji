@@ -53,8 +53,18 @@ public class PlanRequest {
     @Size(max = 100, message = "장소는 100개까지 담을 수 있어요.")
     private List<PlanItem> items = new ArrayList<>();
 
-    /** 지역 블록 사이 교통편 (toRegionIdx = 도착 블록 위치) */
+    /** 지역 블록 사이 교통편 (toRegionIdx = 도착 블록 위치). 출발지가 있으면 첫 블록(0)으로 오는 교통편도 */
     @Valid
     @Size(max = 60, message = "교통편은 60개까지예요.")
     private List<PlanTransit> transits = new ArrayList<>();
+
+    /** 여행 출발지 (직접 고른 위치, kind 는 HOME 으로 맞춤) — 없으면 null (18_plan_endpoints.sql) */
+    private CustomPlace origin;
+    /** 귀가 SAME(출발지로, 기본) · PLACE(returnTo 로) · NONE(편도) */
+    private String returnMode;
+    /** returnMode = PLACE 일 때 귀가지 */
+    private CustomPlace returnTo;
+    /** 마지막 블록 → 귀가지 교통편 (toRegionIdx 없음) */
+    @Valid
+    private PlanTransit returnTransit;
 }

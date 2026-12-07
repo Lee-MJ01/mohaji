@@ -3,7 +3,9 @@ import { computed, ref } from 'vue';
 import { useSortable } from '@/composables/useSortable';
 import { useAuthStore } from '@/stores/auth';
 import { dayColor } from '@/utils/constants';
-import { dayItems, dayKm } from '@/utils/plan';
+import { dayItems, dayKm, modeOf } from '@/utils/plan';
+import { fmtMinutes, routeSummary } from '@/utils/route';
+import { fmtClock } from '@/utils/schedule';
 import RegionBlock from './RegionBlock.vue';
 
 // 에디터의 Day 한 칸 : 지역 블록 목록 (블록 머리를 잡고 블록째 드래그, Day 사이도 가능)
@@ -32,10 +34,21 @@ const props = defineProps({
   accessByBlock: { type: Object, default: () => ({}) },
   /** buildSchedule() 결과 */
   schedule: { type: Object, default: () => ({ items: {}, blocks: {} }) },
+  /** 이 Day 에서 출발하면 { name, addr, time } (출발지 → 첫 장소 구간은 첫 블록 구간 칩) */
+  origin: { type: Object, default: null },
+  /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
+  ret: { type: Object, default: null },
 });
 const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview']);
 
 const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
+/** 마지막 장소 → 귀가지 (같은 지역) 구간 한 줄 */
+const retLeg = computed(() => {
+  const v = props.ret?.leg;
+  if (!v) return '';
+  const how = v.res.chosen ? routeSummary(v.res) : '';
+  return `${modeOf(v.res.mode).em}${how ? ` ${how}` : ''} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km`;
+});
 const listEl = ref(null);
 const items = computed(() => dayItems(props.blocks));
 /** Day 최적화 버튼 : 장소 3곳 이상이고 2곳 이상 담긴 블록이 있을 때 */
@@ -71,6 +84,10 @@ useSortable(listEl, {
       <button v-if="dayStart" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본({{ defaultStart }})으로</button>
       <small v-else class="muted">기본</small>
     </label>
+    <p v-if="origin" class="endpoint-stop" :title="origin.addr || ''">
+      <span class="ep-ic" aria-hidden="true">🏠</span>
+      <b>{{ origin.name }}</b> 출발<small v-if="origin.time != null"> · {{ fmtClock(origin.time) }}</small>
+    </p>
     <div ref="listEl" class="blocks" :data-d="d">
       <RegionBlock v-for="(blk, b) in blocks" :key="blk.uid" :d="d" :b="b" :block="blk" :link="links[b]"
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
@@ -82,5 +99,20 @@ useSortable(listEl, {
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
                    @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
     </div>
+    <template v-if="ret">
+      <!-- 다른 지역이면 연결 카드(교통편 고르기)까지 — 귀가 가짜 블록은 b = -1 -->
+      <RegionBlock v-if="ret.block" endpoint :d="d" :b="-1" :block="ret.block" :link="ret.link" :default-mode="defaultMode"
+                   :transit="transits[ret.block.uid] || null" :date="date" :access="accessByBlock[ret.block.uid] || {}"
+                   :times="schedule.items" :sched="schedule.blocks[ret.block.uid] || {}"
+                   @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
+      <template v-else>
+        <p v-if="retLeg" class="leg endpoint-leg" :style="{ '--c': dayColor(d) }" title="자동 : 가장 빠른 경로예요">{{ retLeg }}</p>
+        <p class="endpoint-stop" :title="ret.addr || ''">
+          <span class="ep-ic" aria-hidden="true">🏁</span>
+          <b>{{ ret.name }}</b> 도착<small v-if="ret.time != null"> · {{ fmtClock(ret.time) }}</small>
+        </p>
+      </template>
+    </template>
   </div>
 </template>

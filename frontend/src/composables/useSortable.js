@@ -13,6 +13,7 @@ export function useSortable(elRef, { group = 'plan', onMoved, ...options } = {})
   let origin = null; // { parent, next }
 
   onMounted(() => {
+    if (!elRef.value) return; // 목록이 없는 칸 (귀가 가짜 블록 등)
     sortable = Sortable.create(elRef.value, {
       group,
       animation: 180,

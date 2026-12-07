@@ -17,15 +17,15 @@ import { useRouteLegs } from '@/composables/useRouteLegs';
 import { useSplitLayout } from '@/composables/useSplitLayout';
 import { clearSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
 import { handleApiError } from '@/utils/apiError';
-import { numIcon, evIcon, pinIcon, stationIcon } from '@/utils/mapIcons';
+import { numIcon, evIcon, pinIcon, stationIcon, homeIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
 import {
   DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, MODES, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
   daysBetween, daysFromDetail, iso, newUid, placeKey, placeRegionName, prevBlock, resizeDays, spentTotal, toDate, fitDayStarts,
-  isCustom, itemFromPlace, samePlace,
+  isCustom, itemFromPlace, samePlace, ORIGIN, RETURN, returnPlace, withEndpoints, linksByUid,
 } from '@/utils/plan';
-import { OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
+import { ENDPOINT_FIELDS, OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
 import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, parseChoice } from '@/utils/route';
 import { buildSchedule } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
@@ -37,6 +37,7 @@ import SearchDock from '@/components/plan/SearchDock.vue';
 import PlacePeek from '@/components/plan/PlacePeek.vue';
 import PlanGuide from '@/components/plan/PlanGuide.vue';
 import CustomPlaceForm from '@/components/plan/CustomPlaceForm.vue';
+import EndpointPicker from '@/components/plan/EndpointPicker.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 /**
@@ -70,8 +71,10 @@ const state = reactive({
   dayStarts: [],
   /** 장소를 담을 활성 블록 uid */
   activeUid: null,
-  /** 도착 블록 uid → 교통편 (연결 카드) */
+  /** 도착 블록 uid → 교통편 (연결 카드) · RETURN → 귀가 교통편 */
   transits: {},
+  /** 출발지·귀가지 (로그인만) — 귀가 SAME 출발지로 · PLACE returnTo 로 · NONE 편도 */
+  origin: null, returnMode: 'SAME', returnTo: null,
 });
 /** 교통편 고르기 모달 { d, b, fromBlock, toBlock, date, current } */
 const picker = ref(null);
@@ -116,6 +119,7 @@ const touch = () => {
 /** applyOp 결과를 화면 상태에 넣는다 (계획 값·Day·교통편만 — 날짜·선택 같은 화면 값은 그대로) */
 function commit(next) {
   PLAN_FIELDS.forEach((f) => { if (next[f] !== state[f]) state[f] = next[f]; });
+  ENDPOINT_FIELDS.forEach((f) => { if (next[f] !== undefined && next[f] !== state[f]) state[f] = next[f]; });
   state.days = next.days;
   state.dayStarts = next.dayStarts;
   state.transits = next.transits;
@@ -159,7 +163,20 @@ const afterOf = (list, skipUid, index) => {
 const updateItem = (uid, set, opts) => dispatch({ type: 'UPDATE_ITEM', uid, set }, opts);
 const setPlan = (set, opts) => dispatch({ type: 'SET_PLAN', set }, opts);
 const allItems = computed(() => allItemsOf(state.days));
-const links = computed(() => state.days.map((bs, d) => bs.map((_, b) => prevBlock(state.days, d, b))));
+/**
+ * 출발지·귀가지를 붙인 Day (plan.withEndpoints) — 연결·구간·일정은 이걸로 계산한다.
+ * 화면 블록(state.days)의 연결은 같은 uid 의 연결, 귀가 가짜 블록(RETURN)은 b = -1 로 다룬다
+ */
+const aug = computed(() => withEndpoints(state.days, state));
+const augLinks = computed(() => aug.value.map((bs, d) => bs.map((_, b) => prevBlock(aug.value, d, b))));
+const linkMap = computed(() => linksByUid(aug.value));
+const NO_LINK = { prev: null, same: false };
+const links = computed(() => state.days.map((bs) => bs.map((b) => linkMap.value[b.uid] || NO_LINK)));
+/** 귀가 가짜 블록 (귀가지가 마지막 블록과 다른 지역일 때만) · 그 연결 · 그날 */
+const returnBlock = computed(() => aug.value.flat().find((b) => b.uid === RETURN) || null);
+const returnLink = computed(() => linkMap.value[RETURN] || NO_LINK);
+const blockAt = (d, b) => (b < 0 ? returnBlock.value : state.days[d]?.[b]);
+const linkAt = (d, b) => (b < 0 ? returnLink.value : links.value[d]?.[b]);
 const findBlock = (uid) => state.days.flat().find((b) => b.uid === uid) || null;
 const activeBlock = computed(() => findBlock(state.activeUid));
 /** 검색 "가까운 순" 기준 : 활성 블록 장소들의 가운데 (좌표 있는 곳만) */
@@ -168,7 +185,7 @@ const blockCenter = computed(() => {
   if (!pts.length) return null;
   return { lat: pts.reduce((a, it) => a + Number(it.latitude), 0) / pts.length, lng: pts.reduce((a, it) => a + Number(it.longitude), 0) / pts.length };
 });
-const transitFare = computed(() => transitFareTotal(state.transits, links.value, state.days));
+const transitFare = computed(() => transitFareTotal(state.transits, augLinks.value, aug.value)); // 출발지 → 첫 블록 · 귀가 교통편 포함
 const spent = computed(() => spentTotal(state.days) + transitFare.value); // 경비 = 장소 비용 + 도시 간 교통비
 const ratio = computed(() => (state.budget > 0 ? Math.min(100, (spent.value / state.budget) * 100) : 0));
 const over = computed(() => state.budget > 0 && spent.value > state.budget);
@@ -179,13 +196,13 @@ const routeLegs = useRouteLegs({ onUpdate: () => redraw(false), enabled: () => a
 /** 고른 경로가 있으면 그 값, 아니면 자동 (가장 빠른 경로 · 추정) */
 const legRes = (leg) => effectiveLeg(leg, routeLegs);
 const optimizingUid = ref(null);
-const legs = computed(() => buildLegs(state.days, state));
-/** 블록 uid → { 도착 장소 uid → { leg, res } } */
+const legs = computed(() => buildLegs(aug.value, state));
+/** 블록 uid → { 도착 장소 uid → { leg, res } } (출발지 → 첫 장소 · 마지막 장소 → 귀가지도 같은 블록이면 여기) */
 const legsByBlock = computed(() => {
   const out = {};
-  state.days.forEach((bs) => bs.forEach((b) => { out[b.uid] = {}; }));
+  aug.value.forEach((bs) => bs.forEach((b) => { out[b.uid] = {}; }));
   const owner = {};
-  state.days.forEach((bs) => bs.forEach((b) => b.items.forEach((it) => { owner[it.uid] = b.uid; })));
+  aug.value.forEach((bs) => bs.forEach((b) => b.items.forEach((it) => { owner[it.uid] = b.uid; })));
   legs.value.forEach((leg) => { if (leg.kind === 'inner') out[owner[leg.toUid]][leg.toUid] = { leg, res: legRes(leg) }; });
   return out;
 });
@@ -203,22 +220,41 @@ const innerMinutes = computed(() => {
 });
 /** 교통편을 안 고른 지역 사이 : 앞 블록 마지막 → 첫 장소 직선거리로 자동차 추정 */
 function gapMinutes(blockUid) {
-  for (let d = 0; d < state.days.length; d++) {
-    const b = state.days[d].findIndex((x) => x.uid === blockUid);
+  for (let d = 0; d < aug.value.length; d++) {
+    const b = aug.value[d].findIndex((x) => x.uid === blockUid);
     if (b < 0) continue;
-    const prev = links.value[d][b]?.prev;
-    const km = prev ? legKm(prev.items[prev.items.length - 1], state.days[d][b].items[0]) : null;
+    const prev = augLinks.value[d][b]?.prev;
+    const km = prev ? legKm(prev.items[prev.items.length - 1], aug.value[d][b].items[0]) : null;
     return km == null ? 0 : estimateMinutes(km, 'CAR');
   }
   return 0;
 }
-const schedule = computed(() => buildSchedule(state.days, {
-  dayStart: state.dayStart, dayStarts: state.dayStarts, links: links.value, transits: state.transits,
+const schedule = computed(() => buildSchedule(aug.value, {
+  dayStart: state.dayStart, dayStarts: state.dayStarts, links: augLinks.value, transits: state.transits,
   dates: state.startDate ? state.days.map((_, d) => addDays(state.startDate, d)) : null, // 밤을 넘기는 교통편
   legMinutes: (uid) => innerMinutes.value[uid] ?? null,
   access: (uid) => ({ in: accessByBlock.value[uid]?.in?.res.minutes ?? null, out: accessByBlock.value[uid]?.out?.res.minutes ?? null }),
   gapMinutes,
 }));
+/** Day 칸에 그릴 출발·귀가 줄 { d, name, addr, time, leg?, block?, link? } */
+const originRow = computed(() => {
+  if (!state.origin) return null;
+  const d = aug.value.findIndex((bs) => bs.some((b) => b.items.some((it) => it.uid === '@origin')));
+  if (d < 0) return null;
+  return { d, name: state.origin.name, addr: state.origin.addr, time: schedule.value.items['@origin']?.depart ?? null };
+});
+const returnRow = computed(() => {
+  const p = returnPlace(state);
+  if (!p) return null;
+  const d = aug.value.findIndex((bs) => bs.some((b) => b.items.some((it) => it.uid === '@return')));
+  if (d < 0) return null;
+  const owner = aug.value[d].find((b) => b.items.some((it) => it.uid === '@return'));
+  return {
+    d, name: p.name, addr: p.addr, time: schedule.value.items['@return']?.arrive ?? null,
+    leg: owner.uid === RETURN ? null : legsByBlock.value[owner.uid]?.['@return'] || null,
+    block: returnBlock.value, link: returnLink.value,
+  };
+});
 const moveTotal = computed(() => {
   const rs = legs.value.map((l) => legRes(l));
   return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: rs.reduce((a, r) => a + (r.fare || 0), 0) };
@@ -235,14 +271,16 @@ function drawRoute(fit) {
   const bounds = [];
   const byTo = {};
   legs.value.forEach((l) => { byTo[l.toUid] = l; });
-  state.days.forEach((blocks, d) => {
-    dayItems(blocks).forEach((it, i) => {
+  // 출발지·귀가지도 함께 (🏠 핀, 번호는 담은 장소만)
+  aug.value.forEach((blocks, d) => {
+    let n = 0;
+    dayItems(blocks).forEach((it) => {
       if (!it.latitude || !it.longitude) return;
       const p = [it.latitude, it.longitude];
       bounds.push(p);
       const tip = document.createElement('span');
-      tip.textContent = it.title;
-      map.addMarker(p, numIcon(i + 1, dayColor(d), isCustom(it)), { tooltip: tip });
+      tip.textContent = it.endpoint ? `${it.endpoint === ORIGIN ? '출발' : '귀가'} · ${it.title}` : it.title;
+      map.addMarker(p, it.endpoint ? homeIcon(dayColor(d)) : numIcon(++n, dayColor(d), isCustom(it)), { tooltip: tip });
     });
     if (!showRoute.value) return;
     // 역·터미널·공항 핀
@@ -391,6 +429,7 @@ const pickBusy = ref(false);
 function onPickKey(e) { if (e.key === 'Escape') stopPick(); }
 function stopPick() {
   if (!picking.value) return;
+  pickTarget = null;
   picking.value = false;
   map.getMap().off('click', onPick);
   window.removeEventListener('keydown', onPickKey);
@@ -409,8 +448,12 @@ async function onPick(e) {
   placeLayer?.clearLayers();
   L.marker([lat, lng], { icon: pinIcon(0, true) }).addTo(placeLayer);
   pickBusy.value = true;
+  const target = pickTarget;
+  pickTarget = null;
   try {
-    pickForm.value = await placesApi.reverse(lat, lng);
+    const r = await placesApi.reverse(lat, lng);
+    if (target) { endpoint.value = { which: target, candidate: r }; placeLayer?.clearLayers(); } // 출발지·귀가지 고르기로 돌아간다
+    else pickForm.value = r;
   } catch (err) {
     placeLayer?.clearLayers();
     toast.show(err.message || '이 위치는 넣을 수 없어요', 'err');
@@ -425,6 +468,47 @@ async function addPicked(p, kind) {
   placeLayer?.clearLayers();
 }
 onBeforeUnmount(stopPick);
+
+// ---------------- 출발지·귀가지 (로그인만 — 카카오 검색·지도 찍기) ----------------
+/** 고르기 창 { which: 'ORIGIN' | 'RETURN', candidate?: 지도에서 찍은 곳 } */
+const endpoint = ref(null);
+/** 지도 찍기를 출발지·귀가지 고르기로 쓰는 중이면 그 대상 */
+let pickTarget = null;
+function openEndpoint(which) {
+  if (!auth.isLoggedIn) { toast.show('로그인하면 출발지·귀가지를 정할 수 있어요'); return; }
+  endpoint.value = { which };
+}
+function pickEndpointOnMap() {
+  const { which } = endpoint.value;
+  endpoint.value = null;
+  if (picking.value) stopPick();
+  picking.value = true;
+  pickTarget = which;
+  map.getMap().on('click', onPick);
+  window.addEventListener('keydown', onPickKey);
+  toast.show(`지도에서 ${which === ORIGIN ? '출발지' : '귀가지'}를 눌러 주세요 (Esc 로 취소)`);
+}
+function saveEndpoint(place) {
+  const { which } = endpoint.value;
+  endpoint.value = null;
+  const op = which === ORIGIN ? { type: 'SET_ENDPOINT', which, place } : { type: 'SET_ENDPOINT', which, mode: 'PLACE', place };
+  if (!dispatch(op)) return;
+  redraw(true); // 🏠 핀까지 보이게
+  toast.show(`${which === ORIGIN ? '출발지' : '귀가지'}를 정했어요 · ${place.name}`, 'ok');
+}
+function clearOrigin() {
+  endpoint.value = null;
+  dispatch({ type: 'SET_ENDPOINT', which: ORIGIN, place: null });
+}
+/** 귀가 방식 바꾸기 — 다른 곳은 귀가지를 고른 뒤에 바뀐다 */
+function setReturnMode(mode, el) {
+  if (mode === 'PLACE' && !state.returnTo) {
+    if (el) el.value = state.returnMode;
+    openEndpoint(RETURN);
+    return;
+  }
+  dispatch({ type: 'SET_ENDPOINT', which: RETURN, mode, place: mode === 'PLACE' ? state.returnTo : null });
+}
 
 function toggleRoute() { showRoute.value = !showRoute.value; redraw(false); }
 function toggleSheet() {
@@ -464,18 +548,20 @@ function removeStop(d, b, i) {
   const it = state.days[d][b].items[i];
   if (it) dispatch({ type: 'REMOVE_ITEM', uid: it.uid }); // 빈 블록 정리·이웃 같은 지역 합치기는 applyOp 가
 }
+/** 연결 카드 → 교통편 고르기 (b = -1 이면 귀가) */
 function openTransit(d, b) {
-  const block = state.days[d][b];
-  const prev = links.value[d][b].prev;
-  if (!prev) return;
+  const block = blockAt(d, b);
+  const prev = linkAt(d, b)?.prev;
+  if (!block || !prev) return;
   if (!prev.items.length || !block.items.length) { toast.show('장소가 담긴 블록 사이에서 고를 수 있어요', 'err'); return; }
   picker.value = { fromBlock: prev, toBlock: block, date: addDays(state.startDate, d), current: state.transits[block.uid] || null };
 }
 /** 좌표 없는 교통편의 역·공항 위치를 다시 찾는다 (찾으면 다음 저장 때 함께 저장) */
 async function relocate(d, b, quiet = false) {
-  const block = state.days[d][b];
+  const block = blockAt(d, b);
+  if (!block) return;
   const t = state.transits[block.uid];
-  const prev = links.value[d][b]?.prev;
+  const prev = linkAt(d, b)?.prev;
   if (!auth.isLoggedIn || !needsCoords(t) || !prev) return; // 비로그인은 역 위치를 서버에 묻지 않는다
   const next = await locateTransit(t, prev, block);
   if (needsCoords(next)) { if (!quiet) toast.show('위치를 아직 못 찾았어요. 잠시 뒤 다시 시도해 주세요', 'err'); return; }
@@ -485,11 +571,13 @@ async function relocate(d, b, quiet = false) {
 }
 function relocateAll() {
   state.days.forEach((bs, d) => bs.forEach((blk, b) => { if (needsCoords(state.transits[blk.uid])) relocate(d, b, true); }));
+  if (returnRow.value && needsCoords(state.transits[RETURN])) relocate(returnRow.value.d, -1, true);
 }
 
 /** 이동 방법 고르기 : target = { kind: 'inner', i } | { kind: 'in' | 'out' }, choice = null 이면 자동 */
 function chooseRoute(d, b, target, choice) {
-  const block = state.days[d][b];
+  const block = blockAt(d, b);
+  if (!block) return;
   let ok;
   if (target.kind === 'inner') {
     const it = block.items[target.i];
@@ -580,6 +668,17 @@ async function optimize(d, b) {
  * 지역 순서는 고른 교통편 시각과 묶여 있어 바꾸지 않는다. 결과는 블록마다 REORDER_BLOCK, 한꺼번에 반영·되돌리기
  */
 const optimizingDay = ref(null);
+/** Day 최적화의 여행 처음·끝 기준 : 출발지 · 귀가 교통편 출발역(모르면 null) 또는 귀가지 */
+function optimizeEnds() {
+  const ll = (p) => (p ? { lat: p.lat, lng: p.lng } : null);
+  const out = { origin: ll(state.origin) };
+  const ret = returnPlace(state);
+  if (ret) {
+    const rt = returnBlock.value ? state.transits[RETURN] : null;
+    out.ret = rt ? (rt.fromLat != null ? { lat: rt.fromLat, lng: rt.fromLng } : null) : ll(ret);
+  }
+  return out;
+}
 async function optimizeDay(d) {
   if (!auth.isLoggedIn || optimizingDay.value != null) return;
   optimizingDay.value = d;
@@ -590,7 +689,7 @@ async function optimizeDay(d) {
   try {
     for (let b = 0; b < work.days[d].length; b++) {
       const blk = work.days[d][b];
-      const anchors = blockAnchors(work.days, d, b, work.transits);
+      const anchors = blockAnchors(work.days, d, b, work.transits, optimizeEnds());
       if (blk.items.length < (anchors.start ? 2 : 3)) continue; // 옮길 수 있는 장소가 없다
       const r = await routesApi.optimize(blk, state, anchors);
       beforeMin += r.beforeMin; afterMin += r.afterMin;
@@ -615,7 +714,7 @@ async function optimizeDay(d) {
     optimizingDay.value = null;
   }
 }
-function activate(d, b) { state.curDay = d; state.activeUid = state.days[d][b].uid; }
+function activate(d, b) { if (b < 0) return; state.curDay = d; state.activeUid = state.days[d][b].uid; }
 function selectDay(d) {
   state.curDay = d;
   const day = state.days[d] || [];
@@ -772,12 +871,13 @@ onMounted(async () => {
         budget: p.budget || 0, memo: p.memo || '', isPublic: !!p.isPublic,
         defaultMode: p.defaultMode || 'TRANSIT', autoWalk: p.autoWalk !== false,
         dayStart: p.dayStart ? String(p.dayStart).slice(0, 5) : '09:00',
+        origin: p.origin || null, returnMode: p.returnMode || 'SAME', returnTo: p.returnTo || null,
       });
       state.days = daysFromDetail(res.regions || [], res.items, daysBetween(state.startDate, state.endDate),
         (it) => withUid({ ...it, visitTime: it.visitTime ? String(it.visitTime).slice(0, 5) : null, legChoice: parseChoice(it.legChoice) }));
-      state.transits = transitsByBlock(state.days, (res.transits || []).map((t) => ({
-        ...t, inChoice: parseChoice(t.inChoice), outChoice: parseChoice(t.outChoice),
-      })));
+      const parsed = (t) => ({ ...t, inChoice: parseChoice(t.inChoice), outChoice: parseChoice(t.outChoice) });
+      state.transits = transitsByBlock(state.days, (res.transits || []).map(parsed));
+      if (res.returnTransit) state.transits[RETURN] = parsed(res.returnTransit);
       state.dayStarts = fitDayStarts(p.dayStarts, state.days.length);
     } catch (e) {
       loadError.value = e.message;
@@ -841,6 +941,7 @@ function resetBlank() {
   Object.assign(state, {
     title: '새 여행', startDate: start, endDate: addDays(start, 1), budget: 0, memo: '', isPublic: false,
     defaultMode: 'TRANSIT', autoWalk: true, dayStart: '09:00', curDay: 0, activeUid: null, transits: {},
+    origin: null, returnMode: 'SAME', returnTo: null,
   });
   state.days = [[], []];
   state.dayStarts = [null, null];
@@ -865,7 +966,7 @@ async function startOver() {
     <EmptyBox v-if="loadError" em="🧭" title="계획을 불러오지 못했어요" :desc="loadError">
       <RouterLink class="btn btn-coral" to="/plans">목록으로</RouterLink>
     </EmptyBox>
-    <div v-show="!loadError" ref="plannerEl" class="planner" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value }" :style="layout.style.value">
+    <div v-show="!loadError" ref="plannerEl" class="planner split" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value }" :style="layout.style.value">
       <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }" :aria-hidden="collapsed ? 'true' : null">
         <button class="sheet-handle" type="button" aria-label="목록 펼치기" @click="toggleSheet"></button>
         <div class="planner-head">
@@ -882,6 +983,24 @@ async function startOver() {
                    :value="state.budget || ''" @input="setPlan({ budget: Number($event.target.value) || 0 }, { redraw: false })">
           </div>
           <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
+          <div class="endpoint-row" :title="auth.isLoggedIn ? '' : '로그인하면 정할 수 있어요'">
+            <button class="ep-btn" :class="{ set: !!state.origin }" type="button" :disabled="!auth.isLoggedIn"
+                    :title="state.origin ? `${state.origin.addr || ''} · 눌러서 바꾸기` : '집·숙소 등 여행을 시작하는 곳'" @click="openEndpoint(ORIGIN)">
+              🏠 출발 <b>{{ state.origin ? state.origin.name : '정하기' }}</b>
+            </button>
+            <span class="ep-sep">귀가</span>
+            <select class="mode-select" :value="state.returnMode" :disabled="!auth.isLoggedIn" aria-label="귀가 방식"
+                    @change="setReturnMode($event.target.value, $event.target)">
+              <option value="SAME">출발지로</option>
+              <option value="PLACE">다른 곳</option>
+              <option value="NONE">편도 (없음)</option>
+            </select>
+            <button v-if="state.returnMode === 'PLACE'" class="ep-btn set" type="button" :disabled="!auth.isLoggedIn"
+                    :title="`${state.returnTo?.addr || ''} · 눌러서 바꾸기`" @click="openEndpoint(RETURN)">
+              🏁 <b>{{ state.returnTo?.name || '고르기' }}</b>
+            </button>
+            <small v-else-if="state.returnMode === 'SAME' && !state.origin" class="muted">출발지를 정하면 돌아오는 길도 계산해요</small>
+          </div>
           <small v-if="transitFare" class="muted" style="font-size:12px">경비에 도시 간 교통비 {{ won(transitFare) }} 포함</small>
           <div class="mode-row">
             기본 이동
@@ -919,6 +1038,7 @@ async function startOver() {
                          :legs-by-block="legsByBlock" :optimizing-uid="optimizingUid" :optimizing-day="optimizingDay === d"
                          :day-start="state.dayStarts[d] || ''" :default-start="state.dayStart" :transits="state.transits"
                          :access-by-block="accessByBlock" :schedule="schedule"
+                         :origin="originRow?.d === d ? originRow : null" :ret="returnRow?.d === d ? returnRow : null"
                          @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @update="setItem"
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
                          @choose="chooseRoute" @preview="previewRoute" />
@@ -959,6 +1079,9 @@ async function startOver() {
     </div>
     <PlanGuide />
     <CustomPlaceForm v-if="pickForm" :place="pickForm" @add="addPicked" @close="closePick" />
+    <EndpointPicker v-if="endpoint" :which="endpoint.which" :candidate="endpoint.candidate || null"
+                    :current="endpoint.which === ORIGIN ? state.origin : state.returnTo" :near="blockCenter"
+                    @save="saveEndpoint" @clear="clearOrigin" @pick-map="pickEndpointOnMap" @close="endpoint = null" />
     <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :current="picker.current"
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </main>

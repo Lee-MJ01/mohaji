@@ -29,6 +29,13 @@ public class Plan {
     /** Day 별 출발 시각 (DB day_starts, "10:00,,08:30") — 응답은 dayStarts 배열 (16_day_plan.sql) */
     @JsonIgnore
     private String dayStartsCsv;
+    /** 출발지·귀가지 (DB JSON — 응답은 origin·returnTo 객체, 18_plan_endpoints.sql) */
+    @JsonIgnore
+    private String originJson;
+    @JsonIgnore
+    private String returnToJson;
+    /** 귀가 SAME(출발지로) · PLACE(returnTo 로) · NONE(편도) */
+    private String returnMode;
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;
@@ -40,6 +47,14 @@ public class Plan {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    public CustomPlace getOrigin() {
+        return PlaceJson.read(originJson);
+    }
+
+    public CustomPlace getReturnTo() {
+        return PlaceJson.read(returnToJson);
+    }
 
     /** Day 별 출발 시각 ["10:00", null, …] (null = dayStart 그대로), 없으면 빈 배열 */
     public List<String> getDayStarts() {

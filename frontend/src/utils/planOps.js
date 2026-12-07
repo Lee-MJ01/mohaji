@@ -1,4 +1,4 @@
-import { MAX_DAYS, MAX_ITEMS, blockKey, newBlock, placeKey } from './plan';
+import { MAX_DAYS, MAX_ITEMS, RETURN, RETURN_MODES, blockKey, newBlock, placeKey, returnPlace } from './plan';
 
 /**
  * 계획 편집 동작(op) 적용 — docs/ROOM_PLAN_OPS.md (여행방 계획안 공동 편집) 와 같은 규칙.
@@ -9,7 +9,8 @@ import { MAX_DAYS, MAX_ITEMS, blockKey, newBlock, placeKey } from './plan';
  *   { title, defaultMode, autoWalk, dayStart, budget, memo,   // 계획 값 (SET_PLAN)
  *     dayStarts: [ Day 별 출발 "HH:mm" | null ],                // SET_DAY_START (null = dayStart)
  *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo | place, ...저장 필드, ...표시 필드 } ] } ] ],
- *     transits: { 도착 블록 uid → 교통편 스냅샷 } }
+ *     transits: { 도착 블록 uid → 교통편 스냅샷, RETURN → 귀가 교통편 },
+ *     origin: 출발지 위치|null, returnMode: 'SAME'|'PLACE'|'NONE', returnTo: 귀가지 위치|null }   // SET_ENDPOINT
  * 문서의 전송 모양({ plan: {...}, dayCount, days, transits }) 과는 toWire / fromWire 로 바꾼다.
  *
  * applyOp 는 원본을 바꾸지 않고 새 상태를 돌려주며(블록·장소 배열을 새로 만든다), 적용 뒤 5절 정리를 한다.
@@ -28,6 +29,8 @@ export const ITEM_FIELDS = ['stayMinutes', 'cost', 'memo', 'pinned', 'legMode', 
 /** 직접 고른 위치 종류 (출발지·귀가지 HOME 은 장소로 못 넣는다) */
 const PLACE_KINDS = ['PLACE', 'HOTEL'];
 export const PLAN_FIELDS = ['title', 'defaultMode', 'autoWalk', 'dayStart', 'budget', 'memo'];
+/** SET_ENDPOINT 로 바꾸는 계획 값 (전송 모양에서는 plan 안에 함께 싣는다) */
+export const ENDPOINT_FIELDS = ['origin', 'returnMode', 'returnTo'];
 const MODES = ['CAR', 'TRANSIT', 'WALK'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -75,14 +78,16 @@ function indexAfter(list, afterUid) {
  */
 function checkPlace(it) {
   if (!it?.uid || (it.attractionNo == null) === (it.place == null)) throw invalid('장소 정보를 확인해 주세요.');
-  const p = it.place;
-  if (!p) return;
+  if (it.place) checkLocation(it.place, PLACE_KINDS);
+}
+/** 위치 값 검사 : 이름 1~100자 · 국내 좌표 · 시도 코드 · 종류 (kinds 중 하나 또는 없음) */
+function checkLocation(p, kinds) {
   const name = typeof p.name === 'string' ? p.name.trim() : '';
   if (!name || name.length > 100) throw invalid('위치 이름은 1~100자예요.');
   const inKorea = Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat >= 32 && p.lat <= 39.5 && p.lng >= 124 && p.lng <= 132;
   if (!inKorea) throw invalid('위치 좌표를 확인해 주세요.');
   if (!Number.isInteger(p.sidoCode)) throw invalid('위치의 지역을 확인해 주세요.');
-  if (p.kind != null && !PLACE_KINDS.includes(p.kind)) throw invalid('위치 종류를 확인해 주세요.');
+  if (p.kind != null && !kinds.includes(p.kind)) throw invalid('위치 종류를 확인해 주세요.');
 }
 
 const dayOk = (doc, dayNo) => Number.isInteger(dayNo) && dayNo >= 1 && dayNo <= doc.days.length;
@@ -125,8 +130,9 @@ export function normalizeDoc(doc) {
     });
     return out;
   });
-  // 남아 있지 않은 블록으로 가는 교통편도 지운다
+  // 남아 있지 않은 블록으로 가는 교통편도 지운다 (귀가 교통편은 블록이 있고 귀가지가 있을 때만 남는다)
   const alive = new Set(days.flat().map((b) => b.uid));
+  if (alive.size && returnPlace(doc)) alive.add(RETURN);
   Object.keys(transits).forEach((k) => { if (!alive.has(k)) delete transits[k]; });
   return { ...doc, days, transits };
 }
@@ -212,9 +218,27 @@ export function applyOp(doc, op, ctx = {}) {
       break;
     }
     case 'SET_TRANSIT': {
-      if (!findBlock(s, op.toBlockUid)) throw gone('그 사이 지역 블록이 사라졌어요.');
+      if (op.toBlockUid === RETURN) {
+        if (!returnPlace(s) || !s.days.some((bs) => bs.length)) throw gone('그 사이 귀가지가 사라졌어요.');
+      } else if (!findBlock(s, op.toBlockUid)) throw gone('그 사이 지역 블록이 사라졌어요.');
       if (op.transit) s.transits[op.toBlockUid] = { ...op.transit };
       else delete s.transits[op.toBlockUid];
+      break;
+    }
+    case 'SET_ENDPOINT': {
+      // 출발지 : { which: 'ORIGIN', place|null } · 귀가 : { which: 'RETURN', mode, place(mode PLACE 일 때) }
+      // 교통편은 그대로 둔다 (지역이 바뀌면 연결 카드가 "다시 선택 필요" 로 알린다)
+      const home = (p) => { checkLocation(p, ['HOME']); return { ...p, name: p.name.trim(), kind: 'HOME' }; };
+      if (op.which === 'ORIGIN') {
+        s.origin = op.place ? home(op.place) : null;
+      } else if (op.which === 'RETURN') {
+        if (!Object.prototype.hasOwnProperty.call(RETURN_MODES, op.mode)) throw invalid('귀가 방식을 확인해 주세요.');
+        if (op.mode === 'PLACE' && !op.place) throw invalid('귀가지를 골라 주세요.');
+        s.returnMode = op.mode;
+        s.returnTo = op.mode === 'PLACE' ? home(op.place) : null;
+      } else {
+        throw invalid('출발지·귀가지 중 무엇인지 확인해 주세요.');
+      }
       break;
     }
     case 'ADD_DAY': {
@@ -255,6 +279,10 @@ export function applyOp(doc, op, ctx = {}) {
 export function toWire(doc) {
   const plan = {};
   PLAN_FIELDS.forEach((f) => { plan[f] = doc[f] ?? null; });
+  // 출발지·귀가지는 정했을 때만 싣는다 (없음 + 출발지로 = 기본값)
+  if (doc.origin || doc.returnTo || (doc.returnMode && doc.returnMode !== 'SAME')) {
+    ENDPOINT_FIELDS.forEach((f) => { plan[f] = doc[f] ?? (f === 'returnMode' ? 'SAME' : null); });
+  }
   return { plan, dayCount: doc.days.length, dayStarts: doc.days.map((_, d) => doc.dayStarts?.[d] || null), days: doc.days, transits: doc.transits || {} };
 }
 

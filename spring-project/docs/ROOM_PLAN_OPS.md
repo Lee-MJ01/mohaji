@@ -91,11 +91,12 @@ POST /api/rooms/{roomId}/proposals/{proposalId}/ops
 | `MOVE_BLOCK` | `blockUid`, `dayNo`, `afterBlockUid` | 블록째 옮기기(같은 Day·다른 Day) |
 | `SET_BLOCK_MODE` | `blockUid`, `mode` | 블록 이동 수단(`null` = 상속) |
 | `REORDER_BLOCK` | `blockUid`, `order`(장소 uid 배열) | 블록 안 순서를 통째로 바꿈 — **순서 최적화 결과**. `order`가 현재 블록의 장소 uid 집합과 정확히 같아야 함(아니면 `TARGET_GONE`) |
-| `SET_TRANSIT` | `toBlockUid`, `transit`(스냅샷 또는 `null`) | 블록 사이 교통편 설정·삭제. 고른 경로(`inChoice`·`outChoice`) 변경도 스냅샷 통째로 |
+| `SET_TRANSIT` | `toBlockUid`, `transit`(스냅샷 또는 `null`) | 블록 사이 교통편 설정·삭제. 고른 경로(`inChoice`·`outChoice`) 변경도 스냅샷 통째로. `toBlockUid: "RETURN"` = 귀가 교통편(귀가지가 없거나 블록이 없으면 `TARGET_GONE`) |
 | `ADD_DAY` | — | 맨 뒤에 빈 Day 추가 (`dayCount` ≤ 10) |
 | `REMOVE_DAY` | `dayNo` | 그날 블록·장소·그 블록으로 오는 교통편 삭제, 뒤 Day 당김 (`dayCount` ≥ 1) |
 | `SET_DAY_START` | `dayNo`, `start`("HH:mm" 또는 `null`) | Day 출발 시각 (`null` = 계획의 `dayStart`). `ADD_DAY` 는 `null` 을 붙이고 `REMOVE_DAY` 는 그 Day 값을 뺀다 |
 | `SET_PLAN` | `set` | `title`·`defaultMode`·`autoWalk`·`dayStart`·`budget`·`memo` 중 있는 것만 |
+| `SET_ENDPOINT` | `which`(`ORIGIN`·`RETURN`), `place`, `mode`(RETURN 만 : `SAME`·`PLACE`·`NONE`) | 출발지·귀가지 (18번 스크립트, `CUSTOM_PLACES_PLAN.md` 4-3). 위치 검사는 `ADD_ITEM.place` 와 같고 종류는 `HOME`. 교통편은 건드리지 않는다 |
 
 **배치 `to`** (`ADD_ITEM`·`MOVE_ITEM`) — 둘 중 하나:
 
@@ -115,6 +116,7 @@ op를 적용한 뒤 매번:
 1. **빈 블록 삭제.** 그 블록으로 오는 교통편(`transits[uid]`)도 삭제.
 2. **같은 Day 안에서 붙어 있는 같은 지역 키 블록 합치기.** 앞 블록이 남는다(앞 블록의 `uid`·`mode` 유지, 뒤 블록 장소를 뒤에 이어 붙임). 사라진 뒤 블록으로 오던 교통편은 삭제.
 3. 장소 `seq`·블록 `seq`는 배열 순서 그대로(저장 때 서버가 다시 매김).
+4. **귀가 교통편 정리** : 블록이 하나도 없거나 귀가지가 없으면(`returnMode` NONE, 또는 SAME 인데 출발지 없음) `transits.RETURN` 삭제.
 
 → 지금 `normalizeDays`와 같은 규칙에 교통편 정리만 더했다. 팀원 편집기의 `normalizeDays`를 이 문서 기준으로 맞추거나, 다르면 알려 주기.
 

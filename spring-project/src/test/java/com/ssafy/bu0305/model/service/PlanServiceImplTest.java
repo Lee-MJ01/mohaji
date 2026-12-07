@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.model.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +28,7 @@ import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.CustomPlace;
 import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.dto.PlaceJson;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanItem;
@@ -676,5 +678,185 @@ class PlanServiceImplTest {
         assertEquals("경주 OO호텔", copied.getPlace().getName());
         assertEquals("HOTEL", copied.getPlace().getKind());
         assertTrue(copied.getPlace() != it.getPlace()); // 같은 객체를 나눠 쓰지 않는다
+    }
+
+    // ------------------------------------------------------------------ 출발지·귀가지 (18_plan_endpoints.sql)
+
+    private CustomPlace home(String name) {
+        return new CustomPlace(name, "서울 용산구 한강대로 405", 37.5547, 126.9707, 1, 21, "PLACE", "8152323");
+    }
+
+    private Attraction seoul() {
+        Attraction a = new Attraction();
+        a.setAreaCode(1);
+        a.setSidoName("서울");
+        a.setSiGunGuCode(21);
+        a.setGugunName("용산구");
+        return a;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 출발지가_있으면_첫_블록_교통편과_귀가_교통편을_저장한다() {
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(11, 6, 1)));
+        when(planItemMapper.selectRegionName(1, 21)).thenReturn(seoul());
+        stubInsert(9);
+        when(planRegionMapper.insert(any())).thenAnswer(inv -> {
+            ((PlanRegion) inv.getArgument(0)).setRegionId(100);
+            return 1;
+        });
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), item(1, 11, 0));
+        req.setRegions(new ArrayList<>(List.of(region(1, 6, null))));
+        req.setOrigin(home(" 서울역 "));
+        req.getTransits().add(transit(0, "TRAIN")); // 출발지 → 첫 블록(부산)
+        req.setReturnTransit(transit(5, "TRAIN")); // 위치는 무시
+
+        service.create(member("ssafy"), req);
+
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertEquals("SAME", plan.getValue().getReturnMode()); // 기본 = 출발지로 돌아옴
+        assertEquals("서울역", plan.getValue().getOrigin().getName());
+        assertEquals("HOME", plan.getValue().getOrigin().getKind());
+        assertEquals("서울", plan.getValue().getOrigin().getSidoName()); // 이름은 DB 값으로 채운다
+        assertEquals("용산구", plan.getValue().getOrigin().getGugunName());
+        ArgumentCaptor<List<PlanTransit>> rows = ArgumentCaptor.forClass(List.class);
+        verify(planTransitMapper).insertBatch(anyInt(), rows.capture());
+        assertEquals(2, rows.getValue().size());
+        assertEquals(100, rows.getValue().get(0).getToRegionId());
+        assertNull(rows.getValue().get(1).getToRegionId()); // 귀가 = 도착 블록 없음
+    }
+
+    @Test
+    void 출발지_귀가지_검증() {
+        LocalDate d = LocalDate.of(2026, 12, 20);
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(11, 6, 1)));
+
+        PlanRequest noOrigin = request(d, d, item(1, 11, 0));
+        noOrigin.setRegions(new ArrayList<>(List.of(region(1, 6, null))));
+        noOrigin.getTransits().add(transit(0, "TRAIN"));
+        assertBadRequest(noOrigin, "교통편의 도착 지역을 확인해 주세요."); // 출발지가 없으면 첫 블록 교통편 불가
+
+        PlanRequest noReturn = request(d, d, item(1, 11, 0));
+        noReturn.setReturnTransit(transit(0, "TRAIN"));
+        assertBadRequest(noReturn, "귀가지가 없으면 귀가 교통편을 넣을 수 없어요."); // SAME 인데 출발지 없음
+
+        PlanRequest badMode = request(d, d);
+        badMode.setReturnMode("BACK");
+        assertBadRequest(badMode, "귀가 방식을 확인해 주세요.");
+
+        PlanRequest place = request(d, d);
+        place.setReturnMode("PLACE");
+        assertBadRequest(place, "귀가지를 골라 주세요.");
+
+        PlanRequest far = request(d, d);
+        CustomPlace p = home("집");
+        p.setLat(10.0);
+        far.setOrigin(p);
+        assertBadRequest(far, "위치 좌표를 확인해 주세요.");
+    }
+
+    @Test
+    void 편도면_귀가지는_버린다() {
+        stubInsert(3);
+        PlanRequest req = request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20));
+        req.setReturnMode("NONE");
+        req.setReturnTo(home("집"));
+        service.create(member("ssafy"), req);
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertNull(plan.getValue().getReturnTo());
+        assertEquals("NONE", plan.getValue().getReturnMode());
+    }
+
+    @Test
+    void 조회하면_귀가_교통편은_따로_돌려준다() {
+        Plan p = plan(7, "ssafy", false);
+        when(planMapper.selectById(7)).thenReturn(p);
+        PlanRegion r1 = region(1, 6, null);
+        r1.setRegionId(70);
+        when(planRegionMapper.selectByPlan(7)).thenReturn(List.of(r1));
+        when(planItemMapper.selectByPlan(7)).thenReturn(List.of(stored(1, 6, 1, 70)));
+        PlanTransit to = transit(0, "TRAIN");
+        to.setToRegionIdx(null);
+        to.setToRegionId(70);
+        PlanTransit back = transit(0, "EXPRESS");
+        back.setToRegionIdx(null);
+        when(planTransitMapper.selectByPlan(7)).thenReturn(List.of(to, back));
+
+        PlanDetail detail = service.get(7, member("ssafy"));
+
+        assertEquals(1, detail.getTransits().size());
+        assertEquals(0, detail.getTransits().get(0).getToRegionIdx());
+        assertEquals("EXPRESS", detail.getReturnTransit().getMode());
+    }
+
+    /** 출발지·첫 블록 교통편(출발지 → 역)·첫 장소 고른 경로·귀가 교통편이 있는 남의 공개 계획 */
+    private void stubOthersPlanWithHome() {
+        Plan src = plan(7, "traveler1", true);
+        src.setOriginJson(PlaceJson.write(home("우리 집")));
+        src.setReturnMode("SAME");
+        when(planMapper.selectById(7)).thenReturn(src);
+        PlanRegion r1 = region(1, 1, null);
+        r1.setRegionId(70);
+        PlanRegion r2 = region(1, 6, null);
+        r2.setRegionId(71);
+        when(planRegionMapper.selectByPlan(7)).thenReturn(List.of(r1, r2));
+        PlanItem i1 = stored(1, 1, 3, 70);
+        i1.setLegChoice("{\"ft\":\"37.55470,126.97070>37.5,127.0\"}");
+        when(planItemMapper.selectByPlan(7)).thenReturn(List.of(i1, stored(1, 6, 1, 71)));
+        PlanTransit toFirst = transit(0, "TRAIN");
+        toFirst.setToRegionIdx(null);
+        toFirst.setToRegionId(70);
+        PlanTransit toSecond = transit(0, "EXPRESS");
+        toSecond.setToRegionIdx(null);
+        toSecond.setToRegionId(71);
+        PlanTransit back = transit(0, "AIR");
+        back.setToRegionIdx(null);
+        when(planTransitMapper.selectByPlan(7)).thenReturn(List.of(toFirst, toSecond, back));
+    }
+
+    @Test
+    void 남의_공개_계획을_보면_출발지_귀가지와_그_길은_숨긴다() {
+        stubOthersPlanWithHome();
+
+        PlanDetail detail = service.get(7, member("ssafy"));
+
+        assertNull(detail.getPlan().getOrigin());
+        assertNull(detail.getReturnTransit());
+        assertEquals(List.of(1), detail.getTransits().stream().map(PlanTransit::getToRegionIdx).toList()); // 첫 블록으로 오는 편은 뺀다
+        assertNull(detail.getItems().get(0).getLegChoice()); // 출발지 → 첫 장소 경로
+    }
+
+    @Test
+    void 내_계획은_출발지_귀가지까지_보인다() {
+        stubOthersPlanWithHome();
+
+        PlanDetail detail = service.get(7, member("traveler1"));
+
+        assertEquals("우리 집", detail.getPlan().getOrigin().getName());
+        assertEquals("AIR", detail.getReturnTransit().getMode());
+        assertEquals(2, detail.getTransits().size());
+        assertNotNull(detail.getItems().get(0).getLegChoice());
+    }
+
+    @Test
+    void 남의_계획을_복사하면_출발지_귀가지와_그_길은_가져오지_않는다() {
+        stubOthersPlanWithHome();
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(903, 1, 3), area(901, 6, 1)));
+        stubInsert(99);
+
+        service.copy(member("ssafy"), 7, null);
+
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertNull(plan.getValue().getOrigin());
+        assertNull(plan.getValue().getReturnTo());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<PlanTransit>> rows = ArgumentCaptor.forClass(List.class);
+        verify(planTransitMapper).insertBatch(anyInt(), rows.capture());
+        assertEquals(1, rows.getValue().size()); // 두 번째 블록으로 가는 편만
+        assertEquals("EXPRESS", rows.getValue().get(0).getMode());
+        assertNull(savedItems().get(0).getLegChoice());
     }
 }

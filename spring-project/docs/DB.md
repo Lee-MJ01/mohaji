@@ -108,6 +108,7 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | plan_regions · plan_items (14_plan_uid.sql) | + uid CHAR(36) NOT NULL | UNIQUE(plan_id, uid) | 안정 ID : 저장(전체 교체)해도 유지, 공동 편집 op 가 가리키는 값. 기존 행은 `UUID()` 로 채움 |
 | plans (16_day_plan.sql) | + day_starts VARCHAR(200) NULL | - | Day 별 출발 시각("10:00,,08:30" — 빈 칸 = day_start) |
 | plan_items (17_custom_places.sql) | attraction_no → NULL 허용, + place_name, place_addr, place_lat, place_lng, place_sido, place_gugun, place_kind(PLACE·HOTEL), kakao_id | CHECK(관광지 또는 위치 둘 중 하나) | 직접 고른 위치 (카카오 검색·지도 찍기) — 조회는 attractions LEFT JOIN |
+| plans · plan_transits (18_plan_endpoints.sql) | + origin TEXT, return_mode VARCHAR(5) 기본 'SAME', return_to TEXT · to_region_id → NULL 허용 | | 출발지·귀가지(위치 JSON, 귀가 SAME·PLACE·NONE), 귀가 교통편 = to_region_id NULL 행 하나 |
 | plans · plan_items (11) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
 
 기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.

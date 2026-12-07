@@ -10,6 +10,8 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
   let map = null;
   let layer = null;
   const readyCallbacks = [];
+  /** 지도가 숨겨져(크기 0) 있을 때 미뤄 둔 맞추기 — 보이고 invalidate 할 때 다시 맞춘다 */
+  let pendingFit = null;
 
   onMounted(() => {
     map = L.map(elRef.value, { scrollWheelZoom: true, zoomControl: true }).setView(center, zoom);
@@ -49,12 +51,29 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
     addRoute(points, color, opts = {}) {
       if (layer && points.length > 1) L.polyline(points, { color, weight: 4, dashArray: '2 8', ...opts }).addTo(layer);
     },
+    /**
+     * 점들이 다 보이게 맞춘다. 먼저 크기를 다시 잰다 — 숨겨져 있다 막 보인 지도는 크기 0 으로 남아 있어
+     * 그대로 맞추면 최대 확대(maxZoom)에 멈추고 장소가 화면 밖에 있게 된다. 아직 숨겨져 있으면 미뤄 둔다
+     */
     fitTo(points, options = { padding: [40, 40], maxZoom: 14 }) {
-      if (map && points.length) map.fitBounds(points, options);
+      if (!map || !points.length) return;
+      map.invalidateSize();
+      const size = map.getSize();
+      if (!size.x || !size.y) { pendingFit = [points, options]; return; }
+      pendingFit = null;
+      map.fitBounds(points, options);
     },
     setView(latlng, z) { if (map) map.setView(latlng, z); },
     /** 숨겨져 있다가 보이는 지도 등 크기가 바뀐 뒤에 호출 */
-    invalidate() { if (map) setTimeout(() => map && map.invalidateSize(), 250); },
+    invalidate() {
+      if (!map) return;
+      setTimeout(() => {
+        if (!map) return;
+        map.invalidateSize();
+        const size = map.getSize();
+        if (pendingFit && size.x && size.y) { const [pts, opts] = pendingFit; pendingFit = null; map.fitBounds(pts, opts); }
+      }, 250);
+    },
     onMoveEnd(cb) { if (map) map.on('moveend', cb); },
   };
 }

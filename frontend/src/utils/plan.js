@@ -80,6 +80,72 @@ export function samePlace(a, b) {
 }
 export const blockKey = (b) => regionKey(b.sidoCode, b.gugunCode);
 
+// ---------------------------------------------------------------- 출발지·귀가지 (CUSTOM_PLACES_PLAN.md 4절, 3-2)
+
+/** 귀가 방식 : 출발지로 · 다른 곳 · 편도(없음) */
+export const RETURN_MODES = { SAME: '출발지로', PLACE: '다른 곳', NONE: '편도' };
+/** 출발지·귀가지 가짜 블록 uid — 귀가 교통편은 transits.RETURN (첫 블록으로 오는 교통편은 그 블록 uid 그대로) */
+export const ORIGIN = 'ORIGIN';
+export const RETURN = 'RETURN';
+/** 귀가지 위치 (없으면 null) */
+export function returnPlace(s) {
+  const m = s?.returnMode || 'SAME';
+  if (m === 'SAME') return s?.origin || null;
+  return m === 'PLACE' ? s?.returnTo || null : null;
+}
+/** /api/places 결과 → 출발지·귀가지 위치 (종류 HOME, 지역 이름은 화면 표시용 — 서버가 DB 이름으로 다시 채운다) */
+export function endpointFromPlace(r) {
+  return {
+    name: String(r.name || '').trim().slice(0, 100), addr: r.addr || null, lat: r.lat, lng: r.lng,
+    sidoCode: r.sidoCode, gugunCode: r.gugunCode ?? null, kind: 'HOME', kakaoId: r.kakaoId || null,
+    sidoName: r.sidoName || null, gugunName: r.gugunName || null,
+  };
+}
+/** 출발지·귀가지 → 일정 계산용 가짜 장소 (uid "@origin" · "@return", 머묾 0분) */
+export function endpointItem(p, which) {
+  return {
+    uid: which === ORIGIN ? '@origin' : '@return', endpoint: which, attractionNo: null, place: p, title: p.name, firstImage1: null,
+    latitude: p.lat, longitude: p.lng, contentTypeId: null, areaCode: p.sidoCode, siGunGuCode: p.gugunCode ?? null,
+    sidoName: p.sidoName || '', gugunName: p.gugunName || '', visitTime: null, stayMinutes: 0, cost: null, memo: null, pinned: true, legMode: null,
+  };
+}
+/**
+ * 출발지·귀가지를 붙인 Day 배열 (원본 유지) — 구간·일정·교통편 연결을 기존 블록 규칙 그대로 계산하려고.
+ * 출발지 : 첫 블록이 있는 Day 맨 앞. 첫 블록과 같은 지역이면 그 블록 맨 앞 장소로, 아니면 가짜 블록(uid ORIGIN)
+ * 귀가지 : 마지막 블록이 있는 Day 맨 뒤. 마지막 블록과 같은 지역이면 그 블록 맨 뒤 장소로, 아니면 가짜 블록(uid RETURN)
+ * 블록이 하나도 없으면 붙이지 않는다
+ */
+export function withEndpoints(days, s) {
+  const o = s?.origin || null;
+  const r = returnPlace(s);
+  const first = days.findIndex((bs) => bs.length);
+  if ((!o && !r) || first < 0) return days;
+  let last = days.length - 1;
+  while (!days[last].length) last -= 1;
+  const out = days.map((bs) => bs.slice());
+  const attach = (p, which, d, atStart) => {
+    const it = endpointItem(p, which);
+    const bs = out[d];
+    const i = atStart ? 0 : bs.length - 1;
+    const blk = bs[i];
+    if (blockKey(blk) === placeKey(it)) {
+      bs[i] = { ...blk, items: atStart ? [it, ...blk.items] : [...blk.items, it] };
+      return;
+    }
+    const pseudo = { ...newBlock(it), uid: which, endpoint: which, items: [it] };
+    if (atStart) bs.unshift(pseudo); else bs.push(pseudo);
+  };
+  if (o) attach(o, ORIGIN, first, true);
+  if (r) attach(r, RETURN, last, false);
+  return out;
+}
+/** withEndpoints 결과의 블록마다 prevBlock → { 블록 uid → 연결 } */
+export function linksByUid(aug) {
+  const out = {};
+  aug.forEach((bs, d) => bs.forEach((b, i) => { out[b.uid] = prevBlock(aug, d, i); }));
+  return out;
+}
+
 /**
  * 안정 ID (UUID) : 블록·장소를 저장해도 바뀌지 않는 이름 — 서버 plan_regions.uid·plan_items.uid (14_plan_uid.sql),
  * 공동 편집 op 가 이 값으로 위치를 가리킨다 (docs/ROOM_PLAN_OPS.md). 서버가 준 uid 가 있으면 그대로 쓴다
@@ -201,15 +267,18 @@ export function buildPlanBody(s) {
   const regions = [];
   const items = [];
   const transits = [];
-  s.days.forEach((blocks, di) => blocks.forEach((b, bi) => {
+  // 연결은 출발지·귀가지를 붙인 상태로 본다 (출발지 → 첫 블록 교통편 · 귀가 교통편)
+  const links = linksByUid(withEndpoints(s.days, s));
+  const json = (v) => (v ? (typeof v === 'string' ? v : JSON.stringify(v)) : null);
+  const wireTransit = (t, idx) => {
+    const { toRegionIdx: _drop, ...rest } = t;
+    return { ...rest, inChoice: json(t.inChoice), outChoice: json(t.outChoice), toRegionIdx: idx };
+  };
+  s.days.forEach((blocks, di) => blocks.forEach((b) => {
     const idx = regions.length;
     const t = s.transits?.[b.uid];
-    const link = prevBlock(s.days, di, bi);
-    if (t && link.prev && !link.same) {
-      const { toRegionIdx: _drop, ...rest } = t;
-      const json = (v) => (v ? (typeof v === 'string' ? v : JSON.stringify(v)) : null);
-      transits.push({ ...rest, inChoice: json(t.inChoice), outChoice: json(t.outChoice), toRegionIdx: idx });
-    }
+    const link = links[b.uid];
+    if (t && link?.prev && !link.same) transits.push(wireTransit(t, idx));
     regions.push({ uid: b.uid, dayNo: di + 1, sidoCode: b.sidoCode, gugunCode: b.gugunCode ?? null, mode: b.mode || null });
     b.items.forEach((it) => items.push({
       uid: it.uid, dayNo: di + 1, regionIdx: idx, attractionNo: it.place ? null : it.attractionNo, place: it.place || null,
@@ -223,7 +292,10 @@ export function buildPlanBody(s) {
     budget: s.budget || null, memo: s.memo || null, isPublic: s.isPublic,
     defaultMode: s.defaultMode || 'TRANSIT', autoWalk: s.autoWalk !== false, dayStart: s.dayStart || '09:00',
     dayStarts: s.days.map((_, d) => s.dayStarts?.[d] || null),
+    origin: s.origin || null, returnMode: s.returnMode || 'SAME', returnTo: s.returnMode === 'PLACE' ? s.returnTo || null : null,
     regions, items, transits,
+    // 귀가 교통편 : 귀가지가 마지막 블록과 다른 지역일 때만 (연결 카드가 있을 때)
+    returnTransit: links[RETURN] && s.transits?.[RETURN] ? wireTransit(s.transits[RETURN], null) : null,
   };
 }
 

@@ -6,6 +6,7 @@
     <sql id="summaryColumns">
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
         p.default_mode, p.auto_walk, p.day_start, p.day_starts AS day_starts_csv,
+        p.origin AS origin_json, p.return_mode, p.return_to AS return_to_json,
         p.hit, p.engaged_hit,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
@@ -45,9 +46,11 @@
     </select>
 
     <insert id="insert" parameterType="Plan" useGeneratedKeys="true" keyProperty="planId">
-        INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public, default_mode, auto_walk, day_start, day_starts)
+        INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public, default_mode, auto_walk, day_start, day_starts,
+                           origin, return_mode, return_to)
         VALUES (#{userId}, #{title}, #{startDate}, #{endDate}, #{budget}, #{memo}, #{isPublic},
-                COALESCE(#{defaultMode}, 'TRANSIT'), COALESCE(#{autoWalk}, 1), COALESCE(#{dayStart}, '09:00:00'), #{dayStartsCsv})
+                COALESCE(#{defaultMode}, 'TRANSIT'), COALESCE(#{autoWalk}, 1), COALESCE(#{dayStart}, '09:00:00'), #{dayStartsCsv},
+                #{originJson}, COALESCE(#{returnMode}, 'SAME'), #{returnToJson})
     </insert>
 
     <update id="update" parameterType="Plan">
@@ -55,7 +58,8 @@
         SET title = #{title}, start_date = #{startDate}, end_date = #{endDate},
             budget = #{budget}, memo = #{memo}, is_public = #{isPublic},
             default_mode = COALESCE(#{defaultMode}, 'TRANSIT'), auto_walk = COALESCE(#{autoWalk}, 1),
-            day_start = COALESCE(#{dayStart}, '09:00:00'), day_starts = #{dayStartsCsv}
+            day_start = COALESCE(#{dayStart}, '09:00:00'), day_starts = #{dayStartsCsv},
+            origin = #{originJson}, return_mode = COALESCE(#{returnMode}, 'SAME'), return_to = #{returnToJson}
         WHERE plan_id = #{planId}
     </update>
 

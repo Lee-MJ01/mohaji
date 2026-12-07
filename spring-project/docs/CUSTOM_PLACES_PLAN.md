@@ -96,64 +96,81 @@ ALTER TABLE plan_items
 - **숙소**: `kind = HOTEL` 은 관광지 숙박(32)과 똑같이 취급 → 다음 날 출발 기준(`blockAnchors`), 체류 기본값도 숙박과 같게.
 - 저장·불러오기·여행방·AI 계획 담기에서 `attractionNo` 가 없을 수 있음을 처리(타입·null 검사).
 
-## 4. 3-2 출발지·귀가지
+## 4. 3-2 출발지·귀가지 (✅ 만든 모양 — 처음 안에서 바뀐 점은 ✎)
 
 ### 4-1 모양
 
 ```jsonc
 "plan": {
   …,
-  "origin":   { 2절 위치, kind: "HOME" } | null,          // 여행 출발지 (집, 서울역 …)
-  "returnTo": { 2절 위치, kind: "HOME" } | "SAME" | null  // 귀가지, "SAME" = 출발지와 같음(기본), null = 귀가 없음(편도)
+  "origin":     { 2절 위치, kind: "HOME", sidoName, gugunName } | null,  // 여행 출발지 (집, 서울역 …)
+  "returnMode": "SAME" | "PLACE" | "NONE",                             // ✎ 귀가 : 출발지로(기본) · returnTo 로 · 편도
+  "returnTo":   { 2절 위치, kind: "HOME", sidoName, gugunName } | null   // returnMode = PLACE 일 때만
 }
 "transits": {
-  "<Day1 첫 블록 uid>": { … },   // 출발지 → 첫 블록 : 지금 있는 "블록으로 오는 교통편" 자리를 그대로 씀
-  "RETURN":            { … }    // 마지막 블록 → 귀가지 : 새 특수 키
+  "<여행 첫 블록 uid>": { … },   // 출발지 → 첫 블록 : 지금 있는 "블록으로 오는 교통편" 자리를 그대로 씀
+  "RETURN":            { … }    // 마지막 블록 → 귀가지 : 특수 키
 }
 ```
 
-- 출발지가 있으면 Day 1 첫 블록 위에 **연결 카드**가 생기고, 지금의 교통편 창(열차·고속버스·…·자동차·대중교통, 길찾기 카드)을 그대로 쓴다. 출발지와 첫 블록이 같은 지역이면 교통편 없이 첫 장소까지 길찾기만.
-- Day 1 첫 블록이 바뀌면 지금처럼 "교통편이 이 구간과 안 맞아요"(stale) 표시 — 새 규칙 불필요.
+- ✎ 처음 안의 `returnTo: "SAME"` 문자열 대신 `returnMode` 를 따로 둔다 (위치 자리에 문자열이 섞이지 않게).
+- ✎ 위치의 `sidoName·gugunName` 은 서버가 저장할 때 **DB 이름으로 채운다** (보낸 값은 안 믿음) — 화면의 블록 이름·역 찾기용.
+- 출발지·귀가지가 첫·마지막 블록과 **다른 지역**이면 연결 카드가 생기고 지금의 교통편 창을 그대로 쓴다. **같은 지역**이면 교통편 없이 첫 장소까지(마지막 장소에서) 길찾기만.
+- 출발지는 **블록이 있는 첫 Day**, 귀가는 **블록이 있는 마지막 Day** 에 붙는다 (앞뒤 빈 Day 는 건너뜀).
+- 화면 계산 : `plan.withEndpoints(days, plan)` 가 가짜 블록(`uid` `ORIGIN`·`RETURN`, `endpoint` 표시) 또는 같은 지역 블록 맨 앞·뒤 가짜 장소(`@origin`·`@return`, 머묾 0분)를 붙인 Day 를 만들고, 연결(`prevBlock`)·구간(`buildLegs`)·일정(`buildSchedule`)·교통비·지도는 이걸로 계산한다 — 기존 규칙을 그대로 쓰려고. 저장 상태에는 안 들어간다.
 
 ### 4-2 DB (18_plan_endpoints.sql)
 
 ```sql
 ALTER TABLE plans
-  ADD COLUMN origin    TEXT NULL COMMENT '출발지 위치 (JSON)' AFTER day_starts,
-  ADD COLUMN return_to TEXT NULL COMMENT '귀가지 위치 (JSON) 또는 "SAME"' AFTER origin;
+  ADD COLUMN origin      TEXT NULL COMMENT '출발지 위치 (JSON)',
+  ADD COLUMN return_mode VARCHAR(5) NOT NULL DEFAULT 'SAME' COMMENT 'SAME | PLACE | NONE',
+  ADD COLUMN return_to   TEXT NULL COMMENT '귀가지 위치 (JSON, return_mode = PLACE)';
 ALTER TABLE plan_transits
   MODIFY to_region_id INT NULL COMMENT '도착 지역 블록 (NULL = 귀가)';
 ```
 
 - 위치는 계획당 2개뿐이고 조회 조건에 안 쓰므로 `leg_choice` 처럼 JSON 문자열.
-- 귀가 교통편은 `to_region_id IS NULL` 행 하나(서비스에서 계획당 1개 보장). 유니크 인덱스는 NULL 을 여러 개 허용하므로 DB가 막아 주지는 않는다.
+- 귀가 교통편은 `to_region_id IS NULL` 행 하나(요청의 `returnTransit` 하나만 받으므로 계획당 1개). 유니크 인덱스는 NULL 을 여러 개 허용하므로 DB가 막아 주지는 않는다.
+- 저장 검증 : 첫 블록(`toRegionIdx: 0`) 교통편은 출발지가 있을 때만, `returnTransit` 은 귀가지가 있을 때만 (아니면 400).
 
 ### 4-3 op
 
 | type | 필드 | 뜻 |
 | --- | --- | --- |
-| `SET_ENDPOINT` (새) | `which`: `"ORIGIN"` \| `"RETURN"`, `place`(위치·`"SAME"`·`null`) | 출발지·귀가지 설정·삭제. 출발지를 지우면 Day 1 첫 블록으로 오는 교통편도 삭제, 귀가를 `null` 로 하면 `transits.RETURN` 삭제 |
-| `SET_TRANSIT` | `toBlockUid: "RETURN"` 허용 | 귀가 교통편 |
+| `SET_ENDPOINT` (새) | `which: "ORIGIN"`, `place`(위치 또는 `null`) | 출발지 설정·삭제 |
+| | `which: "RETURN"`, `mode`(`SAME`·`PLACE`·`NONE`), `place`(`PLACE` 일 때 필수) | 귀가 방식·귀가지 |
+| `SET_TRANSIT` | `toBlockUid: "RETURN"` 허용 | 귀가 교통편 — 귀가지가 없거나 블록이 하나도 없으면 `TARGET_GONE` |
 
-- 적용 후 정리(ROOM_PLAN_OPS 5절)에 한 줄 추가 : **출발지가 없으면 Day 1 첫 블록 교통편 삭제**, **블록이 하나도 없으면 `RETURN` 삭제**.
-- `REMOVE_DAY` 로 마지막 Day 가 바뀌어도 `RETURN` 은 그대로(새 마지막 블록 기준으로 다시 stale 판정).
+- 위치 검사는 `ADD_ITEM.place` 와 같고(이름 1~100자 · 국내 좌표 · 시도 코드) 종류는 `HOME` 으로 맞춘다. 이름 앞뒤 공백은 다듬는다.
+- ✎ 출발지·귀가지를 바꿔도 **교통편은 지우지 않는다** — 지역이 바뀌면 연결 카드가 "다시 선택 필요"(stale) 로 알린다. 출발지를 지우면 첫 블록 교통편은 남지만 연결 카드가 없어 저장 때 빠진다.
+- 적용 후 정리(ROOM_PLAN_OPS 5절)에 한 줄 : **블록이 하나도 없거나 귀가지가 없으면 `transits.RETURN` 삭제**.
+- 전송 모양(`toWire`)은 출발지·귀가지를 정했을 때만 `plan` 안에 `origin·returnMode·returnTo` 를 싣는다 (기본값이면 생략 — 기존 케이스 그대로).
+- 공통 케이스 27~33.
 
 ### 4-4 일정·최적화
 
-- **시간표**: Day 1 은 `Day 출발 시각` = 출발지에서 떠나는 시각, 첫 장소 도착 = 출발 + 출발지→첫 블록 이동. 마지막 Day 끝에 "🏠 귀가 도착 21:40" 줄.
-- **Day 최적화** `blockAnchors`: Day 1 첫 블록 `start` = 출발지(교통편이 없을 때), 마지막 Day 마지막 블록 `end` = 귀가지(귀가 교통편이 없을 때). 서버 최적화 API는 이미 앞뒤 위치를 받으므로 변경 없음.
-- **비용**: 출발·귀가 교통편 요금도 교통비 합계에 포함(`transitFareTotal`).
+- **시간표**: 출발지에서 Day 출발 시각에 떠난다(머묾 0분). 출발지 바로 다음이 시각 있는 편(열차·버스·항공)이면 Day 첫 블록과 같이 **그 편에 맞춰 출발지를 떠나는 시각**을 잡는다(Day 출발 시각을 직접 정했으면 늦을 때 경고). 마지막 Day 끝에 "🏁 귀가지 도착 18:02" 줄. 마지막 날 숙소는 숙박이 아니다.
+- **Day 최적화** `blockAnchors(…, ends)`: 여행 첫 블록 `start` = 출발지(교통편이 없을 때), 마지막 블록 `end` = 귀가 교통편 출발역(모르면 없음) 또는 귀가지.
+- **비용**: 출발·귀가 교통편 요금도 교통비 합계에 포함.
+- 같은 지역 귀가 구간(마지막 장소 → 귀가지)은 자동(가장 빠른 경로)만 — 고른 경로를 둘 자리가 없다. 출발지 → 첫 장소는 첫 장소의 `legChoice` 로 고를 수 있다.
 
 ### 4-5 화면
 
-- 계획 머리(제목·날짜 아래) : `🏠 출발 [서울역 ✎]  →  귀가 [출발지와 같음 ▾]`. 고르기는 3-1의 카카오 검색·지도 찍기 창을 그대로 씀. 최근에 쓴 출발지 3개를 브라우저에 기억해 한 번에 고르기.
-- Day 1 맨 위 / 마지막 Day 맨 아래에 🏠 카드 + 연결 카드. 지도에는 🏠 핀.
+- 계획 머리(예산 아래) : `🏠 출발 [우리 집]  귀가 [출발지로 ▾] [🏁 귀가지]`. 누르면 고르기 창 — 카카오 검색 · 📍 지도에서 찍기(찍고 돌아와 이름 확인) · 최근 고른 곳 3개(이 기기 `localStorage`). 이름은 다듬어 정한다("우리 집"). 로그인만.
+- 출발 Day 맨 위 "🏠 우리 집 출발 · 06:55", 귀가 Day 맨 아래 연결 카드(다른 지역) + "🏁 우리 집 도착 · 18:02". 지도에는 🏠 핀, 경로선도 이어진다. 읽기 화면도 같게(시간표 보기는 아직 출발·귀가 없음).
+
+### 4-6 개인정보 (✎ 추가)
+
+출발지·귀가지는 집 주소일 수 있다.
+- **남이 보는 조회**(공개 계획) : 서버가 `origin·returnTo`, 귀가 교통편, 첫 블록으로 오는 교통편(역까지 가는 길에 출발지 좌표), 첫 장소의 고른 경로(출발지 → 첫 장소)를 빼고 준다.
+- **남의 계획 복사** : 위 값들을 가져오지 않는다 (내 계획 복사는 그대로).
 
 ## 5. 팀원과 맞출 것 (op 서버 적용 담당)
 
 1. `ADD_ITEM.item` 에 `place` 추가, `attractionNo` nullable — 서버 적용기의 장소 검증·지역 키 계산에 반영.
 2. `UPDATE_ITEM.set.placeName` 추가.
-3. 새 op `SET_ENDPOINT`, `SET_TRANSIT` 의 `"RETURN"` 키, 적용 후 정리 규칙 2줄.
+3. 새 op `SET_ENDPOINT`, `SET_TRANSIT` 의 `"RETURN"` 키, 적용 후 정리 규칙 1줄 (4-3).
 4. cases.json 케이스 추가(위 3-1-3, 4-3) — 화면·서버가 같은 파일로 검증.
 5. DB 17·18번 스크립트 실행 순서, `PlanItemMapper` 의 `JOIN → LEFT JOIN`(충돌 가능 파일: `PlanItemMapper.xml`, `PlanServiceImpl`, `planOps.js`).
 6. 여행방 찜(`room_wishes`)은 이번에 관광지만 유지 — 직접 위치 찜이 필요하면 다음에.
@@ -162,10 +179,10 @@ ALTER TABLE plan_transits
 
 1. ✅ 3-1 서버 (2026-12-04) : 17번 스크립트, Place 검색·역지오코딩 API(+이름→코드 매핑, 캐시), 매퍼 LEFT JOIN, 저장·조회, 테스트
 2. ✅ 3-1 화면 (2026-12-04) : `planOps` item 확장 + cases.json, 검색 서랍 카카오 결과, 지도 찍기, 카드·핀·숙소 처리, Playwright 확인 → **MR 1**
-3. 3-2 서버·화면 : 18번 스크립트, `SET_ENDPOINT`·`RETURN`, 출발·귀가 카드와 교통편, 시간표·최적화·비용 → **MR 2**
+3. ✅ 3-2 서버·화면 (2026-12-04) : 18번 스크립트, `SET_ENDPOINT`·`RETURN`, 출발·귀가 카드와 교통편, 시간표·최적화·비용, 남에게 숨김 → **MR 2**
 
 ## 7. 정한 것 (2026-12-04, 사용자)
 
 - 지도 찍기·카카오 검색은 **로그인한 사람만** (카카오 쿼터)
-- 귀가지 기본값은 **출발지와 같음** (`"SAME"`)
+- 귀가지 기본값은 **출발지와 같음** (`returnMode: "SAME"`)
 - 카카오 검색은 검색 서랍 **관광지 결과 아래 "카카오에서 찾기" 버튼** (관광지 데이터가 먼저)

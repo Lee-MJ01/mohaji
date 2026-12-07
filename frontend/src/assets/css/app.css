@@ -544,6 +544,29 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .route-panel.sheet { position: fixed; left: 8px; right: 8px; bottom: 8px; margin: 0; max-height: 70vh; overflow: auto; z-index: var(--z-modal); box-shadow: var(--sh-lg); }
 }
 .pin-station { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #fffdf5; border: 2px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
+.pin-home { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fffdf5; border: 2.5px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
+/* 출발지·귀가지 (3-2) */
+.endpoint-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.endpoint-row .ep-sep { color: var(--muted); margin-left: 4px; }
+.ep-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; height: 30px; padding: 0 10px; border: 1.5px dashed var(--line); border-radius: 999px; background: transparent; font-size: 13px; cursor: pointer; color: var(--muted); }
+.ep-btn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ep-btn.set { border-style: solid; border-color: var(--ink); color: var(--ink); }
+.ep-btn:disabled { cursor: not-allowed; opacity: .6; }
+.endpoint-stop { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 6px 10px; border: 1.5px solid var(--c, var(--ink)); border-radius: 12px; background: color-mix(in srgb, var(--c, #fff) 8%, var(--white)); font-size: 13px; }
+.endpoint-stop .ep-ic { font-size: 16px; }
+.endpoint-stop small { color: var(--muted); }
+.endpoint-leg { margin: -2px 0 6px 18px; }
+.region-block.endpoint-block { border-style: solid; padding-bottom: 6px; }
+.region-block.endpoint-block .endpoint-stop { margin: 6px 0 0; }
+.endpoint-modal { width: min(440px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.ep-search { display: flex; gap: 6px; }
+.ep-search .input { flex: 1; min-width: 0; }
+.ep-list { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
+.ep-head { margin: 0; font-size: 12px; color: var(--muted); }
+.ep-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); text-align: left; cursor: pointer; }
+.ep-item:hover { border-color: var(--ink); }
+.ep-item small { color: var(--muted); font-size: 12px; }
+.ep-chosen { display: flex; flex-direction: column; gap: 8px; }
 .region-link .relocate { flex-basis: 100%; text-align: left; border: 0; background: none; padding: 0; font-size: 12px; color: var(--danger); cursor: pointer; text-decoration: underline; }
 .leg { display: flex; align-items: center; gap: 6px; margin: -4px 0 4px 38px; padding: 2px 8px; border-left: 2px solid var(--c, var(--ink)); font-size: 12px; color: var(--ink); }
 .leg.est { border-left-style: dashed; color: var(--muted); }
@@ -623,9 +646,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 /* 계획·지도 비율 (데스크톱) : 목록 폭 = --side-w (기본·최소 420px — Day 탭 2개 + 보기·비율 버튼이 넘치지 않는 폭), 경계 끌기 · 지도 크게(목록 접음) · 넓으면 Day 를 가로로 */
 .planner-split { display: none; }
 @media (min-width: 1025px) {
-  .planner { grid-template-columns: clamp(420px, var(--side-w, 420px), calc(100% - 380px)) 10px minmax(0, 1fr); transition: grid-template-columns var(--t) var(--ease); }
+  /* 경계(.planner-split)가 있는 편집기만 3칸 — 읽기 화면(PlanView)은 경계가 없어 2칸 그대로 (3칸이면 지도가 10px 칸에 들어간다) */
+  .planner.split { grid-template-columns: clamp(420px, var(--side-w, 420px), calc(100% - 380px)) 10px minmax(0, 1fr); transition: grid-template-columns var(--t) var(--ease); }
   .planner.resizing { transition: none; user-select: none; cursor: col-resize; }
-  .planner.map-full { grid-template-columns: 0 10px minmax(0, 1fr); }
+  .planner.split.map-full { grid-template-columns: 0 10px minmax(0, 1fr); }
   .planner.map-full .planner-side { visibility: hidden; overflow: hidden; border-right: 0; }
   .planner-split { display: grid; place-items: center; position: relative; cursor: col-resize; background: var(--paper); border-right: var(--bd); touch-action: none; }
   .planner-split::before { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--ink); opacity: .35; }

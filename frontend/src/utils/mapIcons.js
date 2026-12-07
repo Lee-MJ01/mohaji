@@ -37,3 +37,12 @@ export function stationIcon(mode, color) {
     html: `<div class="pin-station" style="--c:${safe}">${STATION_EM[mode] || '📍'}</div>`,
   });
 }
+
+/** 출발지·귀가지 핀 (고정 이모지만) */
+export function homeIcon(color) {
+  const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : '#2b2118';
+  return L.divIcon({
+    className: '', iconSize: [32, 32], iconAnchor: [16, 16],
+    html: `<div class="pin-home" style="--c:${safe}">🏠</div>`,
+  });
+}

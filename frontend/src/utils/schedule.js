@@ -6,6 +6,8 @@
  *   앞 블록에 머물 수 있는 끝 시각(until)·여유(slack) 를 알려 준다. Day 첫 블록이면 그 시각에 하루를 시작한다
  * - Day 별 출발 시각(ctx.dayStarts[d]) 이 있으면 그날은 그 시각에 시작한다 (없으면 ctx.dayStart)
  * 시각은 모두 "그날 0시부터 분" 정수 (자정을 넘기면 1440 이상, 전날이면 음수)
+ * - 출발지·귀가지(plan.withEndpoints 의 가짜 블록·장소)도 블록·장소로 계산된다. 출발지 가짜 블록 바로 뒤 편이 시각 있는 편이면
+ *   Day 첫 블록처럼 그 편에 맞춰 출발지를 떠난다
  * ctx.dates(Day 별 "YYYY-MM-DD") 가 있으면 교통편 시각을 날짜까지 보고 그 Day 기준으로 바꾼다 —
  * 전날 밤 출발편(밤 버스·밤 열차)은 출발이 음수, 다음 날 도착은 1440 이상. 전날 출발이면 전날 마지막 블록에 until·slack 을 단다
  */
@@ -122,7 +124,18 @@ export function buildSchedule(days, ctx) {
           if (arr < dep) arr += 1440; // 날짜 없이 시각만 있을 때 자정을 넘긴 도착
           const leaveBy = dep - BUFFER[t.mode] - (acc.in ?? 0);
           Object.assign(info, { leaveBy, dep, arr });
-          if (b === 0) {
+          // 출발지(가짜 블록)에서 바로 타는 편 : Day 첫 블록처럼 그 시각에 집을 나선다 (출발지 시각을 당기거나 미룬다)
+          const fromOrigin = b === 1 && bs[0].endpoint === 'ORIGIN' && prevInfo;
+          if (fromOrigin && ownStart == null) {
+            const o = bs[0];
+            o.items.forEach((it) => { items[it.uid] = { ...items[it.uid], arrive: leaveBy, depart: leaveBy }; });
+            Object.assign(prevInfo, { start: leaveBy, end: leaveBy });
+            first = leaveBy;
+          } else if (fromOrigin) {
+            prevInfo.until = leaveBy;
+            prevInfo.slack = leaveBy - cursor;
+            if (cursor > leaveBy) info.miss = cursor - leaveBy;
+          } else if (b === 0) {
             if (leaveBy < 0) { info.overnight = true; overnight.push({ d, uid: blk.uid, leaveBy }); } // 전날 밤에 떠남
             else if (ownStart != null && ownStart > leaveBy) info.miss = ownStart - leaveBy; // 직접 정한 출발이 이 편에 늦다
           } else if (prevInfo) {
