@@ -1006,7 +1006,7 @@ async function startOver() {
                    :value="state.budget || ''" @input="setPlan({ budget: Number($event.target.value) || 0 }, { redraw: false })">
           </div>
           <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
-          <div class="endpoint-row" :title="auth.isLoggedIn ? '' : '로그인하면 정할 수 있어요'">
+          <div v-if="!roomSnapshot" class="endpoint-row" :title="auth.isLoggedIn ? '' : '로그인하면 정할 수 있어요'">
             <button class="ep-btn" :class="{ set: !!state.origin }" type="button" :disabled="!auth.isLoggedIn"
                     :title="state.origin ? `${state.origin.addr || ''} · 눌러서 바꾸기` : '집·숙소 등 여행을 시작하는 곳'" @click="openEndpoint(ORIGIN)">
               🏠 출발 <b>{{ state.origin ? state.origin.name : '정하기' }}</b>

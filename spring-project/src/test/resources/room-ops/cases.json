@@ -1,5 +1,5 @@
 {
-  "_doc": "docs/ROOM_PLAN_OPS.md 8절 공통 케이스. 화면(frontend/tests/plan-ops.spec.js)·서버 테스트가 같이 읽는다. 상태는 1절 모양. 장소의 지역 키는 attractions 표(관광지 번호 → areaCode·siGunGuCode)로 계산한다. error 가 있으면 errorAt 번째 op(없으면 마지막)에서 그 코드로 거절되고, after 가 있으면 거절 직전 상태다.",
+  "_doc": "docs/ROOM_PLAN_OPS.md 8절 공통 케이스. 화면(frontend/tests/plan-ops.spec.js)·서버 테스트가 같이 읽는다. 상태는 1절 모양. 장소의 지역 키는 attractions 표(관광지 번호 → areaCode·siGunGuCode)로 계산한다. error 가 있으면 errorAt 번째 op(없으면 마지막)에서 그 코드로 거절되고, after 가 있으면 거절 직전 상태다. scope \"plan\" 은 개인 계획에만 있는 op(출발지·귀가지)라 서버 여행방 테스트는 건너뛴다.",
   "attractions": {
     "1001": {
       "areaCode": 6,
@@ -2772,6 +2772,7 @@
     },
     {
       "name": "27 출발지 정하기 (이름 다듬고 종류는 HOME, 귀가 기본 = 출발지로)",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -2901,6 +2902,7 @@
     },
     {
       "name": "28 귀가 교통편은 transits.RETURN 에 (귀가지가 있을 때)",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -3045,6 +3047,7 @@
     },
     {
       "name": "29 편도로 바꾸면 귀가 교통편도 지운다",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -3184,6 +3187,7 @@
     },
     {
       "name": "30 귀가지가 없으면 귀가 교통편을 못 넣는다 (TARGET_GONE)",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -3249,6 +3253,7 @@
     },
     {
       "name": "31 다른 곳으로 귀가 : 귀가지 없이 PLACE 면 INVALID_OP",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -3336,6 +3341,7 @@
     },
     {
       "name": "32 다른 곳으로 귀가 (귀가 교통편은 그대로 — 지역이 바뀌면 화면이 다시 선택 안내)",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",
@@ -3501,6 +3507,7 @@
     },
     {
       "name": "33 출발지 좌표가 국내가 아니면 INVALID_OP",
+      "scope": "plan",
       "before": {
         "plan": {
           "title": "부산 A안",

@@ -17,12 +17,12 @@ class ProposalContractTest {
     private final JsonMapper json = JsonMapper.builder().findAndAddModules().build();
     record Fixture(Map<String,Attraction> attractions,List<Scenario> cases) {}
     record Scenario(String name,Map<String,Object> before,List<Map<String,Object>> ops,
-                    Map<String,Object> after,String error,Integer errorAt) {}
+                    Map<String,Object> after,String error,Integer errorAt,String scope) {}
 
     @TestFactory Stream<DynamicTest> sharedCases() {
         var source = getClass().getResourceAsStream("/room-ops/cases.json");
         var fixture=json.readValue(source,Fixture.class);
-        return fixture.cases().stream().map(c->DynamicTest.dynamicTest(c.name(),()->run(fixture,c)));
+        return fixture.cases().stream().filter(c->!"plan".equals(c.scope())).map(c->DynamicTest.dynamicTest(c.name(),()->run(fixture,c)));
     }
 
     void run(Fixture fixture,Scenario c) {

@@ -16,4 +16,9 @@ public class PlanDetail {
     /** 마지막 블록 → 귀가지 (없으면 null) */
     private PlanTransit returnTransit;
     private boolean mine;
+
+    /** 귀가 교통편 없이 (여행방 계획안 등 예전 호출) */
+    public PlanDetail(Plan plan, List<PlanRegion> regions, List<PlanItem> items, List<PlanTransit> transits, boolean mine) {
+        this(plan, regions, items, transits, null, mine);
+    }
 }
