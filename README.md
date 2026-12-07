@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 18개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 19개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -86,7 +86,8 @@ cd enjoytrip
 | 15 | `14_plan_uid.sql` | ssafy | **계획 안정 ID** : 지역 블록·장소 `uid`(UUID, 저장해도 유지 — 여행방 공동 편집 준비), 기존 행은 `UUID()` 로 채움 |
 | 16 | `15_room_proposals.sql` | ssafy | 여행방 계획안, 투표, 편집 재전송 기록과 개인 복사본 연결 |
 | 17 | `16_day_plan.sql` | ssafy | **Day 별 출발 시각** : `plans.day_starts`(Day 별 "HH:mm", 편집기 시간표 보기). |
-| 18 | `17_custom_places.sql` | ssafy | 계획에 직접 고른 위치 저장 |
+| 18 | `17_custom_places.sql` | ssafy | **직접 고른 위치** : 관광지가 아닌 곳(숙소·친구 집 등)을 계획 장소로 저장 (`plan_items` 위치 열) |
+| 19 | `18_plan_endpoints.sql` | ssafy | **출발지·귀가지** : `plans.origin`·`return_mode`·`return_to` + 귀가 교통편(`plan_transits.to_region_id` NULL 허용). 개인 계획 전용, 남에게는 안 보임 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -96,7 +97,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -276,7 +277,7 @@ flowchart LR
       │  ├─ ai          agent · chat · client · config · dto · itinerary · planner · prompt · resource · tool  (12회차 + 6단계)
       │  └─ util        PasswordUtil, TtlCache, GeoUtil, SunTimeCalculator, SidoZcode
       └─ resources
-         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 09
+         ├─ application.properties   ├─ mappers/*Mapper.xml   ├─ sql/00 ~ 18
          ├─ prompts/*.st (AI 프롬프트)  ├─ sample/ev-sample.json
          └─ static/sample/hotplaces   (샘플 핫플 사진 — 화면 자체는 frontend/dist 에서 서빙)
 ```
@@ -480,7 +481,7 @@ erDiagram
   }
 ```
 
-SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `13`).
+SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습니다 (`spring-project/src/main/resources/sql/00` ~ `18`).
 
 ---
 
@@ -626,10 +627,10 @@ cd ..\frontend
 npm test             # 프론트 (Vitest, DB·서버 불필요)
 ```
 
-| 구분 | 결과 (2026-11-27) | 범위 |
+| 구분 | 결과 (2026-12-07) | 범위 |
 |---|---|---|
-| 백엔드 | **466개 통과** (3단계 관리자 분리 반영) | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) |
-| 프론트 | **105개 통과** · 테스트 파일 16개 (Node 22.19 이상에서 `npm test`) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인), **관리자 라우터 가드·로그인 저장소**, 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`) |
+| 백엔드 | **615개 통과** | 단위(일출·일몰 계산·TTL 캐시·날씨 요약·뉴스 파싱·충전소 묶기·**시청자 판정**) · **조회수**(중복 제거·봇 제외·참여 1회·403 이면 안 셈·정렬) · 서비스(Mockito : 게시판·공지·계획·핫플·**QnA** 권한/검증) · 매퍼·컨트롤러(`@SpringBootTest`, 로컬 MySQL, 테스트 후 롤백) · **AI 54개**(Tool·Tool 정의·의도 분석·Planner·실행기·답변 템플릿·API) · **길 최적화**(지역 블록·경로·교통편 시간표·직접 고른 위치·출발지·귀가지·개인정보 가림) · **여행방**(방·초대·계획안 편집·투표, 화면과 같은 op 공통 케이스 `room-ops/cases.json`) |
+| 프론트 | **222개 통과** · 테스트 파일 29개 (Node 22.19 이상에서 `npm test`) | 날짜·금액 유틸, `PagerNav`, 라우터 가드(비로그인), **관리자 라우터 가드·로그인 저장소**, 계획 유틸(드래그 재정렬·기간 변경·저장 본문), 참여 조회 타이머(`useEngagedView`), 편집 op(`planOps` 공통 케이스), 일정·시간표 계산, 경로·교통편, Day 최적화, 직접 고른 위치, 출발지·귀가지, 여행방 소켓·계획안 편집 |
 
 ### 9.5 테스트 계정
 

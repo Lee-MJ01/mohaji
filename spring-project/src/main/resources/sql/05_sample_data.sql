@@ -56,15 +56,15 @@ INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, m
 ((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 1, 3, (SELECT no FROM attractions WHERE title = '인사동' LIMIT 1), '14:00', 18000, '점심은 인사동에서'),
 ((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 2, 1, (SELECT no FROM attractions WHERE title = '광장시장' LIMIT 1), '10:00', 15000, '빈대떡, 마약김밥'),
 ((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 2, 2, (SELECT no FROM attractions WHERE title = '남산서울타워' LIMIT 1), '17:00', 16000, '야경 보기'),
-((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 3, 1, (SELECT no FROM attractions WHERE title LIKE '창덕궁%' ORDER BY no LIMIT 1), '10:00', 3000, NULL),
+((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 3, 1, (SELECT no FROM attractions WHERE title LIKE '창덕궁과 후원%' ORDER BY no LIMIT 1), '10:00', 3000, NULL),
 ((SELECT plan_id FROM plans WHERE title = '서울 3일 여행'), 3, 2, (SELECT no FROM attractions WHERE title LIKE '인사동 고미술거리%' ORDER BY no LIMIT 1), '13:00', 10000, NULL);
 
 INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
-((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 1, (SELECT no FROM attractions WHERE title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '07:30', 5000, '일출 시간 확인'),
-((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 2, (SELECT no FROM attractions WHERE title = '우도' ORDER BY no LIMIT 1), '10:30', 20000, '배 시간 확인'),
-((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 1, (SELECT no FROM attractions WHERE title LIKE '만장굴%' ORDER BY no LIMIT 1), '09:30', 4000, NULL),
-((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 2, (SELECT no FROM attractions WHERE title = '협재해수욕장' ORDER BY no LIMIT 1), '14:00', 0, NULL),
-((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 3, 1, (SELECT no FROM attractions WHERE title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '08:00', 0, '마지막 날 한 번 더');
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 1, (SELECT no FROM attractions WHERE area_code = 39 AND title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '07:30', 5000, '일출 시간 확인'),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 1, 2, (SELECT no FROM attractions WHERE area_code = 39 AND title = '우도 산호해변(서빈백사)' ORDER BY no LIMIT 1), '10:30', 20000, '배 시간 확인'),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 1, (SELECT no FROM attractions WHERE area_code = 39 AND title LIKE '만장굴%' ORDER BY no LIMIT 1), '09:30', 4000, NULL),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 2, 2, (SELECT no FROM attractions WHERE area_code = 39 AND title = '세화해변' ORDER BY no LIMIT 1), '14:00', 0, NULL),
+((SELECT plan_id FROM plans WHERE title = '제주 동쪽 한 바퀴'), 3, 1, (SELECT no FROM attractions WHERE area_code = 39 AND title LIKE '성산일출봉%' ORDER BY no LIMIT 1), '08:00', 0, '마지막 날 한 번 더');
 
 INSERT INTO plan_items (plan_id, day_no, seq, attraction_no, visit_time, cost, memo) VALUES
 ((SELECT plan_id FROM plans WHERE title = '부산 바다 1박 2일'), 1, 1, (SELECT no FROM attractions WHERE title = '해운대해수욕장' LIMIT 1), '10:00', 0, NULL),
