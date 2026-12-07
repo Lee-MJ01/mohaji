@@ -36,6 +36,15 @@ public interface TripRoomMapper {
 
     int updateInviteToken(@Param("roomId") String roomId, @Param("token") String token);
 
+    @org.apache.ibatis.annotations.Update("UPDATE plans p JOIN room_proposals rp ON rp.plan_id=p.plan_id SET p.user_id=#{ownerId} WHERE rp.room_id=#{roomId}")
+    int transferProposalPlans(@Param("roomId") String roomId, @Param("ownerId") String ownerId);
+
+    @org.apache.ibatis.annotations.Delete("DELETE p FROM plans p JOIN room_proposals rp ON rp.plan_id=p.plan_id WHERE rp.room_id=#{roomId}")
+    int deleteProposalPlans(@Param("roomId") String roomId);
+
+    @org.apache.ibatis.annotations.Update("UPDATE plans p JOIN room_proposals rp ON rp.plan_id=p.plan_id SET p.start_date=COALESCE(#{start}, DATE(p.created_at)), p.end_date=DATE_ADD(COALESCE(#{start},DATE(p.created_at)), INTERVAL (rp.day_count - 1) DAY) WHERE rp.room_id=#{roomId}")
+    int alignProposalDates(@Param("roomId") String roomId,@Param("start") LocalDate start);
+
     int updateOwner(@Param("roomId") String roomId, @Param("ownerId") String ownerId);
 
     /** 대화·변경이 있을 때 호출 (새 소식 표시용) */

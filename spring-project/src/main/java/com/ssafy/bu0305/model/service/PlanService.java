@@ -19,6 +19,10 @@ public interface PlanService {
     /** 공개 계획이거나 내 계획(관리자 포함)만 볼 수 있다. login 은 null 가능 */
     PlanDetail get(int planId, Member login);
 
+    /** 방 멤버 검사를 통과한 호출에서만 사용한다. */
+    PlanDetail getRoomPlan(int planId, Member roomOwner);
+    void updateRoomPlan(Member roomOwner, int planId, PlanRequest req);
+
     int create(Member login, PlanRequest req);
 
     void update(Member login, int planId, PlanRequest req);

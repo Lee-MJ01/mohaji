@@ -65,7 +65,7 @@ cd enjoytrip
 
 ### 0.3 DB 만들기
 
-`spring-project/src/main/resources/sql/` 의 스크립트 16개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
+`spring-project/src/main/resources/sql/` 의 스크립트 18개를 **번호 순서대로 한 번씩** 실행합니다. 스크립트 안에 `CREATE SCHEMA` · `USE ssafy_trip` 이 들어 있어서 DB 를 미리 만들 필요는 없습니다.
 
 | 순서 | 파일 | 실행 계정 | 내용 |
 |---|---|---|---|
@@ -84,7 +84,9 @@ cd enjoytrip
 | 13 | `12_leg_choice.sql` | ssafy | **이동 방법 고르기** : 구간마다 고른 경로(대중교통 노선·자동차·도보) 저장 |
 | 14 | `13_trip_room.sql` | ssafy | **여행방** : 방·멤버·대화·가능한 날·찜·할 일 테이블 7개 (`trip_rooms` 외). 외래 키 오류가 나면 `--init-command="SET SESSION restrict_fk_on_non_standard_key=OFF"` 를 붙여 실행 |
 | 15 | `14_plan_uid.sql` | ssafy | **계획 안정 ID** : 지역 블록·장소 `uid`(UUID, 저장해도 유지 — 여행방 공동 편집 준비), 기존 행은 `UUID()` 로 채움 |
-| 16 | `16_day_plan.sql` | ssafy | **Day 별 출발 시각** : `plans.day_starts`(Day 별 "HH:mm", 편집기 시간표 보기). 15번은 팀원 여행방 계획안(`15_*.sql`) 자리 — 있으면 그 뒤에 실행 |
+| 16 | `15_room_proposals.sql` | ssafy | 여행방 계획안, 투표, 편집 재전송 기록과 개인 복사본 연결 |
+| 17 | `16_day_plan.sql` | ssafy | **Day 별 출발 시각** : `plans.day_starts`(Day 별 "HH:mm", 편집기 시간표 보기). |
+| 18 | `17_custom_places.sql` | ssafy | 계획에 직접 고른 위치 저장 |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -94,7 +96,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","16_day_plan") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 
@@ -566,7 +568,7 @@ SQL 스크립트 순서와 내용은 [0.3](#03-db-만들기) 의 표와 같습�
 ```bash
 cd spring-project/src/main/resources/sql
 mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql
-for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice 13_trip_room 14_plan_uid 16_day_plan; do
+for f in 01_schema 02_dump 03_enjoytrip 04_features 05_sample_data 06_qna 07_view_count 08_admin 09_ai_chat 10_plan_regions 11_plan_transits 12_leg_choice 13_trip_room 14_plan_uid 15_room_proposals 16_day_plan 17_custom_places; do
   mysql -ussafy -pssafy --default-character-set=utf8mb4 < "$f.sql" || { echo "실패: $f"; break; }
 done
 cd -

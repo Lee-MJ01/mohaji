@@ -20,14 +20,14 @@
     <select id="selectMine" parameterType="string" resultType="Plan">
         SELECT <include refid="summaryColumns"/>
         FROM plans p JOIN members m ON m.user_id = p.user_id
-        WHERE p.user_id = #{userId}
+        WHERE p.user_id = #{userId} AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
         ORDER BY p.start_date DESC, p.plan_id DESC
     </select>
 
     <select id="selectPublic" resultType="Plan">
         SELECT <include refid="summaryColumns"/>
         FROM plans p JOIN members m ON m.user_id = p.user_id
-        WHERE p.is_public = 1
+        WHERE p.is_public = 1 AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
         <choose>
             <when test="sort == 'views'">ORDER BY p.engaged_hit DESC, p.hit DESC, p.plan_id DESC</when>
             <otherwise>ORDER BY p.plan_id DESC</otherwise>
@@ -36,7 +36,7 @@
     </select>
 
     <select id="countPublic" resultType="int">
-        SELECT COUNT(*) FROM plans WHERE is_public = 1
+        SELECT COUNT(*) FROM plans p WHERE is_public = 1 AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
     </select>
 
     <select id="selectById" parameterType="int" resultType="Plan">
@@ -68,6 +68,6 @@
     </delete>
 
     <select id="countByUser" parameterType="string" resultType="int">
-        SELECT COUNT(*) FROM plans WHERE user_id = #{userId}
+        SELECT COUNT(*) FROM plans p WHERE user_id = #{userId} AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
     </select>
 </mapper>

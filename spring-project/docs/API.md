@@ -338,6 +338,21 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
+## 여행방 계획안
+
+아래 경로의 공통 접두사는 `/api/rooms/{id}`이다. 방 멤버만 읽을 수 있고 계획 중인 방에서 편집과 투표를 받는다.
+
+| 메서드 | 경로 | 동작 |
+| --- | --- | --- |
+| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. |
+| GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
+| POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
+| PUT | `/vote` | `{proposalId}`에 내 한 표를 둔다. |
+| POST / DELETE | `/confirm` | 방장이 `{proposalId}`로 확정 / 확정 해제 |
+| POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환. 반복하면 이미 가져간 복사본을 연다. |
+
+여행방은 10일, 정규화된 상태에서 지역 블록 60개까지다. 서버가 커밋한 뒤 방 토픽에 `PROPOSAL_OP` 또는 `PROPOSALS_CHANGED`를 보낸다. 재접속 및 편집 거절 뒤에는 스냅샷을 다시 읽는다. 기존 오류 응답의 `message`를 사용자에게 표시한다.
+
 ## 여행방 (F119, 7단계)
 
 링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
