@@ -16,6 +16,10 @@
             <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
             <if test="contentTypeId != null">AND a.content_type_id = #{contentTypeId}</if>
             <if test="keyword != null and keyword != ''">AND a.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test="bounded">
+                AND a.latitude BETWEEN #{minLat} AND #{maxLat}
+                AND a.longitude BETWEEN #{minLng} AND #{maxLng}
+            </if>
         </where>
     </sql>
 

@@ -20,8 +20,9 @@ import { handleApiError } from '@/utils/apiError';
 import { numIcon, evIcon, pinIcon, stationIcon, homeIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
+import { SIDO_CENTER } from '@/utils/sidoCenter';
 import {
-  DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, MODES, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
+  DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
   daysBetween, daysFromDetail, iso, newUid, placeKey, placeRegionName, prevBlock, resizeDays, spentTotal, toDate, fitDayStarts,
   isCustom, itemFromPlace, samePlace, ORIGIN, RETURN, returnPlace, withEndpoints, linksByUid,
 } from '@/utils/plan';
@@ -30,6 +31,7 @@ import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, leg
 import { buildSchedule } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
+import PlanHeader from '@/components/plan/PlanHeader.vue';
 import PlanTimeline from '@/components/plan/PlanTimeline.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
 import TransitPicker from '@/components/plan/TransitPicker.vue';
@@ -88,10 +90,18 @@ const evOn = ref(false);
 const sheetOpen = ref(false);
 const titleInvalid = ref(false);
 const dateInvalid = ref(false);
-/** 주소의 ?sido= 로 검색 패널 시도를 미리 고른다 (새 계획에서만) */
-const prefillSido = ref(null);
+/** 주소의 ?sido= 로 새 계획 지도 위치를 정한다 */
+const prefillSido = !state.planId && !props.roomSnapshot ? parsePrefill(route.query).sido : null;
 const mapEl = ref(null);
 const dayListEl = ref(null);
+const dayTabsEl = ref(null);
+const footEl = ref(null);
+
+const searchOpen = ref(false);
+const viewport = ref(null);
+const mapMoving = ref(false);
+let viewportRevision = 0;
+let editorMovingMap = false;
 
 const map = useLeafletMap(mapEl);
 /** 계획 목록·지도 비율 (계획 크게 · 반반 · 지도 크게 · 경계 끌기) — 폭이 바뀌면 지도 크기를 다시 잰다 */
@@ -99,7 +109,7 @@ const plannerEl = ref(null);
 const sideEl = ref(null);
 const layout = useSplitLayout(plannerEl, sideEl, { onResize: () => map.invalidate() });
 const { wide, collapsed } = layout;
-/** 비율 버튼 : 계획 크게면 좁아진 지도를 검색 서랍이 덮지 않게 접어 둔다 (책갈피로 다시 열 수 있음) */
+/** 계획을 크게 볼 때는 좁아진 지도에 검색 알약만 둔다 */
 function setLayout(m) {
   layout.setMode(m);
   if (m === 'plan' && layout.mode.value === 'plan') searchOpen.value = false;
@@ -178,6 +188,13 @@ const afterOf = (list, skipUid, index) => {
 };
 const updateItem = (uid, set, opts) => dispatch({ type: 'UPDATE_ITEM', uid, set }, opts);
 const setPlan = (set, opts) => dispatch({ type: 'SET_PLAN', set }, opts);
+function setHeaderPlan(set, opts) {
+  if (setPlan(set, opts) && 'title' in set) titleInvalid.value = false;
+}
+function setPublic(value) {
+  state.isPublic = value;
+  touch();
+}
 const allItems = computed(() => allItemsOf(state.days));
 /**
  * 출발지·귀가지를 붙인 Day (plan.withEndpoints) — 연결·구간·일정은 이걸로 계산한다.
@@ -195,7 +212,7 @@ const blockAt = (d, b) => (b < 0 ? returnBlock.value : state.days[d]?.[b]);
 const linkAt = (d, b) => (b < 0 ? returnLink.value : links.value[d]?.[b]);
 const findBlock = (uid) => state.days.flat().find((b) => b.uid === uid) || null;
 const activeBlock = computed(() => findBlock(state.activeUid));
-/** 검색 "가까운 순" 기준 : 활성 블록 장소들의 가운데 (좌표 있는 곳만) */
+/** 활성 블록 장소들의 가운데 (좌표 있는 곳만) */
 const blockCenter = computed(() => {
   const pts = (activeBlock.value?.items || []).filter((it) => it.latitude != null && it.longitude != null);
   if (!pts.length) return null;
@@ -203,8 +220,6 @@ const blockCenter = computed(() => {
 });
 const transitFare = computed(() => transitFareTotal(state.transits, augLinks.value, aug.value)); // 출발지 → 첫 블록 · 귀가 교통편 포함
 const spent = computed(() => spentTotal(state.days) + transitFare.value); // 경비 = 장소 비용 + 도시 간 교통비
-const ratio = computed(() => (state.budget > 0 ? Math.min(100, (spent.value / state.budget) * 100) : 0));
-const over = computed(() => state.budget > 0 && spent.value > state.budget);
 const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 
 // ---------------- 구간 이동 시간 (블록 안 이웃 장소 사이) ----------------
@@ -332,9 +347,57 @@ function drawRoute(fit) {
       prev = [it.latitude, it.longitude];
     }));
   });
-  if (fit) map.fitTo(bounds, { padding: [60, 60], maxZoom: 14 });
+  if (fit) moveMap(() => map.fitTo(bounds, { padding: [60, 60], maxZoom: 14 }));
 }
 const redraw = (fit = false) => map.whenReady(() => drawRoute(fit));
+
+// 장소 정보를 보거나 결과에 맞춰 지도를 옮길 때는 검색 창을 그대로 둔다
+function moveMap(move) {
+  editorMovingMap = true;
+  try { move(); } finally { editorMovingMap = false; }
+}
+function publishViewport() {
+  if (!searchMap) return;
+  const bounds = searchMap.getBounds();
+  const { lat, lng } = searchMap.getCenter();
+  viewport.value = {
+    center: { lat, lng },
+    bounds: {
+      minLat: Math.max(-90, bounds.getSouth()), maxLat: Math.min(90, bounds.getNorth()),
+      minLng: Math.max(-180, bounds.getWest()), maxLng: Math.min(180, bounds.getEast()),
+    },
+    revision: viewportRevision,
+  };
+  mapMoving.value = false;
+}
+const publishAfterMove = useDebounce(publishViewport, 300);
+let searchMap = null;
+function markMapMoving() {
+  if (editorMovingMap) return;
+  publishAfterMove.cancel();
+  if (!mapMoving.value) viewportRevision += 1;
+  mapMoving.value = true;
+  searchOpen.value = false;
+  peek.value = null;
+}
+function onMapMoveEnd() {
+  publishAfterMove();
+  reloadEv();
+}
+function showRegion(sido, point) {
+  const center = point ? [point.lat, point.lng] : SIDO_CENTER[sido];
+  if (!center || !searchMap) return false;
+  moveMap(() => searchMap.setView(center, sido > 8 ? 9 : 10, { animate: false }));
+  return true;
+}
+watch(() => activeBlock.value?.uid, () => {
+  if (!ready || !activeBlock.value) return;
+  const point = blockCenter.value;
+  if (point && searchMap?.getBounds().contains([point.lat, point.lng])) return;
+  markMapMoving();
+  showRegion(activeBlock.value.sidoCode, point);
+  publishAfterMove();
+}, { flush: 'sync' });
 
 function drawSearchPins() {
   if (!searchLayer) return;
@@ -360,11 +423,13 @@ function drawSearchPins() {
   });
 }
 
-function onResults(list) {
+function onResults(list, { fit = false } = {}) {
   searchResults = list;
   drawSearchPins();
-  const pts = list.filter((a) => a.latitude && a.longitude).map((a) => [a.latitude, a.longitude]);
-  map.fitTo(pts, { padding: [60, 60], maxZoom: 14 });
+  if (fit) {
+    const pts = list.filter((a) => a.latitude && a.longitude).map((a) => [a.latitude, a.longitude]);
+    moveMap(() => map.fitTo(pts, { padding: [60, 60], maxZoom: 14 }));
+  }
 }
 /** 검색 결과에서 연 장소 정보 패널 (같은 장소를 다시 누르면 닫는다) */
 const peek = ref(null);
@@ -377,8 +442,8 @@ onBeforeUnmount(() => wideMq?.removeEventListener?.('change', onWideChange));
 function focusPlace(a) {
   if (peek.value?.no === a.no) { peek.value = null; return; }
   peek.value = a;
-  searchOpen.value = true; // 정보는 검색 서랍 안에 뜬다
-  if (a.latitude) map.getMap().flyTo([a.latitude, a.longitude], 15, { duration: 0.6 });
+  searchOpen.value = true; // 정보를 닫으면 보던 검색 결과로 돌아간다
+  if (a.latitude) moveMap(() => searchMap?.flyTo([a.latitude, a.longitude], 15, { duration: 0.6 }));
 }
 
 // ---------------- 충전소 레이어 ----------------
@@ -421,9 +486,11 @@ function onPlaces(list) {
     box.appendChild(placeButton(`${kindLabel(p.kind)} 담기`, () => { addCustom(p, p.kind); map.getMap().closePopup(); }, 'btn-yellow'));
     L.marker([p.lat, p.lng], { icon: pinIcon(p.kind === 'HOTEL' ? 32 : 0) }).bindPopup(box).addTo(placeLayer);
   });
-  if (list.length) map.fitTo(list.map((p) => [p.lat, p.lng]), { padding: [60, 60], maxZoom: 14 });
 }
-function focusKakao(p) { map.getMap().flyTo([p.lat, p.lng], 16, { duration: 0.6 }); }
+function focusKakao(p) {
+  if (!wideScreen.value) searchOpen.value = false; // 아래 시트를 닫아 지도에 선택한 핀이 보이게 한다
+  moveMap(() => searchMap?.flyTo([p.lat, p.lng], 16, { duration: 0.6 }));
+}
 
 /** 직접 고른 위치 담기 (카카오 결과·지도 찍기) — 지역 블록 고르기는 관광지와 같다 */
 async function addCustom(r, kind) {
@@ -435,7 +502,7 @@ async function addCustom(r, kind) {
   if (!dispatch({ type: 'ADD_ITEM', item, to: blk.to })) return;
   state.activeUid = blk.uid;
   toast.show(`Day ${state.curDay + 1} · ${blk.name} 에 ${item.place.kind === 'HOTEL' ? '숙소로 ' : ''}담았어요`, 'ok');
-  nextTick(() => dayListEl.value?.querySelector(`[data-b-uid="${blk.uid}"] .stops`)?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+  nextTick(() => scrollToStop(blk.uid));
 }
 
 /** 지도 찍기 : 켜면 다음 클릭 한 번을 위치로 받는다 (Esc·다시 누르면 끔) */
@@ -614,12 +681,9 @@ function previewRoute(path) {
   previewLayer.clearLayers();
   if (path?.length > 1) {
     L.polyline(path, { color: '#2b2118', weight: 8, opacity: 0.45 }).addTo(previewLayer);
-    map.fitTo(path, { padding: [80, 80], maxZoom: 15 });
+    moveMap(() => map.fitTo(path, { padding: [80, 80], maxZoom: 15 }));
   }
 }
-
-/** 지도 위 장소 검색 패널 접기 (지도를 넓게 볼 때) — 편집기를 열 때는 항상 열린 채로 시작한다 (기억하지 않음) */
-const searchOpen = ref(true);
 
 function saveTransit(t) {
   const uid = picker.value.toBlock.uid;
@@ -640,6 +704,7 @@ const VIEW_KEY = 'enjoytrip.plan.view';
 const viewMode = ref((() => { try { return localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'list'; } catch { return 'list'; } })());
 function setView(v) {
   viewMode.value = v;
+  if (sideEl.value) sideEl.value.scrollLeft = 0;
   try { localStorage.setItem(VIEW_KEY, v); } catch { /* 저장 못 해도 동작 */ }
 }
 /** 시간표에서 장소를 누르면 그 블록을 활성 블록으로 (검색해 담을 곳) */
@@ -738,8 +803,33 @@ function selectDay(d) {
 }
 function goDay(d) {
   selectDay(d);
-  // 넓게 보기(Day 가로 나란히)에서는 그 Day 칸이 왼쪽에 오도록
-  dayListEl.value?.querySelector(`[data-day-block="${d}"]`)?.scrollIntoView({ block: 'start', inline: 'start' });
+  // 시간표 모드에는 숨겨 둔 Day 목록도 있으므로 지금 보이는 칸을 고른다
+  const selector = viewMode.value === 'timeline' ? '.tl-col' : '.day-block';
+  const target = dayListEl.value?.querySelector(`${selector}[data-day-block="${d}"]`);
+  if (!target || !sideEl.value || !dayTabsEl.value) return;
+  const rect = target.getBoundingClientRect();
+  if (viewMode.value === 'list' && getComputedStyle(dayListEl.value).display === 'grid') {
+    dayListEl.value.scrollLeft += rect.left - dayListEl.value.getBoundingClientRect().left;
+    return;
+  }
+  const side = sideEl.value;
+  const tabs = dayTabsEl.value.getBoundingClientRect();
+  const frame = side.getBoundingClientRect();
+  const inset = parseFloat(getComputedStyle(dayTabsEl.value).top) || 0;
+  side.scrollTop += rect.top - frame.top - tabs.height - inset;
+  if (viewMode.value === 'timeline') side.scrollLeft += rect.left - frame.left - 52; // 왼쪽 시간 눈금 너비
+}
+function scrollToStop(uid) {
+  if (viewMode.value !== 'list') return;
+  const target = dayListEl.value?.querySelector(`[data-b-uid="${uid}"] .stops`)?.lastElementChild;
+  if (!target || !sideEl.value || !dayTabsEl.value || !footEl.value) return;
+  const rect = target.getBoundingClientRect();
+  const column = getComputedStyle(dayListEl.value).display === 'grid' ? target.closest('.day-block') : null;
+  const scroller = column || sideEl.value;
+  const top = column ? column.getBoundingClientRect().top : dayTabsEl.value.getBoundingClientRect().bottom;
+  const bottom = column ? column.getBoundingClientRect().bottom : footEl.value.getBoundingClientRect().top;
+  if (rect.top < top) scroller.scrollTop += rect.top - top;
+  else if (rect.bottom > bottom) scroller.scrollTop += rect.bottom - bottom;
 }
 
 /**
@@ -783,7 +873,7 @@ async function addPlace(a) {
   if (!dispatch({ type: 'ADD_ITEM', item: fromAttraction(a), to: blk.to })) return;
   state.activeUid = blk.uid;
   toast.show(`Day ${state.curDay + 1} · ${blk.name} 에 담았어요`, 'ok');
-  nextTick(() => dayListEl.value?.querySelector(`[data-b-uid="${blk.uid}"] .stops`)?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+  nextTick(() => scrollToStop(blk.uid));
 }
 
 // ---------------- 저장 ----------------
@@ -871,7 +961,11 @@ onMounted(async () => {
     placeLayer = L.layerGroup().addTo(map.getMap());
     previewLayer = L.layerGroup().addTo(map.getMap());
     evLayer = L.layerGroup();
-    map.onMoveEnd(() => reloadEv());
+    searchMap = map.getMap();
+    searchMap.on('dragstart zoomstart', markMapMoving);
+    searchMap.on('moveend', onMapMoveEnd);
+    if (prefillSido) showRegion(prefillSido);
+    publishViewport();
   });
 
   if (props.roomSnapshot) {
@@ -917,7 +1011,6 @@ onMounted(async () => {
         state.days = Array.from({ length: daysBetween(pre.startDate, pre.endDate) }, () => []);
         state.dayStarts = fitDayStarts([], state.days.length);
       }
-      prefillSido.value = pre.sido;
     }
     const addNo = Number(route.query.add);
     if (addNo) {
@@ -932,13 +1025,22 @@ onMounted(async () => {
   selectDay(state.curDay < state.days.length ? state.curDay : 0);
   if (!props.roomSnapshot) relocateAll(); // 예전에 좌표 없이 저장된 교통편 (카카오 검색 실패 등)
   routeLegs.refresh(autoLegs(), true);
-  redraw(true);
+  const framed = showRegion(activeBlock.value?.sidoCode ?? prefillSido, blockCenter.value);
+  redraw(!framed);
+  publishViewport();
   map.invalidate();
   ready = true;
   // 로그인하고 돌아왔으면 보관한 계획을 한 번 자동 저장
   if (!state.planId && resumeSnap && auth.isLoggedIn && route.query.resume === '1') await save();
 });
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); autoSave.cancel(); });
+onBeforeUnmount(() => {
+  publishAfterMove.cancel();
+  searchMap?.off('dragstart zoomstart', markMapMoving);
+  searchMap?.off('moveend', onMapMoveEnd);
+  searchMap = null;
+  window.removeEventListener('beforeunload', beforeUnload);
+  autoSave.cancel();
+});
 
 // ---------------- 비로그인 임시 보관 ----------------
 let ready = false;
@@ -985,59 +1087,16 @@ async function startOver() {
     <EmptyBox v-if="loadError" em="🧭" title="계획을 불러오지 못했어요" :desc="loadError">
       <RouterLink class="btn btn-coral" to="/plans">목록으로</RouterLink>
     </EmptyBox>
-    <div v-show="!loadError" ref="plannerEl" class="planner split" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value }" :style="layout.style.value">
-      <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }" :aria-hidden="collapsed ? 'true' : null">
-        <button class="sheet-handle" type="button" aria-label="목록 펼치기" @click="toggleSheet"></button>
-        <div class="planner-head">
-          <input name="plan-title" :value="state.title" class="title-input" :class="{ invalid: titleInvalid }" aria-label="여행 제목" maxlength="100"
-                 placeholder="여행 제목" @input="setPlan({ title: $event.target.value }, { redraw: false }); titleInvalid = false">
-          <div v-if="roomSnapshot" class="dates">
-            <button type="button" @click="dispatch({type:'ADD_DAY'})">하루 추가</button>
-            <button type="button" @click="dispatch({type:'REMOVE_DAY',dayNo:state.curDay+1})">선택한 날 삭제</button>
-          </div>
-          <div v-else class="dates">
-            <input name="plan-start-date" type="date" :value="state.startDate" :class="{ invalid: dateInvalid }" aria-label="출발일" @change="onDates('start', $event.target.value)"> ~
-            <input name="plan-end-date" type="date" :value="state.endDate" :class="{ invalid: dateInvalid }" aria-label="도착일" @change="onDates('end', $event.target.value)">
-            <label class="switch" style="margin-left:auto"><input name="plan-public" v-model="state.isPublic" type="checkbox" @change="touch"> 공개</label>
-          </div>
-          <div style="font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            경비 <b>{{ won(spent) }}</b> / 예산
-            <input name="plan-budget" type="number" min="0" step="10000" placeholder="0" aria-label="예산" style="width:110px;height:30px;border:var(--bd);border-radius:8px;padding:0 8px"
-                   :value="state.budget || ''" @input="setPlan({ budget: Number($event.target.value) || 0 }, { redraw: false })">
-          </div>
-          <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
-          <div v-if="!roomSnapshot" class="endpoint-row" :title="auth.isLoggedIn ? '' : '로그인하면 정할 수 있어요'">
-            <button class="ep-btn" :class="{ set: !!state.origin }" type="button" :disabled="!auth.isLoggedIn"
-                    :title="state.origin ? `${state.origin.addr || ''} · 눌러서 바꾸기` : '집·숙소 등 여행을 시작하는 곳'" @click="openEndpoint(ORIGIN)">
-              🏠 출발 <b>{{ state.origin ? state.origin.name : '정하기' }}</b>
-            </button>
-            <span class="ep-sep">귀가</span>
-            <select name="return-mode" class="mode-select" :value="state.returnMode" :disabled="!auth.isLoggedIn" aria-label="귀가 방식"
-                    @change="setReturnMode($event.target.value, $event.target)">
-              <option value="SAME">출발지로</option>
-              <option value="PLACE">다른 곳</option>
-              <option value="NONE">편도 (없음)</option>
-            </select>
-            <button v-if="state.returnMode === 'PLACE'" class="ep-btn set" type="button" :disabled="!auth.isLoggedIn"
-                    :title="`${state.returnTo?.addr || ''} · 눌러서 바꾸기`" @click="openEndpoint(RETURN)">
-              🏁 <b>{{ state.returnTo?.name || '고르기' }}</b>
-            </button>
-            <small v-else-if="state.returnMode === 'SAME' && !state.origin" class="muted">출발지를 정하면 돌아오는 길도 계산해요</small>
-          </div>
-          <small v-if="transitFare" class="muted" style="font-size:12px">경비에 도시 간 교통비 {{ won(transitFare) }} 포함</small>
-          <div class="mode-row">
-            기본 이동
-            <select name="default-mode" :value="state.defaultMode" class="mode-select" aria-label="기본 이동 수단" @change="setPlan({ defaultMode: $event.target.value })">
-              <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
-            </select>
-            <label class="switch"><input name="auto-walk" :checked="state.autoWalk" type="checkbox" @change="setPlan({ autoWalk: $event.target.checked })"> 가까우면 도보</label>
-            <label style="display:flex;align-items:center;gap:4px">하루 시작
-              <input name="default-day-start" :value="state.dayStart" type="time" class="mode-select" aria-label="하루 시작 시각"
-                     @change="$event.target.value ? setPlan({ dayStart: $event.target.value }, { redraw: false }) : ($event.target.value = state.dayStart)">
-            </label>
-          </div>
-        </div>
-        <div class="day-tabs">
+    <div v-show="!loadError" ref="plannerEl" class="planner split plan-editor" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value }" :style="layout.style.value">
+      <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }">
+        <button class="sheet-handle" type="button" :aria-expanded="sheetOpen" :aria-label="sheetOpen ? '목록 접기' : '목록 펼치기'" @click="toggleSheet"></button>
+        <PlanHeader :plan="state" :room="!!roomSnapshot" :logged-in="auth.isLoggedIn" :title-invalid="titleInvalid"
+                    :date-invalid="dateInvalid" :spent="spent" :transit-fare="transitFare"
+                    @set-plan="setHeaderPlan" @dates="onDates" @public-change="setPublic"
+                    @open-endpoint="openEndpoint" @return-mode="setReturnMode"
+                    @add-day="dispatch({ type: 'ADD_DAY' })"
+                    @remove-day="dispatch({ type: 'REMOVE_DAY', dayNo: state.curDay + 1 })" />
+        <div ref="dayTabsEl" class="day-tabs">
           <!-- Day 가 많으면 이 칸 안에서만 가로로 넘긴다 (오른쪽 보기·비율 버튼은 늘 보이게) -->
           <div class="day-tab-list">
             <button v-for="(_, d) in state.days" :key="d" type="button" :class="{ on: d === state.curDay }" :style="{ '--c': dayColor(d) }" @click="goDay(d)">Day {{ d + 1 }}</button>
@@ -1066,7 +1125,7 @@ async function startOver() {
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
                          @choose="chooseRoute" @preview="previewRoute" />
         </div>
-        <div class="planner-foot">
+        <div ref="footEl" class="planner-foot">
           <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
             이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
@@ -1082,12 +1141,13 @@ async function startOver() {
       </div>
       <section class="planner-map" :class="{ picking }">
         <div ref="mapEl" class="map"></div>
-        <!-- 장소 정보는 검색 서랍 안, 검색 창 자리에 겹쳐 뜬다 (닫으면 보던 검색 결과 그대로) — 좁은 화면은 아래 시트 -->
-        <SearchDock v-show="!sheetOpen" v-model="searchOpen" :class="{ peeking: !!peek && wideScreen }">
-          <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? prefillSido" :region-name="activeBlock?.name ?? ''" :near="blockCenter"
-                               @results="onResults" @add="addPlace" @focus="focusPlace"
-                               @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao" />
-          <PlacePeek v-if="peek && wideScreen" :key="peek.no" docked :attraction="peek" @add="addPlace" @close="peek = null" />
+        <SearchDock v-show="!sheetOpen" :peeking="!!peek && wideScreen">
+          <AttractionSearchPanel v-model="searchOpen" :near="blockCenter" :viewport="viewport" :moving="mapMoving"
+                                 @results="onResults" @add="addPlace" @focus="focusPlace"
+                                 @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao" />
+          <template #peek>
+            <PlacePeek v-if="peek && wideScreen" :key="peek.no" docked :attraction="peek" @add="addPlace" @close="peek = null" />
+          </template>
         </SearchDock>
         <PlacePeek v-if="peek && !wideScreen" :key="peek.no" :attraction="peek" @add="addPlace" @close="peek = null" />
         <div class="map-tools">

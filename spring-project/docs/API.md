@@ -49,13 +49,15 @@
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
 | GET | `/api/attractions/{no}/nearby?type=attraction\|hotplace&size=6` | 반경 5km 근처 관광지 / 핫플 (`distanceKm` 포함, 거리순) |
 | GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`) |
 | GET | `/api/sun?lat=&lng=&date=2026-12-22` | F113 일출·일몰 계산 → `{ sunrise:"07:44", sunset:"17:18", dayLengthMinutes:573 }` (date 생략 시 오늘) |
+
+지도 범위는 `minLat`·`maxLat`·`minLng`·`maxLng`가 모두 유효하고 위도·경도 차가 각각 6도 이하일 때 목록과 전체 개수에 적용한다. 시도·구군도 주면 두 조건을 함께 적용한다. 범위가 더 크거나 일부 값이 빠졌으면 나머지 검색 조건으로 찾는다.
 
 `Attraction` : `no, contentId, title, contentTypeId, contentTypeName, areaCode, siGunGuCode, sidoName, gugunName, firstImage1, firstImage2, latitude, longitude, tel, addr1, addr2, homepage, overview, distanceKm(근처 조회 시)`
 
@@ -161,7 +163,8 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/places/search?q=&lat=&lng=` | 🔒 | 카카오 키워드 검색(정확도순 15곳) → `{ places:[PlaceResult], live, notice }`. `lat·lng` 를 주면 `distance`(m). 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 키가 없으면 `live:false` + 안내 |
+| GET | `/api/places/status` | 공개 | 카카오 장소 검색 연결 설정 여부 → `{ available: boolean }`. 외부 호출 없이 설정만 확인 |
+| GET | `/api/places/search?q=&lat=&lng=&rect=` | 🔒 | 카카오 키워드 검색(최대 15곳) → `{ places:[PlaceResult], live, notice }`. 선택 값 `rect=minLng,minLat,maxLng,maxLat`로 지도 범위 제한(잘못된 범위는 400). `lat·lng`를 주면 `distance`(m), `rect`도 함께 주면 가까운 순. 그 외에는 정확도순. 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 연결 설정이 없으면 `live:false, places:[]` |
 | GET | `/api/places/reverse?lat=&lng=` | 🔒 | 지도 찍기 : 좌표 → `PlaceResult`(이름 = 건물 이름, 없으면 주소). 국외 좌표·주소 없는 곳(바다) 400 |
 
 - `PlaceResult` : `{ kakaoId, name, addr(도로명 우선), lat, lng, sidoCode, gugunCode, sidoName, gugunName, category, kind(숙박이면 HOTEL — 추천값), distance }` → 그대로 계획 장소의 `place` 로 쓴다.

@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import { Evented, latLng, latLngBounds } from 'leaflet';
+import PlanEditorView from '@/views/plan/PlanEditorView.vue';
+import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
+import { attractionsApi } from '@/api/attractions';
+
+const leaflet = vi.hoisted(() => ({ engine: null }));
+vi.mock('@/composables/useLeafletMap', () => ({
+  textNode: vi.fn(),
+  useLeafletMap: () => ({
+    whenReady: (fn) => fn(),
+    getMap: () => leaflet.engine,
+    invalidate: vi.fn(),
+    clear: vi.fn(),
+    fitTo: vi.fn(),
+    addMarker: vi.fn(),
+  }),
+}));
+vi.mock('@/api/attractions', () => ({ attractionsApi: { list: vi.fn().mockResolvedValue({ items: [], total: 0 }) } }));
+vi.mock('@/api/places', () => ({ placesApi: { status: vi.fn().mockResolvedValue({ available: false }) } }));
+vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn().mockResolvedValue([]) } }));
+
+const roomSnapshot = {
+  startDate: '2026-12-23',
+  plan: { title: '함께 만드는 계획안', budget: 0, defaultMode: 'TRANSIT', dayStart: '09:00' },
+  days: [[]], dayStarts: [null], transits: {},
+};
+
+let wrapper;
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  const map = new Evented();
+  let point = latLng(36.35, 127.8);
+  Object.assign(map, {
+    addLayer: vi.fn(),
+    getCenter: () => point,
+    getBounds: () => latLngBounds([point.lat - .2, point.lng - .1], [point.lat + .2, point.lng + .1]),
+    setView: vi.fn((center) => {
+      point = latLng(center);
+      map.fire('zoomstart').fire('moveend');
+    }),
+  });
+  leaflet.engine = map;
+});
+afterEach(() => wrapper?.unmount());
+
+async function open(path) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/plans/new', component: PlanEditorView },
+      { path: '/room-editor', component: PlanEditorView, props: { roomSnapshot } },
+    ],
+  });
+  await router.push(path);
+  wrapper = mount(RouterView, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
+  await flushPromises();
+  return wrapper.getComponent(PlanEditorView);
+}
+
+describe('계획 편집기 머리와 지도', () => {
+  it('새 계획은 설정을 접고 공개와 날짜를 표시하며 설정 선택을 기억한다', async () => {
+    const editor = await open('/plans/new');
+    const toggle = editor.get('.plan-settings-toggle');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(editor.get('[name="plan-public"]').isVisible()).toBe(true);
+    expect(editor.get('.plan-duration').text()).toBe('1박 2일');
+    await toggle.trigger('click');
+    await editor.get('[name="plan-budget"]').setValue(200000);
+    expect(toggle.text()).toContain('₩200,000');
+    expect(localStorage.getItem('enjoytrip.planSettingsOpen')).toBe('true');
+  });
+
+  it('부산으로 시작하고 실제 지도 이동 뒤 새 범위를 전달하고 결과를 접는다', async () => {
+    const editor = await open('/plans/new?sido=6');
+    const panel = editor.getComponent(AttractionSearchPanel);
+    expect(leaflet.engine.getCenter()).toMatchObject({ lat: 35.1796, lng: 129.0756 });
+    await panel.get('[name="search-keyword"]').trigger('focus');
+    expect(attractionsApi.list).toHaveBeenCalledWith(expect.objectContaining({ nearLat: 35.1796, sidoCode: undefined }));
+    leaflet.engine.fire('dragstart');
+    leaflet.engine.setView([35.3, 129.1]);
+    await flushPromises();
+    expect(panel.get('.search-results').isVisible()).toBe(false);
+    await vi.waitFor(() => expect(panel.get('.search-again').isVisible()).toBe(true));
+    await panel.get('.search-again').trigger('click');
+    expect(attractionsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ nearLat: 35.3, nearLng: 129.1 }));
+  });
+
+  it('여행방도 실제 편집기를 쓰며 날짜 대신 하루를 추가하고 삭제하는 op를 보낸다', async () => {
+    const editor = await open('/room-editor');
+    const head = editor.get('.planner-head');
+    expect(head.get('[name="plan-title"]').element.value).toBe('함께 만드는 계획안');
+    expect(head.find('[name="plan-public"]').exists()).toBe(false);
+    expect(head.find('[name="plan-start-date"]').exists()).toBe(false);
+    await head.findAll('.dates button')[0].trigger('click');
+    expect(editor.findAll('.day-tab-list button')).toHaveLength(2);
+    await head.findAll('.dates button')[1].trigger('click');
+    expect(editor.findAll('.day-tab-list button')).toHaveLength(1);
+    expect(editor.emitted('op')).toEqual([[{ type: 'ADD_DAY' }], [{ type: 'REMOVE_DAY', dayNo: 1 }]]);
+  });
+});

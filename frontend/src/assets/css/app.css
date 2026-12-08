@@ -342,6 +342,20 @@ main { min-height: calc(100vh - 260px); }
 .planner-head .title-input { border: 0; outline: 0; background: transparent; font-family: var(--hand); font-size: 28px; font-weight: 700; color: var(--ink); width: 100%; }
 .planner-head .dates { display: flex; gap: 6px; align-items: center; font-size: 13px; flex-wrap: wrap; }
 .planner-head .dates input { height: 34px; border: var(--bd); border-radius: 8px; padding: 0 8px; background: var(--white); }
+.plan-editor .planner-head { flex: none; padding: 10px 14px; gap: 6px; }
+.plan-title-row { display: flex; align-items: center; gap: 10px; }
+.plan-title-row .title-input { min-width: 0; }
+.plan-title-row .switch, .plan-duration { flex: none; }
+.plan-editor .dates input { min-width: 0; max-width: 40%; padding-inline: 4px; }
+.plan-settings-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); text-align: left; font: inherit; font-size: 11px; cursor: pointer; }
+.plan-settings-toggle b, .plan-setting-chip { white-space: nowrap; }
+.plan-setting-chip { padding: 2px 5px; border-radius: 999px; background: var(--paper); }
+.plan-setting-chip.over { background: var(--coral-s); color: var(--danger); font-weight: 800; }
+.plan-origin-chip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.plan-settings-arrow { margin-left: auto; }
+.plan-settings { display: grid; gap: 8px; padding-top: 4px; }
+.plan-budget-row, .plan-day-start { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.plan-budget-row input { width: 110px; height: 30px; border: var(--bd); border-radius: 8px; padding: 0 8px; }
 .budget-bar { height: 10px; border: var(--bd); border-radius: 999px; background: var(--white); overflow: hidden; }
 .budget-bar i { display: block; height: 100%; background: var(--forest); transition: width var(--t-slow) var(--ease); }
 .budget-bar.over i { background: var(--danger); }
@@ -587,46 +601,68 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .mode-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .planner-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 18px; border-top: var(--bd); background: var(--mustard-s); font-size: 13px; }
 .planner-foot b { font-family: var(--disp); font-weight: 400; font-size: 18px; color: var(--ink); }
-.planner-map { position: relative; min-height: 0; overflow: hidden; } /* 밀어 넣은 검색 서랍이 옆 목록 위로 보이지 않게 */
+/* 읽기 화면과 달리 편집기는 패널 하나가 세로로 움직인다 */
+.plan-editor .planner-side { --day-tabs-height: 54px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
+.plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; min-height: var(--day-tabs-height); flex: none; }
+.plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: wrap; }
+.plan-editor .day-list { flex: 1 0 auto; overflow: visible; }
+.plan-editor .tl-head { top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); }
+.planner-map { position: relative; min-height: 0; overflow: hidden; }
 .planner-map > .map { position: absolute; inset: 0; }
-.search-panel { position: absolute; z-index: 600; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); background: var(--paper); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); display: flex; flex-direction: column; max-height: calc(100% - 28px); }
-/* 검색 서랍 : 오른쪽 책갈피를 누르거나 좌우로 끌어 패널을 밀어 넣고 당겨 뺀다 */
-.search-dock { position: absolute; z-index: 600; top: 14px; left: 14px; width: min(340px, calc(100% - 56px)); max-height: calc(100% - 28px); display: flex; transition: transform var(--t) var(--spring); }
-.search-dock.closed { transform: translateX(calc(-100% - 14px)); }
-.search-dock.closed .search-panel { box-shadow: none; } /* 닫혔을 때 그림자가 지도 가장자리에 비치지 않게 */
-.search-dock-body { flex: 1; min-width: 0; display: flex; max-height: 100%; }
-.search-dock .search-panel { position: relative; top: auto; left: auto; width: 100%; max-height: 100%; }
-/* 장소 정보가 검색 창 자리에 뜨는 동안 (넓은 화면) : 서랍을 세로로 다 쓰고 검색 창은 숨긴다 (결과·스크롤은 그대로 남는다) */
-@media (min-width: 1101px) {
-  .search-dock.peeking { height: calc(100% - 28px); }
-  .search-dock.peeking .search-dock-body { position: relative; }
-  .search-dock.peeking .search-panel { position: absolute; inset: 0; visibility: hidden; }
-}
-.search-tab { position: absolute; top: 18px; left: 100%; width: 28px; padding: 10px 0; display: grid; justify-items: center; gap: 4px; border: var(--bd); border-left: 0; border-radius: 0 10px 10px 0; background: var(--mustard); box-shadow: var(--sh-sm); cursor: grab; touch-action: none; user-select: none; font-size: 12px; font-weight: 700; color: var(--ink); }
-.search-tab:active { cursor: grabbing; }
-.search-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.search-tab-label { writing-mode: vertical-rl; letter-spacing: 2px; }
-.search-dock.closed .search-tab { background: var(--paper); }
-.search-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; border-bottom: 1px dashed var(--line); }
-.search-panel form .input, .search-panel form .btn { grid-column: 1 / -1; }
-.search-panel form .select[aria-label="정렬"] { grid-column: 1 / -1; }
-.search-panel .result-count { font-size: 12px; padding: 6px 10px 2px; }
-.search-panel .result-more { display: block; width: calc(100% - 20px); margin: 6px 10px 10px; }
-.search-panel .input, .search-panel .select { height: 38px; border-width: 1.5px; }
-.search-panel .results { overflow: auto; padding: 6px 10px 10px; }
-.result-item { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+/* 지도 위 검색 알약과 결과 */
+.search-dock { position: absolute; z-index: 650; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); }
+.search-pill, .search-filters, .search-results { background: rgba(255, 255, 255, .95); border: 1px solid var(--line); box-shadow: 0 2px 8px rgb(43 33 24 / 12%); }
+.search-pill { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; }
+.search-pill input { min-width: 0; flex: 1; height: 34px; border: 0; background: transparent; padding: 0 2px; color: var(--ink); font: inherit; font-size: 14px; }
+.search-pill input:focus-visible { outline: 1px solid var(--ink); border-radius: 4px; }
+.search-icon, .search-filter-button, .search-close, .search-scope { border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; }
+.search-icon, .search-close { flex: none; min-width: 28px; min-height: 30px; padding: 0 4px; }
+.search-close { font-size: 21px; line-height: 1; }
+.search-filter-button { position: relative; flex: none; border-radius: 999px; background: var(--paper); padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+.filter-dot { position: absolute; top: 2px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--coral); }
+.search-filters { position: absolute; z-index: 2; top: 50px; left: 0; width: min(270px, 100%); display: grid; gap: 8px; padding: 10px; border-radius: 12px; }
+.search-filters label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.search-filters .select { width: 100%; min-width: 0; height: 32px; padding-block: 2px; font-size: 13px; }
+.search-filters .btn { justify-self: end; }
+.search-again { margin-top: 6px; background: var(--white); border-radius: 999px; }
+.search-results { display: flex; flex-direction: column; margin-top: 6px; border-radius: var(--r-lg); overflow: hidden; }
+.search-results-head { flex: none; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px dashed var(--line); }
+.search-scope { text-align: left; padding: 8px 12px; font-size: 12px; }
+.search-sheet-close { display: none; }
+.search-results .results { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 10px 10px; }
+.search-results .result-count, .search-message { margin: 0; padding: 4px 0; font-size: 12px; }
+.search-results .result-more { display: block; width: 100%; margin: 6px 0; }
+.result-item { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.result-focus { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; flex: 1; min-width: 0; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
 .result-item img, .result-item .noimg { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--ink); font-size: 12px; }
-.result-item b { font-size: 13.5px; color: var(--ink); display: block; line-height: 1.3; }
+.result-item .noimg { display: grid; place-items: center; background: var(--paper); }
+.result-item .noimg.kind { font-size: 20px; }
+.result-item b, .result-item small { display: block; overflow-wrap: anywhere; }
+.result-item b { font-size: 13.5px; color: var(--ink); line-height: 1.3; }
 .result-item small { color: var(--muted); font-size: 12px; }
-/* 카카오 장소 (직접 고른 위치) */
-.kakao-find { padding: 8px 10px 10px; display: grid; gap: 6px; font-size: 12.5px; border-top: 1.5px dashed var(--line); }
+.kakao-find { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .kakao-find .muted { margin: 0; }
-.kakao-btn { justify-self: stretch; text-align: left; white-space: normal; }
-.kakao-head { margin: 0; display: flex; gap: 6px; align-items: baseline; }
-.kakao-head .linkish { margin-left: auto; }
-.result-item.kakao { cursor: pointer; }
-.result-item .noimg.kind { font-size: 20px; background: var(--paper); }
 .kakao-acts { display: flex; gap: 4px; }
+.kakao-acts .btn { padding-inline: 6px; }
+@media (min-width: 1101px) {
+  .plan-editor .planner-map { container: editor-map / size; }
+  .search-results { max-height: calc(100cqh - 120px); }
+  .search-dock.peeking { max-height: calc(100% - 28px); }
+  .search-dock.peeking .place-peek { max-height: calc(100cqh - 28px); }
+  @container editor-map (max-width: 520px) {
+    .plan-editor .map-tools { top: 68px; }
+    .search-results, .search-dock.peeking { width: min(340px, calc(100cqw - 158px)); }
+  }
+}
+@media (max-width: 1100px) {
+  .plan-editor .map-tools { top: 68px; }
+  .search-dock { z-index: 800; }
+  .search-results { position: fixed; z-index: 1; inset: auto 0 0; margin: 0; max-height: min(62dvh, calc(100dvh - var(--header-h) - 160px)); border-radius: 20px 20px 0 0; }
+  .search-sheet-close { display: block; margin-right: 8px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .search-results { inset: auto 16px 16px auto; width: 400px; border-radius: var(--r-lg); }
+}
 .map-tools { position: absolute; z-index: 600; top: 14px; right: 14px; display: grid; gap: 6px; }
 .map-tools .btn { height: 36px; font-size: 13px; }
 .map-tools .btn.on { background: var(--ink); color: #fff; }
@@ -659,10 +695,13 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .planner.wide .day-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(340px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
   .planner.wide .day-block { margin-bottom: 0; min-height: 0; overflow-y: auto; padding-right: 4px; border-right: 1px dashed var(--line); }
   .planner.wide .day-block:last-child { border-right: 0; }
+  .plan-editor.wide .planner-side { overflow-y: auto; }
+  .plan-editor.wide .day-list:not(.tl) { flex: 1 1 360px; min-height: 220px; }
+  .plan-editor.wide .day-list.tl { display: block; overflow: visible; }
 }
 @media (max-width: 1024px) { .day-tabs .layout-tools.view-ratio { display: none; } }
 .sheet-handle { display: none; }
-/* 확대 버튼 : 오른쪽 아래 (왼쪽은 검색 서랍·장소 정보가 세로로 다 쓰므로 담기 버튼과 겹친다) */
+/* 확대 버튼은 검색 알약과 떨어진 오른쪽 아래에 둔다 */
 .planner-map .leaflet-top.leaflet-left { top: auto; bottom: 22px; left: auto; right: 0; }
 .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 12px; }
 
@@ -726,9 +765,11 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .planner-side { position: absolute; left: 0; right: 0; bottom: 0; z-index: 700; height: 46%; border-right: 0; border-top: var(--bd); border-radius: 20px 20px 0 0; transition: height var(--t) var(--ease); }
   .planner-side.expanded { height: 88%; }
   .sheet-handle { display: block; width: 54px; height: 6px; border-radius: 3px; background: var(--ink); margin: 8px auto 0; cursor: pointer; border: 0; flex: none; }
-  .search-panel { max-height: 48%; }
-  .search-dock { max-height: 48%; width: calc(100% - 120px); } /* 오른쪽 위 경로·충전소·확대 버튼과 겹치지 않게 */
-  .search-tab { top: auto; bottom: 14px; }
+  .plan-editor .planner-side { --sheet-handle-height: 24px; }
+  .plan-editor .sheet-handle { position: sticky; top: 0; z-index: 7; width: 100%; height: var(--sheet-handle-height); padding: 0; margin: 0; border-radius: 0; background: var(--paper); }
+  .plan-editor .sheet-handle::after { content: ''; display: block; width: 54px; height: 6px; margin: auto; border-radius: 3px; background: var(--ink); }
+  .plan-editor .planner-foot { padding: 6px 12px; }
+
 }
 @media (max-width: 640px) {
   .pc-grid, .explore .pc-grid { grid-template-columns: 1fr; }
@@ -759,12 +800,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .sk-line.short { width: 40%; }
 .pc.skeleton .ph, .pc.skeleton .bd { visibility: hidden; }
 a.stop-link { color: inherit; }
-/* 플래너 헤더 안의 공개 스위치 : .dates input 규칙(날짜 입력용)이 스위치 크기를 덮어쓰지 않게 */
-.planner-head .dates .switch input { width: 46px; height: 26px; padding: 0; border-radius: 999px; background: var(--white); }
-.planner-head .dates .switch input:checked { background: var(--mustard); }
 /* 모바일 : 하단 시트와 겹치지 않도록 확대 버튼을 오른쪽 위(지도 도구 아래)로 */
 @media (max-width: 1024px) {
   .planner-map .leaflet-top.leaflet-left { top: 62px; bottom: auto; left: auto; right: 0; }
+  .plan-editor .planner-map .leaflet-top.leaflet-left { top: 188px; }
   .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 10px; }
 }
 /* 메모 3장 : 긴 제목 때문에 열 폭이 달라지지 않게 (모바일 1열 규칙은 그대로) */

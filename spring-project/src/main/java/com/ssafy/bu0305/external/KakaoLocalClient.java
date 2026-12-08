@@ -49,11 +49,15 @@ public class KakaoLocalClient {
     public record LocalAddress(String name, String addr, String region1, String region2) {
     }
 
-    public List<LocalPlace> search(String query, Double lat, Double lng, int size, String key) {
+    public List<LocalPlace> search(String query, Double lat, Double lng, String rect, int size, String key) {
+        boolean near = lat != null && lng != null;
         UriComponentsBuilder b = UriComponentsBuilder.fromUriString(KEYWORD_URL).queryParam("query", query)
-                .queryParam("size", size).queryParam("sort", "accuracy");
-        if (lat != null && lng != null) {
+                .queryParam("size", size).queryParam("sort", near && rect != null ? "distance" : "accuracy");
+        if (near) {
             b.queryParam("x", num(lng)).queryParam("y", num(lat));
+        }
+        if (rect != null) {
+            b.queryParam("rect", rect);
         }
         return parseSearch(get(b.encode().build().toUri(), key));
     }

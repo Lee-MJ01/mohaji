@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createRouter, createMemoryHistory } from 'vue-router';
+import { createRouter, createMemoryHistory, RouterView } from 'vue-router';
 
 vi.mock('@/api/attractions', () => ({ attractionsApi: { get: vi.fn(), list: vi.fn(), photos: vi.fn(), nearby: vi.fn() } }));
 vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn(() => Promise.resolve([])) } }));
@@ -85,15 +85,13 @@ describe('PlacePeek', () => {
 
 describe('PlanEditorView 장소 정보 패널', () => {
   async function mountEditor() {
-    const stub = { template: '<div />' };
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plans/new', name: 'plan-new', component: stub }, { path: '/', component: stub }] });
-    router.push('/plans/new');
-    await router.isReady();
-    const w = mount(PlanEditorView, {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plans/new', name: 'plan-new', component: PlanEditorView }] });
+    await router.push('/plans/new');
+    const w = mount(RouterView, {
       global: {
         plugins: [router],
         stubs: {
-          ...stubs, PlanDayColumn: true, TransitPicker: true, PlanGuide: true, SearchDock: { template: '<div><slot /></div>' },
+          ...stubs, PlanDayColumn: true, TransitPicker: true, PlanGuide: true,
           AttractionSearchPanel: { emits: ['focus', 'add'], template: '<div class="sp" />' },
         },
       },

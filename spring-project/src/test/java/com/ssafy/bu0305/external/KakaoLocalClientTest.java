@@ -4,16 +4,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalAddress;
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalPlace;
 
 class KakaoLocalClientTest {
+
+    @Test
+    void 지도_범위와_중심을_카카오에_함께_보낸다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        String rect = "128.9,35.0,129.2,35.4";
+        server.expect(queryParam("rect", rect))
+                .andExpect(queryParam("x", "129.0000000"))
+                .andExpect(queryParam("y", "35.2000000"))
+                .andExpect(queryParam("sort", "distance"))
+                .andRespond(withSuccess("{\"documents\":[]}", MediaType.APPLICATION_JSON));
+
+        assertTrue(new KakaoLocalClient(builder.build()).search("카페", 35.2, 129.0, rect, 15, "unused").isEmpty());
+        server.verify();
+    }
 
     @Test
     void 키워드_검색_결과_분류_마지막_마디_숙박_주소_앞_두_마디() {
