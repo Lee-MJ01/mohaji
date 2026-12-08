@@ -39,7 +39,7 @@ const props = defineProps({
   /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
   ret: { type: Object, default: null },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
 
 const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 /** 마지막 장소 → 귀가지 (같은 지역) 구간 한 줄 */
@@ -97,7 +97,8 @@ useSortable(listEl, {
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
-                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)"
+                   @parking-loaded="(e) => emit('parking-loaded', e)" @focus-parking="(e) => emit('focus-parking', e)" />
     </div>
     <template v-if="ret">
       <!-- 다른 지역이면 연결 카드(교통편 고르기)까지 — 귀가 가짜 블록은 b = -1 -->
@@ -105,7 +106,8 @@ useSortable(listEl, {
                    :transit="transits[ret.block.uid] || null" :date="date" :access="accessByBlock[ret.block.uid] || {}"
                    :times="schedule.items" :sched="schedule.blocks[ret.block.uid] || {}"
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
-                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)"
+                   @parking-loaded="(e) => emit('parking-loaded', e)" @focus-parking="(e) => emit('focus-parking', e)" />
       <template v-else>
         <p v-if="retLeg" class="leg endpoint-leg" :style="{ '--c': dayColor(d) }" title="자동 : 가장 빠른 경로예요">{{ retLeg }}</p>
         <p class="endpoint-stop" :title="ret.addr || ''">

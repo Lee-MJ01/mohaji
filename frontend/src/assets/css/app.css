@@ -481,6 +481,17 @@ button.region-link:hover { box-shadow: var(--sh-sm); }
 .transit-row { display: grid; grid-template-columns: 1.3fr .9fr 1.4fr 1fr; gap: 8px; align-items: center; text-align: left; border: var(--bd); border-radius: 10px; background: var(--white); padding: 8px 10px; font-size: 13px; cursor: pointer; }
 .transit-row:hover { background: var(--mustard-s); }
 .transit-row.ref { border-style: dashed; }
+.transit-row.closest { border-color: var(--ink); background: #fff9e6; }
+.transit-best { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; background: var(--mustard); font-size: 11px; font-weight: 700; vertical-align: middle; }
+.transit-want-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.transit-want-row label { font-weight: 700; white-space: nowrap; }
+.transit-want-row .input { width: 136px; height: 34px; }
+.transit-more { justify-self: center; padding: 4px 8px; }
+.transit-manual { margin: 8px 0 10px; padding: 10px 12px; border: 1.5px dashed var(--ink); border-radius: 12px; background: #fffdf5; display: grid; gap: 8px; }
+.transit-manual-title { margin: 0; font-size: 13px; font-weight: 700; }
+.transit-manual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.transit-manual-grid label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+.transit-manual-grid .input { width: 100%; height: 34px; }
 /* 고속·시외버스 노선 찾기 : 편이 있는 터미널 쌍 */
 .route-pairs { display: grid; gap: 6px; margin: 4px 0 8px; font-size: 13px; }
 .route-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -523,6 +534,7 @@ button.region-link:hover { box-shadow: var(--sh-sm); }
 @media (max-width: 560px) {
   .transit-ends { grid-template-columns: 1fr; }
   .transit-row { grid-template-columns: 1fr 1fr; }
+  .transit-manual-grid { grid-template-columns: 1fr; }
 }
 /* 이동 방법 고르기 */
 button.leg { width: calc(100% - 38px); border: 0; border-left: 2px solid var(--c, var(--ink)); background: none; text-align: left; cursor: pointer; font: inherit; font-size: 12px; justify-content: space-between; }
@@ -535,6 +547,11 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .region-link + .route-panel, .region-link ~ .route-panel { margin-left: 0; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rp-head .x { border: 0; background: none; cursor: pointer; color: var(--muted); }
+.rp-leg-mode { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px dashed var(--line); font-size: 12px; }
+.rp-leg-mode span { color: var(--muted); font-weight: 700; margin-right: 2px; }
+.rp-leg-mode button { border: 1.5px solid var(--ink); border-radius: 999px; background: var(--white); padding: 3px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rp-leg-mode button:hover { background: var(--mustard-s); }
+.rp-leg-mode button.on { background: var(--mustard); }
 .rp-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .rp-tabs button { border: 1.5px solid var(--ink); border-radius: 8px; background: var(--white); padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .rp-tabs button small { font-weight: 500; color: var(--muted); }
@@ -559,6 +576,8 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 }
 .pin-station { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #fffdf5; border: 2px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
 .pin-home { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fffdf5; border: 2.5px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
+.pin-parking { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: #eef6ff; border: 2px solid #2563eb; box-shadow: var(--sh-sm); font-size: 15px; }
+.pin-parking.is-active { background: #2563eb; color: #fff; transform: scale(1.15); box-shadow: 0 3px 10px rgb(37 99 235 / 35%); }
 /* 출발지·귀가지 (3-2) */
 .endpoint-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 .endpoint-row .ep-sep { color: var(--muted); margin-left: 4px; }
@@ -597,6 +616,20 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .stop .more:hover, .stop .more.on { color: var(--ink); background: var(--mustard-s); }
 .stop-detail .detail-close { grid-column: 1 / -1; justify-self: end; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 6px; }
 .stop-detail .detail-close:hover { color: var(--ink); }
+/* 자동차 구간 장소 주변 주차장 */
+.stop-parking { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 2px; cursor: default; }
+.parking-toggle { justify-self: start; border: 0; background: none; padding: 2px 4px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.parking-toggle:hover { background: var(--mustard-s); }
+.parking-toggle small { color: var(--muted); font-family: inherit; font-size: 11px; margin-left: 2px; }
+.parking-panel { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf5; display: grid; gap: 6px; font-size: 12px; }
+.parking-msg { margin: 0; font-size: 12px; }
+.parking-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.parking-row { padding: 4px 6px; border-radius: 8px; cursor: pointer; line-height: 1.4; }
+.parking-row:hover { background: var(--mustard-s); }
+.parking-row.on { background: #eef6ff; }
+.parking-name { color: var(--ink); font-weight: 700; text-decoration: underline; }
+.parking-meta { color: var(--muted); }
+.parking-source { font-family: inherit; font-size: 11px; color: var(--muted); }
 .opt-btn { height: 28px; font-size: 12px; padding: 0 8px; }
 .mode-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .planner-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 18px; border-top: var(--bd); background: var(--mustard-s); font-size: 13px; }

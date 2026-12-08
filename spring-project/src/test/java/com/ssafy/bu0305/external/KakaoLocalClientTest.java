@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalAddress;
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalPlace;
+import com.ssafy.bu0305.external.KakaoLocalClient.NearPlace;
 
 class KakaoLocalClientTest {
 
@@ -98,5 +99,37 @@ class KakaoLocalClientTest {
         LocalAddress a = KakaoLocalClient.parseRegion(res);
         assertEquals("강원특별자치도 강릉시 주문진읍 교항리", a.addr());
         assertNull(KakaoLocalClient.parseRegion(Map.of("documents", List.of())));
+    }
+
+    @Test
+    void 카테고리_검색은_PK6_거리순으로_요청하고_NearPlace를_돌려준다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(queryParam("category_group_code", "PK6"))
+                .andExpect(queryParam("x", "126.9770000"))
+                .andExpect(queryParam("y", "37.5796000"))
+                .andExpect(queryParam("radius", "500"))
+                .andExpect(queryParam("size", "5"))
+                .andExpect(queryParam("sort", "distance"))
+                .andRespond(withSuccess("""
+                        {"documents":[
+                          {"id":"101","place_name":"경복궁 주차장","road_address_name":"서울 종로구 사직로 161",
+                           "address_name":"서울 종로구 세종로 1-1","x":"126.9790","y":"37.5790","distance":"120",
+                           "place_url":"http://place.map.kakao.com/101"},
+                          {"id":"102","place_name":"좌표 없음"}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<NearPlace> list = new KakaoLocalClient(builder.build())
+                .categorySearch("PK6", 37.5796, 126.9770, 500, 5, "unused");
+
+        assertEquals(1, list.size());
+        NearPlace lot = list.get(0);
+        assertEquals("101", lot.id());
+        assertEquals("경복궁 주차장", lot.name());
+        assertEquals("서울 종로구 사직로 161", lot.addr());
+        assertEquals(120, lot.distance());
+        assertEquals("http://place.map.kakao.com/101", lot.placeUrl());
+        server.verify();
     }
 }

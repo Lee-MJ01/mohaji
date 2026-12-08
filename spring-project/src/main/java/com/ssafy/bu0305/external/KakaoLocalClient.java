@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 public class KakaoLocalClient {
 
     static final String KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
+    static final String CATEGORY_URL = "https://dapi.kakao.com/v2/local/search/category.json";
     static final String ADDRESS_URL = "https://dapi.kakao.com/v2/local/geo/coord2address.json";
     static final String REGION_URL = "https://dapi.kakao.com/v2/local/geo/coord2regioncode.json";
     /** 카카오 숙박 분류 코드 */
@@ -49,6 +50,10 @@ public class KakaoLocalClient {
     public record LocalAddress(String name, String addr, String region1, String region2) {
     }
 
+    /** 카테고리 주변 검색 결과 한 곳 (주차장 PK6 등). distance 는 m */
+    public record NearPlace(String id, String name, String addr, double lat, double lng, Integer distance, String placeUrl) {
+    }
+
     public List<LocalPlace> search(String query, Double lat, Double lng, String rect, int size, String key) {
         boolean near = lat != null && lng != null;
         UriComponentsBuilder b = UriComponentsBuilder.fromUriString(KEYWORD_URL).queryParam("query", query)
@@ -60,6 +65,21 @@ public class KakaoLocalClient {
             b.queryParam("rect", rect);
         }
         return parseSearch(get(b.encode().build().toUri(), key));
+    }
+
+    /** 카테고리로 주변 장소 검색 (예: PK6 주차장). 반경은 최대 20,000m, 거리순 */
+    public List<NearPlace> categorySearch(String groupCode, double lat, double lng, int radius, int size, String key) {
+        int clampedRadius = Math.max(1, Math.min(20000, radius));
+        int clampedSize = Math.max(1, Math.min(15, size));
+        URI uri = UriComponentsBuilder.fromUriString(CATEGORY_URL)
+                .queryParam("category_group_code", groupCode)
+                .queryParam("x", num(lng))
+                .queryParam("y", num(lat))
+                .queryParam("radius", clampedRadius)
+                .queryParam("size", clampedSize)
+                .queryParam("sort", "distance")
+                .encode().build().toUri();
+        return parseCategory(get(uri, key));
     }
 
     /** 좌표 → 주소 (없으면 행정구역 이름만). 바다처럼 둘 다 없으면 null */
@@ -94,6 +114,25 @@ public class KakaoLocalClient {
             out.add(new LocalPlace(str(d.get("id")), name, road != null ? road : jibun, y, x, category,
                     LODGING.equals(str(d.get("category_group_code"))), part(parts, 0), part(parts, 1),
                     dist == null ? null : (int) Math.round(dist)));
+        }
+        return out;
+    }
+
+    static List<NearPlace> parseCategory(Map<String, Object> res) {
+        List<NearPlace> out = new ArrayList<>();
+        for (Object o : list(res, "documents")) {
+            Map<?, ?> d = map(o);
+            Double x = dbl(d.get("x"));
+            Double y = dbl(d.get("y"));
+            String name = str(d.get("place_name"));
+            if (x == null || y == null || name == null) {
+                continue;
+            }
+            String jibun = str(d.get("address_name"));
+            String road = str(d.get("road_address_name"));
+            Double dist = dbl(d.get("distance"));
+            out.add(new NearPlace(str(d.get("id")), name, road != null ? road : jibun, y, x,
+                    dist == null ? null : (int) Math.round(dist), str(d.get("place_url"))));
         }
         return out;
     }

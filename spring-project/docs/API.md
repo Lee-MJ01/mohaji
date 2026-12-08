@@ -170,6 +170,16 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 - `PlaceResult` : `{ kakaoId, name, addr(도로명 우선), lat, lng, sidoCode, gugunCode, sidoName, gugunName, category, kind(숙박이면 HOTEL — 추천값), distance }` → 그대로 계획 장소의 `place` 로 쓴다.
 - 지역 코드 : 카카오 주소 앞 두 마디("경기 수원시 팔달구")를 시도 이름표 + `guguns` 이름으로 바꾼다. 구군을 못 맞추면 그 시도에서 가장 가까운 관광지의 구군. 비로그인 401 (카카오 쿼터).
 
+## 주변 주차장·예상 주차비
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 전국주차장정보표준데이터 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 같은 좌표(소수 4자리) 30분 캐시. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·표준데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
+
+- `ParkingLot` : `{ name, addr, distance(m), lat, lng, placeUrl, fee: { free, basicMinutes, basicFee, unitMinutes, unitFee, dayFee } \| null, estimatedFee(원 \| null) }`
+- 요금 매칭 : 카카오 주차장 좌표 기준 직선거리 100m 이내 후보 중 이름 유사도(≥ 0.3)가 가장 높은 것을 우선 선택하고, 유사도가 낮아도 50m 이내 후보가 있으면 가장 가까운 것을 채택한다. 표준데이터에 없는 지역이나 주차장은 `fee: null`, `estimatedFee: null`로 내려 준다.
+- 예상 요금 : 무료면 `0`, 유료면 `기본요금 + ceil(max(0, stay - 기본시간) / 단위시간) × 단위요금`(1일권 있으면 그 이하로 제한), 요금 정보가 없으면 `null`.
+
 ## 길 최적화 (로드맵 2)
 
 | Method | URL | 권한 | 설명 |

@@ -17,7 +17,7 @@ import { useRouteLegs } from '@/composables/useRouteLegs';
 import { useSplitLayout } from '@/composables/useSplitLayout';
 import { clearSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
 import { handleApiError } from '@/utils/apiError';
-import { numIcon, evIcon, pinIcon, stationIcon, homeIcon } from '@/utils/mapIcons';
+import { numIcon, evIcon, pinIcon, stationIcon, homeIcon, parkingIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
 import { SIDO_CENTER } from '@/utils/sidoCenter';
@@ -30,6 +30,7 @@ import { ENDPOINT_FIELDS, OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps'
 import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, parseChoice } from '@/utils/route';
 import { buildSchedule } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
+import { isCarArrival, parkingMeta, sumNearestParking } from '@/utils/parking';
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import PlanHeader from '@/components/plan/PlanHeader.vue';
 import PlanTimeline from '@/components/plan/PlanTimeline.vue';
@@ -80,7 +81,7 @@ const state = reactive({
   /** 출발지·귀가지 (로그인만) — 귀가 SAME 출발지로 · PLACE returnTo 로 · NONE 편도 */
   origin: null, returnMode: 'SAME', returnTo: null,
 });
-/** 교통편 고르기 모달 { d, b, fromBlock, toBlock, date, current } */
+/** 교통편 고르기 모달 { fromBlock, toBlock, date, wantTime, current } */
 const picker = ref(null);
 const loadError = ref('');
 const dirty = ref(false);
@@ -117,6 +118,7 @@ function setLayout(m) {
 let searchLayer = null;
 /** 카카오 장소 검색 결과 핀 · 지도에서 찍은 곳 표시 */
 let placeLayer = null;
+let parkingLayer = null;
 let evLayer = null;
 let searchResults = [];
 
@@ -290,6 +292,42 @@ const moveTotal = computed(() => {
   const rs = legs.value.map((l) => legRes(l));
   return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: rs.reduce((a, r) => a + (r.fare || 0), 0) };
 });
+/** 불러온 장소별 주변 주차장 결과 (저장하지 않는 화면 계산값) */
+const parkingByUid = reactive({});
+function onParkingLoaded({ uid, live, items }) {
+  parkingByUid[uid] = { live, items };
+}
+const carStopUids = computed(() => {
+  const uids = [];
+  state.days.forEach((blocks, d) => blocks.forEach((blk, b) => {
+    const blkLegs = legsByBlock.value[blk.uid] || {};
+    const blkAccess = accessByBlock.value[blk.uid] || {};
+    const blkLink = links.value[d]?.[b] || NO_LINK;
+    const blkTransit = state.transits[blk.uid] || null;
+    blk.items.forEach((it, i) => {
+      if (isCarArrival(it, i, {
+        legs: blkLegs, access: blkAccess, link: blkLink, transit: blkTransit,
+        blockMode: blk.mode, defaultMode: state.defaultMode,
+      })) uids.push(it.uid);
+    });
+  }));
+  return uids;
+});
+const parkingTotal = computed(() => sumNearestParking(carStopUids.value, parkingByUid));
+/** 지도에 주차장 🅿 핀 표시 (첫 번째 곳은 펼칠 때, 선택한 곳은 강조·이동) */
+function focusParking(payload) {
+  if (!parkingLayer) return;
+  parkingLayer.clearLayers();
+  const lot = payload?.lot;
+  if (!lot || lot.lat == null || lot.lng == null) return;
+  const active = !!payload.active;
+  const tip = document.createElement('span');
+  tip.textContent = `${lot.name} · ${parkingMeta(lot, payload.stay)}`;
+  L.marker([lot.lat, lot.lng], { icon: parkingIcon(active), zIndexOffset: active ? 450 : 350 })
+    .bindTooltip(tip)
+    .addTo(parkingLayer);
+  if (active) moveMap(() => searchMap?.flyTo([lot.lat, lot.lng], 16, { duration: 0.5 }));
+}
 // 고른 경로가 있는 구간은 다시 묻지 않는다
 const autoLegs = () => legs.value.filter((l) => !l.choice);
 watch(() => legs.value.map((l) => l.key).join('|'), () => routeLegs.refresh(autoLegs()));
@@ -637,7 +675,26 @@ function openTransit(d, b) {
   const prev = linkAt(d, b)?.prev;
   if (!block || !prev) return;
   if (!prev.items.length || !block.items.length) { toast.show('장소가 담긴 블록 사이에서 고를 수 있어요', 'err'); return; }
-  picker.value = { fromBlock: prev, toBlock: block, date: addDays(state.startDate, d), current: state.transits[block.uid] || null };
+  picker.value = {
+    fromBlock: prev,
+    toBlock: block,
+    date: addDays(state.startDate, d),
+    wantTime: wantTimeFor(d, prev),
+    current: state.transits[block.uid] || null,
+  };
+}
+/** 교통편 원하는 출발 시각 기본값 : 같은 날 앞 블록 마지막 장소 예상 출발 시각 → 그날 하루 시작 → 09:00 */
+function wantTimeFor(d, prev) {
+  const sameDay = prev && !prev.endpoint && aug.value[d]?.some((blk) => blk.uid === prev.uid);
+  if (sameDay) {
+    const last = prev.items[prev.items.length - 1];
+    const depart = last ? schedule.value.items[last.uid]?.depart : null;
+    if (Number.isFinite(depart)) {
+      const m = ((Math.round(depart) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    }
+  }
+  return state.dayStarts[d] || state.dayStart || '09:00';
 }
 /** 좌표 없는 교통편의 역·공항 위치를 다시 찾는다 (찾으면 다음 저장 때 함께 저장) */
 async function relocate(d, b, quiet = false) {
@@ -697,7 +754,12 @@ function removeTransit() {
 }
 
 function setMode(d, b, mode) { dispatch({ type: 'SET_BLOCK_MODE', blockUid: state.days[d][b].uid, mode: mode || null }); }
-function setLegMode(d, b, i, mode) { updateItem(state.days[d][b].items[i].uid, { legMode: mode || null }); }
+function setLegMode(d, b, i, mode) {
+  const it = state.days[d][b].items[i];
+  const next = mode || null;
+  const clearChoice = it.legChoice && (!next || it.legChoice.mode !== next);
+  updateItem(it.uid, clearChoice ? { legMode: next, legChoice: null } : { legMode: next });
+}
 function togglePin(d, b, i) { const it = state.days[d][b].items[i]; updateItem(it.uid, { pinned: !it.pinned }, { redraw: false }); }
 /** 목록 / 시간표 보기 — 이 기기에 기억 */
 const VIEW_KEY = 'enjoytrip.plan.view';
@@ -959,6 +1021,7 @@ onMounted(async () => {
   map.whenReady(() => {
     searchLayer = L.layerGroup().addTo(map.getMap());
     placeLayer = L.layerGroup().addTo(map.getMap());
+    parkingLayer = L.layerGroup().addTo(map.getMap());
     previewLayer = L.layerGroup().addTo(map.getMap());
     evLayer = L.layerGroup();
     searchMap = map.getMap();
@@ -1123,11 +1186,12 @@ async function startOver() {
                          :origin="originRow?.d === d ? originRow : null" :ret="returnRow?.d === d ? returnRow : null"
                          @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @update="setItem"
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
-                         @choose="chooseRoute" @preview="previewRoute" />
+                         @choose="chooseRoute" @preview="previewRoute"
+                         @parking-loaded="onParkingLoaded" @focus-parking="focusParking" />
         </div>
         <div ref="footEl" class="planner-foot">
           <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
-            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template> · 장소 <b>{{ allItems.length }}</b>곳
+            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="불러온 주변 주차장 중 가장 가까운 곳의 예상 주차비 합계예요 (저장하지 않는 화면 계산값)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
           <button v-if="!state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>
@@ -1165,7 +1229,7 @@ async function startOver() {
     <EndpointPicker v-if="endpoint" :which="endpoint.which" :candidate="endpoint.candidate || null"
                     :current="endpoint.which === ORIGIN ? state.origin : state.returnTo" :near="blockCenter"
                     @save="saveEndpoint" @clear="clearOrigin" @pick-map="pickEndpointOnMap" @close="endpoint = null" />
-    <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :current="picker.current"
+    <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :want-time="picker.wantTime" :current="picker.current"
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </main>
 </template>

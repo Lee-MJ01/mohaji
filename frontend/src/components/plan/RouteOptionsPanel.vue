@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { routesApi } from '@/api/routes';
 import { useAuthStore } from '@/stores/auth';
-import { MODES } from '@/utils/plan';
+import { MODES, modeOf } from '@/utils/plan';
 import { estimateMinutes, fmtMinutes, toChoice } from '@/utils/route';
 import { won } from '@/utils/format';
 import { barSegments } from '@/utils/routeSteps';
@@ -14,8 +14,20 @@ const props = defineProps({
   leg: { type: Object, required: true },
   fromName: { type: String, default: '' },
   toName: { type: String, default: '' },
+  /** 장소 사이 구간에서 수단 바로 바꾸기 버튼 표시 여부 */
+  allowLegMode: { type: Boolean, default: false },
+  /** 이 구간의 현재 실제 이동 수단 (버튼 강조용) */
+  currentLegMode: { type: String, default: '' },
 });
-const emit = defineEmits(['choose', 'auto', 'preview', 'close']);
+const emit = defineEmits(['choose', 'auto', 'preview', 'close', 'leg-mode']);
+
+/** 이 구간 수단 바로 바꾸기 버튼 순서 : 자동차 · 대중교통 · 도보 */
+const QUICK_MODES = [modeOf('CAR'), modeOf('TRANSIT'), modeOf('WALK')];
+const activeLegMode = computed(() => props.currentLegMode || props.leg.choice?.mode || props.leg.mode);
+function chooseLegMode(nextMode) {
+  mode.value = nextMode;
+  emit('leg-mode', nextMode);
+}
 
 const auth = useAuthStore();
 const SHOW = 3;
@@ -37,6 +49,7 @@ async function load(m) {
   }
 }
 watch(mode, (m) => { more.value = false; filter.value = 'ALL'; load(m); });
+watch(() => props.leg.choice?.mode || props.leg.mode, (m) => { if (m && m !== mode.value) mode.value = m; });
 onMounted(() => load(mode.value));
 
 const cur = computed(() => cache.value[mode.value]);
@@ -94,6 +107,13 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
     <div class="rp-head">
       <b>{{ fromName || '출발' }} → {{ toName || '도착' }}</b>
       <button class="x" type="button" aria-label="닫기" @click="emit('close')">✕</button>
+    </div>
+    <div v-if="allowLegMode" class="rp-leg-mode" role="group" aria-label="이 구간 이동 수단">
+      <span>이 구간은</span>
+      <button v-for="qm in QUICK_MODES" :key="qm.id" type="button" :class="{ on: activeLegMode === qm.id }"
+              :aria-pressed="activeLegMode === qm.id" @click="chooseLegMode(qm.id)">
+        {{ qm.em }} {{ qm.name }}
+      </button>
     </div>
     <div class="rp-tabs" role="tablist">
       <button v-for="m in MODES" :key="m.id" type="button" role="tab" :aria-selected="mode === m.id" :class="{ on: mode === m.id }" @click="mode = m.id">
