@@ -23,6 +23,8 @@ const { flashes } = inject('roomFlash', { flashes: {} });
 const snap = computed(() => room.snapshot);
 const roomId = computed(() => snap.value.room.roomId);
 const others = computed(() => snap.value.members.filter((m) => m.userId !== room.myId));
+const managers = computed(() => snap.value.members.filter((m) => m.role === 'MANAGER'));
+const pickList = computed(() => (pick.value === 'demote' ? managers.value : others.value));
 
 // ---------- 방 이름 바꾸기 ----------
 const editing = ref(false);
@@ -99,7 +101,7 @@ async function addFriend(f) {
 
 // ---------- 방장 메뉴 ----------
 const menuOpen = ref(false);
-const pick = ref(null); // 'kick' | 'owner' : 멤버를 고르는 창
+const pick = ref(null); // 'kick' | 'owner' | 'demote' : 멤버를 고르는 창
 
 async function resetInvite() {
   menuOpen.value = false;
@@ -132,17 +134,27 @@ async function choose(member) {
       message: '내보내면 이 방을 더는 볼 수 없어요. 그 사람이 정한 가능한 날과 👍도 지워져요.',
       okText: '내보내기', danger: true,
     })
-    : await confirm.ask({
-      title: `방장을 ${member.userName}님께 넘길까요?`,
-      message: '넘기면 나는 일반 멤버가 되고, 방 설정은 새 방장만 바꿀 수 있어요.',
-      okText: '넘기기',
-    });
+    : kind === 'demote'
+      ? await confirm.ask({
+        title: `${member.userName}님의 공동 방장 권한을 해제할까요?`,
+        message: '해제하면 날짜와 예산은 방장이나 다른 공동 방장만 바꿀 수 있어요.',
+        okText: '권한 해제', danger: true,
+      })
+      : await confirm.ask({
+        title: `방장을 ${member.userName}님께 넘길까요?`,
+        message: '넘기면 나는 일반 멤버가 되고, 방 설정은 새 방장만 바꿀 수 있어요.',
+        okText: '넘기기',
+      });
   if (!ok) return;
   try {
     if (kind === 'kick') {
       await roomsApi.removeMember(roomId.value, member.userId);
       room.applyEvent({ type: 'MEMBER_KICKED', roomId: roomId.value, payload: { userId: member.userId } });
       toast.show(`${member.userName}님을 내보냈어요`, 'ok');
+    } else if (kind === 'demote') {
+      await roomsApi.revokeManager(roomId.value, member.userId);
+      room.applyEvent({ type: 'ROLE_CHANGED', roomId: roomId.value, payload: { userId: member.userId, role: 'EDITOR' } });
+      toast.show(`${member.userName}님의 공동 방장 권한을 해제했어요`, 'ok');
     } else {
       await roomsApi.transferOwner(roomId.value, member.userId);
       room.applyEvent({ type: 'OWNER_CHANGED', roomId: roomId.value, payload: { ownerId: member.userId } });
@@ -217,6 +229,7 @@ async function leave() {
             <div class="menu-back" @click="menuOpen = false"></div>
             <div class="menu-panel" role="menu" @keydown.esc="menuOpen = false">
               <button role="menuitem" type="button" @click="resetInvite">초대 링크 새로 만들기</button>
+              <button role="menuitem" type="button" :disabled="!managers.length" @click="openPick('demote')">공동 방장 해제</button>
               <button role="menuitem" type="button" :disabled="!others.length" @click="openPick('kick')">멤버 내보내기</button>
               <button role="menuitem" type="button" :disabled="!others.length" @click="openPick('owner')">방장 넘기기</button>
               <button role="menuitem" type="button" class="danger" @click="removeRoom">방 삭제</button>
@@ -230,7 +243,11 @@ async function leave() {
     <ul class="faces" aria-label="함께하는 사람">
       <li v-for="m in snap.members" :key="m.userId" :title="m.online ? '지금 보고 있어요' : '지금은 자리에 없어요'">
         <span class="avatar" :class="{ on: m.online }">{{ m.userName?.[0] }}</span>
-        <span class="nm">{{ m.userName }}<span v-if="m.role === 'OWNER'" title="방장"> 👑</span></span>
+        <span class="nm">
+          {{ m.userName }}
+          <span v-if="m.role === 'OWNER'" class="role-badge owner" title="방장">👑 방장</span>
+          <span v-else-if="m.role === 'MANAGER'" class="role-badge manager" title="공동 방장">⭐ 공동 방장</span>
+        </span>
       </li>
     </ul>
 
@@ -253,13 +270,18 @@ async function leave() {
       </div>
     </div>
 
-    <!-- 멤버 고르기 창 (내보내기·방장 넘기기) -->
+    <!-- 멤버 고르기 창 (내보내기·방장 넘기기·공동 방장 해제) -->
     <div v-if="pick" class="modal-backdrop" @click.self="pick = null" @keydown.esc="pick = null">
       <div class="modal" role="dialog" aria-modal="true">
-        <h3>{{ pick === 'kick' ? '누구를 내보낼까요?' : '누구에게 방장을 넘길까요?' }}</h3>
+        <h3>
+          {{ pick === 'kick' ? '누구를 내보낼까요?' : pick === 'demote' ? '누구의 공동 방장 권한을 해제할까요?' : '누구에게 방장을 넘길까요?' }}
+        </h3>
         <p>한 사람을 골라 주세요.</p>
         <div class="list-pick">
-          <button v-for="m in others" :key="m.userId" type="button" @click="choose(m)">{{ m.userName }}</button>
+          <button v-for="m in pickList" :key="m.userId" type="button" @click="choose(m)">
+            {{ m.userName }}
+            <span v-if="m.role === 'MANAGER'" class="muted"> · ⭐ 공동 방장</span>
+          </button>
         </div>
         <div class="form-actions"><button class="btn btn-sm" type="button" @click="pick = null">닫기</button></div>
       </div>
@@ -287,6 +309,9 @@ async function leave() {
 .menu-panel .danger { color: var(--danger); }
 .faces { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; margin: 0; }
 .faces li { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.nm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.role-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); background: var(--mustard-s); }
+.role-badge.manager { background: var(--forest-s); }
 .avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; }
 .avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--forest); border: 2px solid var(--white); }
 </style>

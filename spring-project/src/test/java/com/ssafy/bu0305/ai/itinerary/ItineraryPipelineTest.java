@@ -28,13 +28,17 @@ import com.ssafy.bu0305.ai.chat.DraftStore;
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.ItineraryPipeline.PipelineResult;
 import com.ssafy.bu0305.ai.itinerary.RegionScope.Kind;
+import com.ssafy.bu0305.model.dto.Sido;
+import com.ssafy.bu0305.model.mapper.AttractionMapper;
+import com.ssafy.bu0305.model.mapper.RegionMapper;
+import com.ssafy.bu0305.model.service.PopularRegionService;
 
 class ItineraryPipelineTest {
 
     private static final LocalDate D = LocalDate.of(2026, 12, 1);
     private static final RegionScope METRO = new RegionScope(6, null, "부산", Kind.METRO_CITY);
     private static final ItineraryRequest REQ = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, null,
-            null, null);
+            null, null, null);
 
     RequestNormalizer normalizer = mock(RequestNormalizer.class);
     CandidateCollector collector = mock(CandidateCollector.class);
@@ -42,15 +46,17 @@ class ItineraryPipelineTest {
     ItineraryComposer composer = mock(ItineraryComposer.class);
     SimpleComposer simple = mock(SimpleComposer.class);
     DraftStore store = mock(DraftStore.class);
+    PopularRegionService popularRegionService = mock(PopularRegionService.class);
     StepListener steps = mock(StepListener.class);
     ItineraryPipeline pipeline;
     NormalizedRequest nreq;
 
     @BeforeEach
     void setUp() {
-        pipeline = new ItineraryPipeline(normalizer, collector, judge, composer, simple, new DraftValidator(),
-                Clock.system(ZoneId.of("Asia/Seoul")));
-        nreq = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), null, null, List.of());
+        pipeline = new ItineraryPipeline(normalizer, collector, judge, composer, simple,
+                new ItineraryRoutePlanner(mock(AttractionMapper.class)), new DraftValidator(),
+                Clock.system(ZoneId.of("Asia/Seoul")), popularRegionService);
+        nreq = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), null, null, List.of(), false);
         when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.Ok(nreq));
         when(judge.judge(any(), any())).thenReturn(List.of());
     }
@@ -97,9 +103,9 @@ class ItineraryPipelineTest {
     }
 
     private void runWithBase(String baseConversationId) {
-        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null);
+        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null, null);
         NormalizedRequest n = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), "base1",
-                null, List.of());
+                null, List.of(), false);
         when(normalizer.normalize(withBase)).thenReturn(new NormalizeResult.Ok(n));
         when(store.find("base1")).thenReturn(java.util.Optional.of(new ItineraryDraft("base1", baseConversationId)));
         when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
@@ -146,13 +152,13 @@ class ItineraryPipelineTest {
         return new ItineraryDraft("base1", conversationId, "t", null, D, D.plusDays(1), 2, List.of(), "AI",
                 List.of(new ItineraryDraft.Day(1, D, null, List.of(item(3, "P3"), item(1, "P1"))),
                         new ItineraryDraft.Day(2, D.plusDays(1), null, List.of(item(2, "P2"), item(3, "P3")))),
-                List.of(), List.of(), null);
+                List.of(), List.of(), null, false);
     }
 
     private void runRefining(ItineraryDraft base) {
-        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null);
+        ItineraryRequest withBase = new ItineraryRequest("부산", "12/1", "12/2", 2, null, null, "base1", null, null, null);
         NormalizedRequest n = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), "base1",
-                null, List.of());
+                null, List.of(), false);
         when(normalizer.normalize(withBase)).thenReturn(new NormalizeResult.Ok(n));
         when(store.find("base1")).thenReturn(java.util.Optional.of(base));
         when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
@@ -187,12 +193,58 @@ class ItineraryPipelineTest {
     }
 
     @Test
-    void pipeline_needDate_passthrough() {
-        when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.NeedDate());
-        PipelineResult r = pipeline.run(REQ, "c1", store, steps);
-        assertThat(r).isInstanceOf(PipelineResult.NeedDate.class);
-        verify(collector, never()).collect(any(), any(), any());
-        verify(store, never()).save(any());
+    void pipeline_undated_omitsProcessingDatesAndKeepsAllRequestedDays() {
+        ItineraryRequest request = new ItineraryRequest("부산", null, null, 2, null, null, null, null, null, 2);
+        NormalizedRequest undated = new NormalizedRequest(METRO, D, D.plusDays(2), 2, null, null, List.of(),
+                null, null, List.of(), true);
+        when(normalizer.normalize(request)).thenReturn(new NormalizeResult.Ok(undated));
+        CandidatePool candidates = pool(near(8));
+        when(collector.collect(eq(undated), any(), any())).thenReturn(candidates);
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
+
+        ItineraryDraft draft = ((PipelineResult.Done) pipeline.run(request, "c1", store, steps)).draft();
+
+        assertThat(draft.undated()).isTrue();
+        assertThat(draft.startDate()).isNull();
+        assertThat(draft.endDate()).isNull();
+        assertThat(draft.days()).hasSize(3).allSatisfy(day -> {
+            assertThat(day.date()).isNull();
+            assertThat(day.weather()).isNull();
+        });
+        verify(judge).judge(undated, candidates);
+        verify(store).save(draft);
+    }
+
+    @Test
+    void refiningUndatedDraft_preservesDurationAndUsesOnlyTheNewDatesIfSupplied() {
+        ZoneId seoul = ZoneId.of("Asia/Seoul");
+        Clock clock = Clock.fixed(D.atStartOfDay(seoul).toInstant(), seoul);
+        RegionMapper regions = mock(RegionMapper.class);
+        Sido busan = new Sido();
+        busan.setSidoCode(6);
+        busan.setSidoName("부산");
+        when(regions.selectSidos()).thenReturn(List.of(busan));
+        pipeline = new ItineraryPipeline(new RequestNormalizer(regions, clock), collector, judge, composer, simple,
+                new ItineraryRoutePlanner(mock(AttractionMapper.class)), new DraftValidator(), clock, popularRegionService);
+        ItineraryDraft original = new ItineraryDraft("base", "c1", "부산 2박 3일",
+                new ItineraryDraft.Region(6, null, "부산"), null, null, 2, List.of(), "AI",
+                List.of(new ItineraryDraft.Day(1, null, null, List.of()), new ItineraryDraft.Day(2, null, null, List.of()),
+                        new ItineraryDraft.Day(3, null, null, List.of())), List.of(), List.of(), null, true);
+        when(store.find("base")).thenReturn(java.util.Optional.of(original));
+        when(collector.collect(any(), any(), any())).thenReturn(pool(near(8)));
+        when(composer.compose(any(), any(), any(), any(), any())).thenReturn(composed(goodDays()));
+
+        ItineraryRequest noDate = new ItineraryRequest(null, null, null, 2, null, null, "base", "수정", null, null);
+        ItineraryDraft revised = ((PipelineResult.Done) pipeline.run(noDate, "c1", store, steps)).draft();
+        assertThat(revised.undated()).isTrue();
+        assertThat(revised.days()).hasSize(3);
+
+        ItineraryRequest date = new ItineraryRequest(null, "2026-12-01", null, 2, null, null, "base", "수정", null, null);
+        ItineraryDraft dated = ((PipelineResult.Done) pipeline.run(date, "c1", store, steps)).draft();
+        assertThat(dated.undated()).isFalse();
+        assertThat(dated.startDate()).isEqualTo(D);
+        assertThat(dated.endDate()).isEqualTo(D.plusDays(2));
+        assertThat(dated.days().getFirst().weather()).isNotNull();
     }
 
     @Test
@@ -212,7 +264,9 @@ class ItineraryPipelineTest {
 
         ItineraryDraft d = ((PipelineResult.Done) r).draft();
         ArgumentCaptor<ItineraryDraft> cap = ArgumentCaptor.forClass(ItineraryDraft.class);
-        verify(store).save(cap.capture());
+        InOrder saved = inOrder(store, popularRegionService);
+        saved.verify(store).save(cap.capture());
+        saved.verify(popularRegionService).record(6, null, PopularRegionService.AI, null);
         assertThat(cap.getValue()).isEqualTo(d);
         assertThat(d.mode()).isEqualTo("AI");
         assertThat(d.title()).isEqualTo("부산 1박 2일");

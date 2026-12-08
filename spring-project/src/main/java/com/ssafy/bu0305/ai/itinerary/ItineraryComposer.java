@@ -61,7 +61,7 @@ public class ItineraryComposer {
         }
         int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
         StringBuilder weather = new StringBuilder();
-        for (int i = 0; i < dayCount; i++) {
+        for (int i = 0; !req.undated() && i < dayCount; i++) {
             LocalDate d = req.start().plusDays(i);
             ItineraryDraft.Weather w = pool.weather() == null ? null : pool.weather().get(d);
             weather.append(i + 1).append("일차 ").append(d).append('|')
@@ -73,7 +73,8 @@ public class ItineraryComposer {
                 iss.append(i.kind()).append('|').append(i.target()).append('|').append(i.reason()).append('\n');
             }
         }
-        String request = req.region().name() + ", " + req.start() + " ~ " + req.end() + " (" + dayCount + "일), "
+        String period = req.undated() ? "날짜 미정" : req.start() + " ~ " + req.end();
+        String request = req.region().name() + ", " + period + " (" + dayCount + "일), "
                 + req.people() + "명"
                 + (req.companions() == null ? "" : ", 동행 " + req.companions())
                 + (req.style() == null ? "" : ", 스타일 " + req.style())
@@ -96,7 +97,7 @@ public class ItineraryComposer {
                             .param("request", request)
                             .param("candidates", cands.length() == 0 ? "없음" : cands.toString())
                             .param("issues", iss.length() == 0 ? "없음" : iss.toString())
-                            .param("weather", weather.toString())
+                            .param("weather", req.undated() ? "여행 날짜 미정" : weather.toString())
                             .param("base", baseText.length() == 0 ? "없음" : baseText.toString())
                             .param("retry", retryReason == null || retryReason.isBlank() ? "없음" : retryReason))
                     .call().entity(Out.class);

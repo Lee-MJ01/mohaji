@@ -89,7 +89,8 @@ async function like(h) {
       <template v-else>
         <div v-for="h in res.items" :key="h.hotplaceId" class="sc" data-pop>
           <RouterLink :to="`/hotplaces/${h.hotplaceId}`">
-            <img :src="h.imagePath" :alt="h.title" loading="lazy" @error="$event.target.style.minHeight = '140px'; $event.target.alt = '사진을 불러오지 못했어요'">
+            <img :src="h.imagePath" :alt="h.title" loading="lazy" width="320" height="240" style="height:auto"
+                 @error="$event.target.style.minHeight = '140px'; $event.target.alt = '사진을 불러오지 못했어요'">
           </RouterLink>
           <div class="cap">
             <div><b>{{ h.title }}</b><br><small>📍 {{ place(h) }} · 👀 {{ (h.hit ?? 0).toLocaleString() }}</small></div>

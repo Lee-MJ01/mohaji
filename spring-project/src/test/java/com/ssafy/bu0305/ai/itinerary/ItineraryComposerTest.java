@@ -23,7 +23,7 @@ class ItineraryComposerTest {
 
     private static final LocalDate START = LocalDate.of(2026, 12, 1);
     private static final NormalizedRequest REQ = new NormalizedRequest(new RegionScope(6, null, "부산", Kind.METRO_CITY),
-            START, START.plusDays(1), 2, null, null, List.of(), null, null, List.of());
+            START, START.plusDays(1), 2, null, null, List.of(), null, null, List.of(), false);
 
     private static CandidatePool pool(Map<LocalDate, ItineraryDraft.Weather> weather) {
         return new CandidatePool(List.of(
@@ -87,7 +87,7 @@ class ItineraryComposerTest {
     @Test
     void requestedPlaces_areInPrompt_andMissingRuleToo() {
         NormalizedRequest withPlaces = new NormalizedRequest(REQ.region(), START, START.plusDays(1), 2, null, null,
-                List.of(), null, "2일차 국제시장 빼고 감천문화마을 넣어 줘", List.of("감천문화마을", "국제시장"));
+                List.of(), null, "2일차 국제시장 빼고 감천문화마을 넣어 줘", List.of("감천문화마을", "국제시장"), false);
         ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
 
         composer(model).compose(withPlaces, pool(Map.of()), List.of(), null, null);
@@ -131,7 +131,7 @@ class ItineraryComposerTest {
         ItineraryDraft base = new ItineraryDraft("d1", "c1", "t", null, START, START, 2, List.of(), "AI",
                 List.of(new ItineraryDraft.Day(1, START, null, List.of(new ItineraryDraft.Item(1, 7777, "외부장소",
                         "관광지", "10:00", 90, "r", null)))),
-                List.of(), List.of(), LocalDateTime.now());
+                List.of(), List.of(), LocalDateTime.now(), false);
         ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
         composer(model).compose(REQ, pool(Map.of()), List.of(), base, null);
 
@@ -176,9 +176,9 @@ class ItineraryComposerTest {
         ItineraryDraft base = new ItineraryDraft("d1", "c1", "t", null, START, START, 2, List.of(), "AI",
                 List.of(new ItineraryDraft.Day(1, START, null, List.of(new ItineraryDraft.Item(1, 1002, "감천마을",
                         "관광지", "10:00", 90, "r", null)))),
-                List.of(), List.of(), LocalDateTime.now());
+                List.of(), List.of(), LocalDateTime.now(), false);
         NormalizedRequest refine = new NormalizedRequest(REQ.region(), START, START.plusDays(1), 2, null, null,
-                List.of(), "d1", "둘째 날은 여유롭게", List.of());
+                List.of(), "d1", "둘째 날은 여유롭게", List.of(), false);
         ChatModel model = AiTestSupport.modelReturning("{\"days\":[{\"dayNo\":1,\"items\":[]}]}");
 
         composer(model).compose(refine, pool(Map.of()), List.of(), base, "이전 일정이 너무 빡빡했어요");

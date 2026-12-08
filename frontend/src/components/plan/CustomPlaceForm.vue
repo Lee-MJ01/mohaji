@@ -29,7 +29,7 @@ function submit() {
       <h3 id="cp-title">📍 이 위치 담기</h3>
       <p class="muted" style="font-size:13px;margin:0">{{ place.addr || '주소 없음' }}{{ region ? ` · ${region}` : '' }}</p>
       <label class="cp-field">이름
-        <input ref="nameEl" v-model="name" class="input" maxlength="100" placeholder="예) 친구네 집, OO펜션" required>
+        <input name="custom-place-name" ref="nameEl" v-model="name" class="input" maxlength="100" placeholder="예) 친구네 집, OO펜션" required>
       </label>
       <div class="cp-kinds" role="radiogroup" aria-label="종류">
         <label v-for="(k, id) in PLACE_KINDS" :key="id" class="cp-kind" :class="{ on: kind === id }">

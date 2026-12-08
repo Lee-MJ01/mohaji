@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.ai.chat;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
@@ -36,5 +37,5 @@ public interface ConversationService {
     ItineraryDraft getDraft(Member login, HttpSession session, String draftId);
 
     /** 초안을 내 여행 계획으로 저장하고 planId 를 돌려준다 (접근 검사는 getDraft 와 같다. 경로·교통 API 는 부르지 않는다) */
-    int saveDraftAsPlan(Member login, HttpSession session, String draftId);
+    int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate);
 }

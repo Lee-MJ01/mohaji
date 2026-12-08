@@ -5,6 +5,7 @@ import java.util.Map;
 
 /** 밸런스 게임 : 질문 · 내 결과 저장·조회·지우기 */
 public interface TasteService {
+    TasteProfile preview(String answers);
 
     /** { set, axes:[{key,left,right}], questions:[{no,axis,emojiA,a,emojiB,b}] } */
     Map<String, Object> questions();

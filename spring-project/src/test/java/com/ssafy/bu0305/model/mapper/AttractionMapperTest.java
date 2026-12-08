@@ -10,8 +10,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.SearchCondition;
 
-/** 로컬 DB 필요 : 일정 후보용 이름 검색 */
+/** 로컬 DB 필요 : 관광지 검색과 일정 후보 */
 @SpringBootTest(properties = "enjoytrip.news.auto-crawl=false")
 @Transactional
 class AttractionMapperTest {
@@ -41,7 +42,7 @@ class AttractionMapperTest {
     void selectList_nearSort_returnsClosestFirst_andPagesContinue() {
         // 감천문화마을 좌표 근처 기준 → 첫 결과는 거리 순, 2페이지는 1페이지와 겹치지 않는다
         Attraction g = attractionMapper.selectByNo(58727);
-        com.ssafy.bu0305.model.dto.SearchCondition c = new com.ssafy.bu0305.model.dto.SearchCondition();
+        SearchCondition c = new SearchCondition();
         c.setSidoCode(BUSAN);
         c.setNearLat(g.getLatitude());
         c.setNearLng(g.getLongitude());
@@ -56,6 +57,55 @@ class AttractionMapperTest {
         assertThat(d0).isLessThanOrEqualTo(d19);
         assertThat(dist(p2.get(0), g)).isGreaterThanOrEqualTo(d19);
         assertThat(nos(p2)).doesNotContainAnyElementsOf(nos(p1));
+    }
+
+    @Test
+    void boundsLimitBothListAndCount_andCombineWithSidoAndGugun() {
+        Attraction g = attractionMapper.selectByNo(58727);
+        SearchCondition c = aroundGamcheon(g);
+        assertThat(nos(attractionMapper.selectList(c))).containsExactly(58727);
+        assertThat(attractionMapper.count(c)).isEqualTo(1);
+
+        c.setGugunCode(g.getSiGunGuCode() + 1);
+        assertThat(attractionMapper.selectList(c)).isEmpty();
+        assertThat(attractionMapper.count(c)).isZero();
+        c.setGugunCode(null);
+        c.setSidoCode(1);
+        assertThat(attractionMapper.selectList(c)).isEmpty();
+        assertThat(attractionMapper.count(c)).isZero();
+    }
+
+    @Test
+    void eitherOversizedSpanIsIgnoredForBothListAndCount() {
+        Attraction g = attractionMapper.selectByNo(58727);
+        SearchCondition c = aroundGamcheon(g);
+        // 위도나 경도 범위가 정상이라면 감천문화마을은 들어가지 않는다
+        c.setMinLng(125.0);
+        c.setMaxLng(126.0);
+        assertThat(attractionMapper.count(c)).isZero();
+        c.setMinLat(29.0);
+        c.setMaxLat(36.0);
+        assertThat(nos(attractionMapper.selectList(c))).containsExactly(58727);
+        assertThat(attractionMapper.count(c)).isEqualTo(1);
+
+        c.setMinLat(36.0);
+        c.setMaxLat(37.0);
+        c.setMinLng(125.0);
+        c.setMaxLng(132.0);
+        assertThat(nos(attractionMapper.selectList(c))).containsExactly(58727);
+        assertThat(attractionMapper.count(c)).isEqualTo(1);
+    }
+
+    private static SearchCondition aroundGamcheon(Attraction g) {
+        SearchCondition c = new SearchCondition();
+        c.setSidoCode(BUSAN);
+        c.setGugunCode(g.getSiGunGuCode());
+        c.setKeyword(g.getTitle());
+        c.setMinLat(g.getLatitude() - .001);
+        c.setMaxLat(g.getLatitude() + .001);
+        c.setMinLng(g.getLongitude() - .001);
+        c.setMaxLng(g.getLongitude() + .001);
+        return c;
     }
 
     private static double dist(Attraction a, Attraction b) {
@@ -84,6 +134,58 @@ class AttractionMapperTest {
 
         assertThat(a1).isEqualTo(a2);
         assertThat(a1).isNotEqualTo(b);
+    }
+
+    @Test
+    void selectList_aiSeedSort_withoutKeywordUsesSeedOrder_whileDefaultStaysUnchanged() {
+        SearchCondition plain = new SearchCondition();
+        plain.setSidoCode(BUSAN);
+        plain.setSize(10);
+        List<Integer> defaultOrder = nos(attractionMapper.selectList(plain));
+
+        SearchCondition ai1 = new SearchCondition();
+        ai1.setSidoCode(BUSAN);
+        ai1.setSize(10);
+        ai1.setSort(SearchCondition.SORT_AI);
+        ai1.setSeed(20261208);
+
+        SearchCondition ai2 = new SearchCondition();
+        ai2.setSidoCode(BUSAN);
+        ai2.setSize(10);
+        ai2.setSort(SearchCondition.SORT_AI);
+        ai2.setSeed(20261208);
+
+        SearchCondition aiOther = new SearchCondition();
+        aiOther.setSidoCode(BUSAN);
+        aiOther.setSize(10);
+        aiOther.setSort(SearchCondition.SORT_AI);
+        aiOther.setSeed(20261209);
+
+        List<Integer> r1 = nos(attractionMapper.selectList(ai1));
+        List<Integer> r2 = nos(attractionMapper.selectList(ai2));
+        List<Integer> rOther = nos(attractionMapper.selectList(aiOther));
+
+        assertThat(r1).hasSize(10).isEqualTo(r2);
+        assertThat(r1).isNotEqualTo(rOther);
+        assertThat(r1).isNotEqualTo(defaultOrder);
+    }
+
+    @Test
+    void selectList_aiSeedSort_ignoredWhenKeywordIsPresent() {
+        SearchCondition withKw = new SearchCondition();
+        withKw.setSidoCode(BUSAN);
+        withKw.setKeyword("해운대");
+        withKw.setSort(SearchCondition.SORT_AI);
+        withKw.setSeed(77);
+        withKw.setSize(5);
+
+        SearchCondition plainKw = new SearchCondition();
+        plainKw.setSidoCode(BUSAN);
+        plainKw.setKeyword("해운대");
+        plainKw.setSize(5);
+
+        assertThat(withKw.isAiSeedSort()).isFalse();
+        assertThat(nos(attractionMapper.selectList(withKw))).isEqualTo(nos(attractionMapper.selectList(plainKw)));
     }
 
     private static List<Integer> nos(List<Attraction> rows) {

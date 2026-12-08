@@ -7,14 +7,28 @@ import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanShowcase;
 
 /** 여행 계획 (F104) */
 public interface PlanService {
 
     List<Plan> mine(Member login);
 
-    /** sort : latest(기본) / views(참여 조회 → 공개 조회 순) */
+    /** sort : latest(기본) / views(참여 조회 → 공개 조회 순) / likes */
     PageResponse<Plan> publicPlans(int page, int size, String sort);
+
+    record LikeResult(boolean liked, int likeCount) {
+    }
+
+    LikeResult like(Member login, int planId);
+
+    LikeResult unlike(Member login, int planId);
+
+    PlanShowcase showcase();
+
+    PageResponse<Plan> adminPlans(String keyword, int page, int size);
+
+    void setFeatured(Member admin, int planId, boolean featured, String note);
 
     /** 공개 계획이거나 내 계획(관리자 포함)만 볼 수 있다. login 은 null 가능 */
     PlanDetail get(int planId, Member login);

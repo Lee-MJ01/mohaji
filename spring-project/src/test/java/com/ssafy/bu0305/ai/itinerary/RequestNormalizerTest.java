@@ -14,7 +14,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.ssafy.bu0305.ai.itinerary.NormalizeResult.NeedDate;
 import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Ok;
 import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Rejected;
 import com.ssafy.bu0305.ai.itinerary.RegionScope.Kind;
@@ -58,7 +57,7 @@ class RequestNormalizerTest {
     }
 
     private NormalizeResult run(String region, String start, String end) {
-        return normalizer.normalize(new ItineraryRequest(region, start, end, null, null, null, null, null, null));
+        return normalizer.normalize(new ItineraryRequest(region, start, end, null, null, null, null, null, null, null));
     }
 
     private NormalizedRequest ok(NormalizeResult r) {
@@ -105,8 +104,39 @@ class RequestNormalizerTest {
     }
 
     @Test
-    void missingDate_needDate() {
-        assertThat(run("부산", null, null)).isInstanceOf(NeedDate.class);
+    void missingDate_createsUndatedTripForRequestedNights() {
+        NormalizedRequest n = ok(normalizer.normalize(new ItineraryRequest(
+                "부산", null, null, null, null, null, null, null, null, 2)));
+        assertThat(n.undated()).isTrue();
+        assertThat(n.start()).isEqualTo(LocalDate.of(2026, 12, 30));
+        assertThat(n.end()).isEqualTo(n.start().plusDays(2));
+        assertThat(n.assumptions()).contains(RequestNormalizer.UNDATED_ASSUMPTION)
+                .doesNotContain("기간을 몰라 1박 2일로 짰어요");
+    }
+
+    @Test
+    void missingDateAndNights_defaultsToOneNight() {
+        NormalizedRequest n = ok(run("부산", null, null));
+        assertThat(n.undated()).isTrue();
+        assertThat(n.end()).isEqualTo(n.start().plusDays(1));
+        assertThat(n.assumptions()).contains("기간을 몰라 1박 2일로 짰어요");
+    }
+
+    @Test
+    void dateWithNights_usesNightsInsteadOfDefaultingToDayTrip() {
+        NormalizedRequest n = ok(normalizer.normalize(new ItineraryRequest(
+                "부산", "12/20", null, null, null, null, null, null, null, 2)));
+        assertThat(n.undated()).isFalse();
+        assertThat(n.end()).isEqualTo(LocalDate.of(2026, 12, 22));
+    }
+
+    @Test
+    void nightsOutsideRange_areRejected() {
+        assertThat(normalizer.normalize(new ItineraryRequest(
+                "부산", null, null, null, null, null, null, null, null, 12)))
+                .isEqualTo(new Rejected("일정은 최대 10일까지 만들 수 있어요. 기간을 줄여서 알려주세요."));
+        assertThat(normalizer.normalize(new ItineraryRequest(
+                "부산", "12/20", null, null, null, null, null, null, null, -1))).isInstanceOf(Rejected.class);
     }
 
     @Test
@@ -172,7 +202,7 @@ class RequestNormalizerTest {
     }
 
     private NormalizedRequest withPlaces(List<String> places) {
-        return ok(normalizer.normalize(new ItineraryRequest("부산", "12/20", "12/21", null, null, null, null, null, places)));
+        return ok(normalizer.normalize(new ItineraryRequest("부산", "12/20", "12/21", null, null, null, null, null, places, null)));
     }
 
     @Test

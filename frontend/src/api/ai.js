@@ -7,8 +7,15 @@ export const aiApi = {
   getConversation: (id) => http.get(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   deleteConversation: (id) => http.delete(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   getDraft: (id) => http.get(`/ai/drafts/${encodeURIComponent(id)}`).then(data),
-  saveDraftAsPlan: (id) => http.post(`/ai/drafts/${encodeURIComponent(id)}/plan`).then(data),
+  saveDraftAsPlan: (id, startDate) => http.post(`/ai/drafts/${encodeURIComponent(id)}/plan`,
+    startDate ? { startDate } : undefined).then(data),
+  recommend: (body, { signal } = {}) => http.post('/ai/recommend', body, { signal }).then(data),
+  roomBriefing: (roomId, { signal } = {}) => http.get(`/ai/rooms/${encodeURIComponent(roomId)}/briefing`, { signal }).then(data),
 };
+
+export function recommend(body, { signal } = {}) {
+  return aiApi.recommend(body, { signal });
+}
 
 /**
  * SSE 조각을 받아 이벤트 단위로 돌려 주는 파서.
@@ -72,14 +79,17 @@ const FRIENDLY = {
 };
 
 /** 대화 한 턴을 SSE 로 받는다. 스트림 전에 나는 오류는 일반 JSON 이라 Error(status) 로 던진다 */
-export async function streamChat({ conversationId, message }, onEvent, signal) {
+export async function streamChat({ conversationId, message, roomId, greeting }, onEvent, signal) {
   let res;
+  const payload = { conversationId: conversationId || null, message };
+  if (roomId) payload.roomId = roomId;
+  if (greeting) payload.greeting = greeting;
   try {
     res = await fetch('/api/ai/chat/stream', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ conversationId: conversationId || null, message }),
+      body: JSON.stringify(payload),
       signal,
     });
   } catch (e) {

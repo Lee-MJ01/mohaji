@@ -34,7 +34,7 @@ public class PlaceServiceImpl implements PlaceService {
 
     static final int MAX_QUERY = 50;
     static final int SIZE = 15;
-    static final String NOT_LIVE = "지금은 장소 검색을 쓸 수 없어요 (카카오 키 없음).";
+    static final String NOT_LIVE = "지금은 이 검색을 쓸 수 없어요.";
 
     /** 카카오 주소 첫 마디(짧은 이름) → 시도 코드 (sidos 표와 같은 값) */
     static final Map<String, Integer> SIDO = Map.ofEntries(Map.entry("서울", 1), Map.entry("인천", 2), Map.entry("대전", 3),
@@ -54,22 +54,30 @@ public class PlaceServiceImpl implements PlaceService {
     private final Map<Integer, String> sidoNames = new ConcurrentHashMap<>();
 
     @Override
-    public PlaceSearchResponse search(String q, Double lat, Double lng) {
+    public boolean available() {
+        return props.live();
+    }
+
+    @Override
+    public PlaceSearchResponse search(String q, Double lat, Double lng, String rect) {
         String query = q == null ? "" : q.strip();
         if (query.isEmpty() || query.length() > MAX_QUERY) {
             throw ApiException.badRequest("검색어는 1~50자예요.");
         }
         boolean near = lat != null && lng != null;
         if (near && outside(lat, lng)) {
-            throw ApiException.badRequest("기준 좌표를 확인해 주세요.");
+            throw ApiException.badRequest("검색 기준 위치를 확인해 주세요.");
         }
-        if (!props.live()) {
+        String bounds = searchRect(rect);
+        if (!available()) {
             return new PlaceSearchResponse(List.of(), false, NOT_LIVE);
         }
-        String key = query + "|" + (near ? String.format(Locale.ROOT, "%.2f,%.2f", lat, lng) : "");
+        // 지도 범위나 중심이 다른 검색은 서로 다른 결과를 쓴다
+        String center = near ? (bounds == null ? String.format(Locale.ROOT, "%.2f,%.2f", lat, lng) : lat + "," + lng) : "";
+        String key = query + "|" + center + "|" + (bounds == null ? "" : bounds);
         List<PlaceResult> list = searchCache.get(key, () -> {
             List<PlaceResult> out = new ArrayList<>();
-            for (LocalPlace p : kakao.search(query, lat, lng, SIZE, props.kakaoKey())) {
+            for (LocalPlace p : kakao.search(query, lat, lng, bounds, SIZE, props.kakaoKey())) {
                 PlaceResult r = toResult(p.id(), p.name(), p.addr(), p.lat(), p.lng(), p.region1(), p.region2(), p.category(),
                         p.lodging(), p.distance());
                 if (r != null) {
@@ -81,13 +89,34 @@ public class PlaceServiceImpl implements PlaceService {
         return new PlaceSearchResponse(list, true, list.isEmpty() ? "검색 결과가 없어요." : null);
     }
 
+    private static String searchRect(String rect) {
+        if (rect == null || rect.isBlank()) {
+            return null;
+        }
+        String[] parts = rect.split(",", -1);
+        if (parts.length == 4) {
+            try {
+                double west = Double.parseDouble(parts[0]);
+                double south = Double.parseDouble(parts[1]);
+                double east = Double.parseDouble(parts[2]);
+                double north = Double.parseDouble(parts[3]);
+                if (west >= -180 && east <= 180 && west < east && south >= -90 && north <= 90 && south < north) {
+                    return west + "," + south + "," + east + "," + north;
+                }
+            } catch (NumberFormatException ignored) {
+                // 숫자가 아닌 값도 잘못된 지도 범위로 안내한다
+            }
+        }
+        throw ApiException.badRequest("검색할 지도 범위를 확인해 주세요.");
+    }
+
     @Override
     public PlaceResult reverse(double lat, double lng) {
         if (outside(lat, lng)) {
             throw ApiException.badRequest("이 위치는 넣을 수 없어요 (국내만).");
         }
-        if (!props.live()) {
-            throw ApiException.badRequest(NOT_LIVE);
+        if (!available()) {
+            throw ApiException.badRequest("지금은 지도에서 장소를 고를 수 없어요.");
         }
         String key = String.format(Locale.ROOT, "%.5f,%.5f", lat, lng);
         PlaceResult r = reverseCache.get(key, () -> {
@@ -159,6 +188,6 @@ public class PlaceServiceImpl implements PlaceService {
     }
 
     private static boolean outside(double lat, double lng) {
-        return lat < 32 || lat > 39.5 || lng < 124 || lng > 132;
+        return !(lat >= 32 && lat <= 39.5 && lng >= 124 && lng <= 132);
     }
 }

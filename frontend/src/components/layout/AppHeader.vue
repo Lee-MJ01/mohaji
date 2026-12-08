@@ -21,6 +21,12 @@ const MORE = [
   { to: '/qna', label: 'QnA' },
 ];
 const moreActive = computed(() => ['hotplaces', 'chargers', 'community'].includes(route.meta.nav));
+const authQuery = computed(() => {
+  const redirect = ['login', 'join', 'find-id', 'find-pw'].includes(route.name)
+    ? route.query.redirect
+    : route.fullPath;
+  return redirect ? { redirect } : {};
+});
 
 // 화면을 옮기면 모바일 메뉴를 닫는다
 watch(() => route.fullPath, () => { drawer.value = false; });
@@ -53,8 +59,8 @@ async function logout() {
       </nav>
       <div class="user">
         <template v-if="!auth.isLoggedIn">
-          <RouterLink class="btn btn-sm" to="/members/login">로그인</RouterLink>
-          <RouterLink class="btn btn-sm btn-coral" to="/members/join">회원가입</RouterLink>
+          <RouterLink class="btn btn-sm" :to="{ name: 'login', query: authQuery }">로그인</RouterLink>
+          <RouterLink class="btn btn-sm btn-coral" :to="{ name: 'join', query: authQuery }">회원가입</RouterLink>
         </template>
         <template v-else>
           <span class="hello"><b>{{ auth.user.userName }}</b> 님</span>
@@ -78,8 +84,8 @@ async function logout() {
           <a href="#" @click.prevent="logout">로그아웃</a>
         </template>
         <template v-else>
-          <RouterLink to="/members/login">로그인</RouterLink>
-          <RouterLink to="/members/join">회원가입</RouterLink>
+          <RouterLink :to="{ name: 'login', query: authQuery }">로그인</RouterLink>
+          <RouterLink :to="{ name: 'join', query: authQuery }">회원가입</RouterLink>
         </template>
       </nav>
     </div>

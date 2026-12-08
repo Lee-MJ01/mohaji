@@ -19,6 +19,7 @@ const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo)));
 // ---------- 장소 검색 ----------
 const keyword = ref('');
 const results = ref([]);
+const brokenImages = ref(new Set());
 const searched = ref(false);
 const searching = ref(false);
 const memoFor = ref(null); // 메모를 쓰는 중인 장소 번호
@@ -99,7 +100,9 @@ async function remove(w) {
       <p v-if="searched && !results.length" class="muted">검색 결과가 없어요. 다른 이름으로 찾아보세요.</p>
       <ul v-if="results.length" class="results">
         <li v-for="a in results" :key="a.no">
-          <img v-if="a.firstImage1" :src="a.firstImage1" alt="" loading="lazy">
+          <img v-if="a.firstImage1 && !brokenImages.has(a.firstImage1)" :src="a.firstImage1" alt=""
+               loading="lazy" width="56" height="56" @error="brokenImages.add(a.firstImage1)">
+          <span v-else-if="a.firstImage1" class="ph noimg" style="font-size:11px">NO IMAGE</span>
           <span v-else class="ph" aria-hidden="true">🏞️</span>
           <div class="info">
             <b>{{ a.title }}</b>
@@ -125,7 +128,9 @@ async function remove(w) {
       <div class="cards">
         <article v-for="w in wishes" :key="w.wishId" class="wish" :class="{ 'rm-flash': flashes['wish:' + w.wishId] }">
           <div class="pic">
-            <img v-if="w.firstImage1" :src="w.firstImage1" alt="" loading="lazy">
+            <img v-if="w.firstImage1 && !brokenImages.has(w.firstImage1)" :src="w.firstImage1" alt=""
+                 loading="lazy" width="84" height="84" @error="brokenImages.add(w.firstImage1)">
+            <span v-else-if="w.firstImage1" class="noimg" style="font-size:12px">NO IMAGE</span>
             <span v-else aria-hidden="true">🏞️</span>
           </div>
           <div class="body">

@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,8 +53,69 @@ class PlanServiceImplTest {
     PlanRegionMapper planRegionMapper;
     @Mock
     PlanTransitMapper planTransitMapper;
+    @Mock
+    PopularRegionService popularRegionService;
+    @Mock
+    AdminLogService adminLogService;
     @InjectMocks
     PlanServiceImpl service;
+
+    @Test
+    void 좋아요_두_번은_같은_개수를_돌려주고_취소하면_0이다() {
+        Member viewer = member("viewer");
+        when(planMapper.lockLikeMember("viewer")).thenReturn("viewer");
+        when(planMapper.lockPlan(7)).thenReturn(planWithVisibility(7, true));
+        when(planMapper.insertLike(7, "viewer")).thenReturn(1, 0);
+        when(planMapper.selectLikeCount(7)).thenReturn(1, 1, 0);
+
+        assertEquals(new PlanService.LikeResult(true, 1), service.like(viewer, 7));
+        assertEquals(new PlanService.LikeResult(true, 1), service.like(viewer, 7));
+        assertEquals(new PlanService.LikeResult(false, 0), service.unlike(viewer, 7));
+        verify(planMapper).deleteLike(7, "viewer");
+        verify(planMapper, times(3)).updateLikeCount(7);
+    }
+
+    @Test
+    void 내_계획_비공개_없는_계획은_좋아요를_받지_않는다() {
+        Member owner = member("owner");
+        when(planMapper.lockLikeMember("owner")).thenReturn("owner");
+        when(planMapper.lockPlan(7)).thenReturn(planWithVisibility(7, true));
+        when(planMapper.lockPlan(8)).thenReturn(planWithVisibility(8, false));
+
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class, () -> service.like(owner, 7)).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.like(owner, 8)).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.like(owner, 9)).getStatus());
+        verify(planMapper, never()).insertLike(anyInt(), any());
+    }
+
+    @Test
+    void 추천에_이미_나온_계획을_빼고_좋아요순_세_건을_채운다() {
+        Plan featured = planWithVisibility(7, true);
+        when(planMapper.selectFeatured(3)).thenReturn(List.of(featured));
+        when(planMapper.selectMostLiked(4)).thenReturn(List.of(featured, planWithVisibility(4, true),
+                planWithVisibility(3, true), planWithVisibility(2, true)));
+
+        var actual = service.showcase();
+        assertEquals(7, actual.featured().getFirst().planId());
+        assertEquals(List.of(4, 3, 2), actual.popular().stream().map(p -> p.planId()).toList());
+    }
+
+    @Test
+    void 비공개_계획은_추천할_수_없다() {
+        when(planMapper.lockPlan(8)).thenReturn(planWithVisibility(8, false));
+        var error = assertThrows(ApiException.class, () -> service.setFeatured(member("admin"), 8, true, null));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatus());
+        assertEquals("공개된 계획만 추천할 수 있어요.", error.getMessage());
+        verify(planMapper, never()).updateFeatured(anyInt(), anyBoolean(), any());
+    }
+
+    private static Plan planWithVisibility(int id, boolean visible) {
+        Plan plan = new Plan();
+        plan.setPlanId(id);
+        plan.setUserId("owner");
+        plan.setIsPublic(visible);
+        return plan;
+    }
 
     private Member member(String id) {
         Member m = new Member();

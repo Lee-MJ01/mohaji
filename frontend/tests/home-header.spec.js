@@ -3,8 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 
-vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn() } }));
-vi.mock('@/api/plans', () => ({ plansApi: { publicList: vi.fn() } }));
+vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn(), popular: vi.fn() } }));
+vi.mock('@/api/plans', () => ({ plansApi: { publicList: vi.fn(), showcase: vi.fn() } }));
 
 import { regionsApi } from '@/api/regions';
 import { plansApi } from '@/api/plans';
@@ -14,9 +14,13 @@ import HomeView from '@/views/HomeView.vue';
 
 const stub = { template: '<div />' };
 function makeRouter() {
-  const routes = ['/', '/plans', '/rooms', '/attractions', '/ai', '/hotplaces', '/news', '/chargers', '/notices', '/boards', '/qna', '/plans/:id', '/members/login', '/members/join']
+  const routes = ['/', '/plans', '/rooms', '/attractions', '/ai', '/taste', '/hotplaces', '/news', '/chargers', '/notices', '/boards', '/qna', '/plans/:id']
     .map((path) => ({ path, component: stub }));
-  routes.push({ path: '/plans/new', name: 'plan-new', component: stub });
+  routes.push(
+    { path: '/plans/new', name: 'plan-new', component: stub },
+    { path: '/members/login', name: 'login', component: stub },
+    { path: '/members/join', name: 'join', component: stub },
+  );
   return createRouter({ history: createMemoryHistory(), routes });
 }
 
@@ -46,12 +50,31 @@ describe('AppHeader', () => {
     const { w } = await mountWith(AppHeader, { loggedIn: true });
     expect(w.findAll('.menu > a').map((a) => a.text())).toEqual(['여행 계획', '여행방', '여행지 찾기', 'AI 도우미']);
   });
+
+  it('데스크톱과 모바일의 로그인·가입 링크가 이전 화면 주소를 이어 준다', async () => {
+    const { w, router } = await mountWith(AppHeader);
+    await router.push('/ai?q=부산');
+    const expected = { redirect: router.currentRoute.value.fullPath };
+    const checkLinks = () => {
+      for (const area of ['.user', '.drawer']) {
+        expect(w.get(area + ' a[href^="/members/login"]').attributes('href'))
+          .toBe(router.resolve({ name: 'login', query: expected }).href);
+        expect(w.get(area + ' a[href^="/members/join"]').attributes('href'))
+          .toBe(router.resolve({ name: 'join', query: expected }).href);
+      }
+    };
+    checkLinks();
+    await router.push({ name: 'login', query: expected });
+    checkLinks();
+  });
 });
 
 describe('HomeView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     regionsApi.sidos.mockResolvedValue([{ sidoCode: 1, sidoName: '서울' }, { sidoCode: 39, sidoName: '제주' }]);
+    regionsApi.popular.mockRejectedValue(new Error('지역 서버 응답 실패'));
+    plansApi.showcase.mockResolvedValue({ featured: [], popular: [] });
     plansApi.publicList.mockResolvedValue({ items: [] });
   });
 
@@ -97,5 +120,27 @@ describe('HomeView', () => {
     const { w } = await mountWith(HomeView);
     expect(w.find('a.ticket').attributes('href')).toBe('/plans/7');
     expect(w.text()).toContain('3일');
+  });
+
+  it('추천이 비어 있으면 좋아요 목록을 먼저 보여 준다', async () => {
+    plansApi.showcase.mockResolvedValue({ featured: [], popular: [
+      { planId: 7, title: '제주 2박', startDate: '2026-12-10', endDate: '2026-12-12', likeCount: 5, sidoName: '제주' },
+    ] });
+    const { w } = await mountWith(HomeView);
+    expect(w.get('[role="tab"][aria-selected="true"]').text()).toContain('좋아요 많은 계획');
+    expect(w.get('.ticket .tag').text()).toBe('❤️ 5');
+    expect(plansApi.publicList).not.toHaveBeenCalled();
+  });
+
+  it('인기 지역의 실제 점수는 막대로, 보충 지역은 안내만 보여 준다', async () => {
+    regionsApi.popular.mockResolvedValue([
+      { sidoCode: 6, name: '부산', rank: 1, score: 100, counts: { plan: 0, ai: 2, search: 3, view: 4 }, sample: false },
+      { sidoCode: 1, name: '서울', rank: 2, score: 0, sample: true },
+    ]);
+    const { w } = await mountWith(HomeView);
+    expect(w.get('[role="meter"]').attributes('aria-valuenow')).toBe('100');
+    expect(w.get('.pass').text()).toContain('AI 문의 2 · 찾아봄 7');
+    expect(w.findAll('[role="meter"]')).toHaveLength(1);
+    expect(w.findAll('.pass')[1].text()).toContain('데이터가 모이는 중이에요');
   });
 });

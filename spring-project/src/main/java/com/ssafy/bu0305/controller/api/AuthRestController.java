@@ -2,6 +2,8 @@ package com.ssafy.bu0305.controller.api;
 
 import java.util.Map;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -9,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.ai.chat.ConversationService;
+import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
@@ -61,6 +64,15 @@ public class AuthRestController {
             session.removeAttribute(SessionConst.LOGIN_MEMBER);
         }
         return Map.of("message", "로그아웃했어요.");
+    }
+
+    /** 부팅 시 로그인 상태 확인 (비로그인 204, 세션을 새로 만들지 않는다) */
+    @GetMapping("/session")
+    public ResponseEntity<Member> session(@LoginMember(required = false) Member member) {
+        if (member == null) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(member);
     }
 
     /** 현재 로그인 회원 (비로그인 401) */

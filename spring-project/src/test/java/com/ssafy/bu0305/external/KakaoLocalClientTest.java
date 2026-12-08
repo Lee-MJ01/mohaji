@@ -4,16 +4,37 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalAddress;
 import com.ssafy.bu0305.external.KakaoLocalClient.LocalPlace;
+import com.ssafy.bu0305.external.KakaoLocalClient.NearPlace;
 
 class KakaoLocalClientTest {
+
+    @Test
+    void 지도_범위와_중심을_카카오에_함께_보낸다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        String rect = "128.9,35.0,129.2,35.4";
+        server.expect(queryParam("rect", rect))
+                .andExpect(queryParam("x", "129.0000000"))
+                .andExpect(queryParam("y", "35.2000000"))
+                .andExpect(queryParam("sort", "distance"))
+                .andRespond(withSuccess("{\"documents\":[]}", MediaType.APPLICATION_JSON));
+
+        assertTrue(new KakaoLocalClient(builder.build()).search("카페", 35.2, 129.0, rect, 15, "unused").isEmpty());
+        server.verify();
+    }
 
     @Test
     void 키워드_검색_결과_분류_마지막_마디_숙박_주소_앞_두_마디() {
@@ -78,5 +99,37 @@ class KakaoLocalClientTest {
         LocalAddress a = KakaoLocalClient.parseRegion(res);
         assertEquals("강원특별자치도 강릉시 주문진읍 교항리", a.addr());
         assertNull(KakaoLocalClient.parseRegion(Map.of("documents", List.of())));
+    }
+
+    @Test
+    void 카테고리_검색은_PK6_거리순으로_요청하고_NearPlace를_돌려준다() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(queryParam("category_group_code", "PK6"))
+                .andExpect(queryParam("x", "126.9770000"))
+                .andExpect(queryParam("y", "37.5796000"))
+                .andExpect(queryParam("radius", "500"))
+                .andExpect(queryParam("size", "5"))
+                .andExpect(queryParam("sort", "distance"))
+                .andRespond(withSuccess("""
+                        {"documents":[
+                          {"id":"101","place_name":"경복궁 주차장","road_address_name":"서울 종로구 사직로 161",
+                           "address_name":"서울 종로구 세종로 1-1","x":"126.9790","y":"37.5790","distance":"120",
+                           "place_url":"http://place.map.kakao.com/101"},
+                          {"id":"102","place_name":"좌표 없음"}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<NearPlace> list = new KakaoLocalClient(builder.build())
+                .categorySearch("PK6", 37.5796, 126.9770, 500, 5, "unused");
+
+        assertEquals(1, list.size());
+        NearPlace lot = list.get(0);
+        assertEquals("101", lot.id());
+        assertEquals("경복궁 주차장", lot.name());
+        assertEquals("서울 종로구 사직로 161", lot.addr());
+        assertEquals(120, lot.distance());
+        assertEquals("http://place.map.kakao.com/101", lot.placeUrl());
+        server.verify();
     }
 }

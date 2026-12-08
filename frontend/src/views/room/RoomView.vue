@@ -55,6 +55,7 @@ function sessionExpired() {
 async function reload() {
   try {
     await room.load(roomId);
+    await room.loadPermissionState(roomId);
     proposalRevision.value++;
     loadError.value = '';
   } catch (e) {
@@ -84,6 +85,7 @@ const viewingProposal = ref(null);
 const socket = useRoomSocket(roomId, {
   onEvent: (e) => {
     room.applyEvent(e);
+    if (e.type === 'OWNER_CHANGED') room.loadPermissionState(roomId);
     if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET'].includes(e.type)) proposalRevision.value++;
     if (e.type === 'PROPOSAL_OP' && e.actor?.userId !== room.myId && tab.value === 'plans')
       toast.show((e.actor?.name || '멤버') + (e.payload?.op?.type === 'MOVE_ITEM' ? '님이 장소를 옮겼어요.' : '님이 계획안을 수정했어요.'));
@@ -113,7 +115,8 @@ const TABS = [
   { id: 'plans', label: '계획안' },
   { id: 'tasks', label: '할 일' },
 ];
-const tab = ref(['plans', 'taste'].includes(route.query.tab) ? route.query.tab : 'overview');
+const validTabs = new Set(TABS.map((t) => t.id));
+const tab = ref(validTabs.has(route.query.tab) ? route.query.tab : 'overview');
 
 // ---------- 대화 (모바일은 아래 창) ----------
 const chatOpen = ref(false);

@@ -24,6 +24,7 @@ public interface AdminLogService {
     String NEWS_CRAWL = "NEWS_CRAWL";
     String ACCOUNT_CREATE = "ACCOUNT_CREATE";
     String PASSWORD_CHANGE = "PASSWORD_CHANGE";
+    String PLAN_FEATURED = "PLAN_FEATURED";
 
     /** 한 줄 기록. 호출한 서비스의 트랜잭션에 합류한다. summary 는 200자, targetId 는 40자로 자른다 */
     void record(Member admin, String action, String targetType, Object targetId, String summary);

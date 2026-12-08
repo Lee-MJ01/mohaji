@@ -19,12 +19,13 @@ public record ItineraryDraft(
         List<Day> days,
         List<Issue> issues,
         List<String> warnings,
-        LocalDateTime createdAt) implements Serializable {
+        LocalDateTime createdAt,
+        boolean undated) implements Serializable {
 
     /** 식별자만 있는 초안 (저장소 테스트용) */
     public ItineraryDraft(String draftId, String conversationId) {
         this(draftId, conversationId, null, null, null, null, 0, List.of(), null, List.of(), List.of(), List.of(),
-                null);
+                null, false);
     }
 
     public record Region(int sidoCode, Integer gugunCode, String name) implements Serializable {

@@ -12,7 +12,6 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
-import com.ssafy.bu0305.ai.itinerary.NormalizeResult.NeedDate;
 import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Ok;
 import com.ssafy.bu0305.ai.itinerary.NormalizeResult.Rejected;
 import com.ssafy.bu0305.model.dto.Gugun;
@@ -23,6 +22,7 @@ import com.ssafy.bu0305.model.mapper.RegionMapper;
 @Component
 public class RequestNormalizer {
 
+    static final String UNDATED_ASSUMPTION = "날짜는 아직 정하지 않았어요 (저장할 때 고를 수 있어요)";
     static final int MAX_DAYS = 10;
     static final int MAX_AHEAD_DAYS = 365;
     static final int MAX_PLACES = 5;
@@ -48,21 +48,32 @@ public class RequestNormalizer {
             return new Rejected("어느 지역인지 못 찾았어요. 서울, 부산 해운대구처럼 지역 이름을 알려주세요.");
         }
         LocalDate today = LocalDate.now(clock);
-        if (isBlank(r.startDate())) {
-            return new NeedDate();
+        boolean undated = isBlank(r.startDate());
+        boolean hasEnd = !undated && !isBlank(r.endDate());
+        Integer nights = r.nights();
+        if (!hasEnd && nights != null && (nights < 0 || nights >= MAX_DAYS)) {
+            return new Rejected("일정은 최대 10일까지 만들 수 있어요. 기간을 줄여서 알려주세요.");
         }
-        LocalDate start = parse(r.startDate(), today);
+        LocalDate start = undated ? today.plusDays(30) : parse(r.startDate(), today);
         if (start == null) {
             return new Rejected("날짜를 알아듣지 못했어요. 12/20 또는 2026-12-20처럼 알려주세요.");
         }
         LocalDate end;
-        if (isBlank(r.endDate())) {
-            end = start;
-            assumptions.add("당일 여행으로 가정했어요");
-        } else {
+        if (undated) {
+            assumptions.add(UNDATED_ASSUMPTION);
+            end = start.plusDays(nights == null ? 1 : nights);
+            if (nights == null) {
+                assumptions.add("기간을 몰라 1박 2일로 짰어요");
+            }
+        } else if (hasEnd) {
             end = parse(r.endDate(), start);
             if (end == null) {
                 return new Rejected("끝나는 날짜를 알아듣지 못했어요. 12/22 또는 2026-12-22처럼 알려주세요.");
+            }
+        } else {
+            end = start.plusDays(nights == null ? 0 : nights);
+            if (nights == null) {
+                assumptions.add("당일 여행으로 가정했어요");
             }
         }
         if (start.isBefore(today)) {
@@ -90,7 +101,7 @@ public class RequestNormalizer {
             assumptions.add("보통 속도로 가정했어요");
         }
         return new Ok(new NormalizedRequest(scope, start, end, people, r.companions(), style,
-                List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places())));
+                List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places()), undated));
     }
 
     /** 공백 정리 · 2자 미만 버림 · 띄어쓰기만 다른 중복 제거 · 최대 5개 */

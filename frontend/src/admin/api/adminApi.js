@@ -29,6 +29,8 @@ export const adminApi = {
   removeQna: (id) => http.delete(`${BASE}/qna/${id}`).then(data),
 
   contents: (params) => http.get(`${BASE}/contents`, { params }).then(data),
+  plans: (params) => http.get(`${BASE}/plans`, { params }).then(data),
+  setFeatured: (id, featured, note) => http.put(`${BASE}/plans/${id}/featured`, { featured, note }).then(data),
   removeBoard: (id) => http.delete(`${BASE}/boards/${id}`).then(data),
   removeComment: (id) => http.delete(`${BASE}/comments/${id}`).then(data),
   removeHotplace: (id) => http.delete(`${BASE}/hotplaces/${id}`).then(data),

@@ -1,19 +1,32 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { tasteApi } from '@/api/taste';
+import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
 import { barPercent, fromAnswerString, leanText, pickedCount, toAnswerString } from '@/utils/taste';
+import { keepTasteAnswers, savePendingTaste } from '@/utils/tastePending';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 // 여행 취향 밸런스 게임 : 한 문제씩 둘 중 하나 → 6개 축 점수와 유형 이름.
 // 결과는 친구·여행방에서 취향을 맞출 때 쓴다.
 const confirm = useConfirmStore();
 const toast = useToastStore();
+const auth = useAuthStore();
+const route = useRoute();
+const router = useRouter();
 
 const meta = ref(null); // 질문 목록
-const profile = ref(null); // 저장된 결과 (없으면 null)
+const profile = ref(null); // 미리보기 또는 저장된 결과
+const tastePrompt = computed(() => {
+  if (!profile.value) return '';
+  const { typeName, tags } = profile.value;
+  const tagText = (tags || []).filter(Boolean).join(', ');
+  return ("내 여행 취향은 '" + typeName + "' 유형" + (tagText ? '(' + tagText + ')' : '')
+    + '이에요. 이 취향에 맞는 국내 여행지 세 곳과 어울리는 일정 아이디어를 추천해 줘').slice(0, 500);
+});
 const error = ref('');
 const mode = ref('loading'); // loading | intro | play | result
 const step = ref(0);
@@ -26,17 +39,37 @@ const axisOf = (key) => meta.value?.axes.find((a) => a.key === key);
 const picked = computed(() => pickedCount(answers.value));
 const needMore = computed(() => Math.max(0, (meta.value?.minPicked || 0) - picked.value));
 
-onMounted(async () => {
+async function load() {
+  error.value = '';
+  mode.value = 'loading';
   try {
-    const [m, p] = await Promise.all([tasteApi.questions(), tasteApi.mine()]);
-    meta.value = m;
-    profile.value = p;
-    mode.value = p ? 'result' : 'intro';
+    meta.value = await tasteApi.questions();
+    if (auth.isLoggedIn) {
+      if (route.query.save === '1') {
+        profile.value = await savePendingTaste(tasteApi.save);
+        if (profile.value) toast.show('취향 결과를 저장했어요 ✨', 'ok');
+        const query = { ...route.query };
+        delete query.save;
+        if (route.name === 'taste') await router.replace({ query, hash: route.hash });
+      }
+      if (!profile.value) profile.value = await tasteApi.mine();
+    }
+    mode.value = profile.value ? 'result' : 'intro';
   } catch (e) {
     if (e.status === 401) { handleApiError(e); return; }
-    error.value = e.message;
+    error.value = e.message || '잠시 후 다시 시도해 주세요.';
   }
-});
+}
+onMounted(load);
+
+function loginAndSave() {
+  try {
+    keepTasteAnswers(profile.value.answers);
+    router.push({ name: 'login', query: { redirect: '/taste?save=1' } });
+  } catch {
+    toast.show('이 브라우저에서는 답을 잠시 저장할 수 없어요.', 'err');
+  }
+}
 
 function start(keep = false) {
   answers.value = keep && profile.value ? fromAnswerString(profile.value.answers) : [];
@@ -45,6 +78,7 @@ function start(keep = false) {
 }
 
 async function choose(v) {
+  if (saving.value) return;
   answers.value[step.value] = v;
   if (step.value < questions.value.length - 1) { step.value += 1; return; }
   if (needMore.value > 0) {
@@ -54,7 +88,8 @@ async function choose(v) {
   }
   saving.value = true;
   try {
-    profile.value = await tasteApi.save(toAnswerString(answers.value, questions.value.length));
+    const payload = toAnswerString(answers.value, questions.value.length);
+    profile.value = await (auth.isLoggedIn ? tasteApi.save(payload) : tasteApi.preview(payload));
     mode.value = 'result';
   } catch (e) {
     handleApiError(e);
@@ -90,7 +125,9 @@ async function reset() {
       </div>
     </div>
 
-    <EmptyBox v-if="error" em="😢" title="취향 테스트를 불러오지 못했어요" :desc="error" />
+    <EmptyBox v-if="error" em="😢" title="취향 테스트를 불러오지 못했어요" :desc="error">
+      <button class="btn" type="button" @click="load">다시 시도</button>
+    </EmptyBox>
     <div v-else-if="mode === 'loading'" class="skeleton" style="height:320px;border-radius:var(--r-lg)"></div>
 
     <section v-else-if="mode === 'intro'" class="panel intro">
@@ -122,6 +159,10 @@ async function reset() {
     </section>
 
     <section v-else-if="mode === 'result' && profile" class="result">
+      <div v-if="!auth.isLoggedIn" class="panel card guest-save">
+        <p>로그인하면 결과를 저장하고 친구·여행방에서 취향을 맞춰 볼 수 있어요.</p>
+        <button class="btn btn-coral" type="button" @click="loginAndSave">로그인하고 저장하기</button>
+      </div>
       <div class="panel card">
         <small class="muted">나의 여행 유형</small>
         <b class="type">{{ profile.typeName }}</b>
@@ -138,16 +179,20 @@ async function reset() {
         </div>
       </div>
       <div class="result-acts">
+        <RouterLink class="btn btn-coral" :to="{ path: '/ai', query: { q: tastePrompt, send: '1' } }">🧭 이 취향으로 여행 추천받기</RouterLink>
         <button class="btn" type="button" @click="start(true)">다시 하기</button>
-        <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
-        <RouterLink class="btn btn-coral" to="/rooms">여행방에서 같이 짜기</RouterLink>
-        <button class="link danger" type="button" @click="reset">결과 지우기</button>
+        <template v-if="auth.isLoggedIn">
+          <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
+          <RouterLink class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
+          <button class="link danger" type="button" @click="reset">결과 지우기</button>
+        </template>
       </div>
     </section>
   </main>
 </template>
 
 <style scoped>
+.guest-save { justify-items: start; }
 .intro { display: grid; gap: 12px; justify-items: start; padding: 28px; }
 .big { font-family: var(--disp); font-weight: 400; font-size: 26px; }
 .play { display: grid; gap: 10px; padding: 24px; max-width: 760px; margin: 0 auto; }

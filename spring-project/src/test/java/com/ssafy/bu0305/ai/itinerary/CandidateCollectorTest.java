@@ -67,12 +67,12 @@ class CandidateCollectorTest {
     }
 
     private NormalizedRequest req(LocalDate start) {
-        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, List.of());
+        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, List.of(), false);
     }
 
     private NormalizedRequest reqWithPlaces(List<String> places) {
         LocalDate start = TODAY.plusDays(10);
-        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, places);
+        return new NormalizedRequest(BUSAN, start, start.plusDays(1), 2, null, null, List.of(), null, null, places, false);
     }
 
     private WeatherResponse forecast() {
@@ -95,6 +95,39 @@ class CandidateCollectorTest {
         assertThat(pool.attractions()).allMatch(c -> attractionMapper.selectByNo(c.attractionNo()).getAreaCode() == 6);
         assertThat(pool.weather()).containsKey(TODAY.plusDays(1));
         assertThat(pool.weather().get(TODAY.plusDays(1)).icon()).isEqualTo("01d");
+    }
+
+    @Test
+    void undated_skipsWeatherButStillCollectsCandidates() {
+        NormalizedRequest undated = new NormalizedRequest(BUSAN, TODAY, TODAY.plusDays(1), 2, null, null,
+                List.of(), null, null, List.of(), true);
+        CandidatePool pool = collector.collect(undated, List.of(), s -> {});
+
+        assertThat(pool.attractions()).isNotEmpty();
+        assertThat(pool.weather()).isEmpty();
+        verify(weather, never()).forecast(anyDouble(), anyDouble());
+    }
+
+    @Test
+    void seasideTheme_collectsBeachesBeforeGeneralCandidates() {
+        LocalDate start = TODAY.plusDays(30);
+        NormalizedRequest beach = new NormalizedRequest(BUSAN, start, start, 2, null, "바다 위주",
+                List.of(), null, null, List.of(), true);
+        CandidatePool pool = collector.collect(beach, List.of(), s -> {});
+
+        assertThat(pool.attractions()).anyMatch(c -> c.name().contains("해수욕장"));
+        assertThat(ItineraryTheme.from(beach.style()).matches(pool.attractions().getFirst())).isTrue();
+        assertThat(pool.attractions()).anyMatch(c -> c.contentTypeId() == 39);
+    }
+
+    @Test
+    void nearbyRestaurants_areOrderedByDistanceInRequestedArea() {
+        double lat = 35.1587;
+        double lng = 129.1604;
+        var rows = attractionMapper.selectNearbyRestaurants(6, null, lat, lng, .12, 10);
+        assertThat(rows).hasSize(10).allMatch(a -> a.getContentTypeId() == 39 && a.getAreaCode() == 6);
+        assertThat(rows.stream().map(a -> Math.pow(a.getLatitude() - lat, 2) + Math.pow(a.getLongitude() - lng, 2)))
+                .isSorted();
     }
 
     @Test

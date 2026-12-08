@@ -46,3 +46,11 @@ export function homeIcon(color) {
     html: `<div class="pin-home" style="--c:${safe}">🏠</div>`,
   });
 }
+
+/** 주변 주차장 핀 (고정 이모지만) */
+export function parkingIcon(active = false) {
+  return L.divIcon({
+    className: '', iconSize: [28, 28], iconAnchor: [14, 14],
+    html: `<div class="pin-parking${active ? ' is-active' : ''}">🅿</div>`,
+  });
+}

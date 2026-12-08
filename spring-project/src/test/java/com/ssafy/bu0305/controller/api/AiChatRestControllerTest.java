@@ -159,7 +159,7 @@ class AiChatRestControllerTest {
             items.add(new ItineraryDraft.Item(i + 1, attractionNos.get(i), "장소", "관광지", "09:00", 60, "좋아요", null));
         }
         ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conv, "나의 여행", null, d, d, 2,
-                List.of("봄 기준"), "AI", List.of(new ItineraryDraft.Day(1, d, null, items)), List.of(), List.of(), null);
+                List.of("봄 기준"), "AI", List.of(new ItineraryDraft.Day(1, d, null, items)), List.of(), List.of(), null, false);
         dbDrafts.save(draft);
         return draft;
     }
@@ -198,5 +198,39 @@ class AiChatRestControllerTest {
                 .sessionAttr(SessionConst.LOGIN_MEMBER, member("aicr_u1")))
                 .andExpect(status().isForbidden());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM plans WHERE user_id = 'aicr_u1'", Integer.class));
+    }
+
+    @Test
+    void 날짜_미정_초안_저장은_본문의_날짜를_시작일로_쓴다() throws Exception {
+        String conv = conversation("aicr_u1");
+        int no = jdbc.queryForObject("SELECT no FROM attractions LIMIT 1", Integer.class);
+        ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conv, "부산 2박 3일", null,
+                null, null, 2, List.of(), "AI", List.of(
+                        new ItineraryDraft.Day(1, null, null, List.of(
+                                new ItineraryDraft.Item(1, no, "장소", "관광지", "10:00", 60, null, null))),
+                        new ItineraryDraft.Day(2, null, null, List.of()),
+                        new ItineraryDraft.Day(3, null, null, List.of())),
+                List.of(), List.of(), null, true);
+        dbDrafts.save(draft);
+        var start = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(2);
+        String body = mockMvc.perform(post("/api/ai/drafts/" + draft.draftId() + "/plan")
+                .sessionAttr(SessionConst.LOGIN_MEMBER, member("aicr_u1"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"startDate\":\"" + start + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int planId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("planId").asInt();
+
+        assertEquals(start, jdbc.queryForObject("SELECT start_date FROM plans WHERE plan_id = ?",
+                java.time.LocalDate.class, planId));
+        assertEquals(start.plusDays(2), jdbc.queryForObject("SELECT end_date FROM plans WHERE plan_id = ?",
+                java.time.LocalDate.class, planId));
+    }
+
+    @Test
+    void 날짜_형식이_잘못된_저장_요청은_400() throws Exception {
+        mockMvc.perform(post("/api/ai/drafts/" + UUID.randomUUID() + "/plan")
+                .sessionAttr(SessionConst.LOGIN_MEMBER, member("aicr_u1"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"startDate\":\"2027-02-30\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("날짜 형식이 맞지 않아요."));
     }
 }

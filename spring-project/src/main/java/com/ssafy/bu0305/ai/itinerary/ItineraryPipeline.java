@@ -1,18 +1,22 @@
 package com.ssafy.bu0305.ai.itinerary;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.chat.DraftStore;
+import com.ssafy.bu0305.model.service.PopularRegionService;
 import com.ssafy.bu0305.ai.itinerary.DraftValidator.Validation;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
+import com.ssafy.bu0305.ai.itinerary.ItineraryRoutePlanner.Routed;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,12 +28,9 @@ import lombok.extern.slf4j.Slf4j;
 public class ItineraryPipeline {
 
     public sealed interface PipelineResult
-            permits PipelineResult.Done, PipelineResult.NeedDate, PipelineResult.Rejected {
+            permits PipelineResult.Done, PipelineResult.Rejected {
 
         record Done(ItineraryDraft draft) implements PipelineResult {
-        }
-
-        record NeedDate() implements PipelineResult {
         }
 
         record Rejected(String message) implements PipelineResult {
@@ -43,15 +44,19 @@ public class ItineraryPipeline {
     private final IssueJudge judge;
     private final ItineraryComposer composer;
     private final SimpleComposer simpleComposer;
+    private final ItineraryRoutePlanner routePlanner;
     private final DraftValidator validator;
     private final Clock clock;
+    private final PopularRegionService popularRegionService;
 
     public PipelineResult run(ItineraryRequest request, String conversationId, DraftStore store,
             StepListener steps) {
-        NormalizeResult normalized = normalizer.normalize(request);
-        if (normalized instanceof NormalizeResult.NeedDate) {
-            return new PipelineResult.NeedDate();
+        ItineraryDraft base = request.baseDraftId() == null ? null : store.find(request.baseDraftId()).orElse(null);
+        if (base != null && !Objects.equals(base.conversationId(), conversationId)) {
+            log.info("다른 대화의 초안은 기준으로 쓰지 않아요");
+            base = null;
         }
+        NormalizeResult normalized = normalizer.normalize(withBaseDefaults(request, base));
         if (normalized instanceof NormalizeResult.Rejected rejected) {
             return new PipelineResult.Rejected(rejected.message());
         }
@@ -60,11 +65,6 @@ public class ItineraryPipeline {
         String title = req.region().name() + (dayCount == 1 ? " 당일치기" : " " + (dayCount - 1) + "박 " + dayCount + "일");
         steps.step(title + "로 정리했어요");
 
-        ItineraryDraft base = req.baseDraftId() == null ? null : store.find(req.baseDraftId()).orElse(null);
-        if (base != null && !java.util.Objects.equals(base.conversationId(), conversationId)) {
-            log.info("다른 대화의 초안은 기준으로 쓰지 않아요");
-            base = null; // 모델이 채운 id 로 남의 초안을 읽지 못하게 한다
-        }
         List<Integer> baseNos = baseNosOf(base);
 
         CandidatePool pool = collector.collect(req, baseNos, steps);
@@ -91,19 +91,22 @@ public class ItineraryPipeline {
             days = simpleComposer.compose(req, pool);
             own.add("간단 모드로 만들었어요");
         }
-        Validation v = validator.validate(DayRouteOrderer.order(days, pool), judged, pool, req.region());
+        Routed routed = routePlanner.plan(days, req, pool, judged);
+        Validation v = validator.validate(routed.days(), judged, routed.pool(), req.region());
 
         if (v.overLimitDay() != null && !simple) {
             int n = v.overLimitDay();
-            String reason = n + "일차 이동이 " + km(v, n, pool) + "km로 길어요";
+            String reason = n + "일차 이동이 " + km(v, n, routed.pool()) + "km로 길어요";
             try {
                 ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
-                v = validator.validate(DayRouteOrderer.order(retried.days(), pool), judged, pool, req.region());
+                routed = routePlanner.plan(retried.days(), req, pool, judged);
+                v = validator.validate(routed.days(), judged, routed.pool(), req.region());
                 missing = retried.missing(); // 다시 짠 결과가 기준이다
             } catch (AiStepException e) {
                 // 첫 결과를 그대로 쓴다
             }
         }
+        own.addAll(routed.warnings());
         if (v.overLimitDay() != null) {
             own.add(v.overLimitDay() + "일차 이동이 길어요");
         }
@@ -114,22 +117,46 @@ public class ItineraryPipeline {
             own.add("후보가 적어 일정이 짧아요");
         }
 
-        List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(v.days(), pool);
-        Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), pool, finalDays);
+        List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(v.days(), routed.pool());
+        Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), routed.pool(), finalDays);
 
         List<ItineraryDraft.Day> filled = new ArrayList<>();
         for (ItineraryDraft.Day d : finalDays) {
-            ItineraryDraft.Weather w = pool.weather() == null ? null : pool.weather().get(d.date());
-            filled.add(new ItineraryDraft.Day(d.dayNo(), d.date(), w, d.items()));
+            LocalDate date = req.undated() ? null : d.date();
+            ItineraryDraft.Weather w = date == null || pool.weather() == null ? null : pool.weather().get(date);
+            filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, d.items()));
+        }
+        // 날짜 미정 초안은 저장할 때 일차 수로 기간을 정하므로, 후보가 부족해도 일차는 남긴다.
+        while (req.undated() && filled.size() < dayCount) {
+            filled.add(new ItineraryDraft.Day(filled.size() + 1, null, null, List.of()));
         }
 
         RegionScope s = req.region();
         ItineraryDraft draft = new ItineraryDraft(UUID.randomUUID().toString(), conversationId, title,
-                new ItineraryDraft.Region(s.sidoCode(), s.gugunCode(), s.name()), req.start(), req.end(),
+                new ItineraryDraft.Region(s.sidoCode(), s.gugunCode(), s.name()),
+                req.undated() ? null : req.start(), req.undated() ? null : req.end(),
                 req.people(), req.assumptions() == null ? List.of() : req.assumptions(), simple ? "SIMPLE" : "AI",
-                filled, v.issues(), new ArrayList<>(warnings), LocalDateTime.now(clock));
+                filled, v.issues(), new ArrayList<>(warnings), LocalDateTime.now(clock), req.undated());
         store.save(draft);
+        popularRegionService.record(draft.region().sidoCode(), draft.region().gugunCode(), PopularRegionService.AI, null);
         return new PipelineResult.Done(draft);
+    }
+
+    /** 날짜 미정 초안을 수정할 땐 날짜를 추측하지 않고, 새 기간이 없으면 기존 일차 수를 쓴다. */
+    private static ItineraryRequest withBaseDefaults(ItineraryRequest request, ItineraryDraft base) {
+        if (base == null || !base.undated()) {
+            return request;
+        }
+        String region = request.region();
+        if ((region == null || region.isBlank()) && base.region() != null) {
+            region = base.region().name();
+        }
+        Integer nights = request.nights();
+        if (nights == null && base.days() != null && !base.days().isEmpty()) {
+            nights = base.days().size() - 1;
+        }
+        return new ItineraryRequest(region, request.startDate(), request.endDate(), request.people(), request.companions(),
+                request.style(), request.baseDraftId(), request.refineNote(), request.places(), nights);
     }
 
     /** 고치는 중인 초안의 장소 번호 (중복 없이, 나온 순서대로) */

@@ -16,7 +16,10 @@ public final class PlaceDtos {
             String sidoName, String gugunName, String category, String kind, Integer distance) {
     }
 
-    /** live = 카카오 키가 있어 실제로 찾았는지 (없으면 빈 목록 + 안내) */
+    /** live = 실제로 카카오에서 찾았는지 (연결하지 않았으면 빈 목록 + 안내) */
     public record PlaceSearchResponse(List<PlaceResult> places, boolean live, String notice) {
+    }
+
+    public record PlaceStatus(boolean available) {
     }
 }

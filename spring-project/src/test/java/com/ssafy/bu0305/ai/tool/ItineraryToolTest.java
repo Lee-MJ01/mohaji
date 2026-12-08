@@ -27,7 +27,7 @@ class ItineraryToolTest {
     ItineraryTool tool = new ItineraryTool(pipeline);
     List<String> steps = new ArrayList<>();
     AtomicReference<ItineraryDraft> holder = new AtomicReference<>();
-    ItineraryRequest req = new ItineraryRequest("부산 해운대구", "12/20", "12/22", 2, null, null, null, null, null);
+    ItineraryRequest req = new ItineraryRequest("부산 해운대구", "12/20", "12/22", 2, null, null, null, null, null, null);
 
     ToolContext ctx() {
         StepListener listener = steps::add;
@@ -41,7 +41,7 @@ class ItineraryToolTest {
                 LocalDate.of(2026, 12, 22), 2, List.of(), "AI",
                 List.of(new ItineraryDraft.Day(1, LocalDate.of(2026, 12, 20), null,
                         List.of(new ItineraryDraft.Item(1, 1, "해운대", "관광지", "10:00", 60, "r", null)))),
-                List.of(), List.of(), null);
+                List.of(), List.of(), null, false);
         when(pipeline.run(any(), any(), any(), any())).thenReturn(new PipelineResult.Done(draft));
 
         String out = tool.planItinerary(req, ctx());
@@ -56,7 +56,7 @@ class ItineraryToolTest {
                 LocalDate.of(2026, 12, 22), 2, List.of(), "AI",
                 List.of(new ItineraryDraft.Day(1, LocalDate.of(2026, 12, 20), null,
                         List.of(new ItineraryDraft.Item(1, 1, "해운대", "관광지", "10:00", 60, "r", null)))),
-                List.of(), warnings, null);
+                List.of(), warnings, null, false);
     }
 
     @Test
@@ -67,7 +67,8 @@ class ItineraryToolTest {
 
         String out = tool.planItinerary(req, ctx());
 
-        assertThat(out).endsWith(" 넣지 못한 요청: 없는장소이름123, 국제시장 — 답에서 사용자에게 그대로 알리세요.");
+        assertThat(out).contains(" 넣지 못한 요청: 없는장소이름123, 국제시장 — 답에서 사용자에게 그대로 알리세요.")
+                .endsWith(" (맨 앞 대괄호 번호는 내부용이라 답에 절대 쓰지 마세요.)");
     }
 
     @Test
@@ -79,12 +80,26 @@ class ItineraryToolTest {
     }
 
     @Test
-    void needDate_and_rejected_messages() {
-        when(pipeline.run(any(), any(), any(), any())).thenReturn(new PipelineResult.NeedDate());
-        assertThat(tool.planItinerary(req, ctx())).isEqualTo("날짜가 필요해요 — 사용자에게 언제 가는지 물어보세요");
+    void rejected_message_isPassedThrough() {
         when(pipeline.run(any(), any(), any(), any())).thenReturn(new PipelineResult.Rejected("10일까지만 만들 수 있어요"));
         assertThat(tool.planItinerary(req, ctx())).isEqualTo("10일까지만 만들 수 있어요");
         assertThat(holder.get()).isNull();
+    }
+
+    @Test
+    void undatedDraft_isShownWithDurationInsteadOfCalendarDates() {
+        ItineraryDraft draft = new ItineraryDraft("d1", "c1", "부산 2박 3일",
+                new ItineraryDraft.Region(6, null, "부산"), null, null, 2, List.of(), "AI",
+                java.util.stream.IntStream.rangeClosed(1, 3)
+                        .mapToObj(n -> new ItineraryDraft.Day(n, null, null, List.of())).toList(),
+                List.of(), List.of(), null, true);
+        when(pipeline.run(any(), any(), any(), any())).thenReturn(new PipelineResult.Done(draft));
+
+        String text = tool.planItinerary(new ItineraryRequest(
+                "부산", null, null, 2, null, null, null, null, null, 2), ctx());
+
+        assertThat(text).startsWith("[초안 d1] 부산 날짜 미정 2박 3일");
+        assertThat(holder.get()).isEqualTo(draft);
     }
 
     @Test
