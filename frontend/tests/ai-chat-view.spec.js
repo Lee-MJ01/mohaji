@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/api/ai', () => ({
-  aiApi: { listConversations: vi.fn(), getConversation: vi.fn() },
+  aiApi: { listConversations: vi.fn(), getConversation: vi.fn(), roomBriefing: vi.fn() },
   streamChat: vi.fn(),
 }));
 vi.mock('@/api/regions', () => ({
@@ -117,6 +117,32 @@ describe('AI 화면 이어가기', () => {
     await wrapper.get('#ai-tab-chat').trigger('click');
     expect(wrapper.get('.ai-log').classes()).not.toContain('is-compact');
     expect(wrapper.find('.ai-empty').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('roomId 로 들어오면 방 브리핑 첫 인사를 먼저 보여 주고 첫 전송에 roomId·greeting 을 함께 보낸다', async () => {
+    const greeting = '제주 여행 방 상황을 봤어요 👀 날짜 미정, 예산 미정, 계획안 0개가 있어요. 어떤 느낌의 여행으로 계획안을 만들어 볼까요?';
+    aiApi.roomBriefing.mockResolvedValue({ greeting, contextNote: '방 이름: 제주 여행' });
+    streamChat.mockImplementation(async (_request, onEvent) => {
+      onEvent('conversation', { id: 'room-conv' });
+      onEvent('answer', { text: '바다 보면서 쉬는 코스로 짜 볼게요!' });
+    });
+
+    const { wrapper } = await openAi({ roomId: 'room-1' }, true);
+
+    expect(aiApi.roomBriefing).toHaveBeenCalledWith('room-1', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(wrapper.text()).toContain(greeting);
+    expect(wrapper.get('#ai-message').attributes('placeholder')).toBe('예) 바다 보면서 쉬는 느낌이요');
+
+    await wrapper.get('#ai-message').setValue('바다 보면서 쉬는 느낌이요');
+    await wrapper.get('.ai-form').trigger('submit');
+    await flushPromises();
+
+    expect(streamChat).toHaveBeenCalledExactlyOnceWith(
+      { conversationId: '', message: '바다 보면서 쉬는 느낌이요', roomId: 'room-1', greeting },
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
     wrapper.unmount();
   });
 });

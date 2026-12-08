@@ -112,7 +112,7 @@ class RoomPlanServiceImplTest {
     void dateWindow_editor_forbidden_nonMember_forbidden() {
         ApiException editor = fail(() -> plan.setDateWindow(roomId, "rp_a", today, today.plusDays(3)));
         assertEquals(HttpStatus.FORBIDDEN, editor.getStatus());
-        assertEquals("방장만 할 수 있어요.", editor.getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", editor.getMessage());
         ApiException out = fail(() -> plan.setDateWindow(roomId, "rp_out", today, today.plusDays(3)));
         assertEquals("들어갈 수 없는 방이에요.", out.getMessage());
     }
@@ -243,34 +243,38 @@ class RoomPlanServiceImplTest {
     void tripDates_editor_forbidden() {
         ApiException e = fail(() -> plan.setTripDates(roomId, "rp_a", today, today.plusDays(1)));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
-        assertEquals("방장만 할 수 있어요.", e.getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", e.getMessage());
     }
 
     // ---------- 예산 ----------
 
     @Test
     void budget_boundaries() {
-        plan.setBudget(roomId, "rp_a", 0);
+        plan.setBudget(roomId, "rp_owner", 0);
         assertEquals(0, room().getBudgetPerPerson());
-        plan.setBudget(roomId, "rp_a", 10_000_000);
+        plan.setBudget(roomId, "rp_owner", 10_000_000);
         assertEquals(10_000_000, room().getBudgetPerPerson());
-        assertEquals(HttpStatus.BAD_REQUEST, fail(() -> plan.setBudget(roomId, "rp_a", -1)).getStatus());
-        assertEquals(HttpStatus.BAD_REQUEST, fail(() -> plan.setBudget(roomId, "rp_a", 10_000_001)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, fail(() -> plan.setBudget(roomId, "rp_owner", -1)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, fail(() -> plan.setBudget(roomId, "rp_owner", 10_000_001)).getStatus());
         assertEquals(10_000_000, room().getBudgetPerPerson());
     }
 
     @Test
-    void budget_editorCanSet_systemMessagesWithName() {
-        plan.setBudget(roomId, "rp_a", 300_000);
-        assertEquals("1인 예산을 30만 원으로 바꿨어요 — 지영", lastMessageText());
-        plan.setBudget(roomId, "rp_a", 12_500);
-        assertEquals("1인 예산을 12,500원으로 바꿨어요 — 지영", lastMessageText());
-        plan.setBudget(roomId, "rp_a", 0);
-        assertEquals("1인 예산을 0원으로 바꿨어요 — 지영", lastMessageText());
-        plan.setBudget(roomId, "rp_a", 10_000_000);
-        assertEquals("1인 예산을 1,000만 원으로 바꿨어요 — 지영", lastMessageText());
-        Map<String, Object> p = plan.setBudget(roomId, "rp_a", null);
-        assertEquals("1인 예산을 지웠어요 — 지영", lastMessageText());
+    void budget_ownerCanSet_editorForbidden_systemMessagesWithName() {
+        ApiException editor = fail(() -> plan.setBudget(roomId, "rp_a", 300_000));
+        assertEquals(HttpStatus.FORBIDDEN, editor.getStatus());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", editor.getMessage());
+
+        plan.setBudget(roomId, "rp_owner", 300_000);
+        assertEquals("1인 예산을 30만 원으로 바꿨어요 — 방장", lastMessageText());
+        plan.setBudget(roomId, "rp_owner", 12_500);
+        assertEquals("1인 예산을 12,500원으로 바꿨어요 — 방장", lastMessageText());
+        plan.setBudget(roomId, "rp_owner", 0);
+        assertEquals("1인 예산을 0원으로 바꿨어요 — 방장", lastMessageText());
+        plan.setBudget(roomId, "rp_owner", 10_000_000);
+        assertEquals("1인 예산을 1,000만 원으로 바꿨어요 — 방장", lastMessageText());
+        Map<String, Object> p = plan.setBudget(roomId, "rp_owner", null);
+        assertEquals("1인 예산을 지웠어요 — 방장", lastMessageText());
         assertNull(room().getBudgetPerPerson());
         assertTrue(p.containsKey("budgetPerPerson"));
         assertTrue(types().contains("BUDGET_SET"));
@@ -284,7 +288,7 @@ class RoomPlanServiceImplTest {
     @Test
     void planning_confirmedRoom_conflict() {
         jdbc.update("UPDATE trip_rooms SET status = 'CONFIRMED' WHERE room_id = ?", roomId);
-        assertEquals(HttpStatus.CONFLICT, fail(() -> plan.setBudget(roomId, "rp_a", 1000)).getStatus());
+        assertEquals(HttpStatus.CONFLICT, fail(() -> plan.setBudget(roomId, "rp_owner", 1000)).getStatus());
         assertEquals(HttpStatus.CONFLICT,
                 fail(() -> plan.setDateWindow(roomId, "rp_owner", today, today.plusDays(3))).getStatus());
     }

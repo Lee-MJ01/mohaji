@@ -39,7 +39,7 @@ public class RoomPlanServiceImpl implements RoomPlanService {
 
     @Override
     public Map<String, Object> setDateWindow(String roomId, String userId, LocalDate start, LocalDate end) {
-        TripRoom room = access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireManager(roomId, userId, true);
         access.requirePlanning(room);
         if (start == null || end == null) {
             throw ApiException.badRequest("날짜 범위의 시작일과 종료일을 모두 골라 주세요.");
@@ -105,7 +105,7 @@ public class RoomPlanServiceImpl implements RoomPlanService {
 
     @Override
     public Map<String, Object> setTripDates(String roomId, String userId, LocalDate start, LocalDate end) {
-        TripRoom room = access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireManager(roomId, userId, true);
         access.requirePlanning(room);
         boolean clear = start == null && end == null;
         if (!clear) {
@@ -129,7 +129,7 @@ public class RoomPlanServiceImpl implements RoomPlanService {
 
     @Override
     public Map<String, Object> setBudget(String roomId, String userId, Integer budgetPerPerson) {
-        TripRoom room = access.requireMember(roomId, userId, true);
+        TripRoom room = access.requireManager(roomId, userId, true);
         access.requirePlanning(room);
         if (budgetPerPerson != null && (budgetPerPerson < 0 || budgetPerPerson > MAX_BUDGET)) {
             throw ApiException.badRequest("1인 예산은 0원부터 1,000만 원까지 정할 수 있어요.");

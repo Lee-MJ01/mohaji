@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiApi, streamChat } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
@@ -33,7 +33,12 @@ const mode = ref(route.query.mode === 'form' ? 'form' : 'chat');
 const openedForm = ref(mode.value === 'form');
 const tabs = [{ id: 'chat', label: '💬 대화로 물어보기' }, { id: 'form', label: '📝 양식으로 물어보기' }];
 const tablist = ref(null);
+const roomId = computed(() => String(route.query.roomId || '').trim());
+const briefingLoading = ref(false);
+const pendingGreeting = ref('');
+const messagePlaceholder = computed(() => (roomId.value ? '예) 바다 보면서 쉬는 느낌이요' : '예) 부산 2박 3일 둘이서 짜 줘'));
 let controller = null;
+let briefingController = null;
 
 function selectMode(value) {
   mode.value = value;
@@ -83,11 +88,40 @@ async function restoreGuestConversation() {
   } catch { /* 저장소를 쓸 수 없는 브라우저 */ }
 }
 
+async function loadRoomBriefing() {
+  if (!roomId.value || !auth.isLoggedIn || conversationId.value || turns.value.length || sending.value) return;
+  briefingController?.abort();
+  const current = new AbortController();
+  briefingController = current;
+  briefingLoading.value = true;
+  try {
+    const res = await aiApi.roomBriefing(roomId.value, { signal: current.signal });
+    if (briefingController !== current || current.signal.aborted) return;
+    if (!conversationId.value && !turns.value.length && res?.greeting) {
+      pendingGreeting.value = res.greeting;
+      turns.value.push({ role: 'assistant', text: res.greeting, steps: [], draft: null, running: false });
+      await scrollToEnd();
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError' || current.signal.aborted) return;
+    if (e?.status === 403) toast.show(e.message || '들어갈 수 없는 방이에요.', 'err');
+  } finally {
+    if (briefingController === current) {
+      briefingController = null;
+      briefingLoading.value = false;
+    }
+  }
+}
+
 onMounted(async () => {
   const query = route.query;
   const hasAutoQuestion = query.send === '1' && message.value.trim();
   await restoreGuestConversation();
-  if (route.query !== query || !hasAutoQuestion) return;
+  if (route.query !== query) return;
+  if (!hasAutoQuestion) {
+    await loadRoomBriefing();
+    return;
+  }
   selectMode('chat');
   const pending = send();
   const { q, send: autoSend, mode: initialMode, ...rest } = query;
@@ -95,19 +129,28 @@ onMounted(async () => {
   await pending;
 });
 watch(() => auth.isLoggedIn, (on) => {
-  if (on) restoreGuestConversation();
+  if (on) restoreGuestConversation().then(() => loadRoomBriefing());
   else { // 로그아웃하면 이전 사용자의 대화를 화면에서 치운다
     conversations.value = [];
     controller?.abort();
+    briefingController?.abort();
+    briefingLoading.value = false;
+    pendingGreeting.value = '';
     sending.value = false;
     conversationId.value = '';
     turns.value = [];
   }
 });
-onBeforeUnmount(() => controller?.abort());
+onBeforeUnmount(() => {
+  controller?.abort();
+  briefingController?.abort();
+});
 
 function newConversation() {
   if (sending.value) return;
+  briefingController?.abort();
+  briefingLoading.value = false;
+  pendingGreeting.value = '';
   conversationId.value = '';
   turns.value = [];
   msgEl.value?.focus();
@@ -165,14 +208,21 @@ async function send() {
 
   sending.value = true;
   message.value = '';
+  const initialRoomId = !conversationId.value && roomId.value ? roomId.value : '';
+  const initialGreeting = initialRoomId && pendingGreeting.value ? pendingGreeting.value : '';
+  if (initialGreeting) pendingGreeting.value = '';
   turns.value.push({ role: 'user', text });
   turns.value.push({ role: 'assistant', text: '', steps: [], draft: null, running: true });
   const turn = turns.value[turns.value.length - 1]; // 반응형 프록시
   controller = new AbortController();
   scrollToEnd();
 
+  const req = { conversationId: conversationId.value, message: text };
+  if (initialRoomId) req.roomId = initialRoomId;
+  if (initialGreeting) req.greeting = initialGreeting;
+
   try {
-    await streamChat({ conversationId: conversationId.value, message: text }, (name, data) => {
+    await streamChat(req, (name, data) => {
       if (name === 'conversation' && data.id) {
         conversationId.value = data.id;
         if (!auth.isLoggedIn) {
@@ -195,6 +245,7 @@ async function send() {
     // 스트림 전에 난 오류 : 방금 낸 질문을 입력창에 되돌린다
     turns.value.splice(turns.value.length - 2, 2);
     message.value = text;
+    if (initialGreeting) pendingGreeting.value = initialGreeting;
     handleApiError(e);
   } finally {
     turn.running = false;
@@ -220,8 +271,11 @@ async function send() {
                         @select="selectConversation" @remove="removeConversation" @create="newConversation" />
 
       <section class="ai-main" aria-label="대화">
-        <div ref="logEl" class="ai-log" :class="{ 'is-compact': !turns.length && mode === 'form' }">
-          <div v-if="!turns.length && mode === 'chat'" class="ai-empty">
+        <div ref="logEl" class="ai-log" :class="{ 'is-compact': !turns.length && !briefingLoading && mode === 'form' }">
+          <div v-if="briefingLoading && !turns.length" class="ai-msg bot" role="status">
+            <p class="muted">방 상황을 살펴보는 중이에요… 👀</p>
+          </div>
+          <div v-else-if="!turns.length && mode === 'chat'" class="ai-empty">
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
@@ -253,7 +307,7 @@ async function send() {
           <form class="ai-form" @submit.prevent="send">
             <label class="label" for="ai-message">질문</label>
             <textarea id="ai-message" ref="msgEl" v-model="message" class="textarea" name="message" rows="2" :maxlength="MAX_LEN" :disabled="sending"
-                      placeholder="예) 부산 2박 3일 둘이서 짜 줘" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"></textarea>
+                      :placeholder="messagePlaceholder" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"></textarea>
             <div class="ai-form-foot">
               <span class="muted">{{ message.length }} / {{ MAX_LEN }} · Ctrl+Enter 로 보내요</span>
               <button class="btn btn-coral" type="submit" :disabled="sending">{{ sending ? '답하는 중…' : '보내기' }}</button>

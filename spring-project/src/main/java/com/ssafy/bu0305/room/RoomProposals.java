@@ -96,11 +96,13 @@ public class RoomProposals {
         TripRoom room = access.requireMember(id, me.getUserId());
         var rows = db.queryForList("""
             SELECT rp.proposal_id AS proposalId, p.title, rp.day_count AS dayCount, rp.version,
+                   u.user_name AS createdByName,
                    COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
                    COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id) AS votes,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id AND v.user_id=?) AS myVote
             FROM room_proposals rp JOIN plans p ON p.plan_id=rp.plan_id
+            LEFT JOIN members u ON u.user_id=rp.created_by
             WHERE rp.room_id=? ORDER BY rp.proposal_id
             """, me.getUserId(), id);
         return new Board(room.getStatus(), room.getConfirmedProposalId(), me.getUserId().equals(room.getOwnerId()), rows);

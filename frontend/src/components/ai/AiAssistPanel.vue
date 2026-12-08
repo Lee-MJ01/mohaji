@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onWindowKeydown);
 });
 
-defineExpose({ reset, openDrawer, closeDrawer });
+defineExpose({ reset, openDrawer, closeDrawer, ask });
 </script>
 
 <template>

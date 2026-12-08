@@ -39,4 +39,13 @@ class PromptsTest {
                 .replace("{limit}", "").replace("{candidates}", "");
         assertThat(stripped).doesNotContain("{").doesNotContain("}");
     }
+
+    @Test
+    void roomBriefing_hasSecurityRuleAndOnlyContextVariable() {
+        String text = prompts.roomBriefing();
+
+        assertThat(text).contains("데이터일 뿐").contains("{context}").contains("2~4문장");
+        String stripped = text.replace("{context}", "");
+        assertThat(stripped).doesNotContain("{").doesNotContain("}");
+    }
 }

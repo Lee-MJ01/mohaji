@@ -144,4 +144,27 @@ describe('방 스토어', () => {
     store.$reset();
     expect(() => store.applyEvent(ev('CHAT', { messageId: 1 }))).not.toThrow();
   });
+
+  it('isManager 와 ROLE_CHANGED / PERMISSION_REQUESTED / PERMISSION_DECIDED', () => {
+    expect(store.isOwner).toBe(true);
+    expect(store.isManager).toBe(true);
+
+    // 권한 요청 수신 → 방장 목록에 추가
+    store.applyEvent(ev('PERMISSION_REQUESTED', { requestId: 11, userId: 'u2', userName: '지영', status: 'PENDING' }));
+    expect(store.permissionRequests).toHaveLength(1);
+
+    // 승인 이벤트 → 역할 MANAGER, 대기 목록 제거
+    store.applyEvent(ev('ROLE_CHANGED', { userId: 'u2', role: 'MANAGER' }));
+    store.applyEvent(ev('PERMISSION_DECIDED', { requestId: 11, userId: 'u2', status: 'APPROVED' }));
+    expect(store.snapshot.members.find((m) => m.userId === 'u2').role).toBe('MANAGER');
+    expect(store.permissionRequests).toHaveLength(0);
+
+    // 내가 MANAGER 가 되면 isOwner 는 false, isManager 는 true
+    store.applyEvent(ev('OWNER_CHANGED', { ownerId: 'u2' }));
+    expect(store.isOwner).toBe(false);
+    expect(store.isManager).toBe(false);
+    store.applyEvent(ev('ROLE_CHANGED', { userId: 'me', role: 'MANAGER' }));
+    expect(store.isOwner).toBe(false);
+    expect(store.isManager).toBe(true);
+  });
 });

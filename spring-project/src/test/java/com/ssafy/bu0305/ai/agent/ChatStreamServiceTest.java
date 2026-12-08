@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpSession;
@@ -45,6 +46,7 @@ import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.ai.itinerary.StepListener;
+import com.ssafy.bu0305.ai.room.RoomBriefingService;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 
@@ -280,5 +282,54 @@ class ChatStreamServiceTest {
         verify(conversations).recordAssistant(eq("c1"), contains("[초안 d9]"), eq("d9"));
         verify(dbMemory, never()).saveAll(anyString(), any()); // 자동 저장 경로 없음
         assertThat(emitter.names()).containsExactly("draft", "answer", "done"); // 기존 대화 id 를 보냈으므로 conversation 없음
+    }
+
+    @Test
+    void roomStream_nonMember_403BeforeEmitter() {
+        RoomBriefingService briefing = mock(RoomBriefingService.class);
+        when(briefing.buildContextNote("r1", "u1")).thenThrow(ApiException.forbidden("들어갈 수 없는 방이에요."));
+        ChatStreamService svc = new ChatStreamService(conversations, agent, dbMemory, dbDrafts, sessionChat, props,
+                new AiRateLimiter(props), JsonMapper.builder().build(), briefing, Runnable::run, () -> {
+                    emitterCreated.incrementAndGet();
+                    return emitter;
+                });
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> svc.stream(new ChatStreamRequest(null, "바다 코스 짜 줘", "r1", "안녕"), member("u1"), session));
+
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        assertEquals(0, emitterCreated.get());
+        verifyNoInteractions(agent);
+        verify(conversations, never()).startOrGet(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void roomStream_newConversation_injectsServerContextAndSavesGreeting() {
+        RoomBriefingService briefing = mock(RoomBriefingService.class);
+        when(briefing.buildContextNote("r1", "u1")).thenReturn("방 이름: 부산 여행. 1인 예산 30만 원.");
+        when(agent.reply(eq("new-conv"), eq("바다 보면서 쉬고 싶어요"), any(), any(), any(), any()))
+                .thenReturn(new AgentReply("부산 바다 코스로 짜 볼게요!", null));
+
+        ChatStreamService svc = new ChatStreamService(conversations, agent, dbMemory, dbDrafts, sessionChat, props,
+                new AiRateLimiter(props), JsonMapper.builder().build(), briefing, Runnable::run, () -> {
+                    emitterCreated.incrementAndGet();
+                    return emitter;
+                });
+
+        String longGreeting = "인사".repeat(300); // 600자 → 500자로 잘려 저장
+        svc.stream(new ChatStreamRequest(null, "바다 보면서 쉬고 싶어요", "r1", longGreeting), member("u1"), session);
+
+        InOrder order = inOrder(briefing, conversations, agent);
+        order.verify(briefing).buildContextNote("r1", "u1");
+        order.verify(conversations).recordAssistant(eq("new-conv"), argThat(s -> s.length() == 500), eq(null));
+        order.verify(conversations).recordUser("new-conv", "바다 보면서 쉬고 싶어요");
+        order.verify(agent).reply(eq("new-conv"), eq("바다 보면서 쉬고 싶어요"), any(Member.class),
+                argThat(hist -> hist.size() == 2
+                        && hist.get(0) instanceof SystemMessage sm
+                        && sm.getText().contains("[방 상황]")
+                        && sm.getText().contains("방 이름: 부산 여행. 1인 예산 30만 원.")
+                        && hist.get(1) instanceof AssistantMessage am
+                        && am.getText().length() == 500),
+                any(), any());
     }
 }

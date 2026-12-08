@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.ai.agent;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.chat.DraftStore;
@@ -52,9 +54,22 @@ public class TravelAgent {
         if (login != null) {
             ctx.put(AiToolSupport.LOGIN_USER_ID, login.getUserId());
         }
+        StringBuilder systemText = new StringBuilder(prompts.travelAgentSystem());
+        List<Message> nonSystemHistory = new ArrayList<>();
+        if (history != null) {
+            for (Message m : history) {
+                if (m instanceof SystemMessage sm) {
+                    if (sm.getText() != null && !sm.getText().isBlank()) {
+                        systemText.append("\n\n").append(sm.getText());
+                    }
+                } else {
+                    nonSystemHistory.add(m);
+                }
+            }
+        }
         String answer = chatClient.prompt()
-                .system(prompts.travelAgentSystem())
-                .messages(history == null ? List.of() : history)
+                .system(systemText.toString())
+                .messages(nonSystemHistory)
                 .user(u -> u.text("{question}").param("question", message))
                 .tools(toolRegistry.all().toArray())
                 .toolContext(ctx)

@@ -256,20 +256,39 @@ class RoomRestControllerTest {
         mockMvc.perform(post("/api/rooms/join/" + mapper.findRoom(roomId).getInviteToken())
                 .sessionAttr(SessionConst.LOGIN_MEMBER, login("rc_a"))).andExpect(status().isOk());
 
-        mockMvc.perform(as(put(base + "/budget"), "rc_a").content("{\"budgetPerPerson\":-1}"))
-                .andExpect(status().isBadRequest());
         mockMvc.perform(as(put(base + "/budget"), "rc_a").content("{\"budgetPerPerson\":300000}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("방장이나 공동 방장만 할 수 있어요."));
+        mockMvc.perform(as(put(base + "/budget"), "rc_owner").content("{\"budgetPerPerson\":-1}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(put(base + "/budget"), "rc_owner").content("{\"budgetPerPerson\":300000}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.budgetPerPerson").value(300000));
 
         String window = "{\"start\":\"2099-01-01\",\"end\":\"2099-01-05\"}";
         mockMvc.perform(as(put(base + "/date-window"), "rc_a").content(window))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("방장만 할 수 있어요."));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("방장이나 공동 방장만 할 수 있어요."));
         mockMvc.perform(as(put(base + "/date-window"), "rc_owner").content(window))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.start").value("2099-01-01"));
         mockMvc.perform(as(put(base + "/date-window"), "rc_owner").content("{\"start\":\"엉뚱\",\"end\":\"2099-01-05\"}"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(as(put(base + "/my-dates"), "rc_a").content("{\"days\":[\"2099-01-02\"]}"))
                 .andExpect(status().isOk());
+
+        // 성향·재촉·브리핑 라우팅 검증 (비멤버 403, 방장 재촉 400, 일반 멤버 재촉 200)
+        mockMvc.perform(as(get(base + "/tastes"), "rc_b")).andExpect(status().isForbidden());
+        mockMvc.perform(as(get(base + "/tastes"), "rc_a")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.overall.level").value("정보 부족"));
+        mockMvc.perform(as(post(base + "/nudges"), "rc_owner").content("{\"topic\":\"DATES\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(post(base + "/nudges"), "rc_a").content("{\"topic\":\"DATES\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(get("/api/ai/rooms/" + roomId + "/briefing"), "rc_b"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(get("/api/ai/rooms/" + roomId + "/briefing"), "rc_a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.greeting").isString())
+                .andExpect(jsonPath("$.contextNote").isString());
 
         mockMvc.perform(as(post(base + "/tasks"), "rc_a").content("{\"title\":\"숙소 예약\",\"assigneeId\":\"rc_b\"}"))
                 .andExpect(status().isBadRequest())

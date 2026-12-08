@@ -145,7 +145,7 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
 |---|---|---|---|
 | trip_rooms | room_id CHAR(36) PK(UUID), owner_id, title(40), invite_token(64), status ENUM(PLANNING/CONFIRMED), date_window_start·end, trip_start·end, budget_per_person INT NULL, confirmed_proposal_id INT NULL, created_at, updated_at, activity_at DATETIME(3) | UNIQUE(invite_token), INDEX(owner_id), FK `owner_id` → `members` **RESTRICT** | 여행방. 날짜 후보 기간·정한 여행 날짜·1인 예산(NULL = 미정). `confirmed_proposal_id` 는 8단계(계획안·확정)용 빈 열이라 아직 FK 없음. `invite_token` 은 로그·문서에 남기지 않는다 |
-| trip_room_members | (room_id, user_id) PK, role ENUM(OWNER/EDITOR), joined_at DATETIME(3), last_seen_at DATETIME(3) NULL | INDEX(user_id), FK `room_id` → trip_rooms CASCADE, FK `user_id` → members CASCADE | 방 멤버 (방장 포함, 최대 20명은 서비스가 검사) |
+| trip_room_members | (room_id, user_id) PK, role ENUM(OWNER/MANAGER/EDITOR), joined_at DATETIME(3), last_seen_at DATETIME(3) NULL | INDEX(user_id), FK `room_id` → trip_rooms CASCADE, FK `user_id` → members CASCADE | 방 멤버 (방장·공동 방장·편집자, 최대 20명은 서비스가 검사) |
 | room_messages | message_id BIGINT PK AI, room_id, user_id NULL, kind ENUM(USER/SYSTEM), content(500), created_at | INDEX(room_id, message_id), FK room CASCADE, FK `user_id` → members SET NULL | 대화. 시스템 메시지("~님이 들어왔어요" 등)는 `user_id` NULL |
 | room_available_dates | (room_id, user_id, day) PK | FK room CASCADE, FK user CASCADE | 멤버별 갈 수 있는 날 |
 | room_wishes | wish_id PK AI, room_id, attraction_no, added_by NULL, memo(100) NULL, created_at | UNIQUE(room_id, attraction_no), FK room CASCADE, FK `attraction_no` → attractions CASCADE, FK `added_by` → members SET NULL | 방 찜 (같은 장소 중복 불가) |
@@ -191,6 +191,13 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | `region_interest_logs` | `log_id` BIGINT 자동 증가 PK, `sido_code`, `gugun_code`(선택), `source`, `created_at` | INDEX `(created_at, sido_code)` | `PLAN`, `AI`, `SEARCH`, `VIEW` 기록. 회원·세션 식별값을 저장하지 않는다. |
 
 21번을 다시 실행하면 2026-12-09 이전의 `PLAN`·`AI` 기록을 기존 계획과 저장된 AI 초안에서 다시 채운다. 계획은 같은 시도가 여러 블록에 있어도 한 건으로 계산한다. 90일 이내의 원본만 채우고, 운영 중 보관 기간을 넘긴 기록은 매일 04:30(한국 시간)에 정리한다.
+
+### 여행방 공동 방장·권한 요청 (22_room_manager.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `trip_room_members` | `role ENUM('OWNER','MANAGER','EDITOR')` (변경) | 기본값 `EDITOR` | 공동 방장(`MANAGER`) 추가 — 날짜 범위·여행 날짜·1인 예산 변경 가능. 방 이름·확정·방장 넘기기·내보내기·방 삭제·초대 링크 재발급은 방장(`OWNER`)만 유지 |
+| `room_permission_requests` | `request_id` BIGINT AI PK, `room_id` CHAR(36), `user_id` VARCHAR(20), `status` ENUM(PENDING/APPROVED/REJECTED), `created_at`, `decided_at` NULL | INDEX `(room_id, status)`, FK `room_id` → `trip_rooms` CASCADE, FK `user_id` → `members` CASCADE | 일반 멤버(EDITOR)가 방장에게 공동 방장 권한을 요청한 기록. 방장 넘기기 시 이전 방장은 `EDITOR`, 새 방장(기존 `MANAGER` 포함)은 `OWNER`로 바뀐다 |
 
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 

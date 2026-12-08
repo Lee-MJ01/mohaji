@@ -339,7 +339,8 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | Method | URL | 요청 → 응답 |
 |---|---|---|
-| POST | `/api/ai/chat/stream` | `{ conversationId?, message }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 |
+| POST | `/api/ai/chat/stream` | `{ conversationId?, message, roomId?, greeting? }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 (`roomId` 지정 새 대화는 로그인·방 멤버 필수, 아니면 403) |
+| GET 🔒 | `/api/ai/rooms/{roomId}/briefing` | 여행방 상황을 분석한 AI 첫 인사와 500자 요약 `{ greeting, contextNote }`. 방 멤버만 (아니면 403). AI 키가 없거나 실패하면 규칙 문장으로 대체 |
 | GET 🔒 | `/api/ai/conversations` | 내 대화 목록 `[{ conversationId, userId, title, createdAt, updatedAt }]` (최근 수정 순). `title` 은 첫 사용자 메시지 앞 30자 |
 | GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
 | DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
@@ -438,7 +439,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
 
-- 권한 : **멤버** = 방에 들어온 사람(방장·편집자), **방장** = 방 만든 사람(넘길 수 있음). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
+- 권한 : **멤버** = 방에 들어온 사람(방장·공동 방장·편집자), **공동 방장**(`MANAGER`) = 방장이 권한을 허락한 멤버(날짜 범위·여행 날짜·1인 예산 변경 가능), **방장**(`OWNER`) = 방 만든 사람(방 이름·확정·방장 넘기기·내보내기·방 삭제·초대 링크 재발급·공동 방장 관리). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
 - 방 `status` 는 `PLANNING`(7단계엔 항상) · `CONFIRMED`(8단계). 확정된 방은 대화·할 일 말고는 `409 확정된 방이라 바꿀 수 없어요.`
 
 ### 방·멤버·초대 (`RoomRestController`)
@@ -467,10 +468,23 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 |---|---|---|---|
 | GET | `/api/rooms/{id}/messages?before={messageId}` | → `{ messages:[RoomMessage 오래된→최신], hasMore }` 50개씩, `before` 없으면 최신부터 | 멤버 |
 | POST | `/api/rooms/{id}/messages` | `{ content }` → 201 `RoomMessage` | 멤버 |
-| PUT | `/api/rooms/{id}/date-window` | `{ start, end }` → `{ start, end, availability, tripStart, tripEnd }` 날짜 후보 기간 | 방장 |
+| PUT | `/api/rooms/{id}/date-window` | `{ start, end }` → `{ start, end, availability, tripStart, tripEnd }` 날짜 후보 기간 | 방장·공동 방장 |
 | PUT | `/api/rooms/{id}/my-dates` | `{ days:["2026-12-20", …] }` → `{ userId, days }` 내가 갈 수 있는 날 (통째로 교체) | 멤버 |
-| PUT | `/api/rooms/{id}/trip-dates` | `{ start, end }` → `{ tripStart, tripEnd }` 여행 날짜 정하기. 둘 다 `null` 이면 해제 | 방장 |
-| PUT | `/api/rooms/{id}/budget` | `{ budgetPerPerson }` → `{ budgetPerPerson }` (`null` = 미정) | 멤버 |
+| PUT | `/api/rooms/{id}/trip-dates` | `{ start, end }` → `{ tripStart, tripEnd }` 여행 날짜 정하기. 둘 다 `null` 이면 해제 | 방장·공동 방장 |
+| PUT | `/api/rooms/{id}/budget` | `{ budgetPerPerson }` → `{ budgetPerPerson }` (`null` = 미정) | 방장·공동 방장 |
+
+### 권한 요청·공동 방장·재촉·우리 성향 (`RoomPermissionController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| POST | `/api/rooms/{id}/permission-requests` | → 201 `RoomPermissionRequest` 공동 방장 권한 요청 (이미 대기 중이면 409, 방장·공동 방장은 400). 시스템 메시지 + `PERMISSION_REQUESTED` 이벤트 | 편집자 |
+| GET | `/api/rooms/{id}/permission-requests` | → `[RoomPermissionRequest]` 대기 중인 권한 요청 목록(요청자 이름 포함) | 방장 |
+| GET | `/api/rooms/{id}/permission-requests/me` | → `{ pending }` 내가 보낸 대기 요청 여부 | 멤버 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/approve` | → `{ message, userId, role: "MANAGER" }` 권한 승인 (역할 `MANAGER`, 시스템 메시지 + `ROLE_CHANGED`·`PERMISSION_DECIDED` 이벤트) | 방장 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/reject` | → `{ message }` 권한 거절 (시스템 메시지 + `PERMISSION_DECIDED` 이벤트) | 방장 |
+| DELETE | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "EDITOR" }` 공동 방장 해제 (`ROLE_CHANGED` 이벤트) | 방장 |
+| POST | `/api/rooms/{id}/nudges` | `{ topic: "DATES"\|"BUDGET"\|"CONFIRM"\|"TASTE" }` → `{ message }` 재촉 시스템 메시지 전송. 방장이 누르면 400, 같은 사람·같은 방·같은 topic 30분 내 재요청 429 | 멤버(방장 제외) |
+| GET | `/api/rooms/{id}/tastes` | → `{ members, overall:{ score, level }, pairs, conflicts, agreements, tips, axes, region }` 멤버별 취향·궁합·규칙 기반 조율 팁 (AI 호출 없음) | 멤버 |
 
 ### 찜·할 일 (`RoomActivityRestController`)
 
@@ -488,7 +502,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 - `RoomSnapshot` : `{ room, me:{ userId, role }, inviteToken, members:[MemberInfo], availability:{ userId:[날짜…] }, wishes:[RoomWish], tasks:[RoomTask], messages:[RoomMessage 최신 50개 오래된→최신], hasMoreMessages, viewing:{ userId: 보고 있는 계획안 번호 } }`
 - `room` : `roomId, ownerId, title, status, dateWindowStart, dateWindowEnd, tripStart, tripEnd, budgetPerPerson, confirmedProposalId, createdAt, updatedAt, activityAt` (`inviteToken` 은 따로)
-- `MemberInfo` : `userId, userName, role(OWNER|EDITOR), joinedAt, online`
+- `MemberInfo` : `userId, userName, role(OWNER|MANAGER|EDITOR), joinedAt, online`
 - `RoomSummary` : `roomId, title, status, role, memberCount, tripStart, tripEnd, activityAt, hasNews` (`hasNews` = 한 번도 안 봤거나 마지막으로 본 뒤에 활동이 있음)
 - `JoinPreview` : `{ title, ownerName, memberCount, full, alreadyMember, roomId }` (`roomId` 는 이미 멤버일 때만)
 - `RoomMessage` : `messageId, roomId, userId, userName, kind(USER|SYSTEM), content, createdAt` (시스템 메시지·탈퇴한 회원은 `userId` 가 비고, 탈퇴한 회원 표시는 화면이 "탈퇴한 회원" 으로)
@@ -519,7 +533,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | 400 | `찜할 장소를 골라 주세요.` · `방 멤버만 담당자가 될 수 있어요.` · `다른 멤버를 골라 주세요.` · `방 멤버만 방장이 될 수 있어요.` · `방장은 방장을 넘긴 뒤 나갈 수 있어요.` | 그 밖의 요청 오류 |
 | 401 | `로그인이 필요합니다.` | 비로그인 |
 | 403 | `들어갈 수 없는 방이에요.` | 없는 방·멤버 아님 · 다른 방의 찜·할 일 id |
-| 403 | `방장만 할 수 있어요.` | 방장 전용 동작을 편집자가 함 |
+| 403 | `방장만 할 수 있어요.` · `방장이나 공동 방장만 할 수 있어요.` | 권한 부족 (방장 전용 / 방장·공동 방장 전용) |
 | 403 | `초대 링크가 바뀌었거나 없는 방이에요.` | 틀리거나 다시 만들기 전의 초대 링크 |
 | 404 | `멤버를 찾을 수 없어요.` · `관광지를 찾을 수 없어요.` | 내보낼 멤버·찜할 관광지가 없음 |
 | 409 | `방은 20개까지 만들 수 있어요.` · `방이 꽉 찼어요.` · `이미 찜한 장소예요.` · `찜은 방마다 100개까지 담을 수 있어요.` · `할 일은 방마다 100개까지 만들 수 있어요.` · `확정된 방이라 바꿀 수 없어요.` | 한도·충돌 |
@@ -573,6 +587,9 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `WISH_LIKED` | `{ wishId, likeCount, userId, liked }` | 👍 켜기·끄기 (바뀐 경우에만) |
 | `TASK_ADDED` · `TASK_UPDATED` | `{ task: RoomTask }` | 할 일 추가·수정 |
 | `TASK_REMOVED` | `{ taskId }` | 할 일 삭제 |
+| `PERMISSION_REQUESTED` | `{ requestId, userId, userName, status, createdAt }` | 공동 방장 권한 요청 |
+| `PERMISSION_DECIDED` | `{ requestId, userId, userName, status }` | 권한 요청 승인·거절 |
+| `ROLE_CHANGED` | `{ userId, userName, role }` | 공동 방장 부여·해제 |
 | `PRESENCE` | `{ online:[userId…], viewing:{ userId: 계획안 번호 } }` (`actor:null`) | 구독·구독 해제·연결 끊김·presence 전송 |
 
 ## 입력 규칙

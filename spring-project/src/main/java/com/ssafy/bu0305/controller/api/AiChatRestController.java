@@ -23,6 +23,7 @@ import com.ssafy.bu0305.ai.chat.ConversationDetail;
 import com.ssafy.bu0305.ai.chat.ConversationService;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
+import com.ssafy.bu0305.ai.room.RoomBriefingService;
 import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
@@ -39,6 +40,13 @@ public class AiChatRestController {
 
     private final ConversationService conversationService;
     private final ChatStreamService chatStreamService;
+    private final RoomBriefingService roomBriefingService;
+
+    /** 여행방에서 AI로 넘어왔을 때 방 상황을 분석한 첫 인사와 요약을 내려 준다 (멤버만) */
+    @GetMapping("/rooms/{roomId}/briefing")
+    public RoomBriefingService.Briefing roomBriefing(@PathVariable String roomId, @LoginMember Member login) {
+        return roomBriefingService.briefing(roomId, login.getUserId());
+    }
 
     /** 대화 한 턴을 SSE 로 흘려 보낸다 (conversation|step|draft|answer|done|error). 제한·소유 오류는 스트림 전에 JSON 으로 */
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
