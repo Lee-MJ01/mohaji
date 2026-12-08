@@ -28,6 +28,23 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
     layer = null;
   });
 
+  /**
+   * 모바일 계획 화면 : 아래 목록 시트(.planner-side, 지도 위에 겹침)에 가린 만큼 아래 여백을 더한다 — 핀이 시트 밑에 숨지 않게.
+   * PC(시트가 옆 칸)면 겹침이 0 이라 그대로
+   */
+  function avoidSheet(options) {
+    const el = map?.getContainer();
+    const sheet = el?.closest('.planner')?.querySelector('.planner-side');
+    if (!sheet || !options?.padding) return options;
+    const m = el.getBoundingClientRect();
+    const r = sheet.getBoundingClientRect();
+    const covered = r.left <= m.left + 1 && r.right >= m.right - 1 ? Math.max(0, m.bottom - Math.max(r.top, m.top)) : 0;
+    if (!covered || covered > m.height * 0.8) return options;
+    const [x, y] = options.padding;
+    const { padding: _p, ...rest } = options;
+    return { ...rest, paddingTopLeft: [x, y], paddingBottomRight: [x, y + covered] };
+  }
+
   return {
     /** 지도가 만들어진 뒤에 실행 (이미 만들어졌으면 바로) */
     whenReady(cb) { if (map) cb(); else readyCallbacks.push(cb); },
@@ -61,7 +78,7 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
       const size = map.getSize();
       if (!size.x || !size.y) { pendingFit = [points, options]; return; }
       pendingFit = null;
-      map.fitBounds(points, options);
+      map.fitBounds(points, avoidSheet(options));
     },
     setView(latlng, z) { if (map) map.setView(latlng, z); },
     /** 숨겨져 있다가 보이는 지도 등 크기가 바뀐 뒤에 호출 */
@@ -71,7 +88,7 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
         if (!map) return;
         map.invalidateSize();
         const size = map.getSize();
-        if (pendingFit && size.x && size.y) { const [pts, opts] = pendingFit; pendingFit = null; map.fitBounds(pts, opts); }
+        if (pendingFit && size.x && size.y) { const [pts, opts] = pendingFit; pendingFit = null; map.fitBounds(pts, avoidSheet(opts)); }
       }, 250);
     },
     onMoveEnd(cb) { if (map) map.on('moveend', cb); },

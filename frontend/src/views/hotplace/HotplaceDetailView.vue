@@ -13,6 +13,7 @@ import MiniMap from '@/components/attraction/MiniMap.vue';
 import PostcardCard from '@/components/common/PostcardCard.vue';
 import SkeletonCards from '@/components/common/SkeletonCards.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import { usePopIn } from '@/composables/usePopIn';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,6 +22,8 @@ const confirm = useConfirmStore();
 const toast = useToastStore();
 
 const h = ref(null);
+const root = ref(null);
+usePopIn(root); // 근처 관광지 엽서 카드(data-pop) 등장
 const error = ref(null);
 const near = ref(null);
 const nearError = ref('');
@@ -72,7 +75,7 @@ async function remove() {
 </script>
 
 <template>
-  <main id="hot-detail" class="wrap">
+  <main id="hot-detail" ref="root" class="wrap">
     <EmptyBox v-if="error" em="🧭" :title="error.title" :desc="error.desc">
       <RouterLink class="btn btn-coral" to="/hotplaces">핫플레이스로</RouterLink>
     </EmptyBox>

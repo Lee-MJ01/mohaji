@@ -1121,11 +1121,11 @@ async function startOver() {
         </SearchDock>
         <PlacePeek v-if="peek && !wideScreen" :key="peek.no" :attraction="peek" @add="addPlace" @close="peek = null" />
         <div class="map-tools">
-          <button class="btn btn-sm" :class="{ on: showRoute }" type="button" @click="toggleRoute">🧭 경로</button>
-          <button class="btn btn-sm" :class="{ on: evOn }" type="button" @click="toggleEv">⚡ 충전소</button>
+          <button class="btn btn-sm" :class="{ on: showRoute }" type="button" aria-label="경로" @click="toggleRoute">🧭 <span class="tool-lbl">경로</span></button>
+          <button class="btn btn-sm" :class="{ on: evOn }" type="button" aria-label="충전소" @click="toggleEv">⚡ <span class="tool-lbl">충전소</span></button>
           <button class="btn btn-sm" :class="{ on: picking }" type="button" :disabled="pickBusy"
-                  :title="auth.isLoggedIn ? '지도에서 눌러 관광지가 아닌 곳(숙소·친구 집 등)을 담기' : '로그인하면 쓸 수 있어요'" @click="togglePick">
-            {{ pickBusy ? '찾는 중…' : picking ? '✕ 찍기 취소' : '📍 지도에서 찍기' }}
+                  :title="auth.isLoggedIn ? '지도에서 눌러 관광지가 아닌 곳(숙소·친구 집 등)을 담기' : '로그인하면 쓸 수 있어요'" :aria-label="picking ? '찍기 취소' : '지도에서 찍기'" @click="togglePick">
+            {{ pickBusy ? '⏳' : picking ? '✕' : '📍' }} <span class="tool-lbl">{{ pickBusy ? '찾는 중…' : picking ? '찍기 취소' : '지도에서 찍기' }}</span>
           </button>
         </div>
       </section>

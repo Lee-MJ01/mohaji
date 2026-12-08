@@ -107,8 +107,8 @@ main { min-height: calc(100vh - 260px); }
 
 /* 검색 바 (메인·목록 공통) */
 .searchbar { display: flex; gap: 8px; background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 8px; box-shadow: var(--sh); }
-.searchbar select, .searchbar input { border: 0; outline: 0; background: var(--cream); border-radius: var(--r-sm); padding: 0 12px; height: 44px; color: var(--ink); }
-.searchbar input { flex: 1; min-width: 0; }
+.searchbar select, .searchbar input:not([type=checkbox]) { border: 0; outline: 0; background: var(--cream); border-radius: var(--r-sm); padding: 0 12px; height: 44px; color: var(--ink); }
+.searchbar input:not([type=checkbox]) { flex: 1; min-width: 0; }
 .searchbar select:disabled { opacity: .5; }
 
 /* ---------- 6. 스티커 칩 / 태그 / 도장 ---------- */
@@ -224,7 +224,7 @@ main { min-height: calc(100vh - 260px); }
 .board-table tr.pinned { background: var(--coral-s); }
 .list-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
 .list-tools .searchbar { box-shadow: var(--sh-sm); padding: 6px; }
-.list-tools .searchbar select, .list-tools .searchbar input { height: 38px; }
+.list-tools .searchbar select, .list-tools .searchbar input:not([type=checkbox]) { height: 38px; }
 .list-tools .searchbar .btn { height: 38px; }
 
 /* 게시글 상세 */
@@ -308,7 +308,7 @@ main { min-height: calc(100vh - 260px); }
 .result-bar b { font-family: var(--disp); font-weight: 400; font-size: 22px; color: var(--coral); }
 
 /* ---------- 14. 관광지 상세 ---------- */
-.detail-top { display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; align-items: start; padding-top: 28px; }
+.detail-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 28px; }
 .gallery { position: relative; }
 .gallery .main { border: var(--bd); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--sh-lg); aspect-ratio: 4 / 3; background: var(--paper); }
 .gallery .main img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
@@ -736,7 +736,7 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .form-grid { grid-template-columns: 1fr; }
   .searchbar { flex-wrap: wrap; }
   .searchbar select { flex: 1; }
-  .searchbar input { flex-basis: 100%; }
+  .searchbar input:not([type=checkbox]) { flex-basis: 100%; }
   .searchbar .btn { flex-basis: 100%; }
   .board-table .hit, .board-table .num { display: none; }
   .ticket { grid-template-columns: 96px 1fr; }
@@ -765,7 +765,9 @@ a.stop-link { color: inherit; }
 .planner-head .dates .switch input:checked { background: var(--mustard); }
 /* 모바일 : 하단 시트와 겹치지 않도록 확대 버튼을 오른쪽 위(지도 도구 아래)로 */
 @media (max-width: 1024px) {
-  .planner-map .leaflet-top.leaflet-left { top: 62px; bottom: auto; left: auto; right: 0; }
+  .planner-map .leaflet-top.leaflet-left { top: 148px; bottom: auto; left: auto; right: 0; } /* 아이콘만 남긴 경로·충전소·찍기 버튼(3개) 아래 */
+  .map-tools .btn { width: 40px; padding: 0; justify-content: center; font-size: 16px; }
+  .map-tools .tool-lbl { display: none; }
   .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 10px; }
 }
 /* 메모 3장 : 긴 제목 때문에 열 폭이 달라지지 않게 (모바일 1열 규칙은 그대로) */

@@ -192,5 +192,6 @@ async function unfriend(f) {
 @media (max-width: 720px) {
   .cols { grid-template-columns: 1fr; }
   .add-row { flex-direction: column; }
+  .add-row .input { flex: none; } /* 세로로 쌓이면 flex: 1 이 높이를 0 으로 줄인다 */
 }
 </style>

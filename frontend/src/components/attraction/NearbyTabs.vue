@@ -5,6 +5,7 @@ import { feedsApi } from '@/api/feeds';
 import { fmtRelative } from '@/utils/format';
 import PostcardCard from '@/components/common/PostcardCard.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import { usePopIn } from '@/composables/usePopIn';
 
 // 상세 하단 탭 : 소개 · 주변 충전소 · 근처 핫플 · 관련 뉴스 · 근처 관광지 (탭을 열 때 불러온다)
 const props = defineProps({ attraction: { type: Object, required: true }, initial: { type: String, default: 'info' } });
@@ -18,6 +19,8 @@ const TABS = [
 ];
 
 const tab = ref(props.initial);
+const panel = ref(null);
+usePopIn(panel); // 근처 관광지 엽서 카드(data-pop) 등장
 const loading = ref(false);
 const error = ref('');
 const data = ref(null);
@@ -63,7 +66,7 @@ onMounted(() => open(props.initial));
   <div class="tabs">
     <button v-for="t in TABS" :key="t.id" type="button" :class="{ on: tab === t.id }" @click="open(t.id)">{{ t.label }}</button>
   </div>
-  <div class="panel">
+  <div ref="panel" class="panel">
     <p v-if="tab === 'info'" class="overview">{{ overview }}</p>
     <div v-else-if="loading"><div class="skeleton sk-line" style="height:80px"></div></div>
     <EmptyBox v-else-if="error" em="😢" title="불러오지 못했어요" :desc="error" />

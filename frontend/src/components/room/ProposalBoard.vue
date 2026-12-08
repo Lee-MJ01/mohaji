@@ -230,6 +230,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 .pb-bar .pb-viewers { margin-left: auto; }
 @media (max-width: 767px) {
   .pb-create { flex-direction: column; }
+  .pb-create .input { flex: none; }
   .pb-copy { flex-direction: column; }
   .pb-copy .select { min-width: 0; }
   .pb-bar .pb-viewers { margin-left: 0; width: 100%; }

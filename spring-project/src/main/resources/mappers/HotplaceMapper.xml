@@ -78,10 +78,17 @@
     </delete>
 
     <!-- 위경도 ±0.1° 박스 안에서 가장 가까운 관광지의 시도 -->
+    <!-- 가까운 관광지 15곳의 시도 중 가장 많은 것 (좌표가 잘못 들어간 관광지 한두 곳에 끌려가지 않게) -->
     <select id="nearestSido" resultType="java.lang.Integer">
-        SELECT area_code FROM attractions
-        WHERE latitude BETWEEN #{lat} - 0.1 AND #{lat} + 0.1 AND longitude BETWEEN #{lng} - 0.1 AND #{lng} + 0.1
-        ORDER BY POW(latitude - #{lat}, 2) + POW(longitude - #{lng}, 2)
+        SELECT area_code FROM (
+            SELECT area_code, POW(latitude - #{lat}, 2) + POW(longitude - #{lng}, 2) AS d
+            FROM attractions
+            WHERE latitude BETWEEN #{lat} - 0.1 AND #{lat} + 0.1 AND longitude BETWEEN #{lng} - 0.1 AND #{lng} + 0.1
+            ORDER BY d
+            LIMIT 15
+        ) near
+        GROUP BY area_code
+        ORDER BY COUNT(*) DESC, MIN(d)
         LIMIT 1
     </select>
 
