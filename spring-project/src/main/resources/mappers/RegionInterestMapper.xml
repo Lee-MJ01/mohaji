@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.RegionInterestMapper">
+    <insert id="insert">
+        INSERT INTO region_interest_logs (sido_code, gugun_code, source)
+        SELECT sido_code, #{gugunCode}, #{source} FROM sidos WHERE sido_code = #{sidoCode}
+    </insert>
+
+    <select id="selectTotals" resultType="com.ssafy.bu0305.model.mapper.RegionInterestMapper$Totals">
+        SELECT s.sido_code AS sidoCode, s.sido_name AS name,
+               COUNT(CASE WHEN l.source = 'PLAN' THEN 1 END) AS plan,
+               COUNT(CASE WHEN l.source = 'AI' THEN 1 END) AS ai,
+               COUNT(CASE WHEN l.source = 'SEARCH' THEN 1 END) AS search,
+               COUNT(CASE WHEN l.source = 'VIEW' THEN 1 END) AS `view`
+        FROM region_interest_logs l JOIN sidos s ON s.sido_code = l.sido_code
+        WHERE l.created_at &gt;= CURRENT_TIMESTAMP - INTERVAL #{days} DAY
+        GROUP BY s.sido_code, s.sido_name
+    </select>
+
+    <delete id="deleteExpired">
+        DELETE FROM region_interest_logs WHERE created_at &lt; CURRENT_TIMESTAMP - INTERVAL 90 DAY
+    </delete>
+</mapper>

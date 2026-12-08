@@ -7,7 +7,7 @@
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
         p.default_mode, p.auto_walk, p.day_start, p.day_starts AS day_starts_csv,
         p.origin AS origin_json, p.return_mode, p.return_to AS return_to_json,
-        p.hit, p.engaged_hit,
+        p.hit, p.engaged_hit, p.like_count, p.featured, p.featured_note,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
         (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id)
@@ -15,6 +15,29 @@
         (SELECT a.first_image1 FROM plan_items i JOIN attractions a ON a.no = i.attraction_no
           WHERE i.plan_id = p.plan_id AND a.first_image1 IS NOT NULL AND a.first_image1 != ''
           ORDER BY i.day_no, i.seq LIMIT 1) AS thumbnail
+    </sql>
+
+    <sql id="publicPersonalPlan">
+        p.is_public = 1 AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
+    </sql>
+
+    <sql id="cardColumns">
+        p.plan_id, p.title, p.start_date, p.end_date, p.like_count, p.featured, p.featured_note,
+        (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
+        (SELECT a.first_image1 FROM plan_items i JOIN attractions a ON a.no = i.attraction_no
+          WHERE i.plan_id = p.plan_id AND a.first_image1 IS NOT NULL AND a.first_image1 != ''
+          ORDER BY i.day_no, i.seq LIMIT 1) AS thumbnail,
+        <include refid="firstSidoName"/>
+    </sql>
+
+    <sql id="firstSidoName">
+        COALESCE(
+            (SELECT s.sido_name FROM plan_regions r JOIN sidos s ON s.sido_code = r.sido_code
+             WHERE r.plan_id = p.plan_id ORDER BY r.day_no, r.seq LIMIT 1),
+            (SELECT s.sido_name FROM plan_items i JOIN attractions a ON a.no = i.attraction_no
+             JOIN sidos s ON s.sido_code = a.area_code
+             WHERE i.plan_id = p.plan_id ORDER BY i.day_no, i.seq LIMIT 1)
+        ) AS sido_name
     </sql>
 
     <select id="selectMine" parameterType="string" resultType="Plan">
@@ -25,18 +48,90 @@
     </select>
 
     <select id="selectPublic" resultType="Plan">
-        SELECT <include refid="summaryColumns"/>
+        SELECT <include refid="summaryColumns"/>, <include refid="firstSidoName"/>
         FROM plans p JOIN members m ON m.user_id = p.user_id
-        WHERE p.is_public = 1 AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
+        WHERE <include refid="publicPersonalPlan"/>
         <choose>
             <when test="sort == 'views'">ORDER BY p.engaged_hit DESC, p.hit DESC, p.plan_id DESC</when>
+            <when test="sort == 'likes'">ORDER BY p.like_count DESC, p.plan_id DESC</when>
             <otherwise>ORDER BY p.plan_id DESC</otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
 
+    <select id="lockPlan" resultType="Plan">
+        SELECT p.plan_id, p.user_id, p.is_public FROM plans p
+        WHERE p.plan_id = #{planId} AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
+        FOR UPDATE
+    </select>
+
+    <insert id="insertLike">
+        INSERT IGNORE INTO plan_likes (plan_id, user_id) VALUES (#{planId}, #{userId})
+    </insert>
+
+    <select id="lockLikeMember" resultType="string">
+        SELECT user_id FROM members WHERE user_id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="selectLikedPlanIds" resultType="int">
+        SELECT plan_id FROM plan_likes WHERE user_id = #{userId} ORDER BY plan_id
+    </select>
+
+    <delete id="deleteLike">
+        DELETE FROM plan_likes WHERE plan_id = #{planId} AND user_id = #{userId}
+    </delete>
+
+    <select id="existsLike" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM plan_likes WHERE plan_id = #{planId} AND user_id = #{userId})
+    </select>
+
+    <update id="updateLikeCount">
+        UPDATE plans SET like_count = (SELECT COUNT(*) FROM plan_likes WHERE plan_id = #{planId}),
+            updated_at = updated_at
+        WHERE plan_id = #{planId}
+    </update>
+
+    <select id="selectLikeCount" resultType="int">
+        SELECT like_count FROM plans WHERE plan_id = #{planId}
+    </select>
+
+    <select id="selectFeatured" resultType="Plan">
+        SELECT <include refid="cardColumns"/>
+        FROM plans p WHERE <include refid="publicPersonalPlan"/> AND p.featured = 1
+        ORDER BY p.plan_id DESC LIMIT #{limit}
+    </select>
+
+    <select id="selectMostLiked" resultType="Plan">
+        SELECT <include refid="cardColumns"/>
+        FROM plans p WHERE <include refid="publicPersonalPlan"/> AND p.like_count &gt; 0
+        ORDER BY p.like_count DESC, p.engaged_hit DESC, p.plan_id DESC LIMIT #{limit}
+    </select>
+
+    <sql id="adminPlansFilter">
+        FROM plans p JOIN members m ON m.user_id = p.user_id
+        WHERE <include refid="publicPersonalPlan"/>
+        <if test="keyword != null and keyword != ''">
+            AND (LOCATE(#{keyword}, p.title) &gt; 0 OR LOCATE(#{keyword}, m.user_name) &gt; 0)
+        </if>
+    </sql>
+
+    <select id="selectAdminPlans" resultType="Plan">
+        SELECT p.plan_id, p.title, m.user_name, p.hit, p.like_count, p.featured, p.featured_note
+        <include refid="adminPlansFilter"/>
+        ORDER BY p.featured DESC, p.plan_id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAdminPlans" resultType="int">
+        SELECT COUNT(*) <include refid="adminPlansFilter"/>
+    </select>
+
+    <update id="updateFeatured">
+        UPDATE plans SET featured = #{featured}, featured_note = #{note}, updated_at = updated_at
+        WHERE plan_id = #{planId}
+    </update>
+
     <select id="countPublic" resultType="int">
-        SELECT COUNT(*) FROM plans p WHERE is_public = 1 AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
+        SELECT COUNT(*) FROM plans p WHERE <include refid="publicPersonalPlan"/>
     </select>
 
     <select id="selectById" parameterType="int" resultType="Plan">
@@ -57,6 +152,7 @@
         UPDATE plans
         SET title = #{title}, start_date = #{startDate}, end_date = #{endDate},
             budget = #{budget}, memo = #{memo}, is_public = #{isPublic},
+            featured = IF(#{isPublic}, featured, 0), featured_note = IF(#{isPublic}, featured_note, NULL),
             default_mode = COALESCE(#{defaultMode}, 'TRANSIT'), auto_walk = COALESCE(#{autoWalk}, 1),
             day_start = COALESCE(#{dayStart}, '09:00:00'), day_starts = #{dayStartsCsv},
             origin = #{originJson}, return_mode = COALESCE(#{returnMode}, 'SAME'), return_to = #{returnToJson}

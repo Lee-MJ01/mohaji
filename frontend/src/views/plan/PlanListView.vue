@@ -35,7 +35,7 @@ async function load() {
   try {
     if (isMine()) items.value = await plansApi.mine();
     else {
-      const sort = query.value.sort === 'views' ? 'views' : 'latest';
+      const sort = ['views', 'likes'].includes(query.value.sort) ? query.value.sort : 'latest';
       res.value = await plansApi.publicList({ page: query.value.page, size: 8, sort });
       items.value = res.value.items;
     }
@@ -64,8 +64,8 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
     <div class="stickers" style="margin-bottom:22px">
       <button class="sticker" :class="{ on: isMine() }" type="button" @click="setTab('mine')">내 계획</button>
       <button class="sticker" :class="{ on: !isMine() }" type="button" @click="setTab('public')">공개된 계획 둘러보기</button>
-      <select v-if="!isMine()" class="select" aria-label="정렬" style="height:36px;width:auto;margin-left:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
-        <option value="latest">최신순</option><option value="views">많이 본 순</option>
+      <select v-if="!isMine()" name="sort" class="select" aria-label="정렬" style="height:36px;width:auto;margin-left:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+        <option value="latest">최신순</option><option value="views">많이 본 순</option><option value="likes">좋아요순</option>
       </select>
     </div>
 
@@ -89,6 +89,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
             <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }}</span><span>📍 {{ p.itemCount }}곳</span>
             <span v-if="p.totalCost > 0">💰 {{ won(p.totalCost) }}</span>
             <span v-if="!isMine()">👀 {{ (p.hit ?? 0).toLocaleString() }}</span>
+            <span v-if="!isMine()">❤️ {{ (p.likeCount ?? 0).toLocaleString() }}</span>
           </div>
           <div>
             <span v-if="!isMine()" class="tag sky">✍ {{ p.userName }}</span>

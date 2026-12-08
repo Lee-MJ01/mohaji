@@ -6,12 +6,14 @@ import { useEngagedView } from '@/composables/useEngagedView';
 import { feedsApi } from '@/api/feeds';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
+import { useAuthStore } from '@/stores/auth';
 import { useLeafletMap } from '@/composables/useLeafletMap';
 import { handleApiError } from '@/utils/apiError';
 import { homeIcon, numIcon, stationIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
 import { PLACE_KINDS, RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, linksByUid, modeOf, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
+import { planCopyPath, resumePlanCopy } from '@/utils/planCopy';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
@@ -23,6 +25,7 @@ const route = useRoute();
 const router = useRouter();
 const confirm = useConfirmStore();
 const toast = useToastStore();
+const auth = useAuthStore();
 
 const res = ref(null);
 const error = ref(null);
@@ -33,8 +36,13 @@ const mapEl = ref(null);
 const listEl = ref(null);
 const map = useLeafletMap(mapEl);
 const id = computed(() => Number(route.params.id));
+const liking = ref(false);
+const copying = ref(false);
+let loadVersion = 0;
 
 const plan = computed(() => res.value.plan);
+const planLabel = computed(() => res.value.mine ? '내 여행'
+  : plan.value.featured ? '⭐ 운영자 추천 여행' : '다른 여행자의 공개 여행');
 const n = computed(() => daysBetween(plan.value.startDate, plan.value.endDate));
 /** days[d] = 지역 블록 배열 */
 const days = computed(() => daysFromDetail(res.value.regions || [], res.value.items, n.value, (it) => ({ ...it, uid: it.uid || String(it.itemId) })));
@@ -111,17 +119,24 @@ const over = computed(() => plan.value.budget > 0 && spent.value > plan.value.bu
 const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).slice(0, 10), d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
-function drawMap() {
+// 받아 온 길찾기 경로가 있으면 실선, 아직 없거나 추정이면 점선 직선 (편집기와 같은 규칙)
+function drawLeg(r, color, extra = {}) {
+  if (!r?.path || r.path.length < 2) return false;
+  map.addRoute(r.path, color, r.estimated ? extra : { dashArray: null, opacity: 0.85, ...extra });
+  return true;
+}
+
+function drawMap(fit = true) {
   map.clear();
   const bounds = [];
   aug.value.forEach((blocks, d) => {
-    const pts = [];
     let n = 0;
+    const color = dayColor(d);
     const mark = (pt, icon, text) => {
       const tip = document.createElement('span');
       tip.textContent = text || '';
       map.addMarker(pt, icon, { tooltip: tip });
-      pts.push(pt); bounds.push(pt);
+      bounds.push(pt);
     };
     blocks.forEach((blk) => {
       // 교통편이 있으면 출발역 → 도착역을 거쳐 이 블록으로 (동선이 역·공항을 지나도록)
@@ -135,11 +150,27 @@ function drawMap() {
         else mark([it.latitude, it.longitude], numIcon(n, dayColor(d), isCustom(it)), it.title);
       });
     });
-    map.addRoute(pts, dayColor(d));
+    // 역·터미널까지 가는 길 (앞 장소 → 출발역, 도착역 → 첫 장소)
+    blocks.forEach((blk) => Object.values(legRes.value.access[blk.uid] || {}).forEach((r) => drawLeg(r, color, { weight: 3 })));
+    // 블록 안 : 장소 사이 경로선 · 블록 사이(도시 간 이동) : 역·공항 또는 장소끼리 점선 직선
+    let prev = null;
+    blocks.forEach((blk) => blk.items.forEach((it, i) => {
+      if (!it.latitude || !it.longitude) return;
+      const here = [it.latitude, it.longitude];
+      const drawn = i > 0 && drawLeg(legRes.value.inner[it.uid], color);
+      if (!drawn && prev) {
+        const t = i === 0 ? transits.value[blk.uid] : null;
+        const hop = t?.fromLat != null && t?.toLat != null ? [[t.fromLat, t.fromLng], [t.toLat, t.toLng]] : [prev, here];
+        map.addRoute(hop, color, { weight: 3, opacity: 0.6 });
+      }
+      prev = here;
+    }));
   });
-  map.fitTo(bounds, { padding: [60, 60], maxZoom: 14 });
+  if (fit) map.fitTo(bounds, { padding: [60, 60], maxZoom: 14 });
   map.invalidate();
 }
+// 길찾기 결과가 도착하면 경로선만 다시 그린다 (화면 위치는 그대로)
+watch(() => (res.value ? legRes.value : null), (r) => { if (r) map.whenReady(() => drawMap(false)); });
 
 async function loadWeather() {
   const first = res.value.items.find((it) => it.latitude && it.longitude);
@@ -158,16 +189,20 @@ async function loadWeather() {
 }
 
 async function load() {
+  const version = ++loadVersion;
   res.value = null;
   error.value = null;
   try {
-    res.value = await plansApi.get(id.value);
+    const detail = await plansApi.get(id.value);
+    if (version !== loadVersion || !isCurrentPlan(detail.plan.planId)) return;
+    res.value = detail;
     document.title = `${plan.value.title} · EnjoyTrip`;
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
     routeLegs.refresh(legs.value.filter((l) => !l.choice), true);
   } catch (e) {
+    if (version !== loadVersion || route.name !== 'plan-view') return;
     error.value = {
       em: e.status === 403 ? '🔒' : '🧭',
       title: e.status === 403 ? '비공개 계획이에요' : e.status === 404 ? '계획을 찾을 수 없어요' : '계획을 불러오지 못했어요',
@@ -177,6 +212,65 @@ async function load() {
 }
 watch(id, () => { if (route.name === 'plan-view') load(); }, { immediate: true });
 useEngagedView('plans', id, computed(() => res.value?.plan?.planId === id.value));
+
+function isCurrentPlan(planId) {
+  return route.name === 'plan-view' && id.value === planId;
+}
+
+async function toggleLike() {
+  if (liking.value || res.value.mine) return;
+  if (!auth.isLoggedIn) {
+    await router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  const current = plan.value;
+  const oldCount = current.likeCount ?? 0;
+  const wasLiked = Boolean(current.likedByMe);
+  liking.value = true;
+  current.likedByMe = !wasLiked;
+  current.likeCount = Math.max(0, oldCount + (wasLiked ? -1 : 1));
+  try {
+    const result = await (wasLiked ? plansApi.unlike(current.planId) : plansApi.like(current.planId));
+    current.likedByMe = result.liked;
+    current.likeCount = result.likeCount;
+  } catch (e) {
+    current.likedByMe = wasLiked;
+    current.likeCount = oldCount;
+    toast.show(e.message || '좋아요를 바꾸지 못했어요.', 'err');
+  } finally {
+    liking.value = false;
+  }
+}
+
+async function copyPlan(planId = id.value) {
+  if (copying.value || !isCurrentPlan(planId) || res.value?.mine) return;
+  if (!auth.isLoggedIn) {
+    await router.push({ name: 'login', query: { redirect: planCopyPath(planId) } });
+    return;
+  }
+  copying.value = true;
+  try {
+    const ok = await confirm.ask({
+      title: '이 계획을 내 계획으로 복사할까요?',
+      message: '복사한 뒤 날짜와 장소를 내 마음대로 바꿀 수 있어요.',
+      okText: '복사하기',
+    });
+    if (!ok || !isCurrentPlan(planId)) return;
+    const created = await plansApi.copy(planId);
+    toast.show('내 계획으로 만들었어요! 날짜부터 맞춰 볼까요? ✈️', 'ok');
+    if (isCurrentPlan(planId)) await router.push(`/plans/${created.planId}/edit`);
+  } catch (e) {
+    handleApiError(e);
+  } finally {
+    copying.value = false;
+  }
+}
+
+watch(() => auth.isLoggedIn && route.query.copy === '1' && res.value?.plan.planId === id.value, async (pending) => {
+  if (!pending || route.name !== 'plan-view') return;
+  const planId = id.value;
+  await resumePlanCopy(route, (location) => router.replace(location), () => copyPlan(planId));
+});
 
 function selectDay(d) {
   curDay.value = d;
@@ -214,14 +308,24 @@ async function remove() {
     <template v-if="res">
       <div class="page-head">
         <div>
-          <h1 class="title"><span class="hand">{{ res.mine ? '내 여행 계획' : `${plan.userName} 님의 여행` }}</span>{{ plan.title }}</h1>
-          <p>{{ fmtDate(plan.startDate) }} ~ {{ fmtDate(plan.endDate) }} · {{ n }}일 · 👀 {{ (plan.hit ?? 0).toLocaleString() }}</p>
+          <h1 class="title"><span class="hand">{{ planLabel }}</span>{{ plan.title }}</h1>
+          <p v-if="plan.featured && plan.featuredNote">“{{ plan.featuredNote }}”</p>
+          <p>{{ fmtDate(plan.startDate) }} ~ {{ fmtDate(plan.endDate) }} · {{ n }}일 · 👀 {{ (plan.hit ?? 0).toLocaleString() }}
+            <small v-if="!res.mine && plan.userName"> · 작성 {{ plan.userName }}</small>
+            <span v-if="res.mine"> · ❤️ {{ (plan.likeCount ?? 0).toLocaleString() }}</span>
+          </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn" type="button" @click="share">🔗 공유 링크 복사</button>
           <template v-if="res.mine">
             <RouterLink class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
             <button class="btn btn-danger" type="button" @click="remove">삭제</button>
+          </template>
+          <template v-else>
+            <button class="btn" type="button" :aria-pressed="Boolean(plan.likedByMe)" :disabled="liking" @click="toggleLike">
+              {{ plan.likedByMe ? '❤️' : '🤍' }} 좋아요 {{ (plan.likeCount ?? 0).toLocaleString() }}
+            </button>
+            <button class="btn btn-coral" type="button" :disabled="copying" @click="copyPlan()">내 계획으로 만들기</button>
           </template>
         </div>
       </div>

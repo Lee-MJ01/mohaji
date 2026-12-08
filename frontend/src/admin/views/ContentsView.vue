@@ -7,13 +7,14 @@ import { useToastStore } from '@/stores/toast';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
-// 콘텐츠 관리 : 게시글·댓글·핫플·QnA 질문을 탭으로 나눠 보고, 검색하고, 삭제한다 (삭제는 확인 모달)
+// 콘텐츠 관리 : 글은 찾아서 삭제하고, 공개 계획은 홈에 추천한다.
 const SIZE = 10;
 const TABS = [
   { type: 'board', label: '게시글', head: '제목' },
   { type: 'comment', label: '댓글', head: '내용' },
   { type: 'hotplace', label: '핫플레이스', head: '제목' },
   { type: 'qna', label: 'QnA 질문', head: '제목' },
+  { type: 'plan', label: '공개 계획', head: '제목' },
 ];
 const confirm = useConfirmStore();
 const toast = useToastStore();
@@ -24,14 +25,22 @@ const keywordInput = ref('');
 const page = ref(1);
 const res = ref(null);
 const error = ref('');
+const changingPlan = ref(null);
+let loadVersion = 0;
 
 const tab = computed(() => TABS.find((t) => t.type === type.value));
+const isPlan = computed(() => type.value === 'plan');
+const columns = computed(() => isPlan.value ? 6 : type.value === 'comment' ? 6 : 5);
 
 async function load() {
+  const version = ++loadVersion;
   error.value = '';
   try {
-    res.value = await adminApi.contents({ type: type.value, keyword: keyword.value || undefined, page: page.value, size: SIZE });
+    const params = { keyword: keyword.value || undefined, page: page.value, size: SIZE };
+    const result = isPlan.value ? await adminApi.plans(params) : await adminApi.contents({ type: type.value, ...params });
+    if (version === loadVersion) res.value = result;
   } catch (e) {
+    if (version !== loadVersion) return;
     if (e.status === 401) handleAdminError(e);
     else error.value = e.message;
   }
@@ -49,6 +58,29 @@ function pick(t) {
 }
 const search = () => { keyword.value = keywordInput.value.trim(); page.value = 1; load(); };
 const move = (p) => { page.value = p; load(); };
+
+async function toggleFeatured(row) {
+  if (changingPlan.value !== null) return;
+  const featured = !row.featured;
+  changingPlan.value = row.planId;
+  try {
+    let note;
+    if (featured) {
+      note = window.prompt('추천 한 줄을 남길까요? 비워도 돼요. (100자까지)', '');
+      if (note === null) return;
+      note = [...note.trim()].slice(0, 100).join('');
+    } else if (!await confirm.ask({ title: '홈 추천을 해제할까요?', message: row.title, okText: '해제' })) {
+      return;
+    }
+    const result = await adminApi.setFeatured(row.planId, featured, note);
+    toast.show(result.message, 'ok');
+    if (isPlan.value) await load();
+  } catch (e) {
+    handleAdminError(e);
+  } finally {
+    changingPlan.value = null;
+  }
+}
 
 /** 사용자 화면에서 보는 주소 (새 탭, 일반 링크) — QnA 질문은 비밀글일 수 있어 관리자 화면에서 연다 */
 const viewHref = (row) => {
@@ -83,25 +115,42 @@ async function remove(row) {
 
 <template>
   <div class="adm-body">
-    <div class="page-head"><div><h1 class="title"><span class="hand">운영 정리</span>콘텐츠 관리</h1><p>규칙에 어긋나는 글을 찾아 지울 수 있어요.</p></div></div>
+    <div class="page-head"><div><h1 class="title"><span class="hand">운영 정리</span>콘텐츠 관리</h1><p>{{ isPlan ? '홈에 보여 줄 공개 계획을 추천할 수 있어요.' : '규칙에 어긋나는 글을 찾아 지울 수 있어요.' }}</p></div></div>
     <div class="stickers adm-tabs">
       <button v-for="t in TABS" :key="t.type" type="button" class="sticker" :class="{ on: type === t.type }" @click="pick(t.type)">{{ t.label }}</button>
     </div>
     <div class="list-tools">
       <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
       <form class="searchbar" @submit.prevent="search">
-        <input v-model="keywordInput" :placeholder="`${tab.head}·작성자 검색`" maxlength="50" aria-label="검색어">
+        <input v-model="keywordInput" name="keyword" :placeholder="`${tab.head}·작성자 검색`" maxlength="50" aria-label="검색어">
         <button class="btn btn-sm" type="submit">검색</button>
       </form>
     </div>
     <table class="board-table adm-table">
       <thead><tr>
-        <th class="num">번호</th><th>{{ tab.head }}</th><th v-if="type === 'comment'" class="num">글 번호</th><th class="writer">작성자</th><th class="date">작성일</th><th></th>
+        <template v-if="isPlan">
+          <th>제목</th><th class="writer">작성자</th><th class="num">좋아요</th><th class="num">조회</th><th>추천 여부</th><th>관리</th>
+        </template>
+        <template v-else>
+          <th class="num">번호</th><th>{{ tab.head }}</th><th v-if="type === 'comment'" class="num">글 번호</th><th class="writer">작성자</th><th class="date">작성일</th><th></th>
+        </template>
       </tr></thead>
       <tbody>
-        <template v-if="!res && !error"><tr v-for="n in 4" :key="n"><td colspan="6"><div class="skeleton sk-line"></div></td></tr></template>
-        <tr v-else-if="error"><td colspan="6"><EmptyBox em="😢" title="목록을 불러오지 못했어요" :desc="error" /></td></tr>
-        <tr v-else-if="!res.items.length"><td colspan="6"><EmptyBox em="🗂" :title="keyword ? '검색 결과가 없어요' : '아직 글이 없어요'" /></td></tr>
+        <template v-if="!res && !error"><tr v-for="n in 4" :key="n"><td :colspan="columns"><div class="skeleton sk-line"></div></td></tr></template>
+        <tr v-else-if="error"><td :colspan="columns"><EmptyBox em="😢" title="목록을 불러오지 못했어요" :desc="error" /></td></tr>
+        <tr v-else-if="!res.items.length"><td :colspan="columns"><EmptyBox em="🗂" :title="keyword ? '검색 결과가 없어요' : isPlan ? '아직 공개 계획이 없어요' : '아직 글이 없어요'" /></td></tr>
+        <template v-else-if="isPlan">
+          <tr v-for="row in res.items" :key="row.planId">
+            <td class="ttl"><a :href="`/plans/${row.planId}`" target="_blank" rel="noopener">{{ row.title }}</a></td>
+            <td class="writer">{{ row.userName }}</td>
+            <td class="num">{{ row.likeCount }}</td>
+            <td class="num">{{ row.hit }}</td>
+            <td><span v-if="row.featured" class="tag forest">추천 중</span><span v-else class="muted">미추천</span></td>
+            <td class="actions">
+              <button class="btn btn-sm" type="button" :disabled="changingPlan !== null" @click="toggleFeatured(row)">{{ row.featured ? '추천 해제' : '추천' }}</button>
+            </td>
+          </tr>
+        </template>
         <template v-else>
           <tr v-for="row in res.items" :key="row.id">
             <td class="num">{{ row.id }}</td>

@@ -16,6 +16,7 @@
 | 9 | `09_ai_chat.sql` | **AI 도우미 2.0(6단계)** : 대화·메시지·일정 초안 테이블 `ai_conversations`·`ai_messages`·`ai_itinerary_drafts` |
 | 10~12 | `10_plan_regions.sql` · `11_plan_transits.sql` · `12_leg_choice.sql` | **길 최적화** : 지역 블록·교통편·일정·고른 경로 (아래 해당 절) |
 | 13 | `13_trip_room.sql` | **여행방(7단계)** : 방·멤버·대화·가능한 날·찜·할 일 테이블 7개 (총 14개 스크립트 `00`~`13`) |
+| 21 | `21_plan_likes_popular.sql` | 14~20번 이후 적용. 계획 좋아요·운영자 추천과 인기 지역 기록을 추가한다. |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -181,7 +182,17 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 |---|---|---|---|
 | user_tastes | user_id PK, question_set TINYINT, answers VARCHAR(40), pace·active·nature·food·culture·budget TINYINT(-100~100), updated_at | FK → members **CASCADE** | 밸런스 게임 결과. 답 문자열(A·B·-)과, 서버가 답에서 계산한 축 점수를 같이 저장 (친구·여행방 합의 계산 때 다시 계산하지 않도록) |
 
-탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워지고, 핫플 사진 파일은 `MemberServiceImpl.withdraw` 가 경로를 먼저 조회해 두었다가 삭제 후 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
+### 계획 좋아요·운영자 추천·인기 지역 (21_plan_likes_popular.sql)
+
+| 테이블 | 열 | 인덱스·제약 | 설명 |
+|---|---|---|---|
+| `plan_likes` | `plan_id`, `user_id`, `created_at` | PK `(plan_id, user_id)`, INDEX `(user_id)`, FK → `plans`·`members` CASCADE | 회원당 한 계획에 좋아요 한 건 |
+| `plans` | `like_count INT NOT NULL DEFAULT 0`, `featured TINYINT(1) NOT NULL DEFAULT 0`, `featured_note VARCHAR(100) NULL` | | 좋아요 수 캐시, 운영자 추천 여부와 한 줄 추천. 비공개로 바꾸면 추천을 해제한다. |
+| `region_interest_logs` | `log_id` BIGINT 자동 증가 PK, `sido_code`, `gugun_code`(선택), `source`, `created_at` | INDEX `(created_at, sido_code)` | `PLAN`, `AI`, `SEARCH`, `VIEW` 기록. 회원·세션 식별값을 저장하지 않는다. |
+
+21번을 다시 실행하면 2026-12-09 이전의 `PLAN`·`AI` 기록을 기존 계획과 저장된 AI 초안에서 다시 채운다. 계획은 같은 시도가 여러 블록에 있어도 한 건으로 계산한다. 90일 이내의 원본만 채우고, 운영 중 보관 기간을 넘긴 기록은 매일 04:30(한국 시간)에 정리한다.
+
+탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의
 

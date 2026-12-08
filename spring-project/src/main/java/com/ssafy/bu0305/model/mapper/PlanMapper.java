@@ -22,6 +22,31 @@ public interface PlanMapper {
 
     Plan selectById(int planId);
 
+    Plan lockPlan(int planId);
+
+    String lockLikeMember(String userId);
+    List<Integer> selectLikedPlanIds(String userId);
+
+    int insertLike(@Param("planId") int planId, @Param("userId") String userId);
+
+    int deleteLike(@Param("planId") int planId, @Param("userId") String userId);
+
+    boolean existsLike(@Param("planId") int planId, @Param("userId") String userId);
+
+    int updateLikeCount(int planId);
+
+    int selectLikeCount(int planId);
+
+    List<Plan> selectFeatured(int limit);
+
+    List<Plan> selectMostLiked(int limit);
+
+    List<Plan> selectAdminPlans(@Param("keyword") String keyword, @Param("offset") long offset, @Param("size") int size);
+
+    int countAdminPlans(@Param("keyword") String keyword);
+
+    int updateFeatured(@Param("planId") int planId, @Param("featured") boolean featured, @Param("note") String note);
+
     int insert(Plan plan);
 
     int update(Plan plan);

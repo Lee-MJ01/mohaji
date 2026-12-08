@@ -3,8 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 
-vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn() } }));
-vi.mock('@/api/plans', () => ({ plansApi: { publicList: vi.fn() } }));
+vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn(), popular: vi.fn() } }));
+vi.mock('@/api/plans', () => ({ plansApi: { publicList: vi.fn(), showcase: vi.fn() } }));
 
 import { regionsApi } from '@/api/regions';
 import { plansApi } from '@/api/plans';
@@ -73,6 +73,8 @@ describe('HomeView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     regionsApi.sidos.mockResolvedValue([{ sidoCode: 1, sidoName: '서울' }, { sidoCode: 39, sidoName: '제주' }]);
+    regionsApi.popular.mockRejectedValue(new Error('지역 서버 응답 실패'));
+    plansApi.showcase.mockResolvedValue({ featured: [], popular: [] });
     plansApi.publicList.mockResolvedValue({ items: [] });
   });
 
@@ -118,5 +120,27 @@ describe('HomeView', () => {
     const { w } = await mountWith(HomeView);
     expect(w.find('a.ticket').attributes('href')).toBe('/plans/7');
     expect(w.text()).toContain('3일');
+  });
+
+  it('추천이 비어 있으면 좋아요 목록을 먼저 보여 준다', async () => {
+    plansApi.showcase.mockResolvedValue({ featured: [], popular: [
+      { planId: 7, title: '제주 2박', startDate: '2026-12-10', endDate: '2026-12-12', likeCount: 5, sidoName: '제주' },
+    ] });
+    const { w } = await mountWith(HomeView);
+    expect(w.get('[role="tab"][aria-selected="true"]').text()).toContain('좋아요 많은 계획');
+    expect(w.get('.ticket .tag').text()).toBe('❤️ 5');
+    expect(plansApi.publicList).not.toHaveBeenCalled();
+  });
+
+  it('인기 지역의 실제 점수는 막대로, 보충 지역은 안내만 보여 준다', async () => {
+    regionsApi.popular.mockResolvedValue([
+      { sidoCode: 6, name: '부산', rank: 1, score: 100, counts: { plan: 0, ai: 2, search: 3, view: 4 }, sample: false },
+      { sidoCode: 1, name: '서울', rank: 2, score: 0, sample: true },
+    ]);
+    const { w } = await mountWith(HomeView);
+    expect(w.get('[role="meter"]').attributes('aria-valuenow')).toBe('100');
+    expect(w.get('.pass').text()).toContain('AI 문의 2 · 찾아봄 7');
+    expect(w.findAll('[role="meter"]')).toHaveLength(1);
+    expect(w.findAll('.pass')[1].text()).toContain('데이터가 모이는 중이에요');
   });
 });

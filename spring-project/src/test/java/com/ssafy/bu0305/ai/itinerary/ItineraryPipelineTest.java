@@ -28,6 +28,7 @@ import com.ssafy.bu0305.ai.chat.DraftStore;
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.ItineraryPipeline.PipelineResult;
 import com.ssafy.bu0305.ai.itinerary.RegionScope.Kind;
+import com.ssafy.bu0305.model.service.PopularRegionService;
 
 class ItineraryPipelineTest {
 
@@ -42,6 +43,7 @@ class ItineraryPipelineTest {
     ItineraryComposer composer = mock(ItineraryComposer.class);
     SimpleComposer simple = mock(SimpleComposer.class);
     DraftStore store = mock(DraftStore.class);
+    PopularRegionService popularRegionService = mock(PopularRegionService.class);
     StepListener steps = mock(StepListener.class);
     ItineraryPipeline pipeline;
     NormalizedRequest nreq;
@@ -49,7 +51,7 @@ class ItineraryPipelineTest {
     @BeforeEach
     void setUp() {
         pipeline = new ItineraryPipeline(normalizer, collector, judge, composer, simple, new DraftValidator(),
-                Clock.system(ZoneId.of("Asia/Seoul")));
+                Clock.system(ZoneId.of("Asia/Seoul")), popularRegionService);
         nreq = new NormalizedRequest(METRO, D, D.plusDays(1), 2, null, null, List.of("가정"), null, null, List.of());
         when(normalizer.normalize(REQ)).thenReturn(new NormalizeResult.Ok(nreq));
         when(judge.judge(any(), any())).thenReturn(List.of());
@@ -212,7 +214,9 @@ class ItineraryPipelineTest {
 
         ItineraryDraft d = ((PipelineResult.Done) r).draft();
         ArgumentCaptor<ItineraryDraft> cap = ArgumentCaptor.forClass(ItineraryDraft.class);
-        verify(store).save(cap.capture());
+        InOrder saved = inOrder(store, popularRegionService);
+        saved.verify(store).save(cap.capture());
+        saved.verify(popularRegionService).record(6, null, PopularRegionService.AI, null);
         assertThat(cap.getValue()).isEqualTo(d);
         assertThat(d.mode()).isEqualTo("AI");
         assertThat(d.title()).isEqualTo("부산 1박 2일");

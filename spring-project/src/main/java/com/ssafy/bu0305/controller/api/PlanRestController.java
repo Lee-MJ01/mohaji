@@ -23,6 +23,7 @@ import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanShowcase;
 import com.ssafy.bu0305.model.dto.ViewTarget;
 import com.ssafy.bu0305.model.service.PlanService;
 import com.ssafy.bu0305.model.service.ViewCountService;
@@ -48,6 +49,21 @@ public class PlanRestController {
     public PageResponse<Plan> publicPlans(@RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "12") int size, @RequestParam(defaultValue = "latest") String sort) {
         return planService.publicPlans(page, size, sort);
+    }
+
+    @GetMapping("/showcase")
+    public PlanShowcase showcase() {
+        return planService.showcase();
+    }
+
+    @PutMapping("/{id:\\d+}/like")
+    public PlanService.LikeResult like(@LoginMember Member login, @PathVariable int id) {
+        return planService.like(login, id);
+    }
+
+    @DeleteMapping("/{id:\\d+}/like")
+    public PlanService.LikeResult unlike(@LoginMember Member login, @PathVariable int id) {
+        return planService.unlike(login, id);
     }
 
     @GetMapping("/{id:\\d+}")

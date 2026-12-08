@@ -4,6 +4,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
@@ -27,6 +29,7 @@ import com.ssafy.bu0305.model.dto.PlanDetail;
 import com.ssafy.bu0305.model.dto.PlanItem;
 import com.ssafy.bu0305.model.dto.PlanRegion;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanShowcase;
 import com.ssafy.bu0305.model.dto.PlanTransit;
 import com.ssafy.bu0305.model.dto.RegionKey;
 import com.ssafy.bu0305.model.dto.TravelMode;
@@ -52,12 +55,15 @@ public class PlanServiceImpl implements PlanService {
     /** 관광지 숙박 유형 — 직접 고른 숙소도 같게 취급 (다음 날 출발 기준) */
     static final int HOTEL_TYPE = 32;
     private static final int MAX_SIZE = 50;
+    private static final int SHOWCASE_SIZE = 3;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
 
     private final PlanMapper planMapper;
     private final PlanItemMapper planItemMapper;
     private final PlanRegionMapper planRegionMapper;
     private final PlanTransitMapper planTransitMapper;
+    private final PopularRegionService popularRegionService;
+    private final AdminLogService adminLogService;
 
     @Override
     public List<Plan> mine(Member login) {
@@ -69,14 +75,107 @@ public class PlanServiceImpl implements PlanService {
         int p = Math.max(page, 1);
         int s = Math.min(Math.max(size, 1), MAX_SIZE);
         int total = planMapper.countPublic();
-        List<Plan> items = total == 0 ? List.of() : planMapper.selectPublic((p - 1) * s, s, "views".equals(sort) ? "views" : "latest");
+        String order = "views".equals(sort) || "likes".equals(sort) ? sort : "latest";
+        long offset = (p - 1L) * s;
+        List<Plan> items = offset >= total ? List.of() : planMapper.selectPublic((int) offset, s, order);
         return new PageResponse<>(items, total, p, s);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public LikeResult like(Member login, int planId) {
+        lockLikingMember(login);
+        Plan plan = lockPersonalPlan(planId);
+        requirePublicForLike(plan);
+        if (plan.getUserId().equals(login.getUserId())) {
+            throw ApiException.badRequest("내 계획에는 좋아요를 누를 수 없어요.");
+        }
+        planMapper.insertLike(planId, login.getUserId());
+        return refreshLikeCount(planId, true);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public LikeResult unlike(Member login, int planId) {
+        lockLikingMember(login);
+        requirePublicForLike(lockPersonalPlan(planId));
+        planMapper.deleteLike(planId, login.getUserId());
+        return refreshLikeCount(planId, false);
+    }
+
+    private void lockLikingMember(Member login) {
+        // 탈퇴와 좋아요 변경 순서를 맞추도록 회원 행부터 잠근다.
+        if (planMapper.lockLikeMember(login.getUserId()) == null) {
+            throw ApiException.unauthorized("다시 로그인해 주세요.");
+        }
+    }
+
+    private static void requirePublicForLike(Plan plan) {
+        if (!Boolean.TRUE.equals(plan.getIsPublic())) {
+            throw ApiException.forbidden("비공개 계획이에요.");
+        }
+    }
+
+    private LikeResult refreshLikeCount(int planId, boolean liked) {
+        planMapper.updateLikeCount(planId);
+        return new LikeResult(liked, planMapper.selectLikeCount(planId));
+    }
+
+    /** 계획 행부터 잠가 같은 계획의 좋아요 변경과 재집계가 차례로 진행되게 한다. */
+    private Plan lockPersonalPlan(int planId) {
+        Plan plan = planMapper.lockPlan(planId);
+        if (plan == null) {
+            throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
+        }
+        return plan;
+    }
+
+    @Override
+    public PlanShowcase showcase() {
+        List<Plan> featured = planMapper.selectFeatured(SHOWCASE_SIZE);
+        Set<Integer> featuredIds = featured.stream().map(Plan::getPlanId).collect(Collectors.toSet());
+        List<PlanShowcase.Card> popular = planMapper.selectMostLiked(SHOWCASE_SIZE + featuredIds.size()).stream()
+                .filter(plan -> !featuredIds.contains(plan.getPlanId()))
+                .limit(SHOWCASE_SIZE)
+                .map(PlanShowcase.Card::of)
+                .toList();
+        return new PlanShowcase(featured.stream().map(PlanShowcase.Card::of).toList(), popular);
+    }
+
+    @Override
+    public PageResponse<Plan> adminPlans(String keyword, int page, int size) {
+        int p = Math.max(page, 1);
+        int s = Math.min(Math.max(size, 1), MAX_SIZE);
+        String term = keyword == null ? "" : keyword.strip();
+        int total = planMapper.countAdminPlans(term);
+        List<Plan> items = total == 0 ? List.of() : planMapper.selectAdminPlans(term, (long) (p - 1) * s, s);
+        return new PageResponse<>(items, total, p, s);
+    }
+
+    @Override
+    @Transactional
+    public void setFeatured(Member admin, int planId, boolean featured, String note) {
+        Plan plan = lockPersonalPlan(planId);
+        if (!Boolean.TRUE.equals(plan.getIsPublic())) {
+            throw ApiException.badRequest("공개된 계획만 추천할 수 있어요.");
+        }
+        String clean = featured && note != null ? note.strip() : null;
+        if (clean != null && clean.codePointCount(0, clean.length()) > 100) {
+            clean = clean.substring(0, clean.offsetByCodePoints(0, 100));
+        }
+        planMapper.updateFeatured(planId, featured, clean == null || clean.isEmpty() ? null : clean);
+        adminLogService.record(admin, AdminLogService.PLAN_FEATURED, "PLAN", planId,
+                featured ? "공개 계획 추천" : "공개 계획 추천 해제");
     }
 
     @Override
     public PlanDetail get(int planId, Member login) {
         requirePersonalPlan(planId);
-        return getRoomPlan(planId, login);
+        PlanDetail detail = getRoomPlan(planId, login);
+        if (login != null) {
+            detail.getPlan().setLikedByMe(planMapper.existsLike(planId, login.getUserId()));
+        }
+        return detail;
     }
 
     @Override
@@ -124,6 +223,12 @@ public class PlanServiceImpl implements PlanService {
         plan.setUserId(login.getUserId());
         planMapper.insert(plan);
         saveAll(plan.getPlanId(), req.getRegions(), req.getItems(), req.getTransits(), req.getReturnTransit());
+        Set<Integer> recorded = new HashSet<>();
+        for (PlanRegion region : req.getRegions()) {
+            if (recorded.add(region.getSidoCode())) {
+                popularRegionService.record(region.getSidoCode(), region.getGugunCode(), PopularRegionService.PLAN, null);
+            }
+        }
         return plan.getPlanId();
     }
 

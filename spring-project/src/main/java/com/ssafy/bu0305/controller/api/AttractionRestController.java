@@ -9,13 +9,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Photo;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.service.AttractionService;
 import com.ssafy.bu0305.model.service.PhotoService;
+import com.ssafy.bu0305.model.service.PopularRegionService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 
 /** 관광지 조회 (F101 ~ F103) */
@@ -26,11 +29,19 @@ public class AttractionRestController {
 
     private final AttractionService attractionService;
     private final PhotoService photoService;
+    private final PopularRegionService popularRegionService;
 
     /** 지역(시도·구군) / 콘텐츠 유형 / 키워드 검색 + 페이징 */
     @GetMapping
-    public PageResponse<Attraction> search(@ModelAttribute SearchCondition cond) {
-        return attractionService.search(cond);
+    public PageResponse<Attraction> search(@ModelAttribute SearchCondition cond, HttpServletRequest request) {
+        PageResponse<Attraction> result = attractionService.search(cond);
+        if (cond.getSidoCode() != null && cond.getPage() == 1) {
+            Viewer viewer = Viewer.from(request);
+            if (viewer.countable()) {
+                popularRegionService.record(cond.getSidoCode(), cond.getGugunCode(), PopularRegionService.SEARCH, viewer.key());
+            }
+        }
+        return result;
     }
 
     /** 메인 추천 */
@@ -41,8 +52,12 @@ public class AttractionRestController {
 
     /** 상세 */
     @GetMapping("/{no:\\d+}")
-    public Attraction detail(@PathVariable int no) {
-        return attractionService.getAttraction(no);
+    public Attraction detail(@PathVariable int no, Viewer viewer) {
+        Attraction attraction = attractionService.getAttraction(no);
+        if (viewer.countable()) {
+            popularRegionService.record(attraction.getAreaCode(), attraction.getSiGunGuCode(), PopularRegionService.VIEW, viewer.key());
+        }
+        return attraction;
     }
 
     /** 추천 사진 갤러리 (F112) : 대표 사진 + 근처 회원 핫플 사진 */

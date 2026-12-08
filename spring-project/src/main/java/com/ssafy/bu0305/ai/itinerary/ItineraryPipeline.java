@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.chat.DraftStore;
+import com.ssafy.bu0305.model.service.PopularRegionService;
 import com.ssafy.bu0305.ai.itinerary.DraftValidator.Validation;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
 
@@ -45,6 +46,7 @@ public class ItineraryPipeline {
     private final SimpleComposer simpleComposer;
     private final DraftValidator validator;
     private final Clock clock;
+    private final PopularRegionService popularRegionService;
 
     public PipelineResult run(ItineraryRequest request, String conversationId, DraftStore store,
             StepListener steps) {
@@ -129,6 +131,7 @@ public class ItineraryPipeline {
                 req.people(), req.assumptions() == null ? List.of() : req.assumptions(), simple ? "SIMPLE" : "AI",
                 filled, v.issues(), new ArrayList<>(warnings), LocalDateTime.now(clock));
         store.save(draft);
+        popularRegionService.record(draft.region().sidoCode(), draft.region().gugunCode(), PopularRegionService.AI, null);
         return new PipelineResult.Done(draft);
     }
 

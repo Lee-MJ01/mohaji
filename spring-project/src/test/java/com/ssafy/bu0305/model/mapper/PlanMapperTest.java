@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.model.dto.Plan;
@@ -28,6 +29,35 @@ class PlanMapperTest {
     PlanRegionMapper regionMapper;
     @Autowired
     PlanTransitMapper transitMapper;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    void 같은_회원의_좋아요는_한_줄이고_계획을_지우면_함께_사라진다() {
+        jdbc.update("INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain) VALUES (?, ?, 'x', ?, 'example.test')",
+                "plan_like_fixture", "좋아요 테스트", "plan_like_fixture");
+        Plan plan = new Plan();
+        plan.setUserId("ssafy");
+        plan.setTitle("좋아요 매퍼 테스트");
+        plan.setStartDate(LocalDate.of(2026, 12, 20));
+        plan.setEndDate(plan.getStartDate());
+        plan.setIsPublic(true);
+        planMapper.insert(plan);
+        int planId = plan.getPlanId();
+
+        assertEquals(0, planMapper.selectLikeCount(planId));
+        assertEquals(1, planMapper.insertLike(planId, "plan_like_fixture"));
+        assertEquals(0, planMapper.insertLike(planId, "plan_like_fixture"));
+        planMapper.updateLikeCount(planId);
+        assertEquals(1, planMapper.selectLikeCount(planId));
+        assertEquals(true, planMapper.existsLike(planId, "plan_like_fixture"));
+        assertEquals(1, planMapper.deleteLike(planId, "plan_like_fixture"));
+        planMapper.updateLikeCount(planId);
+        assertEquals(0, planMapper.selectLikeCount(planId));
+        planMapper.insertLike(planId, "plan_like_fixture");
+        planMapper.delete(planId);
+        assertEquals(false, planMapper.existsLike(planId, "plan_like_fixture"));
+    }
 
     @Test
     void insertBatch_후_selectByPlan은_Day와_순서대로_돌려준다() {

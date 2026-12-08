@@ -46,14 +46,23 @@ public class TasteServiceImpl implements TasteService {
     @Override
     @Transactional
     public TasteProfile save(String userId, String answers) {
+        mapper.upsert(score(userId, answers));
+        return TasteProfile.of(mapper.find(userId), true);
+    }
+
+    @Override
+    public TasteProfile preview(String answers) {
+        return TasteProfile.of(score(null, answers), true);
+    }
+
+    private static TasteRow score(String userId, String answers) {
         String clean = TasteScorer.clean(answers);
         TasteRow row = new TasteRow();
         row.setUserId(userId);
         row.setQuestionSet(TasteQuestions.SET);
         row.setAnswers(clean);
         row.setScores(TasteScorer.score(clean));
-        mapper.upsert(row);
-        return TasteProfile.of(mapper.find(userId), true);
+        return row;
     }
 
     @Override

@@ -31,7 +31,19 @@
 |---|---|---|
 | GET | `/api/regions/sidos` | `[{ sidoCode, sidoName, attractionCount }]` |
 | GET | `/api/regions/sidos/{sidoCode}/guguns` | `[{ sidoCode, gugunCode, gugunName }]` |
+| GET | `/api/regions/popular?days=30&limit=6` | `[{ sidoCode, name, rank, score, total, counts: { plan, ai, search, view }, sample }]` |
 | GET | `/api/content-types` | `[{ contentTypeId, contentTypeName }]` |
+
+인기 지역의 `days`는 7~90일, `limit`은 3~12개 범위로 보정한다. `total`은 기록 건수에 아래 가중치를 곱한 합이다. 합계 내림차순이며, 같으면 시도 코드가 작은 곳이 먼저다. `score`는 1위의 합계를 100으로 놓고 반올림한 값이다. 응답은 5분간 캐시한다.
+
+| 기록 | 가중치 | 집계 시점 |
+|---|---:|---|
+| PLAN | 3 | 계획을 새로 저장할 때, 같은 시도는 계획당 한 번 |
+| AI | 3 | 회원·비회원의 AI 일정 초안이 만들어졌을 때 |
+| SEARCH | 1 | 시도를 지정한 관광지 검색의 첫 페이지 |
+| VIEW | 1 | 관광지 상세를 볼 때 |
+
+검색·상세 조회는 회원 또는 비회원 세션별로 같은 시도와 기록 종류를 30분에 한 번 센다. 목록이 모자라면 서울, 부산, 제주, 강원, 경북, 전남 순으로 아직 나오지 않은 지역을 덧붙인다. 보충 항목은 `sample:true`이고 점수와 건수는 0이다.
 
 ## 관광지 (F101 ~ F103, F111 ~ F113)
 
@@ -105,13 +117,20 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
-| GET | `/api/plans/public?sort=latest\|views&page=&size=` | 공개 | 공개 계획 목록 (`hit` 포함) |
+| GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `likes`는 좋아요 수, 계획 번호 내림차순 |
+| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 3개씩. 두 목록에 같은 계획이 들어가지 않는다. |
 | GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
+| PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획은 403 |
+| DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획은 403 |
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
 | POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것 · 관리자) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
 | POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
+
+`Plan`에 `likeCount`, `featured`, `featuredNote`를 포함한다. 로그인한 사용자의 개인 계획 상세에는 `plan.likedByMe`도 포함한다. 좋아요·추천·예시 목록은 여행방 계획안을 제외한다. 삭제된 계획과 여행방 계획안에는 좋아요 요청 시 404를 반환한다. 복사본은 좋아요 0개와 추천 해제 상태로 시작한다.
+
+예시 계획 카드 필드는 `planId`, `title`, `startDate`, `endDate`, `thumbnail`, `sidoName`, `itemCount`, `likeCount`, `featured`, `featuredNote`다. 운영자 추천은 계획 번호 내림차순이고, 인기 계획은 좋아요 수, 참여 조회수, 계획 번호 내림차순이다.
 
 ```json
 // PlanRequest — JSON 키는 isPublic (원시 boolean 이 아니라 래퍼 Boolean 으로 둔 이유)
@@ -269,6 +288,8 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 설명 |
 |---|---|---|
 | GET 🔐 | `/api/admin/contents?type=board\|comment\|hotplace\|qna&keyword=&page=&size=` | 공통 행 목록 `{ items: [{ id, title, userId, createdAt, parentId }], total, page, size, totalPages }`. 댓글은 `title` 이 내용 앞 50자, `parentId` 가 게시글 번호. `type` 이 그 밖이면 400 |
+| GET 🔐 | `/api/admin/plans?keyword=&page=1&size=10` | 공개 개인 계획 목록. 제목·작성자 이름 검색, 추천이 먼저. `planId`, `title`, `userName`, `hit`, `likeCount`, `featured`, `featuredNote`를 사용한다. |
+| PUT 🔐 | `/api/admin/plans/{id}/featured` | `{ featured, note? }` → `{ message }`. 추천 한 줄은 최대 100자, 해제하면 한 줄도 지운다. 비공개 계획은 400. 추천 변경을 관리 기록에 남긴다. |
 | DELETE 🔐 | `/api/admin/boards/{id}` · `/api/admin/comments/{id}` · `/api/admin/hotplaces/{id}` | 소유자와 관계없이 삭제 (핫플은 사진 파일도 정리) |
 
 ### 관리자 계정
@@ -366,6 +387,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 요청 → 응답 | 권한 |
 |---|---|---|---|
 | GET | `/api/taste/questions` | → `{ set, minPicked, axes:[{key,left,right}], questions:[{no,axis,emojiA,a,emojiB,b}] }` (어느 쪽이 + 인지는 안 보냄) | 누구나 |
+| POST | `/api/taste/preview` | `{ answers }` → 저장 없이 `TasteProfile` 계산. `userId`·`updatedAt`은 `null`, 답은 포함. 저장과 같은 최소 선택 수를 충족하지 못하면 400. | 누구나 |
 | GET | `/api/taste/me` | → `TasteProfile`, 아직 안 했으면 `204` | 🔒 |
 | PUT | `/api/taste/me` | `{ answers }` → `TasteProfile` (다시 하면 덮어씀) | 🔒 |
 | DELETE | `/api/taste/me` | → `{ message }` 결과 지우기 | 🔒 |

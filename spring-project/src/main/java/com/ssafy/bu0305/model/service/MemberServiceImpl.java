@@ -3,6 +3,7 @@ package com.ssafy.bu0305.model.service;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
@@ -124,14 +125,21 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(String userId) {
+        if (planMapper.lockLikeMember(userId) == null) {
+            throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
+        }
+        var likedPlans = planMapper.selectLikedPlanIds(userId);
+        // 다른 회원의 좋아요 변경과 수 재집계를 같은 계획 행 잠금으로 맞춘다.
+        likedPlans.forEach(planMapper::lockPlan);
         // 핫플 사진 경로를 먼저 조회 → 회원 삭제(글·계획·핫플은 CASCADE) → 파일 삭제
         java.util.List<String> photos = hotplaceMapper.selectImagePathsByUser(userId);
         roomService.handleWithdraw(userId); // 여행방: 방장 넘기기·방 삭제를 회원 삭제 전에 (같은 트랜잭션)
         if (memberMapper.delete(userId) == 0) {
             throw ApiException.notFound("회원 정보를 찾을 수 없어요.");
         }
+        likedPlans.forEach(planMapper::updateLikeCount);
         photos.forEach(fileStorage::delete);
     }
 
