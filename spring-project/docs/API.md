@@ -331,11 +331,11 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
 | DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
 | GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
-| POST 🔒 | `/api/ai/drafts/{id}/plan` | 본문 없음 → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 내 여행 계획(비공개)으로 저장 (F120, 8-1단계). 지역 블록은 서버가 자동으로 묶고, 이동 수단·머무는 시간은 기본값. 경로·교통 API 는 부르지 않는다. 날짜 없음·담긴 장소 없음은 400, 남의 초안은 403 |
+| POST 🔒 | `/api/ai/drafts/{id}/plan` | 선택 본문 `{ "startDate": "YYYY-MM-DD" }` → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 비공개 여행 계획으로 저장한다. 지역 블록은 서버가 자동으로 묶고, 경로·교통 API 는 부르지 않는다. 날짜 미정 초안에 시작일이 없거나 과거일 때, 날짜 형식이 틀릴 때, 담긴 장소가 없을 때 400. 남의 초안은 403 |
 
 대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
 
-**초안 → 계획 저장 규칙 (F120)** : 제목은 초안 제목(없으면 "{지역} 여행", 그것도 없으면 "AI 추천 여행", 100자), 기간은 초안 날짜. 장소는 Day·순서대로 담고 머무는 시간(1~1440분일 때만), 장소 메모(추천 이유 + "비 오면: 실내 대안", 300자)를 옮긴다. 계획 메모에는 "AI 도우미가 만든 일정이에요." + 인원 + 가정한 내용(1000자). **방문 시각은 저장하지 않는다** — 계획 편집기가 `visit_time` 을 고정 도착 시각으로 보고 늦음 경고를 내므로, 시각은 하루 시작·머무는 시간·이동 시간으로 화면이 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다. 변환 : `ai/itinerary/DraftPlanConverter`.
+**초안 → 계획 저장 규칙 (F120)**. 제목은 초안 제목을 쓰고, 없으면 "{지역} 여행" 또는 "AI 추천 여행"을 쓴다(최대 100자). 날짜 미정 초안은 한국 시간 기준 오늘 이후의 `startDate`가 필요하며, 끝나는 날은 시작일에 일차 수에서 1을 뺀 만큼 더해 정한다. 날짜가 있는 초안은 본문 없이 저장하면 초안 날짜를 쓰고, 새 시작일을 보내면 기존 기간만큼 옮긴다. 장소는 일차·순서대로 담고 머무는 시간(1~1440분일 때만)과 장소 메모(추천 이유와 비 올 때 실내 대안, 최대 300자)를 옮긴다. 계획 메모에는 인원과 가정한 내용을 넣는다(최대 1000자). 편집기에서 방문 시각은 하루 시작·머무는 시간·이동 시간으로 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다.
 
 **스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
 
@@ -348,8 +348,9 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | `done` | `{}` | 정상 종료 |
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
-`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt`
+`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated`
 - `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name } }`
+- `undated=true`이면 `startDate`, `endDate`, 각 일차의 `date`와 `weather`가 모두 `null`이다. `days`의 길이는 요청 기간(당일은 1일)이다. 기존 초안에 `undated`가 없으면 `false`로 읽는다.
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
 
@@ -402,7 +403,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |
-| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. |
+| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
 | GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
 | POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
 | PUT | `/vote` | `{proposalId}`에 내 한 표를 둔다. |

@@ -7,8 +7,12 @@ vi.mock('@/api/ai', () => ({
   aiApi: { listConversations: vi.fn(), getConversation: vi.fn() },
   streamChat: vi.fn(),
 }));
+vi.mock('@/api/regions', () => ({
+  regionsApi: { sidos: vi.fn() },
+}));
 
 import { aiApi, streamChat } from '@/api/ai';
+import { regionsApi } from '@/api/regions';
 import { useAuthStore } from '@/stores/auth';
 import AiChatView from '@/views/ai/AiChatView.vue';
 
@@ -37,6 +41,7 @@ describe('AI 화면 이어가기', () => {
     vi.resetAllMocks();
     sessionStorage.clear();
     aiApi.listConversations.mockResolvedValue([]);
+    regionsApi.sidos.mockResolvedValue([{ sidoCode: 6, sidoName: '부산' }]);
   });
 
   it('비회원 대화 번호를 기억하고 로그인 후 같은 대화를 다시 연다', async () => {
@@ -74,5 +79,33 @@ describe('AI 화면 이어가기', () => {
     const reopened = await openAi(router.currentRoute.value.query, true);
     expect(streamChat).toHaveBeenCalledTimes(1);
     reopened.wrapper.unmount();
+  });
+
+  it('주소로 양식을 열고, 제출하면 기존 대화에 질문 말풍선을 보탠다', async () => {
+    aiApi.listConversations.mockResolvedValue([{ conversationId: 'c1', title: '이어갈 대화' }]);
+    aiApi.getConversation.mockResolvedValue({ messages: [{ role: 'user', content: '이전 질문' }] });
+    sessionStorage.setItem(guestKey, 'c1');
+    streamChat.mockImplementation(async (_request, onEvent) => {
+      onEvent('answer', { text: '일정을 만들었어요.' });
+    });
+    const { wrapper } = await openAi({ mode: 'form' }, true);
+    const formTab = wrapper.get('#ai-tab-form');
+    const chatTab = wrapper.get('#ai-tab-chat');
+    expect(formTab.attributes('aria-selected')).toBe('true');
+    await chatTab.trigger('click');
+    await formTab.trigger('click');
+    expect(wrapper.text()).toContain('이전 질문');
+    await wrapper.get('input[name=recommend]').setValue(true);
+    await wrapper.get('.trip-form').trigger('submit');
+    await flushPromises();
+    expect(chatTab.attributes('aria-selected')).toBe('true');
+    expect(streamChat).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      message: expect.stringContaining('가장 잘 맞는 곳으로 날짜 미정 1박 2일 일정을 짜 줘.'),
+    }, expect.any(Function), expect.any(AbortSignal));
+    expect(wrapper.findAll('.ai-msg.user').map((turn) => turn.text())).toEqual([
+      '이전 질문', expect.stringContaining('여행지는 아직 못 정했어요.'),
+    ]);
+    wrapper.unmount();
   });
 });

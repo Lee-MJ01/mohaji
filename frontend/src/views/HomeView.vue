@@ -114,9 +114,9 @@ onMounted(() => {
             <span><b>취향 게임으로 찾기</b><small>12문제 밸런스 게임, 1분이면 끝나요</small></span>
             <span aria-hidden="true">→</span>
           </RouterLink>
-          <RouterLink class="pick-choice" to="/ai">
+          <RouterLink class="pick-choice" to="/ai?mode=form">
             <span aria-hidden="true">💬</span>
-            <span><b>AI에게 물어보기</b><small>‘조용한 바다 2박 3일’처럼 말하면 코스를 짜 줘요</small></span>
+            <span><b>AI에게 물어보기</b><small>가는 곳과 기간을 고르면 코스를 짜 줘요</small></span>
             <span aria-hidden="true">→</span>
           </RouterLink>
         </aside>

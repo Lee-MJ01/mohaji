@@ -51,7 +51,7 @@ class ConversationServiceSaveDraftTest {
         LocalDate d = LocalDate.of(2026, 5, 1);
         return new ItineraryDraft("d1", "c1", "나의 여행", null, d, d, 0, List.of(), "AI",
                 List.of(new Day(1, d, null, List.of(new Item(1, 10, "장소", "관광지", "09:00", 60, "좋아요", null)))),
-                List.of(), List.of(), null);
+                List.of(), List.of(), null, false);
     }
 
     @Test
@@ -60,7 +60,7 @@ class ConversationServiceSaveDraftTest {
         when(mapper.findConversation("c1")).thenReturn(new AiConversation("c1", "other", "t", null, null));
 
         ApiException e = assertThrows(ApiException.class,
-                () -> service.saveDraftAsPlan(member("me"), new MockHttpSession(), "d1"));
+                () -> service.saveDraftAsPlan(member("me"), new MockHttpSession(), "d1", null));
 
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
         verify(planService, never()).create(any(), any());
@@ -69,7 +69,7 @@ class ConversationServiceSaveDraftTest {
     @Test
     void 없는_초안은_403() {
         ApiException e = assertThrows(ApiException.class,
-                () -> service.saveDraftAsPlan(member("me"), new MockHttpSession(), "nope"));
+                () -> service.saveDraftAsPlan(member("me"), new MockHttpSession(), "nope", null));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
     }
 
@@ -81,7 +81,7 @@ class ConversationServiceSaveDraftTest {
         when(dbDrafts.find("d1")).thenReturn(Optional.of(draft()));
         when(planService.create(any(), any())).thenReturn(77);
 
-        int planId = service.saveDraftAsPlan(me, new MockHttpSession(), "d1");
+        int planId = service.saveDraftAsPlan(me, new MockHttpSession(), "d1", null);
 
         assertEquals(77, planId);
         ArgumentCaptor<PlanRequest> cap = ArgumentCaptor.forClass(PlanRequest.class);

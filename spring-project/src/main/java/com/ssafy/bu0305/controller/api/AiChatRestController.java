@@ -1,5 +1,7 @@
 package com.ssafy.bu0305.controller.api;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +24,7 @@ import com.ssafy.bu0305.ai.chat.ConversationService;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 
 import jakarta.servlet.http.HttpSession;
@@ -69,8 +72,24 @@ public class AiChatRestController {
     /** 초안을 내 여행 계획으로 저장한다 (로그인 필수, 경로·교통 API 호출 없음) */
     @PostMapping("/drafts/{id}/plan")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> savePlan(@PathVariable String id, @LoginMember Member login, HttpSession session) {
-        int planId = conversationService.saveDraftAsPlan(login, session, id);
+    public Map<String, Object> savePlan(@PathVariable String id, @LoginMember Member login, HttpSession session,
+            @RequestBody(required = false) Map<String, String> body) {
+        LocalDate startDate = parseStartDate(body == null ? null : body.get("startDate"));
+        int planId = conversationService.saveDraftAsPlan(login, session, id, startDate);
         return Map.of("planId", planId, "message", "여행 계획으로 저장했어요.");
+    }
+
+    private static LocalDate parseStartDate(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            if (value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                return LocalDate.parse(value);
+            }
+        } catch (DateTimeParseException e) {
+            // 달력에 없는 날짜도 같은 문구로 안내한다.
+        }
+        throw ApiException.badRequest("날짜 형식이 맞지 않아요.");
     }
 }

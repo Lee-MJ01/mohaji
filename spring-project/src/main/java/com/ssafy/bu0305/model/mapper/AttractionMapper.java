@@ -36,6 +36,15 @@ public interface AttractionMapper {
             @Param("contentTypeIds") List<Integer> contentTypeIds, @Param("limit") int limit,
             @Param("seed") int seed);
 
+    /** 일정 후보 : 요청 테마의 장소 이름 또는 유형에 맞는 관광지 */
+    List<Attraction> selectThemedCandidates(@Param("sidoCode") int sidoCode, @Param("gugunCode") Integer gugunCode,
+            @Param("keywords") List<String> keywords, @Param("types") List<Integer> types,
+            @Param("size") int size, @Param("seed") int seed);
+
+    /** 일정 식사 후보 : 직전 장소 근처의 음식점을 거리순으로 찾는다 */
+    List<Attraction> selectNearbyRestaurants(@Param("sidoCode") int sidoCode, @Param("gugunCode") Integer gugunCode,
+            @Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta, @Param("size") int size);
+
     // ---------- 관리자 : 관광지 등록·수정·삭제 ----------
 
     int insert(Attraction attraction);

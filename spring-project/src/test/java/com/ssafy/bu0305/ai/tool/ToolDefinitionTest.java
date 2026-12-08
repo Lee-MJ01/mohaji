@@ -31,10 +31,10 @@ class ToolDefinitionTest {
     }
 
     @Test
-    void 일정_Tool_설명은_시도_구군과_날짜_되묻기를_안내한다() {
+    void 일정_Tool_설명은_시도_구군과_날짜_미정_작성을_안내한다() {
         ToolCallback cb = ToolCallbacks.from(new ItineraryTool(null))[0];
         assertThat(cb.getToolDefinition().description()).contains("시도 + 구군").contains("강원 강릉시")
-                .contains("한 번만").contains("지어내지");
+                .contains("날짜를 모르면 묻지 말고", "nights(박 수)", "지어내지");
     }
 
     @Test

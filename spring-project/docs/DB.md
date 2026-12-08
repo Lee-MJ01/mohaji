@@ -132,7 +132,7 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 |---|---|---|---|
 | ai_conversations | conversation_id CHAR(36) PK(UUID), user_id VARCHAR(20), title(100), created_at, updated_at | FK `user_id` → `members(user_id)` ON DELETE CASCADE, INDEX(user_id, updated_at) | 로그인 회원의 AI 대화. 제목은 첫 사용자 메시지 앞 30자 |
 | ai_messages | message_id BIGINT PK AI, conversation_id, role ENUM(USER/ASSISTANT), content TEXT, draft_id CHAR(36) NULL, created_at | FK `conversation_id` → `ai_conversations` ON DELETE CASCADE, INDEX(conversation_id, message_id) | 사용자·도우미 글만 저장. `draft_id` 는 그 답변과 함께 만든 일정 초안 |
-| ai_itinerary_drafts | draft_id CHAR(36) PK(UUID), conversation_id, body JSON, created_at | FK `conversation_id` → `ai_conversations` ON DELETE CASCADE, INDEX(conversation_id) | 일정 초안 본문(JSON) |
+| ai_itinerary_drafts | draft_id CHAR(36) PK(UUID), conversation_id, body JSON, created_at | FK `conversation_id` → `ai_conversations` ON DELETE CASCADE, INDEX(conversation_id) | 일정 초안 본문(JSON). `undated`가 빠진 기존 본문은 `false`로 읽는다. `undated=true`이면 시작·끝 날짜와 일차별 날짜·날씨는 `null`이다. |
 
 - 로그인 회원의 대화만 저장한다. 비로그인 대화·초안은 HttpSession 에만 있고, 로그인하면 회원 대화로 옮겨 저장된다.
 - 회원이 탈퇴하면 대화 → 메시지·초안이 CASCADE 로 함께 지워진다. `ai_messages.draft_id` 는 FK 를 걸지 않는다.

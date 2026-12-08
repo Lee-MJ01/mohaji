@@ -17,6 +17,7 @@ class PromptsTest {
         assertThat(text).contains("10. 도구 결과에 \"넣지 못한 요청\"이 있으면 답에서 그대로 알린다")
                 .contains("도구 결과 요약에 없는 장소를 넣었다고 말하지 않는다");
         assertThat(text).doesNotContain("{").doesNotContain("}"); // 변수 없음, 중괄호를 쓰지 않는다
+        assertThat(text).contains("다시 묻지 말고 바로 planItinerary", "기간만 nights 로", "빠진 정보가 있어도 되묻지 말고");
     }
 
     @Test

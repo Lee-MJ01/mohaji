@@ -21,9 +21,11 @@ public class SimpleComposer {
 
     public List<ItineraryDraft.Day> compose(NormalizedRequest req, CandidatePool pool) {
         int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
+        ItineraryTheme theme = ItineraryTheme.from(req.style());
+        Comparator<Candidate> byTheme = Comparator.comparing(c -> theme.active() && !theme.matches(c));
         List<Candidate> attractions = new ArrayList<>(pool.attractions().stream()
                 .filter(c -> c.contentTypeId() != RESTAURANT && c.contentTypeId() != LODGING)
-                .sorted(Comparator.comparingInt(Candidate::popularity).reversed()).toList());
+                .sorted(byTheme.thenComparing(Comparator.comparingInt(Candidate::popularity).reversed())).toList());
         List<Candidate> restaurants = new ArrayList<>(
                 pool.attractions().stream().filter(c -> c.contentTypeId() == RESTAURANT).toList());
         boolean province = req.region().kind() == RegionScope.Kind.PROVINCE;
@@ -35,7 +37,7 @@ public class SimpleComposer {
             picked.add(seed);
             attractions.stream()
                     .filter(c -> !province || Objects.equals(c.gugunCode(), seed.gugunCode()))
-                    .sorted(Comparator.comparingDouble(c -> dist(seed, c))).limit(PER_DAY - 1)
+                    .sorted(byTheme.thenComparingDouble(c -> dist(seed, c))).limit(PER_DAY - 1)
                     .forEach(picked::add);
             attractions.removeAll(picked);
             List<Candidate> meals = province

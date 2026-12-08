@@ -134,7 +134,8 @@ public class CandidateCollector {
                 "여행 후기를 가져오지 못했어요", "여행 후기를 제때 가져오지 못했어요", notes);
         CompletableFuture<List<News>> newsF = guarded(() -> findNews(region, today), List.of(),
                 "관련 뉴스를 가져오지 못했어요", "관련 뉴스를 제때 가져오지 못했어요", notes);
-        CompletableFuture<Map<LocalDate, ItineraryDraft.Weather>> weatherF = attractionsF
+        CompletableFuture<Map<LocalDate, ItineraryDraft.Weather>> weatherF = req.undated()
+                ? CompletableFuture.completedFuture(Map.of()) : attractionsF
                 .thenCompose(list -> guarded(() -> findWeather(req, list, today), Map.of(),
                         "날씨 정보를 가져오지 못했어요", "날씨 정보를 제때 가져오지 못했어요", notes));
 
@@ -178,7 +179,16 @@ public class CandidateCollector {
             }
         }
         long seed = Objects.hash(region.sidoCode(), region.gugunCode(), req.start());
-        picked.addAll(pickDefaults(region, SIGHTS, SIGHT_COUNT, seed));
+        ItineraryTheme theme = ItineraryTheme.from(req.style());
+        List<Candidate> sights = new ArrayList<>();
+        if (theme.active()) {
+            List<Attraction> rows = attractionMapper.selectThemedCandidates(region.sidoCode(), region.gugunCode(),
+                    theme.keywords(), theme.types(), SIGHT_COUNT, (int) seed);
+            rows.stream().filter(CandidateCollector::hasPosition).map(CandidateCollector::toCandidate)
+                    .forEach(sights::add);
+        }
+        sights.addAll(pickDefaults(region, SIGHTS, SIGHT_COUNT, seed));
+        picked.addAll(sights.stream().filter(distinctByNo()).limit(SIGHT_COUNT).toList());
         picked.addAll(pickDefaults(region, FOOD, FOOD_COUNT, seed));
         picked.addAll(pickDefaults(region, STAY, STAY_COUNT, seed));
         return picked.stream().filter(distinctByNo()).limit(MAX_CANDIDATES).toList();
@@ -223,11 +233,11 @@ public class CandidateCollector {
         return found;
     }
 
-    private static boolean hasPosition(Attraction a) {
+    static boolean hasPosition(Attraction a) {
         return a.getLatitude() != null && a.getLongitude() != null;
     }
 
-    private static Candidate toCandidate(Attraction a) {
+    static Candidate toCandidate(Attraction a) {
         return new Candidate(a.getNo(), a.getTitle(), a.getContentTypeId() == null ? 0 : a.getContentTypeId(),
                 a.getLatitude(), a.getLongitude(), a.getSiGunGuCode(), a.getAddr1(),
                 a.getPopularity() == null ? 0 : a.getPopularity());

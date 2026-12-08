@@ -1,0 +1,96 @@
+package com.ssafy.bu0305.ai.itinerary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
+import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
+import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.mapper.AttractionMapper;
+
+class ItineraryRoutePlannerTest {
+
+    private static final LocalDate DAY = LocalDate.of(2026, 12, 20);
+    private static final RegionScope REGION = new RegionScope(6, null, "부산", RegionScope.Kind.METRO_CITY);
+    private final AttractionMapper mapper = mock(AttractionMapper.class);
+    private final ItineraryRoutePlanner planner = new ItineraryRoutePlanner(mapper);
+
+    private static Candidate spot(int no, String name, int type, double lat) {
+        return new Candidate(no, name, type, lat, 129.0, 1, "부산", 0);
+    }
+
+    private static Attraction restaurant(int no, String title, double lat) {
+        Attraction a = new Attraction();
+        a.setNo(no);
+        a.setTitle(title);
+        a.setLatitude(lat);
+        a.setLongitude(129.0);
+        a.setContentTypeId(39);
+        return a;
+    }
+
+    private static ItineraryDraft.Item item(Candidate spot, String time, int stay) {
+        return new ItineraryDraft.Item(1, spot.attractionNo(), spot.name(),
+                ContentTypeLabel.of(spot.contentTypeId()), time, stay, "추천 장소예요", null);
+    }
+
+    private static CandidatePool pool(Candidate... spots) {
+        return new CandidatePool(List.of(spots), List.of(), List.of(), Map.of(), List.of(), List.of());
+    }
+
+    private static NormalizedRequest request(String style, String... places) {
+        return new NormalizedRequest(REGION, DAY, DAY, 2, null, style, List.of(), null, null, List.of(places), false);
+    }
+
+    @Test
+    void lunchMovesAfterVisitAndTravel_andUsesClosestAvailableRestaurant() {
+        Candidate beach = spot(1, "해운대해수욕장", 12, 35.0);
+        Candidate farLunch = spot(2, "금정구 식당", 39, 35.2);
+        Candidate path = spot(3, "해안산책로", 12, 35.002);
+        when(mapper.selectNearbyRestaurants(6, null, 35.0, 129.0, .12, 20)).thenReturn(List.of(
+                restaurant(4, "조금 먼 식당", 35.015), restaurant(5, "가까운 식당", 35.001),
+                restaurant(6, "공사 중인 식당", 35.0001)));
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(beach, "10:45", 120), item(farLunch, "12:00", 60), item(path, "13:00", 45)));
+
+        var routed = planner.plan(List.of(day), request("바다"), pool(beach, farLunch, path),
+                List.of(new JudgedIssue("AVOID", "공사 중인 식당", "공사 중이에요", "NEWS", 1)));
+
+        var items = routed.days().getFirst().items();
+        assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 5, 3);
+        assertThat(items).extracting(ItineraryDraft.Item::time).containsExactly("10:45", "12:50", "13:55");
+        for (int i = 1; i < items.size(); i++) {
+            var previous = items.get(i - 1);
+            assertThat(LocalTime.parse(items.get(i).time()))
+                    .isAfterOrEqualTo(LocalTime.parse(previous.time()).plusMinutes(previous.stayMin()));
+        }
+        assertThat(routed.pool().attractions()).anyMatch(c -> c.attractionNo() == 5);
+        verify(mapper).selectNearbyRestaurants(6, null, 35.0, 129.0, .12, 20);
+    }
+
+    @Test
+    void themeKeepsOnlyOneUnrelatedSight_andGivesRequestedPlacePriority() {
+        Candidate beach = spot(1, "해운대해수욕장", 12, 35.0);
+        Candidate wood = spot(2, "치유의 숲", 12, 35.002);
+        Candidate museum = spot(3, "부산박물관", 14, 35.005);
+        Candidate dinner = spot(4, "저녁 식당", 39, 35.005);
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(beach, "10:00", 60), item(wood, "12:00", 60),
+                        item(museum, "14:00", 30), item(dinner, "18:00", 60)));
+
+        var routed = planner.plan(List.of(day), request("바다 위주", "부산박물관", "저녁 식당"),
+                pool(beach, wood, museum, dinner), List.of());
+
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 3, 4);
+        assertThat(routed.days().getFirst().items().getLast().time()).isEqualTo("18:00");
+    }
+}

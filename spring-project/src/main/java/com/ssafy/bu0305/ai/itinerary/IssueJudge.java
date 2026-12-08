@@ -50,7 +50,8 @@ public class IssueJudge {
         StringBuilder w = new StringBuilder();
         weather.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(e -> w.append(e.getKey()).append('|').append(e.getValue().summary()).append('\n'));
-        String request = req.region().name() + ", " + req.start() + " ~ " + req.end();
+        String period = req.undated() ? "날짜 미정" : req.start() + " ~ " + req.end();
+        String request = req.region().name() + ", " + period;
         Result result;
         try {
             result = chatClient.prompt()
