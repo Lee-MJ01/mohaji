@@ -129,6 +129,8 @@ watch(sort, () => { if (results.value !== null) search(); });
       </select>
       <button class="btn btn-sm btn-yellow" type="submit">검색</button>
     </form>
+    <!-- 검색창 아래 추가 줄 (여행방 계획안의 "방 찜" 등) -->
+    <slot name="top" />
     <div class="results">
       <p v-if="loading" class="muted" style="padding:10px;font-size:13px">찾는 중…</p>
       <p v-else-if="error" class="muted" style="padding:10px;font-size:13px">{{ error }}</p>

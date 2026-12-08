@@ -36,6 +36,9 @@ public class Plan {
     private String returnToJson;
     /** 귀가 SAME(출발지로) · PLACE(returnTo 로) · NONE(편도) */
     private String returnMode;
+    /** 마지막 장소 → 귀가지(같은 지역) 이동 수단·고른 경로 JSON, null = 자동 (21_return_leg.sql) */
+    private String returnLegMode;
+    private String returnLegChoice;
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;

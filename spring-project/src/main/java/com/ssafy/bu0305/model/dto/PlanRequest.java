@@ -64,6 +64,9 @@ public class PlanRequest {
     private String returnMode;
     /** returnMode = PLACE 일 때 귀가지 */
     private CustomPlace returnTo;
+    /** 마지막 장소 → 귀가지(같은 지역) 이동 수단 CAR·TRANSIT·WALK (null = 자동) · 고른 경로 JSON (21_return_leg.sql) */
+    private String returnLegMode;
+    private String returnLegChoice;
     /** 마지막 블록 → 귀가지 교통편 (toRegionIdx 없음) */
     @Valid
     private PlanTransit returnTransit;

@@ -11,6 +11,7 @@ import { transitLine } from '@/utils/transit';
  *   장소 칸을 위아래로 끌기 → 그 시각에 도착 고정(visitTime) · 아래 끝 끌기 → 체류 시간(stayMinutes, 구경·식사·쉬는 시간 포함)
  *   🔒 → 도착 고정 풀기 · 🏨 출발 → Day 출발 시각
  * 순서 바꾸기는 목록에서 (시간표에서 칸을 끌면 시각만 바뀐다).
+ * days 는 출발지·귀가지를 붙인 Day(plan.withEndpoints) — 🏠 줄은 보기만 한다 (목록 머리의 🏠 에서 바꾼다).
  * Day 는 가로로 나란히, 자정을 넘는 일정은 아래로 이어지고("+1 01:00"), 전날 밤 출발편은 전날 칸 아래에 흐리게 보인다.
  */
 const props = defineProps({
@@ -29,6 +30,7 @@ const emit = defineEmits(['update', 'day-start', 'select']);
 const PX = 1.1;            // 1분 = 1.1px (1시간 66px)
 const SNAP = 10;           // 끌기 단위 (분)
 const MIN_H = 24;          // 칸 최소 높이(px) — 짧은 머묾도 글자가 보이게
+const HOME_MIN = 40;       // 🏠 출발·귀가 줄 높이 (분)
 
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -63,7 +65,10 @@ const cols = computed(() => {
         const reach = s.arrive - s.wait;
         if (i > 0 && prevEnd != null && reach > prevEnd) segs.push({ key: `leg-${it.uid}`, kind: 'leg', start: prevEnd, end: reach, label: fmtMinutes(reach - prevEnd) });
         if (s.wait) segs.push({ key: `wait-${it.uid}`, kind: 'wait', start: reach, end: s.arrive, label: `${fmtMinutes(s.wait)} 기다림` });
-        segs.push({ key: `pl-${it.uid}`, kind: 'place', start: s.arrive, end: s.arrive + s.stay, it, s, blockName: blk.name });
+        // 출발지·귀가지(가짜 장소) : 끌 수 없는 🏠 줄 — 출발은 떠나는 시각에서 끝나고(그 위), 귀가는 도착 시각에서 시작한다
+        if (it.endpoint === 'ORIGIN') segs.push({ key: `home-${it.uid}`, kind: 'home', start: s.depart - HOME_MIN, end: s.depart, at: s.depart, it, s });
+        else if (it.endpoint) segs.push({ key: `home-${it.uid}`, kind: 'home', start: s.arrive, end: s.arrive + HOME_MIN, at: s.arrive, it, s });
+        else segs.push({ key: `pl-${it.uid}`, kind: 'place', start: s.arrive, end: s.arrive + s.stay, it, s, blockName: blk.name });
         prevEnd = s.depart;
       });
     });
@@ -173,6 +178,11 @@ const height = computed(() => (range.value.hi - range.value.lo) * PX + 24);
             <small>{{ previewTime(seg) || `${fmtClock(seg.s.arrive)}–${fmtClock(seg.s.arrive + seg.s.stay)} · ${seg.s.night ? '숙박' : fmtMinutes(seg.s.stay)}` }}
               <template v-if="seg.s.late"> · ⚠ {{ fmtMinutes(seg.s.late) }} 늦음</template></small>
             <span class="tl-grip" title="끌어서 체류 시간" @pointerdown="startDrag($event, seg, 'stay')"></span>
+          </div>
+          <div v-else-if="seg.kind === 'home'" class="tl-box home" :style="boxStyle(seg, d)"
+               :title="`${seg.it.endpoint === 'ORIGIN' ? '출발지' : '귀가지'} · ${seg.it.title} (목록 머리의 🏠 에서 바꿔요)`">
+            <div class="tl-row"><b>🏠 {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '귀가' }} · {{ seg.it.title }}</b></div>
+            <small>{{ fmtClock(seg.at) }} {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '도착' }}</small>
           </div>
           <div v-else-if="seg.kind === 'transit'" class="tl-box transit" :class="{ ghost: seg.ghost, est: seg.est }" :style="boxStyle(seg, d)">
             <b>{{ seg.label }}</b>

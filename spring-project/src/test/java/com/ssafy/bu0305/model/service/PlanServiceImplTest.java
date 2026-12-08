@@ -770,6 +770,35 @@ class PlanServiceImplTest {
     }
 
     @Test
+    void 귀가_구간_이동_방법을_저장하고_돌아올_곳이_없으면_버린다() {
+        when(planItemMapper.selectRegionName(1, 21)).thenReturn(seoul());
+        stubInsert(4);
+        LocalDate d = LocalDate.of(2026, 12, 20);
+        PlanRequest req = request(d, d);
+        req.setOrigin(home("집"));
+        req.setReturnLegMode("WALK");
+        req.setReturnLegChoice("{\"ft\":\"a>b\",\"mode\":\"WALK\"}");
+        service.create(member("ssafy"), req);
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertEquals("WALK", plan.getValue().getReturnLegMode());
+        assertNotNull(plan.getValue().getReturnLegChoice());
+
+        PlanRequest oneWay = request(d, d); // 출발지 없음 + 출발지로 = 돌아올 곳 없음
+        oneWay.setReturnLegMode("CAR");
+        oneWay.setReturnLegChoice("{}");
+        service.create(member("ssafy"), oneWay);
+        verify(planMapper, times(2)).insert(plan.capture());
+        assertNull(plan.getValue().getReturnLegMode());
+        assertNull(plan.getValue().getReturnLegChoice());
+
+        PlanRequest bad = request(d, d);
+        bad.setOrigin(home("집"));
+        bad.setReturnLegMode("BIKE");
+        assertBadRequest(bad, "이동 수단을 확인해 주세요.");
+    }
+
+    @Test
     void 조회하면_귀가_교통편은_따로_돌려준다() {
         Plan p = plan(7, "ssafy", false);
         when(planMapper.selectById(7)).thenReturn(p);
@@ -796,6 +825,8 @@ class PlanServiceImplTest {
         Plan src = plan(7, "traveler1", true);
         src.setOriginJson(PlaceJson.write(home("우리 집")));
         src.setReturnMode("SAME");
+        src.setReturnLegMode("WALK");
+        src.setReturnLegChoice("{\"ft\":\"37.5,127.0>37.55470,126.97070\"}"); // 귀가지 좌표가 들어 있다
         when(planMapper.selectById(7)).thenReturn(src);
         PlanRegion r1 = region(1, 1, null);
         r1.setRegionId(70);
@@ -826,6 +857,8 @@ class PlanServiceImplTest {
         assertNull(detail.getReturnTransit());
         assertEquals(List.of(1), detail.getTransits().stream().map(PlanTransit::getToRegionIdx).toList()); // 첫 블록으로 오는 편은 뺀다
         assertNull(detail.getItems().get(0).getLegChoice()); // 출발지 → 첫 장소 경로
+        assertNull(detail.getPlan().getReturnLegChoice()); // 마지막 장소 → 귀가지 경로
+        assertNull(detail.getPlan().getReturnLegMode());
     }
 
     @Test
@@ -838,6 +871,8 @@ class PlanServiceImplTest {
         assertEquals("AIR", detail.getReturnTransit().getMode());
         assertEquals(2, detail.getTransits().size());
         assertNotNull(detail.getItems().get(0).getLegChoice());
+        assertEquals("WALK", detail.getPlan().getReturnLegMode());
+        assertNotNull(detail.getPlan().getReturnLegChoice());
     }
 
     @Test
@@ -852,6 +887,7 @@ class PlanServiceImplTest {
         verify(planMapper).insert(plan.capture());
         assertNull(plan.getValue().getOrigin());
         assertNull(plan.getValue().getReturnTo());
+        assertNull(plan.getValue().getReturnLegChoice());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<PlanTransit>> rows = ArgumentCaptor.forClass(List.class);
         verify(planTransitMapper).insertBatch(anyInt(), rows.capture());

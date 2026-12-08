@@ -411,6 +411,7 @@ main { min-height: calc(100vh - 260px); }
 .tl-box.grabbing { z-index: 4; box-shadow: 4px 4px 0 var(--ink); opacity: .92; }
 .tl-box.transit { background: var(--mustard-s); border-style: solid; box-shadow: none; }
 .tl-box.transit.est { border-style: dashed; }
+.tl-box.home { background: var(--coral-s); border-style: dashed; box-shadow: none; z-index: 1; } /* 출발지·귀가지 : 보기만 */
 .tl-box.transit.ghost { opacity: .5; border-style: dashed; }
 .tl-icon { flex: none; border: 0; background: none; cursor: pointer; font-size: 11px; padding: 0 2px; }
 .tl-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; touch-action: none; }

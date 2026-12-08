@@ -97,6 +97,7 @@ POST /api/rooms/{roomId}/proposals/{proposalId}/ops
 | `SET_DAY_START` | `dayNo`, `start`("HH:mm" 또는 `null`) | Day 출발 시각 (`null` = 계획의 `dayStart`). `ADD_DAY` 는 `null` 을 붙이고 `REMOVE_DAY` 는 그 Day 값을 뺀다 |
 | `SET_PLAN` | `set` | `title`·`defaultMode`·`autoWalk`·`dayStart`·`budget`·`memo` 중 있는 것만 |
 | `SET_ENDPOINT` | `which`(`ORIGIN`·`RETURN`), `place`, `mode`(RETURN 만 : `SAME`·`PLACE`·`NONE`) | 출발지·귀가지 (18번 스크립트, `CUSTOM_PLACES_PLAN.md` 4-3). 위치 검사는 `ADD_ITEM.place` 와 같고 종류는 `HOME`. 교통편은 건드리지 않는다. **개인 계획 전용** — 여행방 계획안에는 없다 (사람마다 집이 다르고, 남의 집이 보이면 안 된다). 공통 케이스는 `"scope": "plan"` |
+| `SET_RETURN_LEG` | `legMode`(`CAR`·`TRANSIT`·`WALK`·`null`), `legChoice`(고른 경로 또는 `null`) | 마지막 장소 → 같은 지역 귀가지 구간 이동 방법 (21번 스크립트). 장소의 `legMode`·`legChoice` 와 같은 뜻(`null` = 자동). **개인 계획 전용**(공통 케이스 34~36 `"scope": "plan"`). 전송 모양에는 정했을 때만 `plan.returnLegMode·returnLegChoice` 로 싣는다 |
 
 **배치 `to`** (`ADD_ITEM`·`MOVE_ITEM`) — 둘 중 하나:
 

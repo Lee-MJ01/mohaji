@@ -32,6 +32,7 @@ import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import PlanTimeline from '@/components/plan/PlanTimeline.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
+import RoomWishStrip from '@/components/plan/RoomWishStrip.vue';
 import TransitPicker from '@/components/plan/TransitPicker.vue';
 import SearchDock from '@/components/plan/SearchDock.vue';
 import PlacePeek from '@/components/plan/PlacePeek.vue';
@@ -45,7 +46,8 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
  * 여행방 공동 편집에서는 감싼 쪽이 'op' 를 서버로 보내고, 다른 사람의 op 는 applyRemoteOp 로 넣는다 (저장·이벤트 없이).
  * 날짜·공개 여부는 op 가 아니다 (방은 날짜를 방이 정하고 계획안은 항상 비공개).
  */
-const props = defineProps({ roomSnapshot: { type: Object, default: null } });
+// wishes : 여행방 계획안일 때 방 찜 목록 (검색 패널 위 "방 찜" 줄)
+const props = defineProps({ roomSnapshot: { type: Object, default: null }, wishes: { type: Array, default: () => [] } });
 const opContext = () => props.roomSnapshot ? { maxDays: 10 } : {};
 const emit = defineEmits(['op']);
 
@@ -76,7 +78,7 @@ const state = reactive({
   /** 도착 블록 uid → 교통편 (연결 카드) · RETURN → 귀가 교통편 */
   transits: {},
   /** 출발지·귀가지 (로그인만) — 귀가 SAME 출발지로 · PLACE returnTo 로 · NONE 편도 */
-  origin: null, returnMode: 'SAME', returnTo: null,
+  origin: null, returnMode: 'SAME', returnTo: null, returnLegMode: null, returnLegChoice: null,
 });
 /** 교통편 고르기 모달 { d, b, fromBlock, toBlock, date, current } */
 const picker = ref(null);
@@ -607,6 +609,11 @@ function chooseRoute(d, b, target, choice) {
   }
   if (ok) toast.show(choice ? '이 구간 경로를 바꿨어요' : '가장 빠른 경로(자동)로 돌렸어요', 'ok');
 }
+/** 마지막 장소 → 귀가지(같은 지역) 이동 방법 : choice = null 이면 자동 */
+function chooseReturnRoute(choice) {
+  if (dispatch({ type: 'SET_RETURN_LEG', legMode: choice ? choice.mode : null, legChoice: choice }))
+    toast.show(choice ? '돌아가는 길을 바꿨어요' : '가장 빠른 경로(자동)로 돌렸어요', 'ok');
+}
 /** 패널에서 마우스를 올린 후보 경로를 지도에 진하게 */
 let previewLayer = null;
 function previewRoute(path) {
@@ -786,6 +793,24 @@ async function addPlace(a) {
   nextTick(() => dayListEl.value?.querySelector(`[data-b-uid="${blk.uid}"] .stops`)?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
 }
 
+// ---------------- 여행방 : 방 찜에서 담기 ----------------
+const addedNos = computed(() => new Set(allItems.value.map((it) => it.attractionNo).filter(Boolean)));
+/** 찜에는 지역 코드가 없어서 관광지를 받아 와 검색 ＋ 와 같은 규칙으로 담는다 */
+async function addWish(w) {
+  try {
+    await addPlace(await attractionsApi.get(w.attractionNo));
+  } catch (e) {
+    toast.show(e.message, 'err');
+  }
+}
+async function focusWish(w) {
+  try {
+    focusPlace(await attractionsApi.get(w.attractionNo));
+  } catch (e) {
+    toast.show(e.message, 'err');
+  }
+}
+
 // ---------------- 저장 ----------------
 /**
  * 저장. auto = 자동 저장 (이미 저장된 계획만, 안내 없이 — 실패하면 한 번 알리고 상태에 표시).
@@ -891,6 +916,7 @@ onMounted(async () => {
         defaultMode: p.defaultMode || 'TRANSIT', autoWalk: p.autoWalk !== false,
         dayStart: p.dayStart ? String(p.dayStart).slice(0, 5) : '09:00',
         origin: p.origin || null, returnMode: p.returnMode || 'SAME', returnTo: p.returnTo || null,
+        returnLegMode: p.returnLegMode || null, returnLegChoice: parseChoice(p.returnLegChoice),
       });
       state.days = daysFromDetail(res.regions || [], res.items, daysBetween(state.startDate, state.endDate),
         (it) => withUid({ ...it, visitTime: it.visitTime ? String(it.visitTime).slice(0, 5) : null, legChoice: parseChoice(it.legChoice) }));
@@ -960,7 +986,7 @@ function resetBlank() {
   Object.assign(state, {
     title: '새 여행', startDate: start, endDate: addDays(start, 1), budget: 0, memo: '', isPublic: false,
     defaultMode: 'TRANSIT', autoWalk: true, dayStart: '09:00', curDay: 0, activeUid: null, transits: {},
-    origin: null, returnMode: 'SAME', returnTo: null,
+    origin: null, returnMode: 'SAME', returnTo: null, returnLegMode: null, returnLegChoice: null,
   });
   state.days = [[], []];
   state.dayStarts = [null, null];
@@ -1053,8 +1079,8 @@ async function startOver() {
           </div>
         </div>
         <div ref="dayListEl" class="day-list" :class="{ tl: viewMode === 'timeline' }">
-          <PlanTimeline v-if="viewMode === 'timeline'" :days="state.days" :schedule="schedule" :links="links" :transits="state.transits"
-                        :labels="state.days.map((_, d) => dayLabel(d))" :day-starts="state.dayStarts" :default-start="state.dayStart"
+          <PlanTimeline v-if="viewMode === 'timeline'" :days="aug" :schedule="schedule" :links="augLinks" :transits="state.transits"
+                        :labels="aug.map((_, d) => dayLabel(d))" :day-starts="state.dayStarts" :default-start="state.dayStart"
                         @update="setItem" @day-start="setDayStart" @select="selectItem" />
           <PlanDayColumn v-for="(blocks, d) in state.days" v-show="viewMode === 'list'" :key="d" :d="d" :blocks="blocks" :links="links[d]" :label="dayLabel(d)" :date="addDays(state.startDate, d)"
                          :default-mode="state.defaultMode" :active-uid="state.activeUid"
@@ -1064,7 +1090,7 @@ async function startOver() {
                          :origin="originRow?.d === d ? originRow : null" :ret="returnRow?.d === d ? returnRow : null"
                          @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @update="setItem"
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
-                         @choose="chooseRoute" @preview="previewRoute" />
+                         @choose="chooseRoute" @return-choose="chooseReturnRoute" @preview="previewRoute" />
         </div>
         <div class="planner-foot">
           <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
@@ -1086,7 +1112,11 @@ async function startOver() {
         <SearchDock v-show="!sheetOpen" v-model="searchOpen" :class="{ peeking: !!peek && wideScreen }">
           <AttractionSearchPanel :prefer-sido="activeBlock?.sidoCode ?? prefillSido" :region-name="activeBlock?.name ?? ''" :near="blockCenter"
                                @results="onResults" @add="addPlace" @focus="focusPlace"
-                               @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao" />
+                               @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao">
+            <template v-if="roomSnapshot" #top>
+              <RoomWishStrip :wishes="wishes" :added-nos="addedNos" :day="state.curDay + 1" @add="addWish" @focus="focusWish" />
+            </template>
+          </AttractionSearchPanel>
           <PlacePeek v-if="peek && wideScreen" :key="peek.no" docked :attraction="peek" @add="addPlace" @close="peek = null" />
         </SearchDock>
         <PlacePeek v-if="peek && !wideScreen" :key="peek.no" :attraction="peek" @add="addPlace" @close="peek = null" />

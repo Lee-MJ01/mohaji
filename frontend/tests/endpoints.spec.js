@@ -131,3 +131,25 @@ describe('blockAnchors — 여행 처음·끝', () => {
     expect(blockAnchors(days, 0, 0, { b1: { toLat: 5, toLng: 6 } }, ends).start).toEqual({ lat: 5, lng: 6 });
   });
 });
+
+describe('귀가 구간 이동 방법 (21_return_leg.sql)', () => {
+  const choice = { ft: 'x>y', mode: 'WALK', minutes: 20 };
+  it('같은 지역 귀가 장소에 계획의 이동 방법을 싣고, 저장 본문에 넣는다', () => {
+    const s = { origin: BUSAN_HOTEL, returnLegMode: 'WALK', returnLegChoice: choice };
+    const aug = withEndpoints(busanDays(), s);
+    const back = aug[1][0].items.at(-1);
+    expect(back).toMatchObject({ uid: '@return', legMode: 'WALK', legChoice: choice });
+    expect(aug[0][0].items[0].legMode ?? null).toBeNull(); // 출발 쪽은 첫 장소가 정한다
+    const body = buildPlanBody({ ...s, title: 't', startDate: '2026-12-20', endDate: '2026-12-21', days: busanDays(), transits: {} });
+    expect(body.returnLegMode).toBe('WALK');
+    expect(JSON.parse(body.returnLegChoice)).toEqual(choice);
+  });
+
+  it('정하지 않았으면 자동 (null)', () => {
+    const aug = withEndpoints(busanDays(), { origin: BUSAN_HOTEL });
+    expect(aug[1][0].items.at(-1)).toMatchObject({ legMode: null, legChoice: null });
+    const body = buildPlanBody({ origin: BUSAN_HOTEL, title: 't', startDate: '2026-12-20', endDate: '2026-12-21', days: busanDays(), transits: {} });
+    expect(body.returnLegMode).toBeNull();
+    expect(body.returnLegChoice).toBeNull();
+  });
+});

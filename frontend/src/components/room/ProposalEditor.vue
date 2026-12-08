@@ -2,8 +2,10 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import http from '@/api/http';
 import PlanEditorView from '@/views/plan/PlanEditorView.vue';
+import ProposalReadView from './ProposalReadView.vue';
 
-const props = defineProps({ roomId: String, proposalId: Number, revision: Number, locked: Boolean });
+// wishes : 방 찜 목록 — 편집기 검색 패널 위에 "방 찜" 줄로 보여 바로 담게 한다
+const props = defineProps({ roomId: String, proposalId: Number, revision: Number, locked: Boolean, wishes: { type: Array, default: () => [] } });
 const snapshot = ref(null);
 const error = ref('');
 const pending = ref(0);
@@ -56,14 +58,6 @@ async function submit(op) {
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="pending" role="status">편집 내용을 저장하고 있어요.</p>
-  <PlanEditorView v-if="snapshot && !locked" :room-snapshot="snapshot" @op="submit" />
-  <section v-else-if="snapshot">
-    <h3>{{ snapshot.plan.title }}</h3>
-    <div v-for="(day, i) in snapshot.days" :key="i">
-      <h4>{{ i + 1 }}일차</h4>
-      <ol v-for="b in day" :key="b.uid">
-        <li v-for="item in b.items" :key="item.uid">{{ item.place?.name || item.title }}</li>
-      </ol>
-    </div>
-  </section>
+  <PlanEditorView v-if="snapshot && !locked" :room-snapshot="snapshot" :wishes="wishes" @op="submit" />
+  <ProposalReadView v-else-if="snapshot" :snapshot="snapshot" />
 </template>

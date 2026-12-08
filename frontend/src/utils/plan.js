@@ -125,6 +125,8 @@ export function withEndpoints(days, s) {
   const out = days.map((bs) => bs.slice());
   const attach = (p, which, d, atStart) => {
     const it = endpointItem(p, which);
+    // 귀가 구간(같은 지역)의 이동 방법은 계획에 둔다 — 장소처럼 "도착 장소의 legMode·legChoice" 로 읽히게
+    if (which === RETURN) Object.assign(it, { legMode: s.returnLegMode || null, legChoice: s.returnLegChoice || null });
     const bs = out[d];
     const i = atStart ? 0 : bs.length - 1;
     const blk = bs[i];
@@ -293,6 +295,7 @@ export function buildPlanBody(s) {
     defaultMode: s.defaultMode || 'TRANSIT', autoWalk: s.autoWalk !== false, dayStart: s.dayStart || '09:00',
     dayStarts: s.days.map((_, d) => s.dayStarts?.[d] || null),
     origin: s.origin || null, returnMode: s.returnMode || 'SAME', returnTo: s.returnMode === 'PLACE' ? s.returnTo || null : null,
+    returnLegMode: s.returnLegMode || null, returnLegChoice: json(s.returnLegChoice),
     regions, items, transits,
     // 귀가 교통편 : 귀가지가 마지막 블록과 다른 지역일 때만 (연결 카드가 있을 때)
     returnTransit: links[RETURN] && s.transits?.[RETURN] ? wireTransit(s.transits[RETURN], null) : null,

@@ -1,44 +1,74 @@
 <script setup>
-import { ref, watch } from 'vue';
+/*
+ * 여행방 "계획안" 탭 : 계획안 카드(투표·확정·삭제) + 고른 안 함께 편집 / 확정된 안 일정·지도 보기.
+ * 누가 어느 안을 보고 있는지(👀)는 실시간 연결의 PRESENCE 로 받고, 내가 보는 안은 'viewing' 으로 알린다.
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ProposalEditor from './ProposalEditor.vue';
 import http from '@/api/http';
+import { useRoomStore } from '@/stores/room';
+import { useConfirmStore } from '@/stores/confirm';
+import { won } from '@/utils/format';
 
 const props = defineProps({ roomId: String, revision: Number, budget: Number });
-// 함께 편집 중이면 true : 방 화면이 대화를 접고 편집기를 넓게 보여 준다
-const emit = defineEmits(['editing']);
+// editing : 함께 편집 중이면 true (방 화면이 대화를 접고 편집기를 넓게) · viewing : 지금 보는 계획안 번호(없으면 null)
+const emit = defineEmits(['editing', 'viewing']);
 const router = useRouter();
+const room = useRoomStore();
+const confirm = useConfirmStore();
 const board = ref(null);
 const selected = ref(null);
 const originals = ref([]);
 const original = ref('');
-async function loadOriginals() {
-  try { originals.value = (await http.get('/plans/me')).data; }
-  catch (e) { error.value = e.message; }
-}
-function removeProposal(p) {
-  if (window.confirm('이 계획안과 받은 표를 지울까요?')) act('delete','/proposals/' + p.proposalId);
-}
 const title = ref('');
 const error = ref('');
 const busy = ref(false);
 const base = () => `/rooms/${props.roomId}`;
 let generation = 0;
 
+const planning = computed(() => board.value?.status === 'PLANNING');
+const memberCount = computed(() => room.snapshot?.members?.length || 1);
+const wishes = computed(() => room.snapshot?.wishes || []);
+const current = computed(() => board.value?.proposals.find((p) => p.proposalId === selected.value) || null);
+const confirmed = computed(() => board.value?.proposals.find((p) => p.proposalId === board.value?.confirmedProposalId) || null);
+const topVotes = computed(() => Math.max(0, ...(board.value?.proposals || []).map((p) => p.votes)));
+
+/** 계획안 번호 → 지금 그 안을 보고 있는 다른 멤버 이름 */
+const viewers = computed(() => {
+  const out = {};
+  const names = Object.fromEntries((room.snapshot?.members || []).map((m) => [m.userId, m.userName]));
+  Object.entries(room.snapshot?.viewing || {}).forEach(([uid, pid]) => {
+    if (uid === room.myId || !names[uid]) return;
+    (out[pid] ||= []).push(names[uid]);
+  });
+  return out;
+});
+
+async function loadOriginals() {
+  try { originals.value = (await http.get('/plans/me')).data; }
+  catch (e) { error.value = e.message; }
+}
+
 async function reload() {
-  const current = ++generation;
+  const seq = ++generation;
   try {
     const { data } = await http.get(`${base()}/proposals`);
-    if (current === generation) {
+    if (seq === generation) {
       board.value = data;
-      if (!data.proposals.some(p => p.proposalId === selected.value)) selected.value = null;
+      if (!data.proposals.some((p) => p.proposalId === selected.value)) selected.value = null;
+      // 확정·확정 풀기 알림(PROPOSALS_CHANGED)은 내용이 비어 있어 방 머리글의 "계획 중/확정"을 여기서 맞춘다
+      const r = room.snapshot?.room;
+      if (r) { r.status = data.status; if ('confirmedProposalId' in r) r.confirmedProposalId = data.confirmedProposalId; }
     }
   } catch (e) {
-    if (current === generation) error.value = e.message;
+    if (seq === generation) error.value = e.message;
   }
 }
 watch(() => [props.roomId, props.revision], reload, { immediate: true });
-watch(() => Boolean(selected.value && board.value?.status === 'PLANNING'), (v) => emit('editing', v), { immediate: true });
+watch(() => Boolean(selected.value && planning.value), (v) => emit('editing', v), { immediate: true });
+watch(selected, (v) => emit('viewing', v ?? null), { immediate: true });
+onBeforeUnmount(() => { emit('viewing', null); emit('editing', false); });
 
 async function act(method, path, data) {
   if (busy.value) return;
@@ -46,7 +76,7 @@ async function act(method, path, data) {
   error.value = '';
   try {
     const result = await http.request({ method, url: base() + path, data });
-    if (path === '/proposals') title.value = '';
+    if (path === '/proposals') { title.value = ''; original.value = ''; }
     if (path === '/takeaway') await router.push({ name: 'plan-view', params: { id: result.data.planId } });
   } catch (e) {
     error.value = e.message;
@@ -55,46 +85,153 @@ async function act(method, path, data) {
     busy.value = false;
   }
 }
+async function removeProposal(p) {
+  const ok = await confirm.ask({ title: `'${p.title}' 계획안을 지울까요?`, message: '받은 표도 함께 사라지고 되돌릴 수 없어요.', okText: '삭제', danger: true });
+  if (ok) act('delete', '/proposals/' + p.proposalId);
+}
+async function confirmProposal(p) {
+  const ok = await confirm.ask({ title: `'${p.title}' 안으로 확정할까요?`, message: '확정하면 계획안 편집과 투표가 멈춰요. 방장은 언제든 확정을 풀 수 있어요.', okText: '확정' });
+  if (ok) act('post', '/confirm', { proposalId: p.proposalId });
+}
+const toggle = (p) => { selected.value = selected.value === p.proposalId ? null : p.proposalId; };
+const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCost)) : '경비 미입력');
 </script>
 
 <template>
-  <section aria-label="여행 계획안">
-    <p v-if="error" role="alert">{{ error }}</p>
-    <template v-if="board">
-      <form v-if="board.status === 'PLANNING'" @submit.prevent="act('post','/proposals',{ title })">
-        <label>계획안 제목 <input v-model.trim="title" maxlength="100" required /></label>
-        <button :disabled="busy">새 계획안 만들기</button>
-      </form>
-      <div v-if="board.status === 'PLANNING'">
-        <details @toggle="($event.target.open && loadOriginals())">
-          <summary>내 계획에서 복사</summary>
-          <label>여행 계획 <select v-model="original"><option value="">계획 선택</option>
-            <option v-for="p in originals" :key="p.planId" :value="p.planId">{{ p.title }}</option>
-          </select></label>
-          <button :disabled="busy || !original" @click="act('post','/proposals',{planId: original})">복사해서 제안</button>
-        </details>
-        <RouterLink :to="{name:'ai',query:{roomId}}">AI로 계획안 만들기</RouterLink>
+  <section class="pb" aria-label="여행 계획안">
+    <p v-if="error" class="pb-error" role="alert">{{ error }}</p>
+    <div v-if="!board" class="sk-card skeleton" style="height:140px"></div>
+
+    <!-- 고른 안 : 목록 대신 편집기(계획 중) 또는 일정·지도(확정) -->
+    <template v-else-if="current">
+      <div class="pb-bar">
+        <button type="button" class="btn btn-sm" @click="selected = null">← 계획안 목록</button>
+        <div class="pb-bar-title">
+          <b>{{ current.title }}</b>
+          <span class="tag" :class="planning ? 'tag-edit' : 'tag-ok'">{{ planning ? '함께 편집 중' : '확정' }}</span>
+        </div>
+        <span v-if="viewers[current.proposalId]" class="pb-viewers" :title="viewers[current.proposalId].join(', ') + '님도 이 안을 보고 있어요'">
+          👀 {{ viewers[current.proposalId].join(', ') }}님도 보는 중
+        </span>
+        <span v-else class="pb-viewers muted">지금은 나만 보고 있어요</span>
       </div>
-      <p v-if="!board.proposals.length">아직 계획안이 없어요.</p>
-      <article v-for="p in board.proposals" :key="p.proposalId">
-        <h3>{{ p.title }}</h3>
-        <button @click="selected = selected === p.proposalId ? null : p.proposalId">
-          {{ selected === p.proposalId ? '닫기' : board.status === 'PLANNING' ? '함께 편집' : '일정 보기' }}
-        </button>
-        <p>{{ p.dayCount }}일 · {{ p.votes }}표 <strong v-if="p.proposalId === board.confirmedProposalId">확정</strong></p>
-        <p v-if="budget != null">예상 경비 {{ Number(p.estimatedCost).toLocaleString() }}원 · 1인 예산 {{ budget.toLocaleString() }}원</p>
-        <template v-if="board.status === 'PLANNING'">
-          <button :disabled="busy || Boolean(p.myVote)" @click="act('put','/vote',{ proposalId: p.proposalId })">{{ p.myVote ? '내가 투표한 안' : '투표하기' }}</button>
-          <button :disabled="busy" @click="removeProposal(p)">계획안 삭제</button>
-          <button v-if="board.owner" :disabled="busy" @click="act('post','/confirm',{ proposalId: p.proposalId })">이 안으로 확정</button>
-        </template>
-      </article>
-      <ProposalEditor v-if="selected" :key="selected" :room-id="roomId" :proposal-id="selected"
-                      :revision="revision" :locked="board.status === 'CONFIRMED'" />
-      <template v-if="board.status === 'CONFIRMED'">
-        <button :disabled="busy" @click="act('post','/takeaway')">내 계획으로 가져가기</button>
-        <button v-if="board.owner" :disabled="busy" @click="act('delete','/confirm')">확정 풀기</button>
-      </template>
+      <ProposalEditor :key="selected" :room-id="roomId" :proposal-id="selected" :revision="revision" :locked="!planning" :wishes="wishes" />
+    </template>
+
+    <template v-else>
+      <!-- 확정 알림 -->
+      <div v-if="!planning" class="pb-confirmed">
+        <div>
+          <p class="pb-kicker">✅ 일정이 확정됐어요</p>
+          <h3>{{ confirmed?.title || '확정된 계획안' }}</h3>
+          <p class="muted">이제 각자 내 계획으로 가져가 출발지·교통편을 더해 보세요.</p>
+        </div>
+        <div class="pb-actions">
+          <button v-if="confirmed" type="button" class="btn btn-sm" @click="toggle(confirmed)">🗺️ 일정·지도 보기</button>
+          <button type="button" class="btn btn-sm btn-coral" :disabled="busy" @click="act('post', '/takeaway')">내 계획으로 가져가기</button>
+          <button v-if="board.owner" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="act('delete', '/confirm')">확정 풀기</button>
+        </div>
+      </div>
+
+      <!-- 새 계획안 -->
+      <div v-if="planning" class="pb-new">
+        <form class="pb-create" @submit.prevent="act('post', '/proposals', { title })">
+          <input v-model.trim="title" class="input" maxlength="100" required placeholder="새 계획안 제목 (예: 바다 위주 A안)" aria-label="계획안 제목">
+          <button class="btn btn-coral" :disabled="busy || !title">＋ 만들기</button>
+        </form>
+        <div class="pb-more">
+          <details @toggle="($event.target.open && loadOriginals())">
+            <summary>📋 내 계획에서 복사</summary>
+            <div class="pb-copy">
+              <select v-model="original" class="select" aria-label="복사할 내 여행 계획">
+                <option value="">계획 고르기</option>
+                <option v-for="p in originals" :key="p.planId" :value="p.planId">{{ p.title }}</option>
+              </select>
+              <button type="button" class="btn btn-sm" :disabled="busy || !original" @click="act('post', '/proposals', { planId: original })">복사해서 제안</button>
+            </div>
+          </details>
+          <RouterLink class="pb-ai" :to="{ name: 'ai', query: { roomId } }">🤖 AI로 계획안 만들기</RouterLink>
+        </div>
+      </div>
+
+      <div v-if="!board.proposals.length" class="pb-empty">
+        <p class="em">🗺️</p>
+        <p><b>아직 계획안이 없어요</b></p>
+        <p class="muted">제목만 정해 빈 안을 만들거나, 내 계획·AI 초안을 복사해 제안해 보세요.</p>
+      </div>
+
+      <div v-else class="pb-grid">
+        <article
+          v-for="p in board.proposals" :key="p.proposalId" class="pb-card"
+          :class="{ win: p.proposalId === board.confirmedProposalId, mine: p.myVote }"
+        >
+          <header>
+            <h3>{{ p.title }}</h3>
+            <span v-if="p.proposalId === board.confirmedProposalId" class="tag tag-ok">확정</span>
+            <span v-else-if="planning && p.votes && p.votes === topVotes" class="tag">1위</span>
+          </header>
+          <p class="pb-meta">{{ p.dayCount }}일 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
+          <div class="pb-votes" :aria-label="`${memberCount}명 중 ${p.votes}명 투표`">
+            <div class="bar"><i :style="{ width: Math.min(100, (p.votes / memberCount) * 100) + '%' }"></i></div>
+            <span>{{ p.votes }}/{{ memberCount }}표<template v-if="p.myVote"> · 내 표</template></span>
+          </div>
+          <p v-if="viewers[p.proposalId]" class="pb-viewers">👀 {{ viewers[p.proposalId].join(', ') }}님이 보는 중</p>
+          <div class="pb-actions">
+            <button type="button" class="btn btn-sm" :class="planning ? 'btn-yellow' : ''" @click="toggle(p)">{{ planning ? '✏️ 함께 편집' : '🗺️ 일정 보기' }}</button>
+            <template v-if="planning">
+              <button type="button" class="btn btn-sm" :disabled="busy || Boolean(p.myVote)" @click="act('put', '/vote', { proposalId: p.proposalId })">{{ p.myVote ? '✓ 투표함' : '👍 투표' }}</button>
+              <button v-if="board.owner" type="button" class="btn btn-sm btn-forest" :disabled="busy" @click="confirmProposal(p)">확정</button>
+              <button type="button" class="btn btn-sm pb-del" :disabled="busy" :aria-label="`${p.title} 삭제`" title="계획안 삭제" @click="removeProposal(p)">🗑</button>
+            </template>
+          </div>
+        </article>
+      </div>
+      <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다른 안에 투표하면 표가 옮겨가요{{ board.owner ? ' · 방장이 확정하면 편집이 멈춰요' : '' }}</p>
     </template>
   </section>
 </template>
+
+<style scoped>
+.pb { margin-top: 12px; display: grid; gap: 14px; }
+.pb-error { background: var(--coral-s); border: 2px solid var(--coral); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.pb-new { background: var(--white); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--sh); padding: 16px; display: grid; gap: 10px; }
+.pb-create { display: flex; gap: 8px; }
+.pb-create .input { flex: 1; min-width: 0; }
+.pb-more { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+.pb-more summary { cursor: pointer; font-weight: 700; }
+.pb-copy { display: flex; gap: 6px; margin-top: 8px; }
+.pb-copy .select { height: 34px; min-width: 200px; }
+.pb-ai { font-weight: 700; color: var(--ink); }
+.pb-empty { text-align: center; padding: 28px 16px; border: 2px dashed var(--ink); border-radius: var(--r-xl); background: var(--cream); display: grid; gap: 4px; }
+.pb-empty .em { font-size: 32px; }
+.pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.pb-card { background: var(--white); border: var(--bd); border-radius: var(--r-lg, 16px); box-shadow: var(--sh-sm); padding: 14px; display: grid; gap: 8px; align-content: start; }
+.pb-card.win { background: #f1faf3; box-shadow: 4px 4px 0 var(--forest); }
+.pb-card header { display: flex; align-items: center; gap: 6px; }
+.pb-card h3 { font-size: 17px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-meta { font-size: 13px; color: var(--muted, #8a7f73); }
+.pb-votes { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.pb-votes .bar { flex: 1; height: 10px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--paper); }
+.pb-votes .bar i { display: block; height: 100%; background: var(--mustard); }
+.pb-card.mine .pb-votes .bar i { background: var(--coral); }
+.pb-viewers { font-size: 12px; font-weight: 700; color: var(--coral); }
+.pb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pb-del { margin-left: auto; padding: 0 10px; }
+.pb-hint { font-size: 12px; text-align: center; }
+.tag-ok { background: var(--forest); color: #fff; }
+.tag-edit { background: var(--coral-s); }
+.pb-confirmed { background: #f1faf3; border: var(--bd); border-radius: var(--r-xl); box-shadow: 4px 4px 0 var(--forest); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pb-kicker { font-size: 13px; font-weight: 700; color: var(--forest); }
+.pb-confirmed h3 { margin: 2px 0; font-size: 20px; }
+.pb-confirmed .muted { font-size: 13px; }
+.pb-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--white); border: var(--bd); border-radius: var(--r-lg, 16px); padding: 8px 12px; box-shadow: var(--sh-sm); }
+.pb-bar-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pb-bar-title b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-bar .pb-viewers { margin-left: auto; }
+@media (max-width: 767px) {
+  .pb-create { flex-direction: column; }
+  .pb-copy { flex-direction: column; }
+  .pb-copy .select { min-width: 0; }
+  .pb-bar .pb-viewers { margin-left: 0; width: 100%; }
+}
+</style>

@@ -10,7 +10,8 @@ import { MAX_DAYS, MAX_ITEMS, RETURN, RETURN_MODES, blockKey, newBlock, placeKey
  *     dayStarts: [ Day 별 출발 "HH:mm" | null ],                // SET_DAY_START (null = dayStart)
  *     days: [ [ { uid, sidoCode, gugunCode, name, mode, items: [ { uid, attractionNo | place, ...저장 필드, ...표시 필드 } ] } ] ],
  *     transits: { 도착 블록 uid → 교통편 스냅샷, RETURN → 귀가 교통편 },
- *     origin: 출발지 위치|null, returnMode: 'SAME'|'PLACE'|'NONE', returnTo: 귀가지 위치|null }   // SET_ENDPOINT
+ *     origin: 출발지 위치|null, returnMode: 'SAME'|'PLACE'|'NONE', returnTo: 귀가지 위치|null,   // SET_ENDPOINT
+ *     returnLegMode: 'CAR'|'TRANSIT'|'WALK'|null, returnLegChoice: 고른 경로|null }               // SET_RETURN_LEG
  * 문서의 전송 모양({ plan: {...}, dayCount, days, transits }) 과는 toWire / fromWire 로 바꾼다.
  *
  * applyOp 는 원본을 바꾸지 않고 새 상태를 돌려주며(블록·장소 배열을 새로 만든다), 적용 뒤 5절 정리를 한다.
@@ -30,7 +31,7 @@ export const ITEM_FIELDS = ['stayMinutes', 'cost', 'memo', 'pinned', 'legMode', 
 const PLACE_KINDS = ['PLACE', 'HOTEL'];
 export const PLAN_FIELDS = ['title', 'defaultMode', 'autoWalk', 'dayStart', 'budget', 'memo'];
 /** SET_ENDPOINT 로 바꾸는 계획 값 (전송 모양에서는 plan 안에 함께 싣는다) */
-export const ENDPOINT_FIELDS = ['origin', 'returnMode', 'returnTo'];
+export const ENDPOINT_FIELDS = ['origin', 'returnMode', 'returnTo', 'returnLegMode', 'returnLegChoice'];
 const MODES = ['CAR', 'TRANSIT', 'WALK'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -241,6 +242,13 @@ export function applyOp(doc, op, ctx = {}) {
       }
       break;
     }
+    case 'SET_RETURN_LEG': {
+      // 마지막 장소 → 귀가지(같은 지역) 구간 이동 방법 (21_return_leg.sql) — 개인 계획 전용, 장소의 legMode·legChoice 와 같은 뜻
+      if (op.legMode != null && !MODES.includes(op.legMode)) throw invalid('이동 수단을 확인해 주세요.');
+      s.returnLegMode = op.legMode ?? null;
+      s.returnLegChoice = op.legChoice ?? null;
+      break;
+    }
     case 'ADD_DAY': {
       if (s.days.length >= maxDays) throw invalid(`여행은 ${maxDays}일까지예요.`);
       s.days.push([]);
@@ -281,7 +289,9 @@ export function toWire(doc) {
   PLAN_FIELDS.forEach((f) => { plan[f] = doc[f] ?? null; });
   // 출발지·귀가지는 정했을 때만 싣는다 (없음 + 출발지로 = 기본값)
   if (doc.origin || doc.returnTo || (doc.returnMode && doc.returnMode !== 'SAME')) {
-    ENDPOINT_FIELDS.forEach((f) => { plan[f] = doc[f] ?? (f === 'returnMode' ? 'SAME' : null); });
+    ['origin', 'returnMode', 'returnTo'].forEach((f) => { plan[f] = doc[f] ?? (f === 'returnMode' ? 'SAME' : null); });
+    // 귀가 구간 이동 방법은 정했을 때만 (21_return_leg.sql — 여행방 계획안에는 없다)
+    ['returnLegMode', 'returnLegChoice'].forEach((f) => { if (doc[f]) plan[f] = doc[f]; });
   }
   return { plan, dayCount: doc.days.length, dayStarts: doc.days.map((_, d) => doc.dayStarts?.[d] || null), days: doc.days, transits: doc.transits || {} };
 }

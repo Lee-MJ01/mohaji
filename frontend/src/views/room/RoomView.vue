@@ -79,6 +79,8 @@ function flash(f) {
 onBeforeUnmount(() => Object.values(timers).forEach(clearTimeout));
 
 room.$reset();
+// 지금 보고 있는 계획안 — 다른 멤버 화면에 "👀 ○○님이 보는 중"으로 보인다
+const viewingProposal = ref(null);
 const socket = useRoomSocket(roomId, {
   onEvent: (e) => {
     room.applyEvent(e);
@@ -88,7 +90,8 @@ const socket = useRoomSocket(roomId, {
     const f = flashOf(e, room.myId);
     if (f) flash(f);
   },
-  onReconnect: reload, // 연결될 때마다 방 상태를 새로 받아 놓친 변화를 메운다
+  // 연결될 때마다 방 상태를 새로 받아 놓친 변화를 메우고, 보고 있던 계획안을 다시 알린다(서버는 끊기면 잊는다)
+  onReconnect: () => { reload(); if (viewingProposal.value != null) socket.setViewing(viewingProposal.value); },
   onDenied: () => leaveRoom('이 방에 들어갈 수 없어요.'),
   onConnectFailed: reload, // 연결이 계속 안 붙으면 방 정보를 다시 받아 보고, 401 이면 로그인으로
 });
@@ -96,6 +99,8 @@ onMounted(reload);
 
 watch(() => room.kicked, (v) => { if (v) leaveRoom('이 방에서 나가게 되었어요.'); });
 watch(() => room.deleted, (v) => { if (v) leaveRoom('방이 없어졌어요.'); });
+
+watch(viewingProposal, (v) => socket.setViewing(v));
 
 const offline = computed(() => socket.status.value === 'offline' || socket.status.value === 'connecting');
 
@@ -145,7 +150,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <RoomOverview v-if="tab === 'overview'" @goto="tab = $event" />
           <DatePoll v-else-if="tab === 'dates'" />
           <WishBoard v-else-if="tab === 'wishes'" />
-          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" />
+          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" @viewing="viewingProposal = $event" />
           <TaskList v-else-if="tab === 'tasks'" />
           <TasteBoard v-else-if="tab === 'taste'" />
         </section>

@@ -95,6 +95,8 @@ public class PlanServiceImpl implements PlanService {
         if (!owner) { // 남의 계획 : 출발지·귀가지(집 주소일 수 있다)와 그 좌표가 담긴 길은 보이지 않는다
             plan.setOriginJson(null);
             plan.setReturnToJson(null);
+            plan.setReturnLegMode(null);
+            plan.setReturnLegChoice(null); // 고른 경로에 귀가지 좌표가 들어 있다
             back = null;
             transits = withoutOriginLegs(transits, items);
         }
@@ -224,6 +226,8 @@ public class PlanServiceImpl implements PlanService {
             req.setOrigin(null);
             req.setReturnMode("SAME");
             req.setReturnTo(null);
+            req.setReturnLegMode(null);
+            req.setReturnLegChoice(null);
         }
         return create(owner, req);
     }
@@ -245,6 +249,8 @@ public class PlanServiceImpl implements PlanService {
         req.setOrigin(src.getOrigin());
         req.setReturnMode(src.getReturnMode());
         req.setReturnTo(src.getReturnTo());
+        req.setReturnLegMode(src.getReturnLegMode());
+        req.setReturnLegChoice(src.getReturnLegChoice());
         List<PlanRegion> rs = new ArrayList<>();
         for (PlanRegion r : regions) {
             PlanRegion c = new PlanRegion();
@@ -345,6 +351,8 @@ public class PlanServiceImpl implements PlanService {
         plan.setOriginJson(PlaceJson.write(req.getOrigin()));
         plan.setReturnMode(req.getReturnMode());
         plan.setReturnToJson(PlaceJson.write(req.getReturnTo()));
+        plan.setReturnLegMode(req.getReturnLegMode());
+        plan.setReturnLegChoice(req.getReturnLegChoice());
         return plan;
     }
 
@@ -651,6 +659,17 @@ public class PlanServiceImpl implements PlanService {
             req.setReturnTo(null);
         } else if (req.getReturnTo() == null) {
             throw ApiException.badRequest("귀가지를 골라 주세요.");
+        }
+        // 귀가 구간 이동 방법 : 돌아올 곳이 없으면 버린다
+        if (!TravelMode.isValidOrNull(req.getReturnLegMode())) {
+            throw ApiException.badRequest("이동 수단을 확인해 주세요.");
+        }
+        if (tooLong(req.getReturnLegChoice(), MAX_CHOICE)) {
+            throw ApiException.badRequest("고른 경로 정보가 너무 커요.");
+        }
+        if (!hasReturn(req)) {
+            req.setReturnLegMode(null);
+            req.setReturnLegChoice(null);
         }
         for (CustomPlace p : java.util.Arrays.asList(req.getOrigin(), req.getReturnTo())) {
             if (p == null) {

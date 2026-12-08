@@ -90,6 +90,7 @@ cd enjoytrip
 | 19 | `18_plan_endpoints.sql` | ssafy | **출발지·귀가지** : `plans.origin`·`return_mode`·`return_to` + 귀가 교통편(`plan_transits.to_region_id` NULL 허용). 개인 계획 전용, 남에게는 안 보임 |
 | 20 | `19_friends.sql` | ssafy | **친구** : `friendships` (요청·수락, 한 쌍 한 줄). 친구는 여행방에 링크 없이 바로 넣을 수 있음 |
 | 21 | `20_taste.sql` | ssafy | **여행 취향** : `user_tastes` (밸런스 게임 답과 6개 축 점수) |
+| 22 | `21_return_leg.sql` | ssafy | **귀가 구간 이동 방법** : `plans.return_leg_mode`·`return_leg_choice` (마지막 장소 → 같은 지역 귀가지) |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -99,7 +100,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends","20_taste") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends","20_taste","21_return_leg") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 

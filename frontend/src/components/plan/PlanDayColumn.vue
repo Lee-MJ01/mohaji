@@ -7,6 +7,7 @@ import { dayItems, dayKm, modeOf } from '@/utils/plan';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import { fmtClock } from '@/utils/schedule';
 import RegionBlock from './RegionBlock.vue';
+import RouteOptionsPanel from './RouteOptionsPanel.vue';
 
 // 에디터의 Day 한 칸 : 지역 블록 목록 (블록 머리를 잡고 블록째 드래그, Day 사이도 가능)
 const props = defineProps({
@@ -39,7 +40,7 @@ const props = defineProps({
   /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
   ret: { type: Object, default: null },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose']);
 
 const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 /** 마지막 장소 → 귀가지 (같은 지역) 구간 한 줄 */
@@ -49,6 +50,13 @@ const retLeg = computed(() => {
   const how = v.res.chosen ? routeSummary(v.res) : '';
   return `${modeOf(v.res.mode).em}${how ? ` ${how}` : ''} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km`;
 });
+/** 귀가 구간 "이동 방법" 패널 펼침 */
+const retOpen = ref(false);
+function chooseReturn(choice) {
+  emit('return-choose', choice);
+  emit('preview', null);
+  retOpen.value = false;
+}
 const listEl = ref(null);
 const items = computed(() => dayItems(props.blocks));
 /** Day 최적화 버튼 : 장소 3곳 이상이고 2곳 이상 담긴 블록이 있을 때 */
@@ -107,7 +115,15 @@ useSortable(listEl, {
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
                    @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
       <template v-else>
-        <p v-if="retLeg" class="leg endpoint-leg" :style="{ '--c': dayColor(d) }" title="자동 : 가장 빠른 경로예요">{{ retLeg }}</p>
+        <button v-if="retLeg" type="button" class="leg endpoint-leg" :class="{ est: ret.leg.res.estimated, chosen: ret.leg.res.chosen, open: retOpen }"
+                :style="{ '--c': dayColor(d) }" :aria-expanded="retOpen"
+                :title="(ret.leg.res.chosen ? '직접 고른 경로예요' : '자동 : 가장 빠른 경로예요') + ' · 눌러서 돌아가는 방법을 보고 고를 수 있어요'"
+                @click="retOpen = !retOpen">
+          <span>{{ retLeg }}</span>
+          <small>{{ retOpen ? '▴' : '이동 방법 ▾' }}</small>
+        </button>
+        <RouteOptionsPanel v-if="retLeg && retOpen" :leg="ret.leg.leg" :from-name="ret.leg.leg.from.title" :to-name="ret.name"
+                           @choose="chooseReturn" @auto="chooseReturn(null)" @preview="(p) => emit('preview', p)" @close="retOpen = false" />
         <p class="endpoint-stop" :title="ret.addr || ''">
           <span class="ep-ic" aria-hidden="true">🏁</span>
           <b>{{ ret.name }}</b> 도착<small v-if="ret.time != null"> · {{ fmtClock(ret.time) }}</small>
