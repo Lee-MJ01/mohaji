@@ -20,6 +20,10 @@ export const roomsApi = {
   addFriend: (id, userId) => http.post(`${base(id)}/members`, { userId }).then(data),
   transferOwner: (id, userId) => http.post(`${base(id)}/owner`, { userId }).then(data),
 
+  // 취향 합의 · 추천 (sidoCode 가 없으면 찜이 가장 많은 시도)
+  taste: (id) => http.get(`${base(id)}/taste`).then(data),
+  tasteRecommendations: (id, sidoCode, gugunCode) => http.get(`${base(id)}/taste/recommendations`, { params: { sidoCode: sidoCode || undefined, gugunCode: gugunCode || undefined } }).then(data),
+
   // 대화
   messages: (id, before) => http.get(`${base(id)}/messages`, { params: before ? { before } : {} }).then(data),
   send: (id, content) => http.post(`${base(id)}/messages`, { content }).then(data),

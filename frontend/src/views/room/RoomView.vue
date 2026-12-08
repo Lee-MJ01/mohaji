@@ -18,6 +18,7 @@ import RoomOverview from '@/components/room/RoomOverview.vue';
 import DatePoll from '@/components/room/DatePoll.vue';
 import WishBoard from '@/components/room/WishBoard.vue';
 import ProposalBoard from '@/components/room/ProposalBoard.vue';
+import TasteBoard from '@/components/room/TasteBoard.vue';
 import TaskList from '@/components/room/TaskList.vue';
 
 const route = useRoute();
@@ -103,10 +104,11 @@ const TABS = [
   { id: 'overview', label: '한눈에' },
   { id: 'dates', label: '날짜' },
   { id: 'wishes', label: '찜' },
+  { id: 'taste', label: '취향' },
   { id: 'plans', label: '계획안' },
   { id: 'tasks', label: '할 일' },
 ];
-const tab = ref(route.query.tab === 'plans' ? 'plans' : 'overview');
+const tab = ref(['plans', 'taste'].includes(route.query.tab) ? route.query.tab : 'overview');
 
 // ---------- 대화 (모바일은 아래 창) ----------
 const chatOpen = ref(false);
@@ -145,6 +147,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <WishBoard v-else-if="tab === 'wishes'" />
           <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" />
           <TaskList v-else-if="tab === 'tasks'" />
+          <TasteBoard v-else-if="tab === 'taste'" />
         </section>
 
         <aside class="chat-col" :class="{ open: chatOpen }">

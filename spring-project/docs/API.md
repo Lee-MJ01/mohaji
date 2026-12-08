@@ -372,6 +372,21 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 - `TasteProfile` : `{ userId, typeName, tags, scores, answers, updatedAt }`. `scores` 는 축 6개(`pace` 여유↔빡빡 · `active` 힐링↔액티브 · `nature` 도시↔자연 · `food` 구경↔먹방 · `culture` 트렌드↔역사·문화 · `budget` 가성비↔플렉스) 각각 -100 ~ 100. `typeName` 은 가장 센 축의 형용사 + 두 번째 축 이름(예 "느긋한 자연파"), `tags` 는 센 순서로 최대 3개(`#여유`).
 - 질문 목록을 바꾸면 `set` 을 올리고, 예전 `set` 결과는 없는 것(다시 하기)으로 본다.
 
+### 여행방 취향 합의 (`RoomTasteController`)
+
+방 멤버끼리는 서로의 취향 결과(유형·점수)를 볼 수 있다. 새 테이블은 없다(`user_tastes` + 방 찜만 읽음).
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| GET | `/api/rooms/{id}/taste` | → `RoomTasteSummary` | 멤버 |
+| GET | `/api/rooms/{id}/taste/recommendations?sidoCode=&gugunCode=` | → `{ sidoCode, gugunCode, people, items:[Pick] }` 우리 방 취향 맞춤 여행지 12곳 | 멤버 |
+
+- `RoomTasteSummary` : `{ members:[{userId,userName,done,typeName,tags,scores}], group, groupScores, defaultSido }`. 테스트를 안 한 멤버는 `done:false`, 점수 없음.
+- `group` : `{ count, typeName, tags, axes:[{key,left,right,mean,min,max,state,text}], tips, perDay }`. `state` 는 `AGREE`(평균이 ±50 이상, "다 같이 여유") · `SPLIT`(2명 이상이고 최고−최저 ≥ 150, "힐링 vs 액티브 갈려요") · `MIXED`(반반). `tips` 는 갈린 축마다 맞추는 요령, `perDay` 는 여유↔빡빡 평균으로 정한 하루 장소 수 안내.
+- `defaultSido` : 방 찜에서 가장 많은 시도. `sidoCode` 를 안 보내면 이 값을 쓰고, 둘 다 없으면 `400 추천받을 지역(시도)을 골라 주세요.`
+- 추천 후보 : 그 지역의 관광지(12)·문화시설(14)·레포츠(28)·쇼핑(38)·음식점(39) 중 사진이 있고 이 방에서 아직 찜하지 않은 곳. 유형·이름으로 축 특징을 붙여(음식점은 먹방만) 방 평균과 맞는 만큼 점수를 매긴다. 유형마다 최대 4곳, 음식점은 먹방 평균에 따라 4/2/1곳. 동점은 방마다 다르게 섞는다.
+- `Pick` : `{ no, title, addr1, firstImage1, contentTypeId, latitude, longitude, score, reasons }`, `reasons` 는 맞은 취향 태그(`#자연`). 찜은 기존 `POST /api/rooms/{id}/wishes` 로 한다(화면은 메모 "취향 추천").
+
 ## 여행방 계획안
 
 아래 경로의 공통 접두사는 `/api/rooms/{id}`이다. 방 멤버만 읽을 수 있고 계획 중인 방에서 편집과 투표를 받는다.
