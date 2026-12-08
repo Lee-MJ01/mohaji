@@ -204,4 +204,13 @@ describe('TransitPicker 컴포넌트 (가까운 시간순 · 직접 입력)', ()
     await w.find('.transit-more').trigger('click');
     expect(w.findAll('.transit-row')).toHaveLength(10);
   });
+
+  it('Esc 를 누르면 창을 닫는다', async () => {
+    useAuthStore().user = { userId: 'tester' };
+    transitApi.stations.mockResolvedValue({ live: false, stations: [] });
+    const w = mount(TransitPicker, { props: { fromBlock, toBlock, date: '2026-12-10', wantTime: '14:00' } });
+    await flushPromises();
+    await w.find('.modal-backdrop').trigger('keydown', { key: 'Escape' });
+    expect(w.emitted('close')).toBeTruthy();
+  });
 });

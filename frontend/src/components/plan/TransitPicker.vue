@@ -265,7 +265,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
+  <div class="modal-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
     <div class="modal transit-modal" role="dialog" aria-modal="true" aria-labelledby="transit-title">
       <h3 id="transit-title">{{ fromBlock.name }} → {{ toBlock.name }}</h3>
       <p class="muted" style="margin-bottom:10px">{{ date }} · 시간표는 국토교통부 TAGO 참고용이에요 (좌석·예매 정보 없음)</p>
