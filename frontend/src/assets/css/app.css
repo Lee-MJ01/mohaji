@@ -342,6 +342,20 @@ main { min-height: calc(100vh - 260px); }
 .planner-head .title-input { border: 0; outline: 0; background: transparent; font-family: var(--hand); font-size: 28px; font-weight: 700; color: var(--ink); width: 100%; }
 .planner-head .dates { display: flex; gap: 6px; align-items: center; font-size: 13px; flex-wrap: wrap; }
 .planner-head .dates input { height: 34px; border: var(--bd); border-radius: 8px; padding: 0 8px; background: var(--white); }
+.plan-editor .planner-head { flex: none; padding: 10px 14px; gap: 6px; }
+.plan-title-row { display: flex; align-items: center; gap: 10px; }
+.plan-title-row .title-input { min-width: 0; }
+.plan-title-row .switch, .plan-duration { flex: none; }
+.plan-editor .dates input { min-width: 0; max-width: 40%; padding-inline: 4px; }
+.plan-settings-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); text-align: left; font: inherit; font-size: 11px; cursor: pointer; }
+.plan-settings-toggle b, .plan-setting-chip { white-space: nowrap; }
+.plan-setting-chip { padding: 2px 5px; border-radius: 999px; background: var(--paper); }
+.plan-setting-chip.over { background: var(--coral-s); color: var(--danger); font-weight: 800; }
+.plan-origin-chip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.plan-settings-arrow { margin-left: auto; }
+.plan-settings { display: grid; gap: 8px; padding-top: 4px; }
+.plan-budget-row, .plan-day-start { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.plan-budget-row input { width: 110px; height: 30px; border: var(--bd); border-radius: 8px; padding: 0 8px; }
 .budget-bar { height: 10px; border: var(--bd); border-radius: 999px; background: var(--white); overflow: hidden; }
 .budget-bar i { display: block; height: 100%; background: var(--forest); transition: width var(--t-slow) var(--ease); }
 .budget-bar.over i { background: var(--danger); }
@@ -468,6 +482,17 @@ button.region-link:hover { box-shadow: var(--sh-sm); }
 .transit-row { display: grid; grid-template-columns: 1.3fr .9fr 1.4fr 1fr; gap: 8px; align-items: center; text-align: left; border: var(--bd); border-radius: 10px; background: var(--white); padding: 8px 10px; font-size: 13px; cursor: pointer; }
 .transit-row:hover { background: var(--mustard-s); }
 .transit-row.ref { border-style: dashed; }
+.transit-row.closest { border-color: var(--ink); background: #fff9e6; }
+.transit-best { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; background: var(--mustard); font-size: 11px; font-weight: 700; vertical-align: middle; }
+.transit-want-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.transit-want-row label { font-weight: 700; white-space: nowrap; }
+.transit-want-row .input { width: 136px; height: 34px; }
+.transit-more { justify-self: center; padding: 4px 8px; }
+.transit-manual { margin: 8px 0 10px; padding: 10px 12px; border: 1.5px dashed var(--ink); border-radius: 12px; background: #fffdf5; display: grid; gap: 8px; }
+.transit-manual-title { margin: 0; font-size: 13px; font-weight: 700; }
+.transit-manual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.transit-manual-grid label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+.transit-manual-grid .input { width: 100%; height: 34px; }
 /* 고속·시외버스 노선 찾기 : 편이 있는 터미널 쌍 */
 .route-pairs { display: grid; gap: 6px; margin: 4px 0 8px; font-size: 13px; }
 .route-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -510,6 +535,7 @@ button.region-link:hover { box-shadow: var(--sh-sm); }
 @media (max-width: 560px) {
   .transit-ends { grid-template-columns: 1fr; }
   .transit-row { grid-template-columns: 1fr 1fr; }
+  .transit-manual-grid { grid-template-columns: 1fr; }
 }
 /* 이동 방법 고르기 */
 button.leg { width: calc(100% - 38px); border: 0; border-left: 2px solid var(--c, var(--ink)); background: none; text-align: left; cursor: pointer; font: inherit; font-size: 12px; justify-content: space-between; }
@@ -522,6 +548,11 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .region-link + .route-panel, .region-link ~ .route-panel { margin-left: 0; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rp-head .x { border: 0; background: none; cursor: pointer; color: var(--muted); }
+.rp-leg-mode { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px dashed var(--line); font-size: 12px; }
+.rp-leg-mode span { color: var(--muted); font-weight: 700; margin-right: 2px; }
+.rp-leg-mode button { border: 1.5px solid var(--ink); border-radius: 999px; background: var(--white); padding: 3px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rp-leg-mode button:hover { background: var(--mustard-s); }
+.rp-leg-mode button.on { background: var(--mustard); }
 .rp-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .rp-tabs button { border: 1.5px solid var(--ink); border-radius: 8px; background: var(--white); padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .rp-tabs button small { font-weight: 500; color: var(--muted); }
@@ -546,6 +577,8 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 }
 .pin-station { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #fffdf5; border: 2px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
 .pin-home { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fffdf5; border: 2.5px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
+.pin-parking { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: #eef6ff; border: 2px solid #2563eb; box-shadow: var(--sh-sm); font-size: 15px; }
+.pin-parking.is-active { background: #2563eb; color: #fff; transform: scale(1.15); box-shadow: 0 3px 10px rgb(37 99 235 / 35%); }
 /* 출발지·귀가지 (3-2) */
 .endpoint-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 .endpoint-row .ep-sep { color: var(--muted); margin-left: 4px; }
@@ -584,50 +617,86 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .stop .more:hover, .stop .more.on { color: var(--ink); background: var(--mustard-s); }
 .stop-detail .detail-close { grid-column: 1 / -1; justify-self: end; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 6px; }
 .stop-detail .detail-close:hover { color: var(--ink); }
+/* 자동차 구간 장소 주변 주차장 */
+.stop-parking { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 2px; cursor: default; }
+.parking-toggle { justify-self: start; border: 0; background: none; padding: 2px 4px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.parking-toggle:hover { background: var(--mustard-s); }
+.parking-toggle small { color: var(--muted); font-family: inherit; font-size: 11px; margin-left: 2px; }
+.parking-panel { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf5; display: grid; gap: 6px; font-size: 12px; }
+.parking-msg { margin: 0; font-size: 12px; }
+.parking-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.parking-row { padding: 4px 6px; border-radius: 8px; cursor: pointer; line-height: 1.4; }
+.parking-row:hover { background: var(--mustard-s); }
+.parking-row.on { background: #eef6ff; }
+.parking-name { color: var(--ink); font-weight: 700; text-decoration: underline; }
+.parking-meta { color: var(--muted); }
+.parking-source { font-family: inherit; font-size: 11px; color: var(--muted); }
 .opt-btn { height: 28px; font-size: 12px; padding: 0 8px; }
 .mode-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .planner-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 18px; border-top: var(--bd); background: var(--mustard-s); font-size: 13px; }
 .planner-foot b { font-family: var(--disp); font-weight: 400; font-size: 18px; color: var(--ink); }
-.planner-map { position: relative; min-height: 0; overflow: hidden; } /* 밀어 넣은 검색 서랍이 옆 목록 위로 보이지 않게 */
+/* 읽기 화면과 달리 편집기는 패널 하나가 세로로 움직인다 */
+.plan-editor .planner-side { --day-tabs-height: 54px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
+.plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; min-height: var(--day-tabs-height); flex: none; }
+.plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: wrap; }
+.plan-editor .day-list { flex: 1 0 auto; overflow: visible; }
+.plan-editor .tl-head { top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); }
+.planner-map { position: relative; min-height: 0; overflow: hidden; }
 .planner-map > .map { position: absolute; inset: 0; }
-.search-panel { position: absolute; z-index: 600; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); background: var(--paper); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); display: flex; flex-direction: column; max-height: calc(100% - 28px); }
-/* 검색 서랍 : 오른쪽 책갈피를 누르거나 좌우로 끌어 패널을 밀어 넣고 당겨 뺀다 */
-.search-dock { position: absolute; z-index: 600; top: 14px; left: 14px; width: min(340px, calc(100% - 56px)); max-height: calc(100% - 28px); display: flex; transition: transform var(--t) var(--spring); }
-.search-dock.closed { transform: translateX(calc(-100% - 14px)); }
-.search-dock.closed .search-panel { box-shadow: none; } /* 닫혔을 때 그림자가 지도 가장자리에 비치지 않게 */
-.search-dock-body { flex: 1; min-width: 0; display: flex; max-height: 100%; }
-.search-dock .search-panel { position: relative; top: auto; left: auto; width: 100%; max-height: 100%; }
-/* 장소 정보가 검색 창 자리에 뜨는 동안 (넓은 화면) : 서랍을 세로로 다 쓰고 검색 창은 숨긴다 (결과·스크롤은 그대로 남는다) */
-@media (min-width: 1101px) {
-  .search-dock.peeking { height: calc(100% - 28px); }
-  .search-dock.peeking .search-dock-body { position: relative; }
-  .search-dock.peeking .search-panel { position: absolute; inset: 0; visibility: hidden; }
-}
-.search-tab { position: absolute; top: 18px; left: 100%; width: 28px; padding: 10px 0; display: grid; justify-items: center; gap: 4px; border: var(--bd); border-left: 0; border-radius: 0 10px 10px 0; background: var(--mustard); box-shadow: var(--sh-sm); cursor: grab; touch-action: none; user-select: none; font-size: 12px; font-weight: 700; color: var(--ink); }
-.search-tab:active { cursor: grabbing; }
-.search-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.search-tab-label { writing-mode: vertical-rl; letter-spacing: 2px; }
-.search-dock.closed .search-tab { background: var(--paper); }
-.search-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; border-bottom: 1px dashed var(--line); }
-.search-panel form .input, .search-panel form .btn { grid-column: 1 / -1; }
-.search-panel form .select[aria-label="정렬"] { grid-column: 1 / -1; }
-.search-panel .result-count { font-size: 12px; padding: 6px 10px 2px; }
-.search-panel .result-more { display: block; width: calc(100% - 20px); margin: 6px 10px 10px; }
-.search-panel .input, .search-panel .select { height: 38px; border-width: 1.5px; }
-.search-panel .results { overflow: auto; padding: 6px 10px 10px; }
-.result-item { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+/* 지도 위 검색 알약과 결과 */
+.search-dock { position: absolute; z-index: 650; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); }
+.search-pill, .search-filters, .search-results { background: rgba(255, 255, 255, .95); border: 1px solid var(--line); box-shadow: 0 2px 8px rgb(43 33 24 / 12%); }
+.search-pill { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; }
+.search-pill input { min-width: 0; flex: 1; height: 34px; border: 0; background: transparent; padding: 0 2px; color: var(--ink); font: inherit; font-size: 14px; }
+.search-pill input:focus-visible { outline: 1px solid var(--ink); border-radius: 4px; }
+.search-icon, .search-filter-button, .search-close, .search-scope { border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; }
+.search-icon, .search-close { flex: none; min-width: 28px; min-height: 30px; padding: 0 4px; }
+.search-close { font-size: 21px; line-height: 1; }
+.search-filter-button { position: relative; flex: none; border-radius: 999px; background: var(--paper); padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+.filter-dot { position: absolute; top: 2px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--coral); }
+.search-filters { position: absolute; z-index: 2; top: 50px; left: 0; width: min(270px, 100%); display: grid; gap: 8px; padding: 10px; border-radius: 12px; }
+.search-filters label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.search-filters .select { width: 100%; min-width: 0; height: 32px; padding-block: 2px; font-size: 13px; }
+.search-filters .btn { justify-self: end; }
+.search-again { margin-top: 6px; background: var(--white); border-radius: 999px; }
+.search-results { display: flex; flex-direction: column; margin-top: 6px; border-radius: var(--r-lg); overflow: hidden; }
+.search-results-head { flex: none; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px dashed var(--line); }
+.search-scope { text-align: left; padding: 8px 12px; font-size: 12px; }
+.search-sheet-close { display: none; }
+.search-results .results { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 10px 10px; }
+.search-results .result-count, .search-message { margin: 0; padding: 4px 0; font-size: 12px; }
+.search-results .result-more { display: block; width: 100%; margin: 6px 0; }
+.result-item { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.result-focus { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; flex: 1; min-width: 0; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
 .result-item img, .result-item .noimg { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--ink); font-size: 12px; }
-.result-item b { font-size: 13.5px; color: var(--ink); display: block; line-height: 1.3; }
+.result-item .noimg { display: grid; place-items: center; background: var(--paper); }
+.result-item .noimg.kind { font-size: 20px; }
+.result-item b, .result-item small { display: block; overflow-wrap: anywhere; }
+.result-item b { font-size: 13.5px; color: var(--ink); line-height: 1.3; }
 .result-item small { color: var(--muted); font-size: 12px; }
-/* 카카오 장소 (직접 고른 위치) */
-.kakao-find { padding: 8px 10px 10px; display: grid; gap: 6px; font-size: 12.5px; border-top: 1.5px dashed var(--line); }
+.kakao-find { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .kakao-find .muted { margin: 0; }
-.kakao-btn { justify-self: stretch; text-align: left; white-space: normal; }
-.kakao-head { margin: 0; display: flex; gap: 6px; align-items: baseline; }
-.kakao-head .linkish { margin-left: auto; }
-.result-item.kakao { cursor: pointer; }
-.result-item .noimg.kind { font-size: 20px; background: var(--paper); }
 .kakao-acts { display: flex; gap: 4px; }
+.kakao-acts .btn { padding-inline: 6px; }
+@media (min-width: 1101px) {
+  .plan-editor .planner-map { container: editor-map / size; }
+  .search-results { max-height: calc(100cqh - 120px); }
+  .search-dock.peeking { max-height: calc(100% - 28px); }
+  .search-dock.peeking .place-peek { max-height: calc(100cqh - 28px); }
+  @container editor-map (max-width: 520px) {
+    .plan-editor .map-tools { top: 68px; }
+    .search-results, .search-dock.peeking { width: min(340px, calc(100cqw - 158px)); }
+  }
+}
+@media (max-width: 1100px) {
+  .plan-editor .map-tools { top: 68px; }
+  .search-dock { z-index: 800; }
+  .search-results { position: fixed; z-index: 1; inset: auto 0 0; margin: 0; max-height: min(62dvh, calc(100dvh - var(--header-h) - 160px)); border-radius: 20px 20px 0 0; }
+  .search-sheet-close { display: block; margin-right: 8px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .search-results { inset: auto 16px 16px auto; width: 400px; border-radius: var(--r-lg); }
+}
 .map-tools { position: absolute; z-index: 600; top: 14px; right: 14px; display: grid; gap: 6px; }
 .map-tools .btn { height: 36px; font-size: 13px; }
 .map-tools .btn.on { background: var(--ink); color: #fff; }
@@ -660,10 +729,13 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .planner.wide .day-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(340px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
   .planner.wide .day-block { margin-bottom: 0; min-height: 0; overflow-y: auto; padding-right: 4px; border-right: 1px dashed var(--line); }
   .planner.wide .day-block:last-child { border-right: 0; }
+  .plan-editor.wide .planner-side { overflow-y: auto; }
+  .plan-editor.wide .day-list:not(.tl) { flex: 1 1 360px; min-height: 220px; }
+  .plan-editor.wide .day-list.tl { display: block; overflow: visible; }
 }
 @media (max-width: 1024px) { .day-tabs .layout-tools.view-ratio { display: none; } }
 .sheet-handle { display: none; }
-/* 확대 버튼 : 오른쪽 아래 (왼쪽은 검색 서랍·장소 정보가 세로로 다 쓰므로 담기 버튼과 겹친다) */
+/* 확대 버튼은 검색 알약과 떨어진 오른쪽 아래에 둔다 */
 .planner-map .leaflet-top.leaflet-left { top: auto; bottom: 22px; left: auto; right: 0; }
 .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 12px; }
 
@@ -727,9 +799,11 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .planner-side { position: absolute; left: 0; right: 0; bottom: 0; z-index: 700; height: 46%; border-right: 0; border-top: var(--bd); border-radius: 20px 20px 0 0; transition: height var(--t) var(--ease); }
   .planner-side.expanded { height: 88%; }
   .sheet-handle { display: block; width: 54px; height: 6px; border-radius: 3px; background: var(--ink); margin: 8px auto 0; cursor: pointer; border: 0; flex: none; }
-  .search-panel { max-height: 48%; }
-  .search-dock { max-height: 48%; width: calc(100% - 120px); } /* 오른쪽 위 경로·충전소·확대 버튼과 겹치지 않게 */
-  .search-tab { top: auto; bottom: 14px; }
+  .plan-editor .planner-side { --sheet-handle-height: 24px; }
+  .plan-editor .sheet-handle { position: sticky; top: 0; z-index: 7; width: 100%; height: var(--sheet-handle-height); padding: 0; margin: 0; border-radius: 0; background: var(--paper); }
+  .plan-editor .sheet-handle::after { content: ''; display: block; width: 54px; height: 6px; margin: auto; border-radius: 3px; background: var(--ink); }
+  .plan-editor .planner-foot { padding: 6px 12px; }
+
 }
 @media (max-width: 640px) {
   .pc-grid, .explore .pc-grid { grid-template-columns: 1fr; }
@@ -760,12 +834,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .sk-line.short { width: 40%; }
 .pc.skeleton .ph, .pc.skeleton .bd { visibility: hidden; }
 a.stop-link { color: inherit; }
-/* 플래너 헤더 안의 공개 스위치 : .dates input 규칙(날짜 입력용)이 스위치 크기를 덮어쓰지 않게 */
-.planner-head .dates .switch input { width: 46px; height: 26px; padding: 0; border-radius: 999px; background: var(--white); }
-.planner-head .dates .switch input:checked { background: var(--mustard); }
 /* 모바일 : 하단 시트와 겹치지 않도록 확대 버튼을 오른쪽 위(지도 도구 아래)로 */
 @media (max-width: 1024px) {
   .planner-map .leaflet-top.leaflet-left { top: 62px; bottom: auto; left: auto; right: 0; }
+  .plan-editor .planner-map .leaflet-top.leaflet-left { top: 188px; }
   .planner-map .leaflet-top.leaflet-left .leaflet-control { margin-left: 0; margin-right: 10px; }
 }
 /* 메모 3장 : 긴 제목 때문에 열 폭이 달라지지 않게 (모바일 1열 규칙은 그대로) */
@@ -813,3 +885,59 @@ a.stop-link { color: inherit; }
 #ai .ai-form .textarea { height: auto; min-height: 64px; padding: 12px 14px; resize: vertical; line-height: 1.5; font-family: inherit; }
 #ai .ai-form-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 900px) { #ai .ai-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 22. 화면 속 AI 장소 추천 (AiAssistPanel · 관광지 찾기 · 편집기) ---------- */
+.ai-assist-inline { background: var(--mustard-s); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-sm); padding: 16px; margin-bottom: 18px; display: grid; gap: 10px; }
+.ai-assist-form { display: grid; gap: 6px; }
+.ai-assist-label { font-weight: 800; font-size: 15px; color: var(--ink); }
+.ai-assist-input-row { display: flex; gap: 8px; align-items: center; }
+.ai-assist-input-row .input { flex: 1; min-width: 0; background: var(--white); }
+.ai-assist-input-row .btn { flex: none; white-space: nowrap; }
+.ai-assist-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chip { font-size: 13px; padding: 5px 10px; }
+.ai-assist-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.ai-assist-error { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--danger); }
+.ai-assist-empty, .ai-assist-hint { margin: 0; font-size: 13.5px; }
+.ai-assist-fallback { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--paper); color: var(--muted); font-size: 12.5px; }
+.ai-assist-msg { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.5; }
+
+.ai-assist-cards { display: grid; gap: 10px; }
+.ai-card { background: var(--white); border: var(--bd); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+.ai-card-main { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: start; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.ai-card-main img, .ai-card-main .noimg { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--ink); background: var(--paper); }
+.ai-card-main .noimg { display: grid; place-items: center; font-size: 16px; color: var(--muted); }
+.ai-card-body { display: grid; gap: 2px; min-width: 0; }
+.ai-card-body b { font-size: 14px; color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
+.ai-card-body small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ai-card-reason { font-size: 12.5px; color: var(--ink); line-height: 1.45; margin-top: 2px; overflow-wrap: anywhere; }
+.ai-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-card-detail { font-size: 12.5px; color: var(--muted); text-decoration: underline; }
+.ai-card.skeleton { grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
+.ai-sk-thumb { width: 64px; height: 64px; border-radius: 8px; background: var(--paper); }
+.ai-sk-lines { display: grid; gap: 6px; }
+.ai-assist-loading { display: grid; gap: 10px; }
+
+.ai-assist-fab { position: absolute; right: 58px; bottom: 22px; z-index: 660; border-radius: 999px; box-shadow: var(--sh); white-space: nowrap; }
+.ai-assist-drawer { position: fixed; top: calc(var(--header-h) + 12px); right: 14px; bottom: 14px; width: 380px; max-width: calc(100vw - 28px); z-index: 1100; background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-lg); display: flex; flex-direction: column; overflow: hidden; }
+.ai-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--mustard-s); border-bottom: var(--bd); }
+.ai-drawer-head h2 { margin: 0; font-family: var(--disp); font-weight: 400; font-size: 19px; }
+.ai-drawer-close { border: 0; background: none; font-size: 24px; line-height: 1; padding: 2px 6px; cursor: pointer; color: var(--ink); }
+.ai-drawer-controls { flex: none; padding: 12px 14px; display: grid; gap: 10px; border-bottom: 1px dashed var(--line); background: var(--paper); }
+.ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; display: grid; align-content: start; gap: 10px; }
+
+.ai-mode-banner { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 18px 0 14px; padding: 12px 14px; background: var(--mustard-s); border: var(--bd); border-radius: 12px; }
+.ai-mode-copy { display: grid; gap: 4px; flex: 1; min-width: 200px; }
+.ai-mode-msg { margin: 0; font-size: 13.5px; color: var(--ink); }
+.result-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.result-hint { font-size: 12.5px; }
+.pc .pc-reason { margin: 6px 0 0; font-size: 12.5px; color: var(--ink); line-height: 1.45; }
+
+@media (max-width: 1024px) {
+  .planner-map .ai-assist-fab { right: 12px; bottom: calc(46% + 12px); }
+}
+@media (max-width: 768px) {
+  .ai-assist-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-width: 100%; max-height: 82dvh; border-radius: 20px 20px 0 0; }
+}
+@media (max-width: 640px) {
+  .ai-assist-input-row { flex-direction: column; align-items: stretch; }
+}

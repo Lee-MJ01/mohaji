@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,7 +18,7 @@ import com.ssafy.bu0305.taste.TasteService;
 
 import lombok.RequiredArgsConstructor;
 
-/** 여행 취향 밸런스 게임 (질문은 누구나, 결과는 로그인) */
+/** 여행 취향 밸런스 게임 (질문과 미리보기는 누구나, 저장은 로그인) */
 @RestController
 @RequestMapping("/api/taste")
 @RequiredArgsConstructor
@@ -31,6 +32,11 @@ public class TasteRestController {
     @GetMapping("/questions")
     public Map<String, Object> questions() {
         return tasteService.questions();
+    }
+
+    @PostMapping("/preview")
+    public TasteProfile preview(@RequestBody AnswersRequest req) {
+        return tasteService.preview(req.answers());
     }
 
     /** 아직 안 했으면 204 */

@@ -22,5 +22,6 @@ export const ACTION_LABELS = {
   BOARD_DELETE: '게시글 삭제', COMMENT_DELETE: '댓글 삭제', HOTPLACE_DELETE: '핫플 삭제', QNA_DELETE: 'QnA 삭제',
   ATTRACTION_CREATE: '관광지 등록', ATTRACTION_UPDATE: '관광지 수정', ATTRACTION_DELETE: '관광지 삭제',
   NEWS_CRAWL: '뉴스 수집', ACCOUNT_CREATE: '관리자 추가', PASSWORD_CHANGE: '비밀번호 변경',
+  PLAN_FEATURED: '계획 추천 변경',
 };
 export const actionLabel = (a) => ACTION_LABELS[a] || a;

@@ -18,6 +18,28 @@ defineEmits(['select', 'remove', 'create']);
       </li>
     </ul>
     <p v-else-if="loggedIn" class="muted ai-side-note">아직 지난 대화가 없어요.</p>
-    <p v-else class="muted ai-side-note">로그인하면 대화가 남아요</p>
+    <RouterLink v-else class="ai-login-cta muted ai-side-note" :to="{ name: 'login', query: { redirect: '/ai' } }"
+                aria-label="로그인하고 대화 남기기">
+      <span class="t-rest">로그인하면 대화가 남아요</span>
+      <span class="t-hover">로그인 바로 하러 가기 →</span>
+    </RouterLink>
   </aside>
 </template>
+
+<style scoped>
+.ai-login-cta {
+  display: block;
+  padding: 8px 10px;
+  border: 1px dashed currentColor;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.t-hover,
+.ai-login-cta:is(:hover, :focus-visible) .t-rest { display: none; }
+.ai-login-cta:is(:hover, :focus-visible) {
+  background: var(--coral);
+  color: #fff;
+}
+.ai-login-cta:is(:hover, :focus-visible) .t-hover { display: inline; }
+</style>

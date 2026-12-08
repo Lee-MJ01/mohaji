@@ -31,19 +31,33 @@
 |---|---|---|
 | GET | `/api/regions/sidos` | `[{ sidoCode, sidoName, attractionCount }]` |
 | GET | `/api/regions/sidos/{sidoCode}/guguns` | `[{ sidoCode, gugunCode, gugunName }]` |
+| GET | `/api/regions/popular?days=30&limit=6` | `[{ sidoCode, name, rank, score, total, counts: { plan, ai, search, view }, sample }]` |
 | GET | `/api/content-types` | `[{ contentTypeId, contentTypeName }]` |
+
+인기 지역의 `days`는 7~90일, `limit`은 3~12개 범위로 보정한다. `total`은 기록 건수에 아래 가중치를 곱한 합이다. 합계 내림차순이며, 같으면 시도 코드가 작은 곳이 먼저다. `score`는 1위의 합계를 100으로 놓고 반올림한 값이다. 응답은 5분간 캐시한다.
+
+| 기록 | 가중치 | 집계 시점 |
+|---|---:|---|
+| PLAN | 3 | 계획을 새로 저장할 때, 같은 시도는 계획당 한 번 |
+| AI | 3 | 회원·비회원의 AI 일정 초안이 만들어졌을 때 |
+| SEARCH | 1 | 시도를 지정한 관광지 검색의 첫 페이지 |
+| VIEW | 1 | 관광지 상세를 볼 때 |
+
+검색·상세 조회는 회원 또는 비회원 세션별로 같은 시도와 기록 종류를 30분에 한 번 센다. 목록이 모자라면 서울, 부산, 제주, 강원, 경북, 전남 순으로 아직 나오지 않은 지역을 덧붙인다. 보충 항목은 `sample:true`이고 점수와 건수는 0이다.
 
 ## 관광지 (F101 ~ F103, F111 ~ F113)
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
 | GET | `/api/attractions/{no}/nearby?type=attraction\|hotplace&size=6` | 반경 5km 근처 관광지 / 핫플 (`distanceKm` 포함, 거리순) |
 | GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`) |
 | GET | `/api/sun?lat=&lng=&date=2026-12-22` | F113 일출·일몰 계산 → `{ sunrise:"07:44", sunset:"17:18", dayLengthMinutes:573 }` (date 생략 시 오늘) |
+
+지도 범위는 `minLat`·`maxLat`·`minLng`·`maxLng`가 모두 유효하고 위도·경도 차가 각각 6도 이하일 때 목록과 전체 개수에 적용한다. 시도·구군도 주면 두 조건을 함께 적용한다. 범위가 더 크거나 일부 값이 빠졌으면 나머지 검색 조건으로 찾는다.
 
 `Attraction` : `no, contentId, title, contentTypeId, contentTypeName, areaCode, siGunGuCode, sidoName, gugunName, firstImage1, firstImage2, latitude, longitude, tel, addr1, addr2, homepage, overview, distanceKm(근처 조회 시)`
 
@@ -59,6 +73,7 @@
 | DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 세션 만료) |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{ userId, userPw }` | `Member` (틀리면 401) |
 | GET | `/api/auth/me` | | 로그인 회원 (비로그인 401) |
+| GET | `/api/auth/session` | | 로그인 회원 200 · 비로그인 204(본문 없음) |
 | POST | `/api/members/find-id` · `/find-pw` | `{ userName, emailId, emailDomain, userId? }` | `{ userId }` · `{ tempPassword }` |
 
 `Member` : `userId, userName, emailId, emailDomain, sidoCode, gugunCode, sidoName, gugunName, joinDate, role`
@@ -104,13 +119,20 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
-| GET | `/api/plans/public?sort=latest\|views&page=&size=` | 공개 | 공개 계획 목록 (`hit` 포함) |
+| GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `likes`는 좋아요 수, 계획 번호 내림차순 |
+| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 3개씩. 두 목록에 같은 계획이 들어가지 않는다. |
 | GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
+| PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획은 403 |
+| DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획은 403 |
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
 | POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것 · 관리자) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
 | POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
+
+`Plan`에 `likeCount`, `featured`, `featuredNote`를 포함한다. 로그인한 사용자의 개인 계획 상세에는 `plan.likedByMe`도 포함한다. 좋아요·추천·예시 목록은 여행방 계획안을 제외한다. 삭제된 계획과 여행방 계획안에는 좋아요 요청 시 404를 반환한다. 복사본은 좋아요 0개와 추천 해제 상태로 시작한다.
+
+예시 계획 카드 필드는 `planId`, `title`, `startDate`, `endDate`, `thumbnail`, `sidoName`, `itemCount`, `likeCount`, `featured`, `featuredNote`다. 운영자 추천은 계획 번호 내림차순이고, 인기 계획은 좋아요 수, 참여 조회수, 계획 번호 내림차순이다.
 
 ```json
 // PlanRequest — JSON 키는 isPublic (원시 boolean 이 아니라 래퍼 Boolean 으로 둔 이유)
@@ -141,17 +163,28 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/places/search?q=&lat=&lng=` | 🔒 | 카카오 키워드 검색(정확도순 15곳) → `{ places:[PlaceResult], live, notice }`. `lat·lng` 를 주면 `distance`(m). 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 키가 없으면 `live:false` + 안내 |
+| GET | `/api/places/status` | 공개 | 카카오 장소 검색 연결 설정 여부 → `{ available: boolean }`. 외부 호출 없이 설정만 확인 |
+| GET | `/api/places/search?q=&lat=&lng=&rect=` | 🔒 | 카카오 키워드 검색(최대 15곳) → `{ places:[PlaceResult], live, notice }`. 선택 값 `rect=minLng,minLat,maxLng,maxLat`로 지도 범위 제한(잘못된 범위는 400). `lat·lng`를 주면 `distance`(m), `rect`도 함께 주면 가까운 순. 그 외에는 정확도순. 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 연결 설정이 없으면 `live:false, places:[]` |
 | GET | `/api/places/reverse?lat=&lng=` | 🔒 | 지도 찍기 : 좌표 → `PlaceResult`(이름 = 건물 이름, 없으면 주소). 국외 좌표·주소 없는 곳(바다) 400 |
 
 - `PlaceResult` : `{ kakaoId, name, addr(도로명 우선), lat, lng, sidoCode, gugunCode, sidoName, gugunName, category, kind(숙박이면 HOTEL — 추천값), distance }` → 그대로 계획 장소의 `place` 로 쓴다.
 - 지역 코드 : 카카오 주소 앞 두 마디("경기 수원시 팔달구")를 시도 이름표 + `guguns` 이름으로 바꾼다. 구군을 못 맞추면 그 시도에서 가장 가까운 관광지의 구군. 비로그인 401 (카카오 쿼터).
 
+## 주변 주차장·예상 주차비
+
+| Method | URL | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 전국주차장정보표준데이터 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 같은 좌표(소수 4자리) 30분 캐시. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·표준데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
+
+- `ParkingLot` : `{ name, addr, distance(m), lat, lng, placeUrl, fee: { free, basicMinutes, basicFee, unitMinutes, unitFee, dayFee } \| null, estimatedFee(원 \| null) }`
+- 요금 매칭 : 카카오 주차장 좌표 기준 직선거리 100m 이내 후보 중 이름 유사도(≥ 0.3)가 가장 높은 것을 우선 선택하고, 유사도가 낮아도 50m 이내 후보가 있으면 가장 가까운 것을 채택한다. 표준데이터에 없는 지역이나 주차장은 `fee: null`, `estimatedFee: null`로 내려 준다.
+- 예상 요금 : 무료면 `0`, 유료면 `기본요금 + ceil(max(0, stay - 기본시간) / 단위시간) × 단위요금`(1일권 있으면 그 이하로 제한), 요금 정보가 없으면 `null`.
+
 ## 길 최적화 (로드맵 2)
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| POST | `/api/routes/legs` | 🔒 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
+| POST | `/api/routes/legs` | 공개 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
 | POST | `/api/routes/options` | 🔒 | `{ from:{lat,lng}, to:{lat,lng}, mode }` → `{ options:[RouteOption], live }` 한 구간의 경로 후보 (이동 방법 고르기) |
 | POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }], start?, end? }` → `{ order, beforeMin, afterMin, exact }`. `start`·`end` (`{ lat, lng }`, 선택) = 블록 앞뒤에 정해진 위치(도착역·앞 블록 마지막 장소·전날 숙소 / 다음 출발역·다음 블록 첫 장소, Day 전체 최적화). `start` 가 있으면 첫 장소도 옮길 수 있고, 분 합계에 앞뒤 위치까지의 이동이 들어간다 |
 
@@ -162,6 +195,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
   — 대중교통은 한 번 호출로 받은 경로 시간순 10개, 자동차·도보는 3가지 기준(같은 결과는 하나). 구간·수단별 하루 캐시, 키가 없거나 실패하면 추정 하나
 - 최적화 : 첫 장소·`pinned`·좌표 없는 장소는 제자리, `visitTime` 이 있는 장소끼리는 시각 순서 유지. 비용은 추정 이동 시간(카카오 호출 없음), 12곳 이하는 정확해.
 - 400 : 이동 수단이 `CAR|TRANSIT|WALK` 가 아님, 좌표가 국내 범위 밖, 구간 40개 초과
+- 비로그인 `legs` 요청은 최근 1분에 세션당 6회, 최근 1시간에 IP당 300구간까지 허용한다. 한도 초과 시 429.
 
 ## 도시 간 교통편 (로드맵 2 ④, TAGO)
 
@@ -267,6 +301,8 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 설명 |
 |---|---|---|
 | GET 🔐 | `/api/admin/contents?type=board\|comment\|hotplace\|qna&keyword=&page=&size=` | 공통 행 목록 `{ items: [{ id, title, userId, createdAt, parentId }], total, page, size, totalPages }`. 댓글은 `title` 이 내용 앞 50자, `parentId` 가 게시글 번호. `type` 이 그 밖이면 400 |
+| GET 🔐 | `/api/admin/plans?keyword=&page=1&size=10` | 공개 개인 계획 목록. 제목·작성자 이름 검색, 추천이 먼저. `planId`, `title`, `userName`, `hit`, `likeCount`, `featured`, `featuredNote`를 사용한다. |
+| PUT 🔐 | `/api/admin/plans/{id}/featured` | `{ featured, note? }` → `{ message }`. 추천 한 줄은 최대 100자, 해제하면 한 줄도 지운다. 비공개 계획은 400. 추천 변경을 관리 기록에 남긴다. |
 | DELETE 🔐 | `/api/admin/boards/{id}` · `/api/admin/comments/{id}` · `/api/admin/hotplaces/{id}` | 소유자와 관계없이 삭제 (핫플은 사진 파일도 정리) |
 
 ### 관리자 계정
@@ -303,16 +339,17 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | Method | URL | 요청 → 응답 |
 |---|---|---|
-| POST | `/api/ai/chat/stream` | `{ conversationId?, message }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 |
+| POST | `/api/ai/chat/stream` | `{ conversationId?, message, roomId?, greeting? }` → **SSE** (`text/event-stream`). 아래 이벤트 표 참고. 로그인 선택 (`roomId` 지정 새 대화는 로그인·방 멤버 필수, 아니면 403) |
+| GET 🔒 | `/api/ai/rooms/{roomId}/briefing` | 여행방 상황을 분석한 AI 첫 인사와 500자 요약 `{ greeting, contextNote }`. 방 멤버만 (아니면 403). AI 키가 없거나 실패하면 규칙 문장으로 대체 |
 | GET 🔒 | `/api/ai/conversations` | 내 대화 목록 `[{ conversationId, userId, title, createdAt, updatedAt }]` (최근 수정 순). `title` 은 첫 사용자 메시지 앞 30자 |
 | GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
 | DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
 | GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
-| POST 🔒 | `/api/ai/drafts/{id}/plan` | 본문 없음 → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 내 여행 계획(비공개)으로 저장 (F120, 8-1단계). 지역 블록은 서버가 자동으로 묶고, 이동 수단·머무는 시간은 기본값. 경로·교통 API 는 부르지 않는다. 날짜 없음·담긴 장소 없음은 400, 남의 초안은 403 |
+| POST 🔒 | `/api/ai/drafts/{id}/plan` | 선택 본문 `{ "startDate": "YYYY-MM-DD" }` → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 비공개 여행 계획으로 저장한다. 지역 블록은 서버가 자동으로 묶고, 경로·교통 API 는 부르지 않는다. 날짜 미정 초안에 시작일이 없거나 과거일 때, 날짜 형식이 틀릴 때, 담긴 장소가 없을 때 400. 남의 초안은 403 |
 
 대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
 
-**초안 → 계획 저장 규칙 (F120)** : 제목은 초안 제목(없으면 "{지역} 여행", 그것도 없으면 "AI 추천 여행", 100자), 기간은 초안 날짜. 장소는 Day·순서대로 담고 머무는 시간(1~1440분일 때만), 장소 메모(추천 이유 + "비 오면: 실내 대안", 300자)를 옮긴다. 계획 메모에는 "AI 도우미가 만든 일정이에요." + 인원 + 가정한 내용(1000자). **방문 시각은 저장하지 않는다** — 계획 편집기가 `visit_time` 을 고정 도착 시각으로 보고 늦음 경고를 내므로, 시각은 하루 시작·머무는 시간·이동 시간으로 화면이 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다. 변환 : `ai/itinerary/DraftPlanConverter`.
+**초안 → 계획 저장 규칙 (F120)**. 제목은 초안 제목을 쓰고, 없으면 "{지역} 여행" 또는 "AI 추천 여행"을 쓴다(최대 100자). 날짜 미정 초안은 한국 시간 기준 오늘 이후의 `startDate`가 필요하며, 끝나는 날은 시작일에 일차 수에서 1을 뺀 만큼 더해 정한다. 날짜가 있는 초안은 본문 없이 저장하면 초안 날짜를 쓰고, 새 시작일을 보내면 기존 기간만큼 옮긴다. 장소는 일차·순서대로 담고 머무는 시간(1~1440분일 때만)과 장소 메모(추천 이유와 비 올 때 실내 대안, 최대 300자)를 옮긴다. 계획 메모에는 인원과 가정한 내용을 넣는다(최대 1000자). 편집기에서 방문 시각은 하루 시작·머무는 시간·이동 시간으로 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다.
 
 **스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
 
@@ -325,17 +362,27 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | `done` | `{}` | 정상 종료 |
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
-`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt`
+`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated`
 - `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name } }`
+- `undated=true`이면 `startDate`, `endDate`, 각 일차의 `date`와 `weather`가 모두 `null`이다. `days`의 길이는 요청 기간(당일은 1일)이다. 기존 초안에 `undated`가 없으면 `false`로 읽는다.
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
+
+### 화면 속 AI 추천 (관광지 찾기·편집기·여행방 공용)
+
+| Method | URL | 요청 → 응답 |
+|---|---|---|
+| POST | `/api/ai/recommend` | `{ query, page?, sidoCode?, gugunCode?, bounds?: { minLat, maxLat, minLng, maxLng }, nearLat?, nearLng?, excludeNos?: [], contextNote?, limit? }` → `{ message, items: [{ attractionNo, name, contentType, reason, image, lat, lng, addr, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName }], ai }`. 로그인 선택 |
+
+- `query` 필수(1~200자, 빈 값 400 `"무엇을 찾는지 알려 주세요."`), `contextNote` 최대 300자, `limit` 기본 6(최대 10), 세션당 분당 요청 제한 적용(429).
+- DB 후보(최대 120곳) 안에서만 추천하며, AI 키가 없거나 8초 안에 응답하지 못하면 규칙 기반 상위 결과를 돌려준다(`ai: false`, `reason`은 유형·구군 사실 정보만).
 
 ### 관리·시연용 (12회차, 그대로 유지)
 
 | Method | URL | 설명 |
 |---|---|---|
 | POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
-| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
+| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 12개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
 ## 친구 (가벼운 친구 기능, `FriendRestController`)
@@ -364,6 +411,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 요청 → 응답 | 권한 |
 |---|---|---|---|
 | GET | `/api/taste/questions` | → `{ set, minPicked, axes:[{key,left,right}], questions:[{no,axis,emojiA,a,emojiB,b}] }` (어느 쪽이 + 인지는 안 보냄) | 누구나 |
+| POST | `/api/taste/preview` | `{ answers }` → 저장 없이 `TasteProfile` 계산. `userId`·`updatedAt`은 `null`, 답은 포함. 저장과 같은 최소 선택 수를 충족하지 못하면 400. | 누구나 |
 | GET | `/api/taste/me` | → `TasteProfile`, 아직 안 했으면 `204` | 🔒 |
 | PUT | `/api/taste/me` | `{ answers }` → `TasteProfile` (다시 하면 덮어씀) | 🔒 |
 | DELETE | `/api/taste/me` | → `{ message }` 결과 지우기 | 🔒 |
@@ -393,7 +441,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |
-| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. |
+| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
 | GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
 | POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
 | PUT | `/vote` | `{proposalId}`에 내 한 표를 둔다. |
@@ -406,7 +454,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
 
-- 권한 : **멤버** = 방에 들어온 사람(방장·편집자), **방장** = 방 만든 사람(넘길 수 있음). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
+- 권한 : **멤버** = 방에 들어온 사람(방장·공동 방장·편집자), **공동 방장**(`MANAGER`) = 방장이 권한을 허락한 멤버(날짜 범위·여행 날짜·1인 예산 변경 가능), **방장**(`OWNER`) = 방 만든 사람(방 이름·확정·방장 넘기기·내보내기·방 삭제·초대 링크 재발급·공동 방장 관리). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
 - 방 `status` 는 `PLANNING`(7단계엔 항상) · `CONFIRMED`(8단계). 확정된 방은 대화·할 일 말고는 `409 확정된 방이라 바꿀 수 없어요.`
 
 ### 방·멤버·초대 (`RoomRestController`)
@@ -435,10 +483,22 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 |---|---|---|---|
 | GET | `/api/rooms/{id}/messages?before={messageId}` | → `{ messages:[RoomMessage 오래된→최신], hasMore }` 50개씩, `before` 없으면 최신부터 | 멤버 |
 | POST | `/api/rooms/{id}/messages` | `{ content }` → 201 `RoomMessage` | 멤버 |
-| PUT | `/api/rooms/{id}/date-window` | `{ start, end }` → `{ start, end, availability, tripStart, tripEnd }` 날짜 후보 기간 | 방장 |
+| PUT | `/api/rooms/{id}/date-window` | `{ start, end }` → `{ start, end, availability, tripStart, tripEnd }` 날짜 후보 기간 | 방장·공동 방장 |
 | PUT | `/api/rooms/{id}/my-dates` | `{ days:["2026-12-20", …] }` → `{ userId, days }` 내가 갈 수 있는 날 (통째로 교체) | 멤버 |
-| PUT | `/api/rooms/{id}/trip-dates` | `{ start, end }` → `{ tripStart, tripEnd }` 여행 날짜 정하기. 둘 다 `null` 이면 해제 | 방장 |
-| PUT | `/api/rooms/{id}/budget` | `{ budgetPerPerson }` → `{ budgetPerPerson }` (`null` = 미정) | 멤버 |
+| PUT | `/api/rooms/{id}/trip-dates` | `{ start, end }` → `{ tripStart, tripEnd }` 여행 날짜 정하기. 둘 다 `null` 이면 해제 | 방장·공동 방장 |
+| PUT | `/api/rooms/{id}/budget` | `{ budgetPerPerson }` → `{ budgetPerPerson }` (`null` = 미정) | 방장·공동 방장 |
+
+### 권한 요청·공동 방장·재촉 (`RoomPermissionController`)
+
+| Method | URL | 요청 → 응답 | 권한 |
+|---|---|---|---|
+| POST | `/api/rooms/{id}/permission-requests` | → 201 `RoomPermissionRequest` 공동 방장 권한 요청 (이미 대기 중이면 409, 방장·공동 방장은 400). 시스템 메시지 + `PERMISSION_REQUESTED` 이벤트 | 편집자 |
+| GET | `/api/rooms/{id}/permission-requests` | → `[RoomPermissionRequest]` 대기 중인 권한 요청 목록(요청자 이름 포함) | 방장 |
+| GET | `/api/rooms/{id}/permission-requests/me` | → `{ pending }` 내가 보낸 대기 요청 여부 | 멤버 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/approve` | → `{ message, userId, role: "MANAGER" }` 권한 승인 (역할 `MANAGER`, 시스템 메시지 + `ROLE_CHANGED`·`PERMISSION_DECIDED` 이벤트) | 방장 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/reject` | → `{ message }` 권한 거절 (시스템 메시지 + `PERMISSION_DECIDED` 이벤트) | 방장 |
+| DELETE | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "EDITOR" }` 공동 방장 해제 (`ROLE_CHANGED` 이벤트) | 방장 |
+| POST | `/api/rooms/{id}/nudges` | `{ topic: "DATES"\|"BUDGET"\|"CONFIRM"\|"TASTE" }` → `{ message }` 재촉 시스템 메시지 전송. 방장이 누르면 400, 같은 사람·같은 방·같은 topic 30분 내 재요청 429 | 멤버(방장 제외) |
 
 ### 찜·할 일 (`RoomActivityRestController`)
 
@@ -456,7 +516,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 - `RoomSnapshot` : `{ room, me:{ userId, role }, inviteToken, members:[MemberInfo], availability:{ userId:[날짜…] }, wishes:[RoomWish], tasks:[RoomTask], messages:[RoomMessage 최신 50개 오래된→최신], hasMoreMessages, viewing:{ userId: 보고 있는 계획안 번호 } }`
 - `room` : `roomId, ownerId, title, status, dateWindowStart, dateWindowEnd, tripStart, tripEnd, budgetPerPerson, confirmedProposalId, createdAt, updatedAt, activityAt` (`inviteToken` 은 따로)
-- `MemberInfo` : `userId, userName, role(OWNER|EDITOR), joinedAt, online`
+- `MemberInfo` : `userId, userName, role(OWNER|MANAGER|EDITOR), joinedAt, online`
 - `RoomSummary` : `roomId, title, status, role, memberCount, tripStart, tripEnd, activityAt, hasNews` (`hasNews` = 한 번도 안 봤거나 마지막으로 본 뒤에 활동이 있음)
 - `JoinPreview` : `{ title, ownerName, memberCount, full, alreadyMember, roomId }` (`roomId` 는 이미 멤버일 때만)
 - `RoomMessage` : `messageId, roomId, userId, userName, kind(USER|SYSTEM), content, createdAt` (시스템 메시지·탈퇴한 회원은 `userId` 가 비고, 탈퇴한 회원 표시는 화면이 "탈퇴한 회원" 으로)
@@ -487,7 +547,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | 400 | `찜할 장소를 골라 주세요.` · `방 멤버만 담당자가 될 수 있어요.` · `다른 멤버를 골라 주세요.` · `방 멤버만 방장이 될 수 있어요.` · `방장은 방장을 넘긴 뒤 나갈 수 있어요.` | 그 밖의 요청 오류 |
 | 401 | `로그인이 필요합니다.` | 비로그인 |
 | 403 | `들어갈 수 없는 방이에요.` | 없는 방·멤버 아님 · 다른 방의 찜·할 일 id |
-| 403 | `방장만 할 수 있어요.` | 방장 전용 동작을 편집자가 함 |
+| 403 | `방장만 할 수 있어요.` · `방장이나 공동 방장만 할 수 있어요.` | 권한 부족 (방장 전용 / 방장·공동 방장 전용) |
 | 403 | `초대 링크가 바뀌었거나 없는 방이에요.` | 틀리거나 다시 만들기 전의 초대 링크 |
 | 404 | `멤버를 찾을 수 없어요.` · `관광지를 찾을 수 없어요.` | 내보낼 멤버·찜할 관광지가 없음 |
 | 409 | `방은 20개까지 만들 수 있어요.` · `방이 꽉 찼어요.` · `이미 찜한 장소예요.` · `찜은 방마다 100개까지 담을 수 있어요.` · `할 일은 방마다 100개까지 만들 수 있어요.` · `확정된 방이라 바꿀 수 없어요.` | 한도·충돌 |
@@ -541,6 +601,9 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `WISH_LIKED` | `{ wishId, likeCount, userId, liked }` | 👍 켜기·끄기 (바뀐 경우에만) |
 | `TASK_ADDED` · `TASK_UPDATED` | `{ task: RoomTask }` | 할 일 추가·수정 |
 | `TASK_REMOVED` | `{ taskId }` | 할 일 삭제 |
+| `PERMISSION_REQUESTED` | `{ requestId, userId, userName, status, createdAt }` | 공동 방장 권한 요청 |
+| `PERMISSION_DECIDED` | `{ requestId, userId, userName, status }` | 권한 요청 승인·거절 |
+| `ROLE_CHANGED` | `{ userId, userName, role }` | 공동 방장 부여·해제 |
 | `PRESENCE` | `{ online:[userId…], viewing:{ userId: 계획안 번호 } }` (`actor:null`) | 구독·구독 해제·연결 끊김·presence 전송 |
 
 ## 입력 규칙

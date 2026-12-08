@@ -16,6 +16,10 @@
             <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
             <if test="contentTypeId != null">AND a.content_type_id = #{contentTypeId}</if>
             <if test="keyword != null and keyword != ''">AND a.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test="bounded">
+                AND a.latitude BETWEEN #{minLat} AND #{maxLat}
+                AND a.longitude BETWEEN #{minLng} AND #{maxLng}
+            </if>
         </where>
     </sql>
 
@@ -28,12 +32,33 @@
     <select id="selectList" parameterType="SearchCondition" resultType="Attraction">
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>
+        <if test="aiSeedSort">
+            LEFT JOIN (
+                SELECT pi.attraction_no, COUNT(*) AS cnt
+                FROM plan_items pi
+                WHERE pi.attraction_no IS NOT NULL
+                GROUP BY pi.attraction_no
+            ) p ON p.attraction_no = a.no
+            LEFT JOIN (
+                SELECT l.sido_code, l.gugun_code, COUNT(*) AS cnt
+                FROM region_interest_logs l
+                WHERE l.gugun_code IS NOT NULL
+                  AND l.created_at &gt;= CURRENT_TIMESTAMP - INTERVAL 30 DAY
+                GROUP BY l.sido_code, l.gugun_code
+            ) r ON r.sido_code = a.area_code AND r.gugun_code = a.si_gun_gu_code
+        </if>
         <include refid="searchWhere"/>
         <choose>
             <!-- 가까운 순 : 위도·경도 차의 제곱합 (경도는 위도 36° 근처 cos 값 0.81 로 줄여 거리 비율을 맞춘다), 좌표 없는 곳은 뒤로 -->
             <when test="nearLat != null and nearLng != null">
                 ORDER BY (a.latitude IS NULL OR a.longitude IS NULL),
                          POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2), a.no
+            </when>
+            <!-- AI 도구 키워드 없는 검색 : 이미지 있음 → 인기(계획·관심 지역) → 그날 고정 씨앗 -->
+            <when test="aiSeedSort">
+                ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''),
+                         (COALESCE(p.cnt, 0) + COALESCE(r.cnt, 0)) DESC,
+                         RAND(#{effectiveSeed}), a.no
             </when>
             <otherwise>ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), a.no</otherwise>
         </choose>
@@ -113,6 +138,35 @@
         LIMIT #{limit}
     </select>
 
+    <select id="selectThemedCandidates" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        WHERE a.area_code = #{sidoCode}
+          AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+          <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+          AND a.content_type_id IN (12, 14, 28, 38)
+          <trim prefix="AND (" suffix=")" prefixOverrides="OR">
+            <foreach collection="keywords" item="word">OR a.title LIKE CONCAT('%', #{word}, '%')</foreach>
+            <if test="!types.isEmpty()">
+              OR a.content_type_id IN
+              <foreach collection="types" item="type" open="(" separator="," close=")">#{type}</foreach>
+            </if>
+          </trim>
+        ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), RAND(#{seed}), a.no
+        LIMIT #{size}
+    </select>
+
+    <select id="selectNearbyRestaurants" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        WHERE a.area_code = #{sidoCode} AND a.content_type_id = 39
+          <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+          AND a.latitude BETWEEN #{lat} - #{delta} AND #{lat} + #{delta}
+          AND a.longitude BETWEEN #{lng} - #{delta} AND #{lng} + #{delta}
+        ORDER BY POW(a.latitude - #{lat}, 2) + POW(a.longitude - #{lng}, 2), a.no
+        LIMIT #{size}
+    </select>
+
     <!-- 일정 후보 : 사용자가 말한 장소 이름. 시도 안이면 구군은 상관없고, 띄어쓰기는 무시한다 -->
     <select id="selectByTitleKeyword" resultType="Attraction">
         SELECT <include refid="listColumns"/>
@@ -122,6 +176,51 @@
           AND a.content_type_id IN (12, 14, 39, 32)
           AND REPLACE(a.title, ' ', '') LIKE CONCAT('%', REPLACE(#{keyword}, ' ', ''), '%')
         ORDER BY (REPLACE(a.title, ' ', '') = REPLACE(#{keyword}, ' ', '')) DESC, CHAR_LENGTH(a.title), a.no
+        LIMIT #{limit}
+    </select>
+
+    <!-- 화면 속 AI 추천 후보 (개요 240자 + 여행 계획 담긴 횟수 포함) -->
+    <select id="selectRecommendCandidates" resultType="Attraction">
+        SELECT <include refid="listColumns"/>, LEFT(a.overview, 240) AS overview, COALESCE(p.cnt, 0) AS popularity
+        <include refid="fromJoin"/>
+        LEFT JOIN (
+            SELECT pi.attraction_no, COUNT(*) AS cnt
+            FROM plan_items pi
+            WHERE pi.attraction_no IS NOT NULL
+            GROUP BY pi.attraction_no
+        ) p ON p.attraction_no = a.no
+        <where>
+            <if test="sidoCode != null">AND a.area_code = #{sidoCode}</if>
+            <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+            <if test="minLat != null and maxLat != null and minLng != null and maxLng != null">
+                AND a.latitude BETWEEN #{minLat} AND #{maxLat}
+                AND a.longitude BETWEEN #{minLng} AND #{maxLng}
+            </if>
+            <if test="contentTypeIds != null and !contentTypeIds.isEmpty()">
+                AND a.content_type_id IN
+                <foreach collection="contentTypeIds" item="t" open="(" separator="," close=")">#{t}</foreach>
+            </if>
+            <if test="keywords != null and !keywords.isEmpty()">
+                AND (
+                <foreach collection="keywords" item="kw" separator=" OR ">
+                    a.title LIKE CONCAT('%', #{kw}, '%') OR a.overview LIKE CONCAT('%', #{kw}, '%')
+                </foreach>
+                )
+            </if>
+            <if test="excludeNos != null and !excludeNos.isEmpty()">
+                AND a.no NOT IN
+                <foreach collection="excludeNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            </if>
+        </where>
+        ORDER BY
+        <if test="nearLat != null and nearLng != null">
+            (a.latitude IS NULL OR a.longitude IS NULL),
+            POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2),
+        </if>
+        (a.first_image1 IS NULL OR a.first_image1 = ''),
+        COALESCE(p.cnt, 0) DESC,
+        RAND(#{seed}),
+        a.no
         LIMIT #{limit}
     </select>
 </mapper>

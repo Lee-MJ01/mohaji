@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ fullPath: '/taste' }) }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), query: {} }));
+vi.mock('vue-router', () => ({ useRouter: () => navigation, useRoute: () => ({ name: 'taste', fullPath: '/taste', query: navigation.query }) }));
 vi.mock('@/router', () => ({ default: { push: vi.fn(), currentRoute: { value: { fullPath: '/taste' } } } }));
-vi.mock('@/api/taste', () => ({ tasteApi: { questions: vi.fn(), mine: vi.fn(), save: vi.fn(), reset: vi.fn() } }));
+vi.mock('@/api/taste', () => ({ tasteApi: { questions: vi.fn(), mine: vi.fn(), save: vi.fn(), preview: vi.fn(), reset: vi.fn() } }));
 
 import TasteView from '@/views/member/TasteView.vue';
 import { tasteApi } from '@/api/taste';
 import { useToastStore } from '@/stores/toast';
+import { useAuthStore } from '@/stores/auth';
+import { keepTasteAnswers } from '@/utils/tastePending';
 import { barPercent, fromAnswerString, leanText, pickedCount, toAnswerString } from '@/utils/taste';
 
 const AXES = [
@@ -35,16 +38,19 @@ describe('취향 유틸', () => {
   });
 });
 
-function build() {
+function build({ loggedIn = true } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const wrapper = mount(TasteView, { global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } } });
+  if (loggedIn) useAuthStore().user = { userId: 'viewer' };
+  const wrapper = mount(TasteView, { global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub } } });
   return { wrapper, toast: useToastStore() };
 }
 
 describe('취향 테스트 화면', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    navigation.query = {};
+    sessionStorage.clear();
     tasteApi.questions.mockResolvedValue({ set: 1, minPicked: 2, axes: AXES, questions: QUESTIONS });
   });
 
@@ -87,7 +93,52 @@ describe('취향 테스트 화면', () => {
     const { wrapper } = build();
     await flushPromises();
     expect(wrapper.find('.type').text()).toBe('느긋한 먹방파');
-    await wrapper.find('.result-acts .btn').trigger('click');
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+      path: '/ai',
+      query: {
+        q: "내 여행 취향은 '느긋한 먹방파' 유형(#여유, #먹방)이에요. 이 취향에 맞는 국내 여행지 세 곳과 어울리는 일정 아이디어를 추천해 줘",
+        send: '1',
+      },
+    });
+    await wrapper.get('.result-acts button.btn').trigger('click');
     expect(wrapper.findAll('.pick')[1].classes()).toContain('on'); // 1번은 B 였음
+  });
+
+  it('태그가 없으면 추천 문구에 빈 괄호를 넣지 않는다', async () => {
+    tasteApi.mine.mockResolvedValue({ ...PROFILE, typeName: '무엇이든 좋은 여행자', tags: [] });
+    const { wrapper } = build();
+    await flushPromises();
+    expect(wrapper.getComponent(RouterLinkStub).props('to').query.q)
+      .toMatch(/^내 여행 취향은 '무엇이든 좋은 여행자' 유형이에요\. /);
+  });
+
+  it('비회원은 미리 본 뒤 로그인 주소에 저장 요청을 이어 준다', async () => {
+    tasteApi.preview.mockResolvedValue(PROFILE);
+    const { wrapper } = build({ loggedIn: false });
+    await flushPromises();
+    await wrapper.get('.intro .btn').trigger('click');
+    await wrapper.findAll('.pick')[1].trigger('click');
+    await wrapper.findAll('.pick')[0].trigger('click');
+    await wrapper.findAll('.play-foot .link')[1].trigger('click');
+    await flushPromises();
+    expect(tasteApi.mine).not.toHaveBeenCalled();
+    expect(tasteApi.save).not.toHaveBeenCalled();
+    expect(tasteApi.preview).toHaveBeenCalledWith('BA-');
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to').path)).toEqual(['/ai']);
+    await wrapper.get('.guest-save button').trigger('click');
+    expect(navigation.push).toHaveBeenCalledWith({ name: 'login', query: { redirect: '/taste?save=1' } });
+  });
+
+  it('로그인 후 답을 한 번 저장하고 주소에서 저장 표시를 지운다', async () => {
+    navigation.query = { save: '1' };
+    keepTasteAnswers('BA-');
+    tasteApi.save.mockResolvedValue(PROFILE);
+    const { wrapper, toast } = build();
+    await flushPromises();
+    expect(tasteApi.save).toHaveBeenCalledExactlyOnceWith('BA-');
+    expect(tasteApi.mine).not.toHaveBeenCalled();
+    expect(navigation.replace).toHaveBeenCalledWith(expect.objectContaining({ query: {} }));
+    expect(wrapper.get('.type').text()).toBe(PROFILE.typeName);
+    expect(toast.items[0].message).toBe('취향 결과를 저장했어요 ✨');
   });
 });

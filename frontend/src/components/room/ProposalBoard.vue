@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ProposalEditor from './ProposalEditor.vue';
+import MemberActionBar from './MemberActionBar.vue';
 import http from '@/api/http';
 import { useRoomStore } from '@/stores/room';
 import { useConfirmStore } from '@/stores/confirm';
@@ -170,7 +171,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
             <span v-if="p.proposalId === board.confirmedProposalId" class="tag tag-ok">확정</span>
             <span v-else-if="planning && p.votes && p.votes === topVotes" class="tag">1위</span>
           </header>
-          <p class="pb-meta">{{ p.dayCount }}일 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
+          <p class="pb-meta"><template v-if="p.createdByName">{{ p.createdByName }} · </template>{{ p.dayCount }}일 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
           <div class="pb-votes" :aria-label="`${memberCount}명 중 ${p.votes}명 투표`">
             <div class="bar"><i :style="{ width: Math.min(100, (p.votes / memberCount) * 100) + '%' }"></i></div>
             <span>{{ p.votes }}/{{ memberCount }}표<template v-if="p.myVote"> · 내 표</template></span>
@@ -187,6 +188,10 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
         </article>
       </div>
       <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다른 안에 투표하면 표가 옮겨가요{{ board.owner ? ' · 방장이 확정하면 편집이 멈춰요' : '' }}</p>
+      <MemberActionBar
+        v-if="planning && !board.owner && board.proposals.length" class="pb-nudge"
+        topic="CONFIRM" nudge-label="🔔 확정 재촉하기" :show-request="false"
+      />
     </template>
   </section>
 </template>
@@ -218,6 +223,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 .pb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .pb-del { margin-left: auto; padding: 0 10px; }
 .pb-hint { font-size: 12px; text-align: center; }
+.pb-nudge { justify-self: center; }
 .tag-ok { background: var(--forest); color: #fff; }
 .tag-edit { background: var(--coral-s); }
 .pb-confirmed { background: #f1faf3; border: var(--bd); border-radius: var(--r-xl); box-shadow: 4px 4px 0 var(--forest); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

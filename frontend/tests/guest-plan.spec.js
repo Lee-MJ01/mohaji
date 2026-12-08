@@ -192,7 +192,7 @@ describe('비로그인은 서버 길찾기·교통을 부르지 않는다', () =
     const blk = { ...newBlock(SEOUL), items: [stop(1, 37.5)] };
     const t = mount(TransitPicker, { props: { fromBlock: blk, toBlock: blk, date: '2026-12-10' } });
     await flushPromises();
-    expect(t.text()).toContain('로그인하면 시간표도 볼 수 있어요');
+    expect(t.text()).toContain('지금은 시간표를 불러올 수 없어요. 직접 입력해 주시면 일정에 반영돼요.');
     // 비로그인도 역 이름을 직접 적어 편 없이 저장할 수 있다 (역 위치 찾기 없이)
     const names = t.findAll('input.input');
     await names[0].setValue('서울역');

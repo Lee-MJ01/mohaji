@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.ai.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
@@ -81,10 +82,23 @@ class DraftStoreTest {
                                 new ItineraryDraft.Alt(11, "아쿠아리움"))))),
                 List.of(new ItineraryDraft.Issue("AVOID", "송정", "공사",
                         new ItineraryDraft.Source("NEWS", 5, "http://x", "뉴스"))),
-                List.of("확인 필요"), LocalDateTime.of(2026, 11, 30, 9, 0));
+                List.of("확인 필요"), LocalDateTime.of(2026, 11, 30, 9, 0), false);
 
         dbStore.save(d);
 
         assertEquals(d, dbStore.find(d.draftId()).orElseThrow());
+    }
+
+    @Test
+    void legacyDraftJson_defaultsUndatedToFalse() throws Exception {
+        String legacyBody = """
+                {"draftId":"d","conversationId":"c","startDate":"2026-12-20","endDate":"2026-12-21","days":[]}
+                """;
+        var jackson = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        ItineraryDraft old = jackson.readValue(legacyBody, ItineraryDraft.class);
+
+        assertFalse(old.undated());
+        assertEquals(LocalDate.of(2026, 12, 20), old.startDate());
+        assertEquals(LocalDate.of(2026, 12, 21), old.endDate());
     }
 }

@@ -7,15 +7,8 @@ import { useToastStore } from '@/stores/toast';
 import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { usePopIn } from '@/composables/usePopIn';
 import { evIcon } from '@/utils/mapIcons';
+import { SIDO_CENTER as CENTER } from '@/utils/sidoCenter';
 import EmptyBox from '@/components/common/EmptyBox.vue';
-
-// 시도 코드 → 중심 좌표 (선택한 지역으로 지도를 옮기고 그 주변 충전소를 찾는다)
-const CENTER = {
-  1: [37.5665, 126.978], 2: [37.4563, 126.7052], 3: [36.3504, 127.3845], 4: [35.8714, 128.6014], 5: [35.1595, 126.8526],
-  6: [35.1796, 129.0756], 7: [35.5384, 129.3114], 8: [36.48, 127.289], 31: [37.275, 127.0094], 32: [37.7519, 128.8761],
-  33: [36.6424, 127.489], 34: [36.8151, 127.1139], 35: [36.5684, 128.7294], 36: [35.228, 128.6811], 37: [35.8242, 127.148],
-  38: [34.9507, 127.4872], 39: [33.4996, 126.5312],
-};
 
 const route = useRoute();
 const toast = useToastStore();

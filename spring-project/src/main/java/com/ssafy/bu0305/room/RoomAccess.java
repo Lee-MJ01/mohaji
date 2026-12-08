@@ -3,6 +3,7 @@ package com.ssafy.bu0305.room;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.room.dto.RoomMember;
 import com.ssafy.bu0305.room.dto.TripRoom;
 
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ public class RoomAccess {
 
     public static final String NOT_ALLOWED = "들어갈 수 없는 방이에요.";
     public static final String OWNER_ONLY = "방장만 할 수 있어요.";
+    public static final String MANAGER_ONLY = "방장이나 공동 방장만 할 수 있어요.";
 
     private final TripRoomMapper mapper;
 
@@ -38,6 +40,23 @@ public class RoomAccess {
         TripRoom room = requireMember(roomId, userId, lock);
         if (!userId.equals(room.getOwnerId())) {
             throw ApiException.forbidden(OWNER_ONLY);
+        }
+        return room;
+    }
+
+    /** 방장(OWNER) 또는 공동 방장(MANAGER)만 통과 */
+    public TripRoom requireManager(String roomId, String userId) {
+        return requireManager(roomId, userId, false);
+    }
+
+    public TripRoom requireManager(String roomId, String userId, boolean lock) {
+        TripRoom room = roomId == null ? null : (lock ? mapper.findRoomForUpdate(roomId) : mapper.findRoom(roomId));
+        RoomMember member = room == null || userId == null ? null : mapper.findMember(roomId, userId);
+        if (room == null || member == null) {
+            throw ApiException.forbidden(NOT_ALLOWED);
+        }
+        if (!userId.equals(room.getOwnerId()) && !"OWNER".equals(member.getRole()) && !"MANAGER".equals(member.getRole())) {
+            throw ApiException.forbidden(MANAGER_ONLY);
         }
         return room;
     }

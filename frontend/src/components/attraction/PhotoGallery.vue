@@ -31,7 +31,7 @@ const hide = (i) => { hidden.value = new Set([...hidden.value, i]); };
 <template>
   <div class="gallery">
     <div class="main">
-      <img v-if="photo && !brokenMain" :src="photo.url" :alt="attraction.title" loading="lazy"
+      <img v-if="photo && !brokenMain" :src="photo.url" :alt="attraction.title" loading="lazy" width="640" height="480"
            style="cursor:zoom-in" @click="zoom = true" @error="brokenMain = true">
       <div v-else class="noimg">NO IMAGE</div>
     </div>
@@ -39,11 +39,11 @@ const hide = (i) => { hidden.value = new Set([...hidden.value, i]); };
     <div v-if="photos.length > 1" class="thumbs">
       <button v-for="(p, i) in photos" v-show="!hidden.has(i)" :key="p.url" type="button" :class="{ on: i === cur }"
               :aria-label="`사진 ${i + 1}`" @click="select(i)">
-        <img :src="p.url" alt="" loading="lazy" @error="hide(i)">
+        <img :src="p.url" alt="" loading="lazy" width="76" height="76" @error="hide(i)">
       </button>
     </div>
     <div v-if="zoom && photo" class="modal-backdrop" @click="zoom = false">
-      <img :src="photo.url" :alt="attraction.title"
+      <img :src="photo.url" :alt="attraction.title" @error="zoom = false; brokenMain = true"
            style="max-width:min(92vw,1000px);max-height:88vh;border:var(--bd);border-radius:var(--r);box-shadow:var(--sh-lg)">
     </div>
   </div>

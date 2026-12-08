@@ -6,10 +6,10 @@ const emit = defineEmits(['update:emailId', 'update:emailDomain']);
 
 <template>
   <div class="row">
-    <input class="input" :value="emailId" placeholder="이메일 아이디" maxlength="50" required aria-label="이메일 아이디"
+    <input name="email-id" class="input" :value="emailId" placeholder="이메일 아이디" maxlength="50" required aria-label="이메일 아이디"
            @input="emit('update:emailId', $event.target.value)">
     <span class="at">@</span>
-    <input class="input" :value="emailDomain" list="email-domains" placeholder="도메인 선택·입력" maxlength="50" required
+    <input name="email-domain" class="input" :value="emailDomain" list="email-domains" placeholder="도메인 선택·입력" maxlength="50" required
            aria-label="이메일 도메인" @input="emit('update:emailDomain', $event.target.value)">
     <datalist id="email-domains">
       <option value="ssafy.com" /><option value="naver.com" /><option value="gmail.com" />

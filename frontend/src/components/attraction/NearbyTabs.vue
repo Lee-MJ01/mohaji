@@ -21,6 +21,7 @@ const tab = ref(props.initial);
 const loading = ref(false);
 const error = ref('');
 const data = ref(null);
+const brokenImages = ref(new Set());
 
 // 소개의 HTML 은 DOMParser 로 텍스트만 뽑아 쓴다 (HTML 직접 삽입 금지)
 const overview = computed(() => {
@@ -90,7 +91,9 @@ onMounted(() => open(props.initial));
     <template v-else-if="tab === 'hot' && data">
       <div v-if="data.length" class="scrap" style="columns:3 200px">
         <RouterLink v-for="h in data" :key="h.hotplaceId" class="sc" :to="`/hotplaces/${h.hotplaceId}`">
-          <img :src="h.imagePath" :alt="h.title" loading="lazy">
+          <img v-if="h.imagePath && !brokenImages.has(h.imagePath)" :src="h.imagePath" :alt="h.title"
+               loading="lazy" width="320" height="240" style="height:auto" @error="brokenImages.add(h.imagePath)">
+          <div v-else class="noimg" style="aspect-ratio: 4 / 3; height:auto">NO IMAGE</div>
           <div class="cap"><div><b>{{ h.title }}</b><br><small>📍 {{ h.distanceKm }}km · ♥ {{ h.likeCount }}</small></div></div>
         </RouterLink>
       </div>

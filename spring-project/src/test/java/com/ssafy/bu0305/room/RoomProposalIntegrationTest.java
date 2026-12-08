@@ -2,12 +2,15 @@ package com.ssafy.bu0305.room;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.service.PlanService;
@@ -15,6 +18,7 @@ import com.ssafy.bu0305.model.service.PlanService;
 @SpringBootTest(properties="enjoytrip.news.auto-crawl=false")
 class RoomProposalIntegrationTest {
     @Autowired RoomService rooms;
+    @Autowired RoomPlanService roomPlan;
     @Autowired RoomProposals service;
     @Autowired JdbcTemplate db;
     @Autowired PlanService plans;
@@ -91,6 +95,25 @@ class RoomProposalIntegrationTest {
         service.remove(room,editor,copy);
         assertThrows(ApiException.class,()->service.snapshot(room,owner,copy));
         assertEquals("내 일정",plans.get(original,editor).getPlan().getTitle());
+    }
+
+    @Test void undatedAiDraftUsesRoomStartAndKeepsDuration() {
+        LocalDate start = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(4);
+        roomPlan.setTripDates(room, owner.getUserId(), start, start.plusDays(2));
+        int attraction = db.queryForObject("SELECT no FROM attractions LIMIT 1", Integer.class);
+        ItineraryDraft draft = new ItineraryDraft("d", "c", "날짜 미정 여행", null, null, null, 2,
+                List.of(), "AI", List.of(
+                        new ItineraryDraft.Day(1, null, null, List.of(
+                                new ItineraryDraft.Item(1, attraction, "장소", "관광지", "10:00", 60, null, null))),
+                        new ItineraryDraft.Day(2, null, null, List.of()),
+                        new ItineraryDraft.Day(3, null, null, List.of())),
+                List.of(), List.of(), null, true);
+
+        int aiProposal = service.create(room, editor, null, null, draft);
+        int planId = service.planId(room, aiProposal);
+        assertEquals(start, db.queryForObject("SELECT start_date FROM plans WHERE plan_id=?", LocalDate.class, planId));
+        assertEquals(start.plusDays(2), db.queryForObject("SELECT end_date FROM plans WHERE plan_id=?", LocalDate.class, planId));
+        assertEquals(3, service.snapshot(room, owner, aiProposal).get("dayCount"));
     }
 
     private com.ssafy.bu0305.model.dto.PlanRequest personalRequest(String title) {

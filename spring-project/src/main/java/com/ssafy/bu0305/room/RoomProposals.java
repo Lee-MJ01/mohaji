@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.room;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.bu0305.ai.itinerary.DraftPlanConverter;
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PlanRequest;
@@ -93,11 +96,13 @@ public class RoomProposals {
         TripRoom room = access.requireMember(id, me.getUserId());
         var rows = db.queryForList("""
             SELECT rp.proposal_id AS proposalId, p.title, rp.day_count AS dayCount, rp.version,
+                   u.user_name AS createdByName,
                    COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
                    COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id) AS votes,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id AND v.user_id=?) AS myVote
             FROM room_proposals rp JOIN plans p ON p.plan_id=rp.plan_id
+            LEFT JOIN members u ON u.user_id=rp.created_by
             WHERE rp.room_id=? ORDER BY rp.proposal_id
             """, me.getUserId(), id);
         return new Board(room.getStatus(), room.getConfirmedProposalId(), me.getUserId().equals(room.getOwnerId()), rows);
@@ -107,12 +112,15 @@ public class RoomProposals {
         return create(id, me, title, null, null);
     }
 
-    public int create(String id, Member me, String title, Integer original, PlanRequest draft) {
+    public int create(String id, Member me, String title, Integer original, ItineraryDraft aiDraft) {
         TripRoom room = access.requirePlanning(access.requireMember(id, me.getUserId(), true));
         LocalDate start = room.getTripStart();
         LocalDate end = room.getTripEnd();
         if (start == null) {
-            start = room.getDateWindowStart() == null ? LocalDate.now() : room.getDateWindowStart();
+            start = room.getDateWindowStart();
+            if (start == null) {
+                start = aiDraft != null && aiDraft.undated() ? LocalDate.now(ZoneId.of("Asia/Seoul")) : LocalDate.now();
+            }
             end = start;
         }
         var request = new PlanRequest();
@@ -132,7 +140,8 @@ public class RoomProposals {
             end = start.plusDays(days-1);
             db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",start,end,plan);
             source = "COPY";
-        } else if (draft != null) {
+        } else if (aiDraft != null) {
+            PlanRequest draft = DraftPlanConverter.toRequest(aiDraft, aiDraft.undated() ? start : null);
             long days = ChronoUnit.DAYS.between(draft.getStartDate(),draft.getEndDate()) + 1;
             if (days < 1 || days > 10) throw ApiException.badRequest("여행방 계획안은 1~10일이에요.");
             end = start.plusDays(days-1);

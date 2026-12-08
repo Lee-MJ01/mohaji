@@ -266,4 +266,51 @@
     <delete id="deleteTask">
         DELETE FROM room_tasks WHERE task_id = #{taskId}
     </delete>
+
+    <!-- ===== 공동 방장 권한 요청 ===== -->
+    <insert id="insertPermissionRequest" useGeneratedKeys="true" keyProperty="requestId">
+        INSERT INTO room_permission_requests (room_id, user_id, status)
+        VALUES (#{roomId}, #{userId}, 'PENDING')
+    </insert>
+
+    <select id="findPendingPermissionRequest" resultType="com.ssafy.bu0305.room.dto.RoomPermissionRequest">
+        SELECT r.request_id, r.room_id, r.user_id, u.user_name, r.status, r.created_at, r.decided_at
+        FROM room_permission_requests r
+        JOIN members u ON u.user_id = r.user_id
+        WHERE r.room_id = #{roomId} AND r.user_id = #{userId} AND r.status = 'PENDING'
+        ORDER BY r.request_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="findPermissionRequest" resultType="com.ssafy.bu0305.room.dto.RoomPermissionRequest">
+        SELECT r.request_id, r.room_id, r.user_id, u.user_name, r.status, r.created_at, r.decided_at
+        FROM room_permission_requests r
+        JOIN members u ON u.user_id = r.user_id
+        WHERE r.request_id = #{requestId}
+    </select>
+
+    <select id="listPendingPermissionRequests" resultType="com.ssafy.bu0305.room.dto.RoomPermissionRequest">
+        SELECT r.request_id, r.room_id, r.user_id, u.user_name, r.status, r.created_at, r.decided_at
+        FROM room_permission_requests r
+        JOIN members u ON u.user_id = r.user_id
+        JOIN trip_room_members m ON m.room_id = r.room_id AND m.user_id = r.user_id AND m.role = 'EDITOR'
+        WHERE r.room_id = #{roomId} AND r.status = 'PENDING'
+        ORDER BY r.request_id
+    </select>
+
+    <update id="decidePermissionRequest">
+        UPDATE room_permission_requests
+        SET status = #{status}, decided_at = CURRENT_TIMESTAMP
+        WHERE request_id = #{requestId}
+    </update>
+
+    <!-- ===== AI 브리핑 보조 ===== -->
+    <select id="listProposalBriefs" resultType="com.ssafy.bu0305.room.dto.ProposalBrief">
+        SELECT rp.proposal_id, p.title, rp.day_count,
+               (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id = rp.proposal_id) AS votes
+        FROM room_proposals rp
+        JOIN plans p ON p.plan_id = rp.plan_id
+        WHERE rp.room_id = #{roomId}
+        ORDER BY rp.proposal_id
+    </select>
 </mapper>

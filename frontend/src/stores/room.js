@@ -16,9 +16,16 @@ function mergeMessages(current, incoming) {
  * 같은 이벤트가 두 번 와도(내 요청의 응답 + 이벤트) 결과가 같도록 만든다.
  */
 export const useRoomStore = defineStore('room', {
-  state: () => ({ snapshot: null, kicked: false, deleted: false }),
+  state: () => ({
+    snapshot: null,
+    kicked: false,
+    deleted: false,
+    permissionRequests: [],
+    myPermissionPending: false,
+  }),
   getters: {
     isOwner: (s) => s.snapshot?.me?.role === 'OWNER',
+    isManager: (s) => s.snapshot?.me?.role === 'OWNER' || s.snapshot?.me?.role === 'MANAGER',
     myId: (s) => s.snapshot?.me?.userId ?? null,
   },
   actions: {
@@ -29,6 +36,26 @@ export const useRoomStore = defineStore('room', {
       this.kicked = false;
       this.deleted = false;
       return snap;
+    },
+
+    /** 권한 요청 상태 불러오기 (방장은 대기 목록, 일반 멤버는 내 대기 여부) */
+    async loadPermissionState(roomId) {
+      if (!this.snapshot) return;
+      try {
+        if (this.isOwner) {
+          this.permissionRequests = (await roomsApi.permissionRequests(roomId)) || [];
+          this.myPermissionPending = false;
+        } else if (!this.isManager) {
+          const res = await roomsApi.myPermissionRequest(roomId);
+          this.myPermissionPending = !!res?.pending;
+          this.permissionRequests = [];
+        } else {
+          this.permissionRequests = [];
+          this.myPermissionPending = false;
+        }
+      } catch {
+        // 권한 요청 테이블 미적용 등 일시 오류로 방 열기가 막히지 않게 무시
+      }
     },
 
     /** 대화 더 불러오기: 오래된 메시지를 합친다 */
@@ -59,11 +86,46 @@ export const useRoomStore = defineStore('room', {
           if (p.userId === s.me.userId) this.kicked = true;
           else this.dropMember(p.userId);
           break;
-        case 'OWNER_CHANGED':
+        case 'OWNER_CHANGED': {
+          const prevOwnerId = s.room.ownerId;
           s.room.ownerId = p.ownerId;
-          s.members.forEach((m) => { m.role = m.userId === p.ownerId ? 'OWNER' : 'EDITOR'; });
-          s.me.role = s.me.userId === p.ownerId ? 'OWNER' : 'EDITOR';
+          s.members.forEach((m) => {
+            if (m.userId === p.ownerId) m.role = 'OWNER';
+            else if (m.userId === prevOwnerId || m.role === 'OWNER') m.role = 'EDITOR';
+          });
+          const me = s.members.find(byId('userId', s.me.userId));
+          s.me.role = me ? me.role : (s.me.userId === p.ownerId ? 'OWNER' : 'EDITOR');
+          if (s.me.role !== 'OWNER') this.permissionRequests = [];
+          if (s.me.role !== 'EDITOR') this.myPermissionPending = false;
+          this.permissionRequests = this.permissionRequests.filter((r) => r.userId !== p.ownerId);
           break;
+        }
+        case 'ROLE_CHANGED': {
+          const target = s.members.find(byId('userId', p.userId));
+          if (target && p.role) target.role = p.role;
+          if (p.userId === s.me.userId && p.role) {
+            s.me.role = p.role;
+            if (p.role !== 'EDITOR') this.myPermissionPending = false;
+          }
+          if (p.role && p.role !== 'EDITOR') {
+            this.permissionRequests = this.permissionRequests.filter((r) => r.userId !== p.userId);
+          }
+          break;
+        }
+        case 'PERMISSION_REQUESTED': {
+          if (p.userId === s.me.userId) this.myPermissionPending = true;
+          if (s.me.role === 'OWNER' && p.requestId != null && !this.permissionRequests.some(byId('requestId', p.requestId))) {
+            this.permissionRequests.push(p);
+          }
+          break;
+        }
+        case 'PERMISSION_DECIDED': {
+          this.permissionRequests = this.permissionRequests.filter(
+            (r) => r.requestId !== p.requestId && r.userId !== p.userId,
+          );
+          if (p.userId === s.me.userId) this.myPermissionPending = false;
+          break;
+        }
         case 'ROOM_UPDATED':
           s.room.title = p.title;
           break;
@@ -135,6 +197,7 @@ export const useRoomStore = defineStore('room', {
       s.tasks.forEach((t) => {
         if (t.assigneeId === userId) { t.assigneeId = null; t.assigneeName = null; }
       });
+      this.permissionRequests = this.permissionRequests.filter((r) => r.userId !== userId);
     },
   },
 });

@@ -5,6 +5,7 @@ import { routesApi } from '@/api/routes';
 import { useAuthStore } from '@/stores/auth';
 import { blockKey } from '@/utils/plan';
 import { TRANSIT_MODES, blockSido, hhmm, locateTransit, transitModeOf } from '@/utils/transit';
+import { buildManualTransit, sortByWant } from '@/utils/transitSort';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import { won } from '@/utils/format';
 import RouteJourney from './RouteJourney.vue';
@@ -15,6 +16,8 @@ const props = defineProps({
   toBlock: { type: Object, required: true },
   /** 도착 블록 날짜 "YYYY-MM-DD" */
   date: { type: String, required: true },
+  /** 원하는 출발 시각 기본값 "HH:mm" (전 블록 마지막 장소 예상 출발 시각 → 하루 시작 → 09:00) */
+  wantTime: { type: String, default: '09:00' },
   current: { type: Object, default: null },
 });
 const emit = defineEmits(['save', 'remove', 'close']);
@@ -29,12 +32,19 @@ const prevNight = ref(false);
 const searchDate = computed(() => (prevNight.value ? dayBefore(props.date) : props.date));
 /** 전날 시간표에서는 이날 도착하는 편만 (전날 안에 도착하는 편은 이 블록으로 가는 교통편이 아니다) */
 const shown = computed(() => (timetable.value?.options || []).filter((o) => !prevNight.value || String(o.arrTime || '').slice(0, 10) === props.date));
+const wantTime = ref(props.wantTime || '09:00');
+const sortedShown = computed(() => sortByWant(shown.value, wantTime.value));
+const SHOW_LIMIT = 8;
+const showAll = ref(false);
+const visibleShown = computed(() => (showAll.value ? sortedShown.value : sortedShown.value.slice(0, SHOW_LIMIT)));
 const m = computed(() => transitModeOf(mode.value));
 const ends = reactive({
   from: { list: [], q: '', id: '', name: '', loading: false },
   to: { list: [], q: '', id: '', name: '', loading: false },
 });
-const live = ref(!guest); // false = 공공데이터 키 없음·비로그인 → 역 이름 직접 입력
+const live = ref(!guest); // false = 공공데이터 연결 안 됨·비로그인 → 직접 입력
+const manualOpen = ref(!live.value);
+const manual = reactive({ depTime: '', arrTime: '', fare: '', carrier: '' });
 const timetable = ref(null); // { options, notice }
 const ttLoading = ref(false);
 const error = ref('');
@@ -55,6 +65,7 @@ async function loadStations(side) {
       : { mode: mode.value, sidoCode: b.sidoCode, region: b.name, sido: blockSido(b) };
     const res = await transitApi.stations(params);
     live.value = res.live;
+    if (!res.live) manualOpen.value = true;
     e.list = res.stations;
     if (!e.id || !e.list.some((s) => s.id === e.id)) {
       const first = e.list.find((s) => s.recommended) || e.list[0];
@@ -79,9 +90,16 @@ async function loadTimetable() {
   ttLoading.value = true;
   error.value = '';
   try {
+    showAll.value = false;
     timetable.value = await transitApi.timetable({
       mode: mode.value, from: ends.from.id, to: ends.to.id, date: searchDate.value, fromName: ends.from.name, toName: ends.to.name,
     });
+    if (timetable.value?.live === false) {
+      live.value = false;
+      manualOpen.value = true;
+    } else if (!shown.value.length) {
+      manualOpen.value = true;
+    }
   } catch (err) {
     error.value = err.message;
   } finally {
@@ -148,11 +166,13 @@ const isPair = (p) => p.fromId === ends.from.id && p.toId === ends.to.id;
 function reset() {
   routes.value = null;
   timetable.value = null;
+  showAll.value = false;
   localOptions.value = null;
   error.value = '';
   ['from', 'to'].forEach((side) => Object.assign(ends[side], { list: [], q: '', id: '', name: '' }));
 }
-watch(prevNight, () => { timetable.value = null; });
+watch(prevNight, () => { timetable.value = null; showAll.value = false; });
+watch(wantTime, () => { showAll.value = false; });
 watch(mode, () => {
   reset();
   if (guest) return;
@@ -181,12 +201,32 @@ function choose(o) {
     vehicleNo: o.vehicleNo, depTime: o.depTime, arrTime: o.arrTime, minutes: o.minutes, fare: o.fare,
   });
 }
-/** 편을 고르지 않고 수단·역만 저장 (시외버스 다른 날, 키 없음 등) */
+/** 편을 고르지 않고 수단·역만 저장 (시외버스 다른 날, 연결 안 됨 등) */
 function saveWithout() {
   emitSave({
     ...base(), fromId: ends.from.id || null, toId: ends.to.id || null, fromName: ends.from.name.trim() || null,
     toName: ends.to.name.trim() || null, carrier: null, vehicleNo: null, depTime: null, arrTime: null, minutes: null, fare: null,
   });
+}
+/** 직접 입력한 출발·도착 시각, 요금, 이름 저장 */
+function saveManual() {
+  if (!manual.depTime || !manual.arrTime) {
+    error.value = '출발 시각과 도착 시각을 모두 입력해 주세요.';
+    return;
+  }
+  error.value = '';
+  emitSave(buildManualTransit({
+    ...base(),
+    date: searchDate.value,
+    fromId: ends.from.id || null,
+    toId: ends.to.id || null,
+    fromName: ends.from.name,
+    toName: ends.to.name,
+    depTime: manual.depTime,
+    arrTime: manual.arrTime,
+    fare: manual.fare,
+    carrier: manual.carrier,
+  }));
 }
 /** 대중교통 경로를 못 찾아 직선거리로 어림잡은 값 (먼 도시 사이 — 카카오 대중교통 길찾기는 도시 안·근교 위주) */
 const noTransit = computed(() => mode.value === 'TRANSIT' && local.value?.estimated);
@@ -206,6 +246,12 @@ function saveLocal() {
 
 onMounted(() => {
   const c = props.current;
+  if (c && transitModeOf(c.mode).tago) {
+    manual.depTime = hhmm(c.depTime);
+    manual.arrTime = hhmm(c.arrTime);
+    manual.fare = c.fare != null ? String(c.fare) : '';
+    manual.carrier = c.carrier || '';
+  }
   if (guest) {
     if (c && transitModeOf(c.mode).tago) { ends.from.name = c.fromName || ''; ends.to.name = c.toName || ''; }
     return;
@@ -232,19 +278,19 @@ onMounted(() => {
       <template v-if="m.tago">
         <div class="transit-ends">
           <div v-for="side in ['from', 'to']" :key="side" class="transit-end">
-            <label>{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>
+            <label :for="'transit-station-' + side">{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>
             <template v-if="live">
               <form class="transit-search" @submit.prevent="loadStations(side)">
-                <input v-model="ends[side].q" class="input" :placeholder="`${m.place} 이름 검색`" maxlength="20" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place} 검색`">
+                <input :name="'station-keyword-' + side" v-model="ends[side].q" class="input" :placeholder="`${m.place} 이름 검색`" maxlength="20" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place} 검색`">
                 <button class="btn btn-sm" type="submit">찾기</button>
               </form>
-              <select class="select" :value="ends[side].id" :disabled="ends[side].loading" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place}`" @change="pick(side, $event.target.value)">
+              <select :id="'transit-station-' + side" class="select" :value="ends[side].id" :disabled="ends[side].loading" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place}`" @change="pick(side, $event.target.value)">
                 <option v-if="ends[side].loading" value="">불러오는 중…</option>
                 <option v-else-if="!ends[side].list.length" value="">맞는 {{ m.place }}이 없어요 — 이름으로 찾아 보세요</option>
                 <option v-for="s in ends[side].list" :key="s.id" :value="s.id">{{ s.recommended ? '★ ' : '' }}{{ s.name }}{{ s.city ? ` (${s.city})` : '' }}</option>
               </select>
             </template>
-            <input v-else v-model="ends[side].name" class="input" maxlength="50" :placeholder="`${m.place} 이름 (직접 입력)`">
+            <input v-else :id="'transit-station-' + side" v-model="ends[side].name" class="input" maxlength="50" :placeholder="`${m.place} 이름 (직접 입력)`">
           </div>
         </div>
         <div v-if="bus && live && !guest" class="route-pairs">
@@ -264,26 +310,58 @@ onMounted(() => {
           TAGO 시외버스 정보는 전라·경상 지역 위주라 서울·경기·강원·충청 터미널은 거의 없어요. 없으면 "편 없이 저장"을 써 주세요.
         </p>
         <p v-if="live && bus && !timetable" class="transit-ref" role="note">📋 {{ mode === 'EXPRESS' ? '고속버스는 대부분 매일 같은 시각에 다녀서' : '시외버스는 당일 배차만 조회돼서' }} <b>오늘 시간표를 기준으로</b> 보여 드려요. 실제 예매 시간표·요금은 이와 다를 수 있어요.</p>
-        <p v-if="guest" class="muted" style="font-size:13px">로그인하면 시간표도 볼 수 있어요. 지금은 수단과 {{ m.place }} 이름만 저장해요.</p>
-        <p v-else-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
+        <p v-if="!live" class="muted" style="font-size:13px">지금은 시간표를 불러올 수 없어요. 직접 입력해 주시면 일정에 반영돼요.</p>
+        <div v-if="live" class="transit-want-row">
+          <label for="transit-want-time">원하는 출발 시각</label>
+          <input id="transit-want-time" name="transit-want-time" v-model="wantTime" type="time" class="input">
+        </div>
         <label v-if="live && mode !== 'INTERCITY'" class="switch" style="font-size:13px;margin-top:6px">
-          <input v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
+          <input name="previous-night" v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
         </label>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
           <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : bus ? '🕒 오늘 기준 시간표 보기' : '🕒 그날 시간표 보기' }}</button>
+          <button v-if="live" class="btn btn-sm" type="button" :aria-expanded="manualOpen" @click="manualOpen = !manualOpen">
+            {{ manualOpen ? '직접 입력 접기' : '✍️ 직접 입력할게요' }}
+          </button>
           <button class="btn btn-sm" type="button" @click="saveWithout">편 없이 {{ m.name }}만 저장</button>
         </div>
         <div v-if="timetable" class="transit-table">
           <p v-if="timetable.referenceDate" class="transit-ref" role="note">📋 <b>참고 시간표</b> · {{ timetable.notice }}</p>
           <p v-else-if="timetable.notice" class="muted" style="font-size:13px">{{ timetable.notice }}</p>
           <p v-if="prevNight && timetable.options?.length && !shown.length" class="muted" style="font-size:13px">전날 출발해 이날 도착하는 편이 없어요.</p>
-          <button v-for="(o, i) in shown" :key="i" type="button" class="transit-row" :class="{ ref: timetable.referenceDate }" @click="choose(o)">
-            <b>{{ prevNight ? '전날 ' : '' }}{{ hhmm(o.depTime) }} → {{ hhmm(o.arrTime) }}</b>
+          <button v-for="(o, i) in visibleShown" :key="i" type="button" class="transit-row" :class="{ ref: timetable.referenceDate, closest: i === 0 && wantTime }" @click="choose(o)">
+            <b>
+              <span v-if="i === 0 && wantTime" class="transit-best">⭐ 가장 가까운 편</span>
+              {{ prevNight ? '전날 ' : '' }}{{ hhmm(o.depTime) }} → {{ hhmm(o.arrTime) }}
+            </b>
             <span>{{ o.minutes != null ? fmtMinutes(o.minutes) : '' }}</span>
             <span>{{ [o.carrier, o.vehicleNo].filter(Boolean).join(' ') }}</span>
             <span>{{ o.fare ? won(o.fare) : '' }}</span>
           </button>
+          <button v-if="!showAll && sortedShown.length > SHOW_LIMIT" type="button" class="linkish transit-more" @click="showAll = true">
+            더 보기 ({{ sortedShown.length - SHOW_LIMIT }}편 더)
+          </button>
         </div>
+        <form v-if="manualOpen" class="transit-manual" @submit.prevent="saveManual">
+          <p class="transit-manual-title">✍️ 직접 입력</p>
+          <div class="transit-manual-grid">
+            <label for="transit-manual-dep">출발 시각
+              <input id="transit-manual-dep" name="transit-manual-dep" v-model="manual.depTime" type="time" class="input" required>
+            </label>
+            <label for="transit-manual-arr">도착 시각
+              <input id="transit-manual-arr" name="transit-manual-arr" v-model="manual.arrTime" type="time" class="input" required>
+            </label>
+            <label for="transit-manual-fare">1인 요금 (원)
+              <input id="transit-manual-fare" name="transit-manual-fare" v-model="manual.fare" type="number" min="0" step="100" placeholder="예: 59800" class="input">
+            </label>
+            <label for="transit-manual-carrier">{{ m.name }} 이름 (선택)
+              <input id="transit-manual-carrier" name="transit-manual-carrier" v-model="manual.carrier" type="text" maxlength="50" placeholder="예: KTX, 우등고속" class="input">
+            </label>
+          </div>
+          <div class="form-actions" style="justify-content:flex-start;margin:6px 0 0">
+            <button class="btn btn-sm btn-yellow" type="submit">직접 입력한 편 저장</button>
+          </div>
+        </form>
       </template>
 
       <template v-else>

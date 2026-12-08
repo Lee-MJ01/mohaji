@@ -6,6 +6,8 @@ import { dayColor } from '@/utils/constants';
 import { MODES, PLACE_KINDS, blockKey, dayKm, isCustom, kakaoPlaceUrl, modeOf } from '@/utils/plan';
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
+import StopParking from './StopParking.vue';
+import { isCarArrival } from '@/utils/parking';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
 import { fmtClock, fmtHm, parseHm, stayOf } from '@/utils/schedule';
@@ -39,7 +41,7 @@ const props = defineProps({
   /** 귀가 가짜 블록 (plan.withEndpoints) : 연결 카드와 도착 줄만 */
   endpoint: { type: Boolean, default: false },
 });
-const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview']);
+const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
 
 const guest = !useAuthStore().isLoggedIn; // 비로그인은 순서 최적화(서버 길찾기)를 쓸 수 없다
 const listEl = ref(null);
@@ -61,7 +63,7 @@ const toggle = (uid) => { openUid.value = openUid.value === uid ? null : uid; };
  * 펼친 세부 설정 칸(입력칸) 안의 클릭은 무시 — 입력하다 접히지 않게
  */
 function onStopClick(e, uid) {
-  if (e.target.closest('.stop-detail')) return;
+  if (e.target.closest('.stop-detail, .stop-parking')) return;
   toggle(uid);
 }
 // 장소 값은 직접 바꾸지 않고 'update'(장소 uid, 바꿀 필드) 로 올린다 → 편집기가 UPDATE_ITEM op 로 적용
@@ -143,6 +145,23 @@ function choose(choice) {
   emit('preview', null);
   panel.value = null;
 }
+/** 구간 메뉴의 "이 구간은 [자동차/대중교통/도보]" — 블록 기본 수단과 같으면 상속(null)으로 저장 */
+function onLegMode(i, nextMode) {
+  const it = props.block.items[i];
+  const baseMode = props.block.mode || props.defaultMode || 'TRANSIT';
+  const curLeg = it ? props.legs[it.uid]?.leg : null;
+  const overridesAutoWalk = curLeg?.auto && curLeg.mode === 'WALK' && nextMode === baseMode && baseMode !== 'WALK';
+  emit('leg-mode', props.d, props.b, i, nextMode === baseMode && !overridesAutoWalk ? null : nextMode);
+}
+const isCarStop = (it, i) => isCarArrival(it, i, {
+  legs: props.legs,
+  access: props.access,
+  link: props.link,
+  transit: props.transit,
+  blockMode: props.block.mode,
+  defaultMode: props.defaultMode,
+});
+const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(i));
 </script>
 
 <template>
@@ -185,7 +204,7 @@ function choose(choice) {
         <b v-if="blockTime" class="block-time">{{ blockTime }}</b>
         {{ block.items.length }}곳{{ block.items.length > 1 ? ` · ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
       </small>
-      <select class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
+      <select :name="'region-mode-' + block.uid" class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
               @click.stop @change="emit('mode', d, b, $event.target.value || null)">
         <option value="">{{ inherited().em }} 기본({{ inherited().name }})</option>
         <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
@@ -207,6 +226,8 @@ function choose(choice) {
         </button>
         <RouteOptionsPanel v-if="legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"
                            :from-name="legs[it.uid].leg.from.title" :to-name="it.title"
+                           :allow-leg-mode="!readonly" :current-leg-mode="legs[it.uid].res.mode"
+                           @leg-mode="(m) => onLegMode(i, m)"
                            @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('inner', i)" />
         <div class="stop" :class="{ open: openUid === it.uid }" :style="{ '--c': dayColor(d) }"
              :title="openUid === it.uid ? '위쪽을 눌러 접기' : '눌러서 도착 고정·체류 시간·비용·메모'" @click="onStopClick($event, it.uid)">
@@ -227,20 +248,22 @@ function choose(choice) {
                     :aria-label="it.pinned ? '고정 풀기' : '제자리 고정'" @click.stop="emit('pin', d, b, i)">📌</button>
             <button class="x" type="button" title="빼기" aria-label="빼기" @click.stop="emit('remove', d, b, i)">✕</button>
           </div>
+          <StopParking v-if="!readonly && isCarStop(it, i)" :item="it" :stay="stopStay(it, i)"
+                       @loaded="(e) => emit('parking-loaded', e)" @focus-parking="(e) => emit('focus-parking', e)" />
           <div class="stop-detail" :class="{ hidden: openUid !== it.uid }" @keydown.esc.stop="openUid = null">
             <template v-if="isCustom(it)">
-              <label class="place-name">이름<input type="text" maxlength="100" :value="it.place.name" aria-label="위치 이름"
+              <label class="place-name">이름<input :name="'place-name-' + it.uid" type="text" maxlength="100" :value="it.place.name" aria-label="위치 이름"
                                                   @change="onPlaceName(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
               <small class="place-addr">{{ it.place.addr || '주소 없음' }}
                 <a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer" @click.stop>카카오맵에서 보기 ↗</a></small>
             </template>
-            <label>도착 고정<input type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
+            <label>도착 고정<input :name="'visit-time-' + it.uid" type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
             <label title="구경·식사·쉬는 시간까지 이곳에서 보내는 시간 · 시:분 (예 1:30), 숫자만 쓰면 분 · 비우면 유형별 기본값">체류 시간
-              <input type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
+              <input :name="'stay-' + it.uid" type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
                      :placeholder="`기본 ${fmtHm(stayOf({ ...it, stayMinutes: null }, isLastOfDay(i)))}`" aria-label="체류 시간 (시:분)"
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
-            <label>비용<input type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
-            <input class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
+            <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
             <button class="detail-close" type="button" title="접기 (Esc)" @click.stop="openUid = null">▴ 접기</button>
           </div>
         </div>

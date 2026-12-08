@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -70,13 +71,13 @@ class PlaceServiceImplTest {
 
     @Test
     void 검색_결과는_시도_구군_코드를_붙이고_숙박은_HOTEL_국외는_뺀다() {
-        when(kakao.search(eq("호텔"), eq(37.5), eq(127.0), anyInt(), anyString())).thenReturn(List.of(
+        when(kakao.search(eq("호텔"), eq(37.5), eq(127.0), any(), anyInt(), anyString())).thenReturn(List.of(
                 new LocalPlace("1", "수원 호텔", "경기 수원시 팔달구 …", 37.28, 127.01, "호텔", true, "경기", "수원시", 300),
                 new LocalPlace("2", "해외", "Tokyo", 35.6, 139.7, "호텔", true, "東京", null, null)));
         when(regionMapper.selectGuguns(31)).thenReturn(List.of(g(31, 12, "성남시"), g(31, 13, "수원시")));
         when(regionMapper.selectSidoName(31)).thenReturn("경기도");
 
-        PlaceSearchResponse res = service(true).search(" 호텔 ", 37.5, 127.0);
+        PlaceSearchResponse res = service(true).search(" 호텔 ", 37.5, 127.0, null);
 
         assertEquals(1, res.places().size());
         PlaceResult p = res.places().get(0);
@@ -90,12 +91,26 @@ class PlaceServiceImplTest {
 
     @Test
     void 같은_검색은_캐시() {
-        when(kakao.search(anyString(), any(), any(), anyInt(), anyString())).thenReturn(List.of());
+        when(kakao.search(anyString(), any(), any(), any(), anyInt(), anyString())).thenReturn(List.of());
         PlaceServiceImpl s = service(true);
-        PlaceSearchResponse first = s.search("없는곳", null, null);
-        s.search("없는곳", null, null);
-        verify(kakao, times(1)).search(anyString(), any(), any(), anyInt(), anyString());
+        PlaceSearchResponse first = s.search("없는곳", null, null, null);
+        s.search("없는곳", null, null, null);
+        verify(kakao, times(1)).search(anyString(), any(), any(), any(), anyInt(), anyString());
         assertEquals("검색 결과가 없어요.", first.notice());
+    }
+
+    @Test
+    void 지도_범위를_전달하고_범위가_다르면_캐시도_다르다() {
+        PlaceServiceImpl s = service(true);
+        String first = "128.9,35.0,129.2,35.4";
+        String second = "128.8,35.0,129.2,35.4";
+        s.search("카페", 35.2, 129.0, first);
+        s.search("카페", 35.2, 129.0, first);
+        s.search("카페", 35.2, 129.0, second);
+        verify(kakao).search(eq("카페"), eq(35.2), eq(129.0), eq(first), anyInt(), anyString());
+        verify(kakao).search(eq("카페"), eq(35.2), eq(129.0), eq(second), anyInt(), anyString());
+        assertThrows(ApiException.class, () -> s.search("카페", null, null, "129.2,35.0,128.8,35.4"));
+        assertThrows(ApiException.class, () -> s.search("카페", null, null, "128.8,35.0,129.2,NaN"));
     }
 
     @Test
@@ -131,11 +146,14 @@ class PlaceServiceImplTest {
 
     @Test
     void 검색어_길이_검사와_키_없으면_빈_목록() {
-        assertThrows(ApiException.class, () -> service(true).search(" ", null, null));
-        assertThrows(ApiException.class, () -> service(true).search("가".repeat(51), null, null));
-        PlaceSearchResponse res = service(false).search("호텔", null, null);
+        assertTrue(service(true).available());
+        assertFalse(service(false).available());
+        assertThrows(ApiException.class, () -> service(true).search(" ", null, null, null));
+        assertThrows(ApiException.class, () -> service(true).search("가".repeat(51), null, null, null));
+        PlaceSearchResponse res = service(false).search("호텔", null, null, null);
         assertFalse(res.live());
+        assertTrue(res.places().isEmpty());
         assertEquals(PlaceServiceImpl.NOT_LIVE, res.notice());
-        verify(kakao, never()).search(anyString(), any(), any(), anyInt(), anyString());
+        verify(kakao, never()).search(anyString(), any(), any(), any(), anyInt(), anyString());
     }
 }

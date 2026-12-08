@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 
@@ -42,11 +43,17 @@ public class Plan {
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;
+    private int likeCount;
+    private boolean featured;
+    private String featuredNote;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean likedByMe;
 
     // 목록용 요약 (조인·집계)
     private int itemCount;
     private int totalCost;
     private String thumbnail;
+    private String sidoName;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

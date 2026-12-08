@@ -4,8 +4,8 @@ import { guideSeen, markGuideSeen } from '@/utils/guestPlan';
 
 // 처음 편집 화면에 온 사람에게 3단계 말풍선 안내. 끝내거나 닫으면 다시 안 보여요 (이 기기에 기억)
 const STEPS = [
-  { title: '여행지를 찾아요', body: '지도 위 검색 패널에서 가고 싶은 곳을 찾아보세요.', target: '.search-dock' },
-  { title: '+ 를 눌러 담아요', body: '마음에 드는 곳의 + 를 누르면 일정에 담겨요.', target: '.search-dock' },
+  { title: '여행지를 찾아요', body: '지도 위 검색창에서 가고 싶은 곳을 찾아보세요. 지금 보이는 지도 범위에서 먼저 찾아 드려요.', target: '.search-pill' },
+  { title: '+ 를 눌러 담아요', body: '마음에 드는 곳의 + 를 누르면 일정에 담겨요.', target: '.search-pill' },
   { title: '날짜 칸에 놓고 순서를 바꿔요', body: '담은 곳은 날짜 칸에서 끌어서 순서를 바꿀 수 있어요.', target: '.day-list, .planner-side' },
 ];
 

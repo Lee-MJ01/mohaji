@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.ai.chat;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,8 +170,8 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public int saveDraftAsPlan(Member login, HttpSession session, String draftId) {
+    public int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate) {
         ItineraryDraft draft = getDraft(login, session, draftId);
-        return planService.create(login, DraftPlanConverter.toRequest(draft));
+        return planService.create(login, DraftPlanConverter.toRequest(draft, startDate));
     }
 }

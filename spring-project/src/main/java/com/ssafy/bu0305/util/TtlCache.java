@@ -14,6 +14,7 @@ public class TtlCache<K, V> {
     private final Map<K, Entry<V>> map = new ConcurrentHashMap<>();
     private final long ttlMillis;
     private final int maxSize;
+    private long nextPruneAt;
 
     public TtlCache(Duration ttl, int maxSize) {
         this.ttlMillis = ttl.toMillis();
@@ -40,5 +41,23 @@ public class TtlCache<K, V> {
         }
         map.put(key, new Entry<>(v, now + ttlMillis));
         return v;
+    }
+
+    /** 처음 들어온 요청만 통과시킨다. 꽉 차면 이미 기억한 요청의 만료 시각을 지킨다. */
+    public synchronized boolean putIfAbsent(K key, V value) {
+        long now = System.currentTimeMillis();
+        Entry<V> existing = map.get(key);
+        if (existing != null && existing.expireAt() > now) {
+            return false;
+        }
+        if (map.size() >= maxSize && now >= nextPruneAt) {
+            map.entrySet().removeIf(entry -> entry.getValue().expireAt() <= now);
+            nextPruneAt = now + Math.min(ttlMillis, 60_000);
+        }
+        if (existing == null && map.size() >= maxSize) {
+            return false;
+        }
+        map.put(key, new Entry<>(value, now + ttlMillis));
+        return true;
     }
 }

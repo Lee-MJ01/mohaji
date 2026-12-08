@@ -1,17 +1,17 @@
 import { defineStore } from 'pinia';
 import { authApi } from '@/api/auth';
 
-/** 로그인 상태는 메모리(Pinia)에만 둔다. 새로고침하면 /api/auth/me 로 다시 확인한다 */
+/** 로그인 상태는 메모리(Pinia)에만 둔다. 새로고침하면 /api/auth/session으로 다시 확인한다. */
 export const useAuthStore = defineStore('auth', {
   state: () => ({ user: null, loaded: false }),
   getters: {
     isLoggedIn: (s) => !!s.user,
   },
   actions: {
-    /** 401 이면 비로그인. 어떤 경우에도 loaded = true */
+    /** 비로그인 또는 조회 실패면 null. 어떤 경우에도 loaded = true */
     async fetchMe() {
       try {
-        this.user = await authApi.me();
+        this.user = await authApi.session();
       } catch {
         this.user = null;
       } finally {

@@ -40,7 +40,7 @@ const props = defineProps({
   /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
   ret: { type: Object, default: null },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose']);
+const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose', 'parking-loaded', 'focus-parking']);
 
 const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 /** 마지막 장소 → 귀가지 (같은 지역) 구간 한 줄 */
@@ -88,7 +88,7 @@ useSortable(listEl, {
     </h4>
     <label class="day-start" :class="{ own: !!dayStart }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
       🏨 출발
-      <input type="time" :value="dayStart || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
+      <input :name="'day-start-' + d" type="time" :value="dayStart || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
       <button v-if="dayStart" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본({{ defaultStart }})으로</button>
       <small v-else class="muted">기본</small>
     </label>
@@ -105,7 +105,8 @@ useSortable(listEl, {
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
-                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)"
+                   @parking-loaded="(e) => emit('parking-loaded', e)" @focus-parking="(e) => emit('focus-parking', e)" />
     </div>
     <template v-if="ret">
       <!-- 다른 지역이면 연결 카드(교통편 고르기)까지 — 귀가 가짜 블록은 b = -1 -->
@@ -113,7 +114,8 @@ useSortable(listEl, {
                    :transit="transits[ret.block.uid] || null" :date="date" :access="accessByBlock[ret.block.uid] || {}"
                    :times="schedule.items" :sched="schedule.blocks[ret.block.uid] || {}"
                    @transit="(...a) => emit('transit', ...a)" @relocate="(...a) => emit('relocate', ...a)"
-                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)" />
+                   @choose="(...a) => emit('choose', ...a)" @preview="(p) => emit('preview', p)"
+                   @parking-loaded="(e) => emit('parking-loaded', e)" @focus-parking="(e) => emit('focus-parking', e)" />
       <template v-else>
         <button v-if="retLeg" type="button" class="leg endpoint-leg" :class="{ est: ret.leg.res.estimated, chosen: ret.leg.res.chosen, open: retOpen }"
                 :style="{ '--c': dayColor(d) }" :aria-expanded="retOpen"

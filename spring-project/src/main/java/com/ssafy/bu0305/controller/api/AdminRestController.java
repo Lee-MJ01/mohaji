@@ -31,14 +31,17 @@ import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.Notice;
 import com.ssafy.bu0305.model.dto.NoticeSearch;
 import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.dto.QnaAnswerForm;
 import com.ssafy.bu0305.model.dto.QnaQuestion;
 import com.ssafy.bu0305.model.dto.QnaSearch;
 import com.ssafy.bu0305.model.service.AdminService;
 import com.ssafy.bu0305.model.service.NoticeService;
+import com.ssafy.bu0305.model.service.PlanService;
 import com.ssafy.bu0305.model.service.QnaService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 
 /** 관리자 API : /api/admin/** 는 AdminInterceptor 가 관리자 세션(LOGIN_ADMIN)만 통과시킨다 (로그인 API 제외) */
@@ -50,6 +53,23 @@ public class AdminRestController {
     private final AdminService adminService;
     private final NoticeService noticeService;
     private final QnaService qnaService;
+    private final PlanService planService;
+
+    public record FeaturedRequest(@NotNull(message = "추천 여부를 골라 주세요.") Boolean featured, String note) {
+    }
+
+    @GetMapping("/plans")
+    public PageResponse<Plan> plans(@RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
+        return planService.adminPlans(keyword, page, size);
+    }
+
+    @PutMapping("/plans/{id:\\d+}/featured")
+    public Map<String, String> setFeatured(@LoginAdmin Member admin, @PathVariable int id,
+            @Valid @RequestBody FeaturedRequest req) {
+        planService.setFeatured(admin, id, req.featured(), req.note());
+        return Map.of("message", req.featured() ? "운영자 추천에 올렸어요." : "운영자 추천을 해제했어요.");
+    }
 
     // ---------- 대시보드 ----------
 

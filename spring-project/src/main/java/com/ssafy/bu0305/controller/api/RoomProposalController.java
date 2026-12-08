@@ -25,8 +25,7 @@ public class RoomProposalController {
     public Map<String,Integer> create(@PathVariable String id, @LoginMember Member me, @RequestBody Create request) {
         if (request.planId()!=null && request.draftId()!=null)
             throw com.ssafy.bu0305.exception.ApiException.badRequest("계획이나 AI 초안 중 하나만 선택해 주세요.");
-        var draft = request.draftId()==null ? null : com.ssafy.bu0305.ai.itinerary.DraftPlanConverter.toRequest(
-                conversations.getDraft(me,null,request.draftId()));
+        var draft = request.draftId()==null ? null : conversations.getDraft(me,null,request.draftId());
         return Map.of("proposalId", proposals.create(id, me, request.title(), request.planId(), draft));
     }
 

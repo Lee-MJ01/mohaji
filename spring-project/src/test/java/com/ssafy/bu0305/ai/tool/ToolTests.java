@@ -43,6 +43,8 @@ import com.ssafy.bu0305.model.service.NewsService;
 import com.ssafy.bu0305.model.service.PlanService;
 import com.ssafy.bu0305.model.service.RegionService;
 import com.ssafy.bu0305.model.service.WeatherService;
+import com.ssafy.bu0305.taste.TasteProfile;
+import com.ssafy.bu0305.taste.TasteService;
 
 /** Tool 5종 : 기존 Service 에 위임하고 실행 기록을 남기는지 (Mockito 단위 테스트) */
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +59,8 @@ class ToolTests {
     MemberService memberService;
     @Mock
     PlanService planService;
+    @Mock
+    TasteService tasteService;
     @Mock
     WeatherService weatherService;
     @Mock
@@ -160,7 +164,7 @@ class ToolTests {
     void 비로그인이면_프로필은_null이고_실패로_기록된다() {
         ToolTrace trace = new ToolTrace();
 
-        MemberProfile profile = new MemberTool(memberService, planService).getMyProfile(ctx(trace, null));
+        MemberProfile profile = new MemberTool(memberService, planService, tasteService).getMyProfile(ctx(trace, null));
 
         assertThat(profile).isNull();
         assertThat(trace.records().get(0).success()).isFalse();
@@ -179,11 +183,27 @@ class ToolTests {
         m.setSidoName("강원특별자치도");
         when(memberService.getMember("ssafy")).thenReturn(m);
 
-        MemberProfile p = new MemberTool(memberService, planService).getMyProfile(ctx(new ToolTrace(), "ssafy"));
+        MemberProfile p = new MemberTool(memberService, planService, tasteService).getMyProfile(ctx(new ToolTrace(), "ssafy"));
 
         assertThat(p.userName()).isEqualTo("김싸피");
         assertThat(p.sidoName()).isEqualTo("강원특별자치도");
         assertThat(p.toString()).doesNotContain("secret").doesNotContain("pw");
+    }
+
+    @Test
+    void 내_취향_결과는_유형과_태그와_기존_축_이름을_쓴다() {
+        when(tasteService.mine("ssafy")).thenReturn(
+                new TasteProfile("ssafy", "느긋한 자연파", List.of("여유", "자연"), Map.of("pace", -80, "nature", 70),
+                        "AABBA", null));
+        MemberTool tool = new MemberTool(memberService, planService, tasteService);
+
+        assertThat(tool.getMyTaste(ctx(new ToolTrace(), "ssafy")))
+                .isEqualTo("유형: 느긋한 자연파, 태그: 여유, 자연, 점수: 여유↔빡빡 -80, 도시↔자연 70");
+        assertThat(tool.getMyTaste(ctx(new ToolTrace(), "empty"))).isEqualTo("아직 취향 테스트를 하지 않았어요.");
+        ToolTrace guestTrace = new ToolTrace();
+        assertThat(tool.getMyTaste(ctx(guestTrace, null))).isEqualTo("로그인이 필요해요.");
+        assertThat(guestTrace.last().success()).isFalse();
+        verify(tasteService, never()).mine(null);
     }
 
     // ---------- Weather / EvCharger / News ----------

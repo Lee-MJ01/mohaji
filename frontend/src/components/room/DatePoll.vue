@@ -12,6 +12,7 @@ import { useToastStore } from '@/stores/toast';
 import {
   bestDays, clampTripRange, dateHeat, monthGrid, monthsBetween, namesForDay, rangeDays, shortDay,
 } from '@/utils/room';
+import MemberActionBar from './MemberActionBar.vue';
 
 const MAX_WINDOW = 92;
 const MAX_TRIP = 10;
@@ -32,11 +33,19 @@ const pad = (n) => String(n).padStart(2, '0');
 const now = new Date();
 const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
-// ---------- 후보 기간 (방장) ----------
-const editingWindow = ref(!hasWindow.value && room.isOwner);
+// ---------- 후보 기간 (방장·공동 방장) ----------
+const editingWindow = ref(!hasWindow.value && room.isManager);
 const winStart = ref(r.value.dateWindowStart || today);
 const winEnd = ref(r.value.dateWindowEnd || '');
 const savingWindow = ref(false);
+watch(() => room.isManager, (canManage) => {
+  if (!canManage) {
+    editingWindow.value = false;
+    mode.value = 'mine';
+  } else if (!hasWindow.value) {
+    editingWindow.value = true;
+  }
+});
 const windowError = computed(() => {
   if (!winStart.value || !winEnd.value) return '시작일과 끝나는 날을 모두 골라 주세요.';
   if (winStart.value < today) return '오늘 이후부터 정할 수 있어요.';
@@ -215,12 +224,15 @@ const tripText = computed(() => (r.value.tripStart
       </div>
       <p v-if="hasWindow && !editingWindow" class="line">
         <b>{{ ws }} ~ {{ we }}</b> 안에서 가능한 날을 골라요.
-        <button v-if="room.isOwner" class="btn btn-sm" type="button" @click="openWindowForm">범위 바꾸기</button>
+        <button v-if="room.isManager" class="btn btn-sm" type="button" @click="openWindowForm">범위 바꾸기</button>
       </p>
-      <p v-else-if="!room.isOwner" class="muted">방장이 날짜 범위를 정하면 여기서 가능한 날을 고를 수 있어요.</p>
-      <form v-if="room.isOwner && editingWindow" class="win-form" @submit.prevent="saveWindow">
-        <label>시작 <input v-model="winStart" class="input" type="date" :min="today"></label>
-        <label>끝 <input v-model="winEnd" class="input" type="date" :min="winStart || today"></label>
+      <div v-else-if="!room.isManager" class="line">
+        <p class="muted">방장이 날짜 범위를 정하면 여기서 가능한 날을 고를 수 있어요.</p>
+        <MemberActionBar v-if="r.status === 'PLANNING'" topic="DATES" />
+      </div>
+      <form v-if="room.isManager && editingWindow" class="win-form" @submit.prevent="saveWindow">
+        <label>시작 <input v-model="winStart" name="dateWindowStart" class="input" type="date" :min="today"></label>
+        <label>끝 <input v-model="winEnd" name="dateWindowEnd" class="input" type="date" :min="winStart || today"></label>
         <button class="btn btn-sm btn-coral" type="submit" :disabled="!!windowError || savingWindow">범위 정하기</button>
         <button v-if="hasWindow" class="btn btn-sm btn-ghost" type="button" @click="editingWindow = false">취소</button>
         <p class="hint" :class="{ err: windowError && winEnd }">
@@ -230,8 +242,8 @@ const tripText = computed(() => (r.value.tripStart
     </section>
 
     <template v-if="hasWindow">
-      <!-- 방장: 무엇을 고를지 -->
-      <div v-if="room.isOwner" class="modes" role="radiogroup" aria-label="고르는 방법">
+      <!-- 방장·공동 방장: 무엇을 고를지 -->
+      <div v-if="room.isManager" class="modes" role="radiogroup" aria-label="고르는 방법">
         <button class="mode" :class="{ on: mode === 'mine' }" type="button" role="radio" :aria-checked="mode === 'mine'" @click="mode = 'mine'">
           내 가능한 날 고르기
         </button>
@@ -289,9 +301,12 @@ const tripText = computed(() => (r.value.tripStart
           <span v-if="flashes.trip" class="rm-who">{{ flashes.trip }}</span>
         </div>
         <p v-if="r.tripStart" class="line"><b class="big">{{ tripText }}</b>
-          <button v-if="room.isOwner" class="btn btn-sm" type="button" @click="clearTrip">다시 정하기</button>
+          <button v-if="room.isManager" class="btn btn-sm" type="button" @click="clearTrip">다시 정하기</button>
         </p>
-        <p v-else class="muted">아직 정하지 않았어요.{{ room.isOwner ? ' 위에서 “여행 날짜 정하기”를 골라 달력에서 정해요.' : ' 방장이 정하면 여기에 보여요.' }}</p>
+        <div v-else class="line">
+          <p class="muted">아직 정하지 않았어요.{{ room.isManager ? ' 위에서 “여행 날짜 정하기”를 골라 달력에서 정해요.' : ' 방장이 정하면 여기에 보여요.' }}</p>
+          <MemberActionBar v-if="!room.isManager && r.status === 'PLANNING'" topic="DATES" />
+        </div>
         <p v-if="best.length" class="line best">
           많이 되는 날
           <span v-for="d in best" :key="d.day" class="chip">{{ shortDay(d.day) }} · {{ d.count }}명</span>

@@ -6,9 +6,11 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import com.ssafy.bu0305.room.dto.ProposalBrief;
 import com.ssafy.bu0305.room.dto.RoomAvailability;
 import com.ssafy.bu0305.room.dto.RoomMember;
 import com.ssafy.bu0305.room.dto.RoomMessage;
+import com.ssafy.bu0305.room.dto.RoomPermissionRequest;
 import com.ssafy.bu0305.room.dto.RoomTask;
 import com.ssafy.bu0305.room.dto.RoomWish;
 import com.ssafy.bu0305.room.dto.RoomSummary;
@@ -147,4 +149,21 @@ public interface TripRoomMapper {
             @Param("done") Boolean done);
 
     int deleteTask(@Param("taskId") int taskId);
+
+    // ---------- 공동 방장 권한 요청 ----------
+
+    int insertPermissionRequest(RoomPermissionRequest request);
+
+    RoomPermissionRequest findPendingPermissionRequest(@Param("roomId") String roomId, @Param("userId") String userId);
+
+    RoomPermissionRequest findPermissionRequest(@Param("requestId") long requestId);
+
+    /** 현재 일반 멤버(EDITOR)가 보낸 대기 중인 권한 요청 목록 */
+    List<RoomPermissionRequest> listPendingPermissionRequests(@Param("roomId") String roomId);
+
+    int decidePermissionRequest(@Param("requestId") long requestId, @Param("status") String status);
+
+    // ---------- AI 브리핑 보조 ----------
+
+    List<ProposalBrief> listProposalBriefs(@Param("roomId") String roomId);
 }

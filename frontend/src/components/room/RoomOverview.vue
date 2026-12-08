@@ -1,15 +1,19 @@
 <script setup>
-/* 한눈에: 여행 날짜·1인 예산·남은 할 일·찜 상위 3·계획안 자리 */
-import { computed, inject } from 'vue';
+/* 한눈에: 권한 요청(방장)·여행 날짜·1인 예산·남은 할 일·찜 상위 3·계획안 자리 */
+import { computed, inject, ref } from 'vue';
+import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
+import { useToastStore } from '@/stores/toast';
 import { bestDays, shortDay } from '@/utils/room';
 import BudgetBox from './BudgetBox.vue';
 
 const emit = defineEmits(['goto']);
 const room = useRoomStore();
+const toast = useToastStore();
 const { flashes } = inject('roomFlash', { flashes: {} });
 
 const r = computed(() => room.snapshot.room);
+const roomId = computed(() => r.value.roomId);
 const memberCount = computed(() => room.snapshot.members.length);
 const remaining = computed(() => room.snapshot.tasks.filter((t) => !t.done).length);
 const topWishes = computed(() => [...room.snapshot.wishes]
@@ -18,10 +22,46 @@ const suggest = computed(() => bestDays(room.snapshot.availability, memberCount.
 const tripText = computed(() => (r.value.tripStart
   ? (r.value.tripStart === r.value.tripEnd ? shortDay(r.value.tripStart) : `${shortDay(r.value.tripStart)} ~ ${shortDay(r.value.tripEnd)}`)
   : ''));
+
+const decidingId = ref(null);
+
+async function decide(req, approve) {
+  if (decidingId.value != null) return;
+  decidingId.value = req.requestId;
+  try {
+    if (approve) {
+      await roomsApi.approvePermission(roomId.value, req.requestId);
+      room.applyEvent({ type: 'ROLE_CHANGED', roomId: roomId.value, payload: { userId: req.userId, role: 'MANAGER' } });
+      room.applyEvent({ type: 'PERMISSION_DECIDED', roomId: roomId.value, payload: { requestId: req.requestId, userId: req.userId, status: 'APPROVED' } });
+      toast.show(`${req.userName}님께 공동 방장 권한을 허락했어요`, 'ok');
+    } else {
+      await roomsApi.rejectPermission(roomId.value, req.requestId);
+      room.applyEvent({ type: 'PERMISSION_DECIDED', roomId: roomId.value, payload: { requestId: req.requestId, userId: req.userId, status: 'REJECTED' } });
+      toast.show('권한 요청을 정중히 넘겼어요');
+    }
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    decidingId.value = null;
+  }
+}
 </script>
 
 <template>
   <div class="ov">
+    <section v-if="room.isOwner && room.permissionRequests.length" class="card wide perm-box" aria-label="대기 중인 권한 요청">
+      <h3>권한 요청</h3>
+      <ul class="perm-list">
+        <li v-for="req in room.permissionRequests" :key="req.requestId" class="perm-row">
+          <span class="perm-text">🙋 <b>{{ req.userName }}</b>님이 날짜·예산을 정할 권한을 요청했어요</span>
+          <div class="perm-btns">
+            <button class="btn btn-sm btn-coral" type="button" :disabled="decidingId === req.requestId" @click="decide(req, true)">허락</button>
+            <button class="btn btn-sm btn-ghost" type="button" :disabled="decidingId === req.requestId" @click="decide(req, false)">괜찮아요</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
     <section class="card" :class="{ 'rm-flash': flashes.trip }">
       <h3>여행 날짜</h3>
       <template v-if="r.tripStart">
@@ -71,6 +111,11 @@ const tripText = computed(() => (r.value.tripStart
 .card.wide { grid-column: 1 / -1; }
 .card h3 { font-size: 16px; }
 .card .btn { justify-self: start; }
+.perm-box { background: var(--mustard-s); }
+.perm-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.perm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--white); border: 1.5px solid var(--ink); border-radius: var(--r); padding: 10px 12px; }
+.perm-text { font-size: 14px; }
+.perm-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .big { font-family: var(--disp); font-size: 28px; color: var(--ink); line-height: 1.2; }
 .big small { font-size: 16px; margin-left: 2px; }
 .sub { font-size: 14px; }

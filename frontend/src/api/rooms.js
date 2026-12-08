@@ -44,4 +44,15 @@ export const roomsApi = {
   addTask: (id, title, assigneeId) => http.post(`${base(id)}/tasks`, { title, assigneeId }).then(data),
   updateTask: (id, taskId, body) => http.patch(`${base(id)}/tasks/${taskId}`, body).then(data),
   removeTask: (id, taskId) => http.delete(`${base(id)}/tasks/${taskId}`).then(data),
+
+  // 공동 방장 권한 요청·해제·재촉
+  requestPermission: (id) => http.post(`${base(id)}/permission-requests`).then(data),
+  permissionRequests: (id) => http.get(`${base(id)}/permission-requests`).then(data),
+  myPermissionRequest: (id) => http.get(`${base(id)}/permission-requests/me`).then(data),
+  approvePermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/approve`).then(data),
+  rejectPermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/reject`).then(data),
+  revokeManager: (id, userId) => http.delete(`${base(id)}/managers/${encodeURIComponent(userId)}`).then(data),
+  nudge: (id, topic) => http.post(`${base(id)}/nudges`, { topic }).then(data),
+
+  // 우리 성향·궁합
 };

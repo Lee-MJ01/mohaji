@@ -1,5 +1,8 @@
 package com.ssafy.bu0305.ai.itinerary;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,18 +23,33 @@ public final class DraftPlanConverter {
     private DraftPlanConverter() {
     }
 
-    public static PlanRequest toRequest(ItineraryDraft draft) {
-        if (draft.startDate() == null || draft.endDate() == null) {
+    public static PlanRequest toRequest(ItineraryDraft draft, LocalDate startDate) {
+        LocalDate endDate = draft.endDate();
+        if (draft.undated()) {
+            if (startDate == null) {
+                throw ApiException.badRequest("언제 떠나는지 골라 주세요.");
+            }
+        } else if (draft.startDate() == null || endDate == null) {
             throw ApiException.badRequest("날짜가 정해지지 않은 일정은 저장할 수 없어요.");
+        }
+        if (startDate != null && startDate.isBefore(LocalDate.now(ZoneId.of("Asia/Seoul")))) {
+            throw ApiException.badRequest("지난 날짜는 고를 수 없어요.");
         }
         List<PlanItem> items = items(draft);
         if (items.isEmpty()) {
             throw ApiException.badRequest("담긴 장소가 없어 저장할 수 없어요.");
         }
+        if (startDate == null) {
+            startDate = draft.startDate();
+        } else {
+            long nights = draft.undated() ? draft.days().size() - 1L
+                    : ChronoUnit.DAYS.between(draft.startDate(), endDate);
+            endDate = startDate.plusDays(nights);
+        }
         PlanRequest req = new PlanRequest();
         req.setTitle(title(draft));
-        req.setStartDate(draft.startDate());
-        req.setEndDate(draft.endDate());
+        req.setStartDate(startDate);
+        req.setEndDate(endDate);
         req.setIsPublic(false);
         req.setRegions(new ArrayList<>());
         req.setTransits(new ArrayList<>());
@@ -59,7 +77,7 @@ public final class DraftPlanConverter {
         }
         if (draft.assumptions() != null) {
             for (String a : draft.assumptions()) {
-                if (a != null && !a.isBlank()) {
+                if (a != null && !a.isBlank() && !RequestNormalizer.UNDATED_ASSUMPTION.equals(a)) {
                     sb.append("\n- ").append(a.strip());
                 }
             }
