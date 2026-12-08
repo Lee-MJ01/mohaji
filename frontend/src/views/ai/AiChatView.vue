@@ -1,10 +1,11 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { aiApi, streamChat } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
+import { cleanAnswer } from '@/utils/aiText';
 import ConversationList from '@/components/ai/ConversationList.vue';
 import StepPanel from '@/components/ai/StepPanel.vue';
 import DraftCard from '@/components/ai/DraftCard.vue';
@@ -12,8 +13,10 @@ import DraftCard from '@/components/ai/DraftCard.vue';
 // AI 여행 도우미 : 지난 대화 + 대화 창. 답변·초안은 모두 텍스트 바인딩으로만 보여 준다
 const EXAMPLES = ['부산 2박 3일 짜 줘', '이번 주말 강릉 날씨 어때?', '제주 비 오는 날 갈 곳'];
 const MAX_LEN = 500;
+const GUEST_CONVERSATION_KEY = 'enjoytrip.aiGuestConv';
 
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const toast = useToastStore();
 
@@ -26,27 +29,54 @@ const msgEl = ref(null);
 const logEl = ref(null);
 let controller = null;
 
-// 초안이 붙은 답변 끝의 "[초안 ...]" 요약 문단은 화면에 그대로 보이지 않게 한다
-const DRAFT_TAIL = /\n*\[초안 [^\]]*\][\s\S]*$/;
-
 async function scrollToEnd() {
   await nextTick();
   if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight;
 }
 
 async function loadConversations() {
-  if (!auth.isLoggedIn) { conversations.value = []; return; }
+  const userId = auth.user?.userId;
+  if (!userId) { conversations.value = []; return; }
   try {
-    conversations.value = await aiApi.listConversations();
+    const items = await aiApi.listConversations();
+    if (auth.user?.userId !== userId) return;
+    conversations.value = items;
+    return true;
   } catch {
-    conversations.value = [];
+    if (auth.user?.userId === userId) conversations.value = [];
   }
 }
 
-onMounted(loadConversations);
+async function restoreGuestConversation() {
+  const loaded = await loadConversations();
+  if (!loaded || !auth.isLoggedIn || sending.value) return;
+  let id;
+  try {
+    id = sessionStorage.getItem(GUEST_CONVERSATION_KEY);
+  } catch { return; }
+  if (!id) return;
+  if (id !== conversationId.value && conversations.value.some((c) => c.conversationId === id)) {
+    await selectConversation(id);
+    if (id !== conversationId.value) return;
+  }
+  try {
+    sessionStorage.removeItem(GUEST_CONVERSATION_KEY);
+  } catch { /* 저장소를 쓸 수 없는 브라우저 */ }
+}
+
+onMounted(async () => {
+  const query = route.query;
+  const hasAutoQuestion = query.send === '1' && message.value.trim();
+  await restoreGuestConversation();
+  if (route.query !== query || !hasAutoQuestion) return;
+  const pending = send();
+  await router.replace({ query: {} });
+  await pending;
+});
 watch(() => auth.isLoggedIn, (on) => {
-  loadConversations();
-  if (!on) { // 로그아웃하면 이전 사용자의 대화를 화면에서 치운다
+  if (on) restoreGuestConversation();
+  else { // 로그아웃하면 이전 사용자의 대화를 화면에서 치운다
+    conversations.value = [];
     controller?.abort();
     sending.value = false;
     conversationId.value = '';
@@ -64,14 +94,16 @@ function newConversation() {
 
 async function selectConversation(id) {
   if (sending.value || id === conversationId.value) return;
+  const userId = auth.user?.userId;
   try {
     const detail = await aiApi.getConversation(id);
+    if (auth.user?.userId !== userId || sending.value) return;
     const drafts = new Map((detail.drafts || []).map((d) => [d.draftId, d]));
     conversationId.value = id;
     turns.value = (detail.messages || []).map((m) => {
       if (m.role === 'user') return { role: 'user', text: m.content };
       const draft = (m.draftId && drafts.get(m.draftId)) || null;
-      return { role: 'assistant', text: m.content.replace(DRAFT_TAIL, ''), steps: [], draft, running: false };
+      return { role: 'assistant', text: cleanAnswer(m.content, m.draftId ?? undefined), steps: [], draft, running: false };
     });
     await scrollToEnd();
   } catch (e) {
@@ -112,10 +144,17 @@ async function send() {
 
   try {
     await streamChat({ conversationId: conversationId.value, message: text }, (name, data) => {
-      if (name === 'conversation') conversationId.value = data.id || conversationId.value;
+      if (name === 'conversation' && data.id) {
+        conversationId.value = data.id;
+        if (!auth.isLoggedIn) {
+          try {
+            sessionStorage.setItem(GUEST_CONVERSATION_KEY, data.id);
+          } catch { /* 저장소를 쓸 수 없는 브라우저 */ }
+        }
+      }
       else if (name === 'step') turn.steps.push(data.text);
       else if (name === 'draft') turn.draft = data;
-      else if (name === 'answer') turn.text = data.text || '';
+      else if (name === 'answer') turn.text = cleanAnswer(data.text || '', null);
       else if (name === 'error') {
         turn.text = turn.text || data.message || '문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
         toast.show(data.message || '문제가 생겼어요.', 'err');
@@ -133,7 +172,7 @@ async function send() {
     sending.value = false;
     controller = null;
     if (!turn.text && !turn.draft && turns.value.includes(turn)) turn.text = '답변을 받지 못했어요. 다시 물어봐 주세요.';
-    loadConversations();
+    restoreGuestConversation();
   }
 }
 </script>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ fullPath: '/taste' }) }));
@@ -38,7 +38,7 @@ describe('취향 유틸', () => {
 function build() {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const wrapper = mount(TasteView, { global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } } });
+  const wrapper = mount(TasteView, { global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub } } });
   return { wrapper, toast: useToastStore() };
 }
 
@@ -87,7 +87,22 @@ describe('취향 테스트 화면', () => {
     const { wrapper } = build();
     await flushPromises();
     expect(wrapper.find('.type').text()).toBe('느긋한 먹방파');
-    await wrapper.find('.result-acts .btn').trigger('click');
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
+      path: '/ai',
+      query: {
+        q: "내 여행 취향은 '느긋한 먹방파' 유형(#여유, #먹방)이에요. 이 취향에 맞는 국내 여행지 세 곳과 어울리는 일정 아이디어를 추천해 줘",
+        send: '1',
+      },
+    });
+    await wrapper.get('.result-acts button.btn').trigger('click');
     expect(wrapper.findAll('.pick')[1].classes()).toContain('on'); // 1번은 B 였음
+  });
+
+  it('태그가 없으면 추천 문구에 빈 괄호를 넣지 않는다', async () => {
+    tasteApi.mine.mockResolvedValue({ ...PROFILE, typeName: '무엇이든 좋은 여행자', tags: [] });
+    const { wrapper } = build();
+    await flushPromises();
+    expect(wrapper.getComponent(RouterLinkStub).props('to').query.q)
+      .toMatch(/^내 여행 취향은 '무엇이든 좋은 여행자' 유형이에요\. /);
   });
 });

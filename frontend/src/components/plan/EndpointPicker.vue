@@ -81,7 +81,7 @@ function submit() {
       <form v-if="chosen" class="ep-chosen" @submit.prevent="submit">
         <p class="muted" style="font-size:13px;margin:0">{{ chosen.addr || '주소 없음' }}{{ regionOf(chosen) ? ` · ${regionOf(chosen)}` : '' }}</p>
         <label class="cp-field">이름
-          <input ref="nameEl" v-model="name" class="input" maxlength="100" placeholder="예) 우리 집, 회사" required>
+          <input name="endpoint-name" ref="nameEl" v-model="name" class="input" maxlength="100" placeholder="예) 우리 집, 회사" required>
         </label>
         <div class="form-actions">
           <button type="button" class="btn" @click="chosen = null">다시 고르기</button>
@@ -91,7 +91,7 @@ function submit() {
 
       <template v-else>
         <form class="ep-search" @submit.prevent="search">
-          <input ref="qEl" v-model="q" class="input" maxlength="50" :placeholder="`${label} 검색 (예: 서울역, OO아파트)`" :aria-label="`${label} 검색`">
+          <input name="endpoint-keyword" ref="qEl" v-model="q" class="input" maxlength="50" :placeholder="`${label} 검색 (예: 서울역, OO아파트)`" :aria-label="`${label} 검색`">
           <button class="btn btn-sm" type="submit" :disabled="!q.trim() || result?.loading">찾기</button>
           <button class="btn btn-sm" type="button" title="지도에서 눌러 고르기" @click="emit('pick-map')">📍 지도에서</button>
         </form>

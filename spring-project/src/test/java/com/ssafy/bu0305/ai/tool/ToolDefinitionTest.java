@@ -11,7 +11,7 @@ import org.springframework.ai.tool.ToolCallback;
 /** Tool 정의(F1203 책임 분리 검증) : 이름·설명이 있고, ToolContext 와 회원 식별자는 LLM 입력 스키마에 없다 */
 class ToolDefinitionTest {
 
-    private final List<Object> tools = List.of(new MemberTool(null, null), new AttractionTool(null, null),
+    private final List<Object> tools = List.of(new MemberTool(null, null, null), new AttractionTool(null, null),
             new WeatherTool(null), new EvChargerTool(null), new NewsTool(null, null), new ItineraryTool(null),
             new HotplaceTool(null, null), new ReviewTool(null), new NewsIssueTool(null, null, null));
 
@@ -25,7 +25,7 @@ class ToolDefinitionTest {
                 assertThat(cb.getToolDefinition().description()).isNotBlank();
             }
         }
-        assertThat(names).hasSize(11).containsExactlyInAnyOrder("getMyProfile", "getMyPlans", "searchAttractions",
+        assertThat(names).hasSize(12).containsExactlyInAnyOrder("getMyProfile", "getMyPlans", "getMyTaste", "searchAttractions",
                 "getNearbyPlaces", "getWeatherForecast", "findEvChargers", "searchTravelNews", "planItinerary",
                 "findHotplaces", "searchReviews", "findNewsIssues");
     }
@@ -49,7 +49,7 @@ class ToolDefinitionTest {
 
     @Test
     void 회원_Tool은_사용자_아이디를_입력으로_받지_않는다() {
-        for (ToolCallback cb : ToolCallbacks.from(new MemberTool(null, null))) {
+        for (ToolCallback cb : ToolCallbacks.from(new MemberTool(null, null, null))) {
             assertThat(cb.getToolDefinition().inputSchema()).doesNotContainIgnoringCase("userId");
         }
     }

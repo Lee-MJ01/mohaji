@@ -185,7 +185,7 @@ function choose(choice) {
         <b v-if="blockTime" class="block-time">{{ blockTime }}</b>
         {{ block.items.length }}곳{{ block.items.length > 1 ? ` · ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
       </small>
-      <select class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
+      <select :name="'region-mode-' + block.uid" class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
               @click.stop @change="emit('mode', d, b, $event.target.value || null)">
         <option value="">{{ inherited().em }} 기본({{ inherited().name }})</option>
         <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
@@ -229,18 +229,18 @@ function choose(choice) {
           </div>
           <div class="stop-detail" :class="{ hidden: openUid !== it.uid }" @keydown.esc.stop="openUid = null">
             <template v-if="isCustom(it)">
-              <label class="place-name">이름<input type="text" maxlength="100" :value="it.place.name" aria-label="위치 이름"
+              <label class="place-name">이름<input :name="'place-name-' + it.uid" type="text" maxlength="100" :value="it.place.name" aria-label="위치 이름"
                                                   @change="onPlaceName(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
               <small class="place-addr">{{ it.place.addr || '주소 없음' }}
                 <a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer" @click.stop>카카오맵에서 보기 ↗</a></small>
             </template>
-            <label>도착 고정<input type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
+            <label>도착 고정<input :name="'visit-time-' + it.uid" type="time" :value="it.visitTime || ''" aria-label="도착 시각 고정 (비우면 자동)" @input="onField(it, 'visitTime', $event.target.value)"></label>
             <label title="구경·식사·쉬는 시간까지 이곳에서 보내는 시간 · 시:분 (예 1:30), 숫자만 쓰면 분 · 비우면 유형별 기본값">체류 시간
-              <input type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
+              <input :name="'stay-' + it.uid" type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
                      :placeholder="`기본 ${fmtHm(stayOf({ ...it, stayMinutes: null }, isLastOfDay(i)))}`" aria-label="체류 시간 (시:분)"
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
-            <label>비용<input type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
-            <input class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
+            <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
             <button class="detail-close" type="button" title="접기 (Esc)" @click.stop="openUid = null">▴ 접기</button>
           </div>
         </div>

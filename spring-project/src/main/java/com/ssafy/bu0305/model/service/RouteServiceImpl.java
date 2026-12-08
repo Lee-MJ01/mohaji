@@ -41,7 +41,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class RouteServiceImpl implements RouteService {
 
-    static final int MAX_LEGS = 40;
     static final int MAX_STOPS = 100;
     /** 대중교통 경로가 없을 때 도보 API 로 다시 찾아볼 거리 (직선 km) */
     static final double TRANSIT_WALK_FALLBACK_KM = 3;

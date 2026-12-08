@@ -16,6 +16,7 @@ const root = ref(null);
 usePopIn(root);
 
 const items = ref(null);
+const brokenImages = ref(new Set());
 const res = ref(null); // 공개 탭의 PageResponse
 const error = ref('');
 const isMine = () => query.value.tab !== 'public';
@@ -77,7 +78,8 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
       <EmptyBox v-else-if="!items.length" em="🔎" title="공개된 계획이 아직 없어요" desc="내 계획을 공개로 바꿔 먼저 공유해 보세요." />
       <RouterLink v-for="p in items || []" v-else :key="p.planId" class="ticket" :to="`/plans/${p.planId}`" data-pop>
         <div class="ph">
-          <img v-if="p.thumbnail" :src="p.thumbnail" :alt="p.title" loading="lazy">
+          <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" :alt="p.title"
+               loading="lazy" width="140" height="100" @error="brokenImages.add(p.thumbnail)">
           <div v-else class="noimg">NO IMAGE</div>
         </div>
         <div class="bd">

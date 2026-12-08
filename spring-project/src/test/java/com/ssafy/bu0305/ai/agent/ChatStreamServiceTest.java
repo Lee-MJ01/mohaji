@@ -184,6 +184,19 @@ class ChatStreamServiceTest {
     }
 
     @Test
+    void answerOmitsDraftTagButMemoryKeepsTheSummary() {
+        String id = "12345678-abcd-1234-abcd-123456789abc";
+        new SessionDraftStore(session).save(new ItineraryDraft(id, sessionChat.conversationId(session)));
+        when(agent.reply(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new AgentReply("[초안 " + id + "] 일정을 만들었어요", id));
+
+        service(props, emitter).stream(new ChatStreamRequest(null, "부산 일정"), null, session);
+
+        assertThat(emitter.of("answer")).contains("일정을 만들었어요").doesNotContain(id);
+        assertThat(guestMessages().get(1).getText()).isEqualTo("일정을 만들었어요\n\n[초안 " + id + "]");
+    }
+
+    @Test
     void agentThrows_sendsErrorAndCompletes() {
         when(agent.reply(any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("boom"));
 

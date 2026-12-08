@@ -1,7 +1,9 @@
 <script setup>
 import { reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { membersApi } from '@/api/members';
+import { safeRedirect } from '@/router';
+import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useDebounce } from '@/composables/useDebounce';
 import { validEmail, validPassword, ID_RULE } from '@/utils/validate';
@@ -9,6 +11,8 @@ import RegionSelect from '@/components/common/RegionSelect.vue';
 import EmailInput from '@/components/common/EmailInput.vue';
 
 const router = useRouter();
+const route = useRoute();
+const auth = useAuthStore();
 const toast = useToastStore();
 
 const form = reactive({
@@ -47,24 +51,36 @@ function checkPw() {
 watch(() => form.userPw2, checkPw);
 
 async function submit() {
-  if (checkedId !== form.userId.trim()) { toast.show('아이디 중복 확인이 필요해요.', 'err'); return; }
+  if (busy.value) return;
+  const userId = form.userId.trim();
+  if (checkedId !== userId) { toast.show('아이디 중복 확인이 필요해요.', 'err'); return; }
   if (!checkPw()) return;
   if (!form.userName.trim()) { toast.show('이름을 입력해 주세요.', 'err'); return; }
   if (!validEmail(form.emailId.trim(), form.emailDomain.trim())) { toast.show('이메일을 올바르게 입력해 주세요.', 'err'); return; }
+  const userPw = form.userPw;
+  const redirect = route.query.redirect;
   busy.value = true;
   try {
     await membersApi.join({
-      userId: form.userId.trim(), userPw: form.userPw, userName: form.userName.trim(),
+      userId, userPw, userName: form.userName.trim(),
       emailId: form.emailId.trim(), emailDomain: form.emailDomain.trim(),
       sidoCode: form.sidoCode ? Number(form.sidoCode) : null,
       gugunCode: form.gugunCode ? Number(form.gugunCode) : null,
     });
-    toast.show('가입을 환영해요! 로그인해 주세요.');
-    setTimeout(() => router.push('/members/login'), 700);
   } catch (e) {
     toast.show(e.message, 'err');
     busy.value = false;
+    return;
   }
+  try {
+    await auth.login(userId, userPw);
+  } catch {
+    toast.show('가입을 환영해요! 로그인해 주세요.');
+    await router.push({ name: 'login', query: redirect ? { redirect } : {} });
+    return;
+  }
+  toast.show('가입을 환영해요! 하던 곳으로 이어서 갈게요 🎉');
+  await router.replace(safeRedirect(redirect));
 }
 </script>
 
@@ -94,16 +110,16 @@ async function submit() {
             <input id="userName" v-model="form.userName" class="input" maxlength="30" required>
           </div>
           <div class="field full">
-            <label>이메일<span class="req">*</span></label>
-            <EmailInput v-model:email-id="form.emailId" v-model:email-domain="form.emailDomain" />
+            <span id="join-email-label" class="label">이메일<span class="req">*</span></span>
+            <EmailInput v-model:email-id="form.emailId" v-model:email-domain="form.emailDomain" role="group" aria-labelledby="join-email-label" />
           </div>
           <div class="field full">
-            <label>관심 지역 <small class="muted">(선택)</small></label>
-            <RegionSelect v-model:sido="form.sidoCode" v-model:gugun="form.gugunCode" />
+            <span id="join-region-label" class="label">관심 지역 <small class="muted">(선택)</small></span>
+            <RegionSelect v-model:sido="form.sidoCode" v-model:gugun="form.gugunCode" role="group" aria-labelledby="join-region-label" />
           </div>
         </div>
         <button class="btn btn-coral btn-lg btn-block" type="submit" :disabled="busy">가입하기</button>
-        <div class="auth-links">이미 계정이 있나요? <RouterLink to="/members/login"><b>로그인</b></RouterLink></div>
+        <div class="auth-links">이미 계정이 있나요? <RouterLink :to="{ name: 'login', query: route.query.redirect ? { redirect: route.query.redirect } : {} }"><b>로그인</b></RouterLink></div>
       </form>
     </div>
   </main>

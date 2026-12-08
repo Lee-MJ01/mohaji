@@ -45,11 +45,11 @@ watch(() => props.sido, async (v, old) => {
 
 <template>
   <div class="row">
-    <select class="select" :value="sido" aria-label="시·도" @change="emit('update:sido', $event.target.value)">
+    <select name="sido" class="select" :value="sido" aria-label="시·도" @change="emit('update:sido', $event.target.value)">
       <option value="">{{ sidoPlaceholder }}</option>
       <option v-for="s in sidos" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
     </select>
-    <select class="select" :value="gugun" :disabled="!sido" aria-label="구·군" @change="emit('update:gugun', $event.target.value)">
+    <select name="gugun" class="select" :value="gugun" :disabled="!sido" aria-label="구·군" @change="emit('update:gugun', $event.target.value)">
       <option value="">{{ gugunPlaceholder }}</option>
       <option v-for="g in guguns" :key="g.gugunCode" :value="g.gugunCode">{{ g.gugunName }}</option>
     </select>

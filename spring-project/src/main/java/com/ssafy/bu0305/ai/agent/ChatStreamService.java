@@ -161,13 +161,14 @@ public class ChatStreamService {
             }
             AgentReply reply = agent.reply(conv.conversationId(), message, login, history, drafts,
                     text -> run.send(new ChatEvent.Step(text)));
+            String answer = AnswerCleaner.clean(reply.answer());
             ItineraryDraft draft = reply.draftId() == null ? null : drafts.find(reply.draftId()).orElse(null);
-            String stored = draft == null ? reply.answer() : reply.answer() + "\n\n" + DraftSummary.of(draft);
+            String stored = draft == null ? answer : answer + "\n\n" + DraftSummary.of(draft);
             saveAssistant(login, session, conv.conversationId(), stored, draft == null ? null : draft.draftId());
             if (draft != null) {
                 run.send(new ChatEvent.Draft(draft));
             }
-            run.send(new ChatEvent.Answer(reply.answer()));
+            run.send(new ChatEvent.Answer(answer));
             run.send(new ChatEvent.Done());
         } catch (Exception e) {
             log.warn("대화 스트림 처리 중 오류", e);

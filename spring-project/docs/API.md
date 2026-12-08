@@ -59,6 +59,7 @@
 | DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 세션 만료) |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{ userId, userPw }` | `Member` (틀리면 401) |
 | GET | `/api/auth/me` | | 로그인 회원 (비로그인 401) |
+| GET | `/api/auth/session` | | 로그인 회원 200 · 비로그인 204(본문 없음) |
 | POST | `/api/members/find-id` · `/find-pw` | `{ userName, emailId, emailDomain, userId? }` | `{ userId }` · `{ tempPassword }` |
 
 `Member` : `userId, userName, emailId, emailDomain, sidoCode, gugunCode, sidoName, gugunName, joinDate, role`
@@ -151,7 +152,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| POST | `/api/routes/legs` | 🔒 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
+| POST | `/api/routes/legs` | 공개 | `{ legs:[{ from:{lat,lng}, to:{lat,lng}, mode }] }` (40개까지) → `{ legs:[RouteLeg], live }` |
 | POST | `/api/routes/options` | 🔒 | `{ from:{lat,lng}, to:{lat,lng}, mode }` → `{ options:[RouteOption], live }` 한 구간의 경로 후보 (이동 방법 고르기) |
 | POST | `/api/routes/optimize` | 🔒 | `{ mode, autoWalk, stops:[{ lat, lng, pinned, visitTime }], start?, end? }` → `{ order, beforeMin, afterMin, exact }`. `start`·`end` (`{ lat, lng }`, 선택) = 블록 앞뒤에 정해진 위치(도착역·앞 블록 마지막 장소·전날 숙소 / 다음 출발역·다음 블록 첫 장소, Day 전체 최적화). `start` 가 있으면 첫 장소도 옮길 수 있고, 분 합계에 앞뒤 위치까지의 이동이 들어간다 |
 
@@ -162,6 +163,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
   — 대중교통은 한 번 호출로 받은 경로 시간순 10개, 자동차·도보는 3가지 기준(같은 결과는 하나). 구간·수단별 하루 캐시, 키가 없거나 실패하면 추정 하나
 - 최적화 : 첫 장소·`pinned`·좌표 없는 장소는 제자리, `visitTime` 이 있는 장소끼리는 시각 순서 유지. 비용은 추정 이동 시간(카카오 호출 없음), 12곳 이하는 정확해.
 - 400 : 이동 수단이 `CAR|TRANSIT|WALK` 가 아님, 좌표가 국내 범위 밖, 구간 40개 초과
+- 비로그인 `legs` 요청은 최근 1분에 세션당 6회, 최근 1시간에 IP당 300구간까지 허용한다. 한도 초과 시 429.
 
 ## 도시 간 교통편 (로드맵 2 ④, TAGO)
 
@@ -335,7 +337,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 설명 |
 |---|---|---|
 | POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
-| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 11개 메서드) |
+| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 12개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
 ## 친구 (가벼운 친구 기능, `FriendRestController`)

@@ -14,9 +14,13 @@ import HomeView from '@/views/HomeView.vue';
 
 const stub = { template: '<div />' };
 function makeRouter() {
-  const routes = ['/', '/plans', '/rooms', '/attractions', '/ai', '/hotplaces', '/news', '/chargers', '/notices', '/boards', '/qna', '/plans/:id', '/members/login', '/members/join']
+  const routes = ['/', '/plans', '/rooms', '/attractions', '/ai', '/taste', '/hotplaces', '/news', '/chargers', '/notices', '/boards', '/qna', '/plans/:id']
     .map((path) => ({ path, component: stub }));
-  routes.push({ path: '/plans/new', name: 'plan-new', component: stub });
+  routes.push(
+    { path: '/plans/new', name: 'plan-new', component: stub },
+    { path: '/members/login', name: 'login', component: stub },
+    { path: '/members/join', name: 'join', component: stub },
+  );
   return createRouter({ history: createMemoryHistory(), routes });
 }
 
@@ -45,6 +49,23 @@ describe('AppHeader', () => {
   it('로그인하면 여행방이 여행 계획 바로 뒤에 나온다', async () => {
     const { w } = await mountWith(AppHeader, { loggedIn: true });
     expect(w.findAll('.menu > a').map((a) => a.text())).toEqual(['여행 계획', '여행방', '여행지 찾기', 'AI 도우미']);
+  });
+
+  it('데스크톱과 모바일의 로그인·가입 링크가 이전 화면 주소를 이어 준다', async () => {
+    const { w, router } = await mountWith(AppHeader);
+    await router.push('/ai?q=부산');
+    const expected = { redirect: router.currentRoute.value.fullPath };
+    const checkLinks = () => {
+      for (const area of ['.user', '.drawer']) {
+        expect(w.get(area + ' a[href^="/members/login"]').attributes('href'))
+          .toBe(router.resolve({ name: 'login', query: expected }).href);
+        expect(w.get(area + ' a[href^="/members/join"]').attributes('href'))
+          .toBe(router.resolve({ name: 'join', query: expected }).href);
+      }
+    };
+    checkLinks();
+    await router.push({ name: 'login', query: expected });
+    checkLinks();
   });
 });
 

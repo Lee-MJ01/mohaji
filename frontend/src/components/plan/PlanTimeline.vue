@@ -154,7 +154,7 @@ const height = computed(() => (range.value.hi - range.value.lo) * PX + 24);
       <div class="tl-head">
         <b><i></i>Day {{ d + 1 }}</b> <small>{{ labels[d] }}</small>
         <label class="tl-start" :class="{ own: !!dayStarts[d] }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
-          🏨 <input type="time" :value="dayStarts[d] || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
+          🏨 <input :name="'timeline-start-' + d" type="time" :value="dayStarts[d] || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
           <button v-if="dayStarts[d]" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본</button>
         </label>
       </div>

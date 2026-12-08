@@ -23,7 +23,8 @@ const broken = ref(false);
     <button v-if="addable" class="add" type="button" title="여행 계획에 담기" aria-label="여행 계획에 담기"
             @click.prevent.stop="picker.show(a.no)">＋</button>
     <div class="ph">
-      <img v-if="a.firstImage1 && !broken" :src="a.firstImage1" :alt="a.title" loading="lazy" @error="broken = true">
+      <img v-if="a.firstImage1 && !broken" :src="a.firstImage1" :alt="a.title" loading="lazy"
+           width="320" height="220" @error="broken = true">
       <div v-else class="noimg">NO IMAGE</div>
     </div>
     <div class="bd"><div><b>{{ a.title }}</b><small>📍 {{ areaText(a) || a.addr1 || '' }}</small></div></div>

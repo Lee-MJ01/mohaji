@@ -80,7 +80,7 @@ useSortable(listEl, {
     </h4>
     <label class="day-start" :class="{ own: !!dayStart }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
       🏨 출발
-      <input type="time" :value="dayStart || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
+      <input :name="'day-start-' + d" type="time" :value="dayStart || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
       <button v-if="dayStart" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본({{ defaultStart }})으로</button>
       <small v-else class="muted">기본</small>
     </label>

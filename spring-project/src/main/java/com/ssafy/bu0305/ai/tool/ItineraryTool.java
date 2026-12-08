@@ -80,7 +80,8 @@ public class ItineraryTool {
                 AtomicReference<ItineraryDraft> typed = (AtomicReference<ItineraryDraft>) holder;
                 typed.set(draft);
             }
-            return DraftSummary.of(draft) + " (초안은 화면에 보여 줬어요. 답에는 간단히 소개만 하세요.)" + unplacedNote(draft);
+            return DraftSummary.of(draft) + " (초안은 화면에 보여 줬어요. 답에는 간단히 소개만 하세요.)" + unplacedNote(draft)
+                    + " (맨 앞 대괄호 번호는 내부용이라 답에 절대 쓰지 마세요.)";
         }
         if (result instanceof PipelineResult.NeedDate) {
             return NEED_DATE;

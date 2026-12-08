@@ -114,16 +114,16 @@ watch(sort, () => { if (results.value !== null) search(); });
 <template>
   <div class="search-panel">
     <form @submit.prevent="search">
-      <select v-model="form.sidoCode" class="select" aria-label="시도">
+      <select name="search-region" v-model="form.sidoCode" class="select" aria-label="시도">
         <option value="">전체 지역</option>
         <option v-for="s in sidos" :key="s.sidoCode" :value="String(s.sidoCode)">{{ s.sidoName }}</option>
       </select>
-      <select v-model="form.contentTypeId" class="select" aria-label="유형">
+      <select name="search-type" v-model="form.contentTypeId" class="select" aria-label="유형">
         <option value="">전체 유형</option>
         <option v-for="t in CONTENT_TYPES" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
       </select>
-      <input v-model="form.keyword" class="input" placeholder="장소 이름으로 검색" maxlength="50" aria-label="장소 이름">
-      <select v-if="canNear" v-model="sort" class="select" aria-label="정렬">
+      <input name="search-keyword" v-model="form.keyword" class="input" placeholder="장소 이름으로 검색" maxlength="50" aria-label="장소 이름">
+      <select name="search-sort" v-if="canNear" v-model="sort" class="select" aria-label="정렬">
         <option value="near">📍 {{ regionName ? `'${regionName}' 블록에서 ` : '' }}가까운 순</option>
         <option value="basic">사진 있는 곳 먼저</option>
       </select>
@@ -137,7 +137,8 @@ watch(sort, () => { if (results.value !== null) search(); });
       <template v-else>
         <p class="result-count muted">{{ total.toLocaleString() }}곳 중 {{ results.length }}곳{{ sort === 'near' && canNear ? ' · 가까운 순' : '' }}</p>
         <div v-for="a in results" :key="a.no" class="result-item" @click="emit('focus', a)">
-          <img v-if="a.firstImage1" :src="a.firstImage1" alt="" loading="lazy" @error="$event.target.style.visibility = 'hidden'">
+          <img v-if="a.firstImage1" :src="a.firstImage1" alt="" loading="lazy" width="44" height="44"
+               @error="$event.target.style.visibility = 'hidden'">
           <div v-else class="noimg">·</div>
           <div><b>{{ a.title }}</b><small>{{ typeName(a.contentTypeId) }} · {{ areaText(a) }}</small></div>
           <button class="btn btn-sm btn-yellow" type="button" aria-label="담기" @click.stop="emit('add', a)">＋</button>

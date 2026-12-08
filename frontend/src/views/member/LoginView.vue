@@ -1,10 +1,17 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { safeRedirect } from '@/router';
 
 const route = useRoute();
+const redirectNotice = computed(() => {
+  const target = safeRedirect(route.query.redirect);
+  if (target.startsWith('/rooms/join/')) return '여행방 초대를 받았어요. 로그인하거나 가입하면 바로 들어가요.';
+  if (target === '/ai') return '로그인하면 지금까지 나눈 대화와 일정이 그대로 남아요.';
+  if (target.startsWith('/plans/new')) return '로그인하면 작성 중인 계획이 자동으로 저장돼요.';
+  return '';
+});
 const router = useRouter();
 const auth = useAuthStore();
 
@@ -46,6 +53,7 @@ async function submit() {
     <div class="auth-card">
       <h1>다시 만나서 <span class="mark">반가워요</span></h1>
       <p class="desc">EnjoyTrip 계정으로 로그인해 주세요.</p>
+      <p v-if="redirectNotice" class="desc">{{ redirectNotice }}</p>
       <form class="auth-form" novalidate @submit.prevent="submit">
         <div class="field">
           <label for="userId">아이디</label>
@@ -56,12 +64,12 @@ async function submit() {
           <input id="userPw" ref="pwInput" v-model="form.userPw" class="input" type="password" autocomplete="current-password" required>
           <span class="hint err">{{ msg }}</span>
         </div>
-        <label class="check"><input v-model="form.remember" type="checkbox"> 아이디 저장</label>
+        <label class="check"><input name="remember-id" v-model="form.remember" type="checkbox"> 아이디 저장</label>
         <button class="btn btn-coral btn-lg btn-block" type="submit" :disabled="busy">로그인</button>
         <div class="auth-links">
           <RouterLink to="/members/find-id">아이디 찾기</RouterLink>
           <RouterLink to="/members/find-pw">비밀번호 찾기</RouterLink>
-          <RouterLink to="/members/join">회원가입</RouterLink>
+          <RouterLink :to="{ name: 'join', query: route.query.redirect ? { redirect: route.query.redirect } : {} }">회원가입</RouterLink>
         </div>
       </form>
     </div>

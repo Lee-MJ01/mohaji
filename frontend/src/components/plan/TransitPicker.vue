@@ -232,19 +232,19 @@ onMounted(() => {
       <template v-if="m.tago">
         <div class="transit-ends">
           <div v-for="side in ['from', 'to']" :key="side" class="transit-end">
-            <label>{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>
+            <label :for="'transit-station-' + side">{{ side === 'from' ? '출발' : '도착' }} {{ m.place }} <small class="muted">({{ blockOf(side).name }})</small></label>
             <template v-if="live">
               <form class="transit-search" @submit.prevent="loadStations(side)">
-                <input v-model="ends[side].q" class="input" :placeholder="`${m.place} 이름 검색`" maxlength="20" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place} 검색`">
+                <input :name="'station-keyword-' + side" v-model="ends[side].q" class="input" :placeholder="`${m.place} 이름 검색`" maxlength="20" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place} 검색`">
                 <button class="btn btn-sm" type="submit">찾기</button>
               </form>
-              <select class="select" :value="ends[side].id" :disabled="ends[side].loading" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place}`" @change="pick(side, $event.target.value)">
+              <select :id="'transit-station-' + side" class="select" :value="ends[side].id" :disabled="ends[side].loading" :aria-label="`${side === 'from' ? '출발' : '도착'} ${m.place}`" @change="pick(side, $event.target.value)">
                 <option v-if="ends[side].loading" value="">불러오는 중…</option>
                 <option v-else-if="!ends[side].list.length" value="">맞는 {{ m.place }}이 없어요 — 이름으로 찾아 보세요</option>
                 <option v-for="s in ends[side].list" :key="s.id" :value="s.id">{{ s.recommended ? '★ ' : '' }}{{ s.name }}{{ s.city ? ` (${s.city})` : '' }}</option>
               </select>
             </template>
-            <input v-else v-model="ends[side].name" class="input" maxlength="50" :placeholder="`${m.place} 이름 (직접 입력)`">
+            <input v-else :id="'transit-station-' + side" v-model="ends[side].name" class="input" maxlength="50" :placeholder="`${m.place} 이름 (직접 입력)`">
           </div>
         </div>
         <div v-if="bus && live && !guest" class="route-pairs">
@@ -267,7 +267,7 @@ onMounted(() => {
         <p v-if="guest" class="muted" style="font-size:13px">로그인하면 시간표도 볼 수 있어요. 지금은 수단과 {{ m.place }} 이름만 저장해요.</p>
         <p v-else-if="!live" class="muted" style="font-size:13px">지금은 시간표를 볼 수 없어요. 수단과 {{ m.place }} 이름만 저장할 수 있어요.</p>
         <label v-if="live && mode !== 'INTERCITY'" class="switch" style="font-size:13px;margin-top:6px">
-          <input v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
+          <input name="previous-night" v-model="prevNight" type="checkbox"> 🌙 전날 밤 출발편 보기 (이날 아침 도착)
         </label>
         <div class="form-actions" style="justify-content:flex-start;margin:8px 0">
           <button v-if="live" class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">{{ ttLoading ? '찾는 중…' : bus ? '🕒 오늘 기준 시간표 보기' : '🕒 그날 시간표 보기' }}</button>

@@ -26,6 +26,7 @@ const sido = ref('');
 const start = ref(ymd(addDays(today, 7)));
 const end = ref(ymd(addDays(today, 9)));
 const plans = ref(null);
+const brokenImages = ref(new Set());
 
 function startPlan() {
   if (!start.value || !end.value) { toast.show('여행 날짜를 골라 주세요.', 'err'); return; }
@@ -55,12 +56,12 @@ onMounted(() => {
         <h1>어디로 가세요?</h1>
         <p class="lead">지역과 날짜만 고르면 계획 만들기가 시작돼요.</p>
         <form class="searchbar" @submit.prevent="startPlan">
-          <select v-model="sido" aria-label="지역">
+          <select name="region" v-model="sido" aria-label="지역">
             <option value="">어느 지역? (나중에 골라도 돼요)</option>
             <option v-for="s in sidos" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
           </select>
-          <input v-model="start" type="date" aria-label="출발일">
-          <input v-model="end" type="date" :min="start" aria-label="도착일">
+          <input name="start-date" v-model="start" type="date" aria-label="출발일">
+          <input name="end-date" v-model="end" type="date" :min="start" aria-label="도착일">
           <button class="btn btn-coral" type="submit">계획 시작</button>
         </form>
         <p style="margin-top:14px"><RouterLink class="link-arrow" to="/ai">AI에게 맡기기 →</RouterLink></p>
@@ -80,7 +81,8 @@ onMounted(() => {
         <div v-else class="tickets">
           <RouterLink v-for="p in plans" :key="p.planId" class="ticket" :to="`/plans/${p.planId}`">
             <div class="ph">
-              <img v-if="p.thumbnail" :src="p.thumbnail" :alt="p.title" loading="lazy">
+              <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" :alt="p.title"
+                   loading="lazy" width="140" height="100" @error="brokenImages.add(p.thumbnail)">
               <div v-else class="noimg">NO IMAGE</div>
             </div>
             <div class="bd">

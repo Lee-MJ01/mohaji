@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@/api/auth', () => ({
-  authApi: { me: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  authApi: { session: vi.fn(), login: vi.fn(), logout: vi.fn() },
 }));
 
 import { authApi } from '@/api/auth';
@@ -18,21 +18,21 @@ describe('라우터 가드', () => {
   });
 
   it('비로그인이 로그인 필요 화면에 가면 login + redirect', async () => {
-    authApi.me.mockRejectedValue(Object.assign(new Error('x'), { status: 401 }));
+    authApi.session.mockResolvedValue(null);
     const r = await authGuard(to({ requiresAuth: true }));
     expect(r).toEqual({ name: 'login', query: { redirect: '/plans/new' } });
   });
 
   it('로그인했으면 통과한다', async () => {
-    authApi.me.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
+    authApi.session.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
     expect(await authGuard(to({ requiresAuth: true }))).toBe(true);
   });
 
   it('로그인 상태 확인은 첫 진입에서 한 번만', async () => {
-    authApi.me.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
+    authApi.session.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
     await authGuard(to({}));
     await authGuard(to({}));
-    expect(authApi.me).toHaveBeenCalledTimes(1);
+    expect(authApi.session).toHaveBeenCalledTimes(1);
     expect(useAuthStore().loaded).toBe(true);
   });
 });

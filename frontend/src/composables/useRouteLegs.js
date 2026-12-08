@@ -63,7 +63,9 @@ export function useRouteLegs({ delay = 300, onUpdate, enabled = () => true } = {
         onUpdate?.();
       }
     } catch (e) {
-      if (!ctl.signal.aborted && e?.code !== 'ERR_CANCELED') console.warn('구간 계산 실패', e); // 추정값으로 계속 보여 준다
+      if (!ctl.signal.aborted && e?.code !== 'ERR_CANCELED' && e?.status !== 429) {
+        console.warn('구간 계산 실패', e); // 추정값으로 계속 보여 준다
+      }
     } finally {
       if (controller === ctl) { loading.value = false; controller = null; }
       if (!ctl.signal.aborted) scheduleRetry();

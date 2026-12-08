@@ -67,7 +67,8 @@ class ItineraryToolTest {
 
         String out = tool.planItinerary(req, ctx());
 
-        assertThat(out).endsWith(" 넣지 못한 요청: 없는장소이름123, 국제시장 — 답에서 사용자에게 그대로 알리세요.");
+        assertThat(out).contains(" 넣지 못한 요청: 없는장소이름123, 국제시장 — 답에서 사용자에게 그대로 알리세요.")
+                .endsWith(" (맨 앞 대괄호 번호는 내부용이라 답에 절대 쓰지 마세요.)");
     }
 
     @Test

@@ -293,7 +293,10 @@ async function remove() {
             <p v-if="!blocks.length" class="muted" style="font-size:13px;padding:6px">담긴 장소가 없어요.</p>
           </div>
         </div>
-        <div v-if="res" class="planner-foot"><span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span></div>
+        <div v-if="res" class="planner-foot">
+          <span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span>
+          <small v-if="routeLegs.live.value === false" class="muted">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small>
+        </div>
       </aside>
       <section class="planner-map"><div ref="mapEl" class="map"></div></section>
     </div>

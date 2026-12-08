@@ -989,20 +989,20 @@ async function startOver() {
       <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }" :aria-hidden="collapsed ? 'true' : null">
         <button class="sheet-handle" type="button" aria-label="목록 펼치기" @click="toggleSheet"></button>
         <div class="planner-head">
-          <input :value="state.title" class="title-input" :class="{ invalid: titleInvalid }" aria-label="여행 제목" maxlength="100"
+          <input name="plan-title" :value="state.title" class="title-input" :class="{ invalid: titleInvalid }" aria-label="여행 제목" maxlength="100"
                  placeholder="여행 제목" @input="setPlan({ title: $event.target.value }, { redraw: false }); titleInvalid = false">
           <div v-if="roomSnapshot" class="dates">
             <button type="button" @click="dispatch({type:'ADD_DAY'})">하루 추가</button>
             <button type="button" @click="dispatch({type:'REMOVE_DAY',dayNo:state.curDay+1})">선택한 날 삭제</button>
           </div>
           <div v-else class="dates">
-            <input type="date" :value="state.startDate" :class="{ invalid: dateInvalid }" aria-label="출발일" @change="onDates('start', $event.target.value)"> ~
-            <input type="date" :value="state.endDate" :class="{ invalid: dateInvalid }" aria-label="도착일" @change="onDates('end', $event.target.value)">
-            <label class="switch" style="margin-left:auto"><input v-model="state.isPublic" type="checkbox" @change="touch"> 공개</label>
+            <input name="plan-start-date" type="date" :value="state.startDate" :class="{ invalid: dateInvalid }" aria-label="출발일" @change="onDates('start', $event.target.value)"> ~
+            <input name="plan-end-date" type="date" :value="state.endDate" :class="{ invalid: dateInvalid }" aria-label="도착일" @change="onDates('end', $event.target.value)">
+            <label class="switch" style="margin-left:auto"><input name="plan-public" v-model="state.isPublic" type="checkbox" @change="touch"> 공개</label>
           </div>
           <div style="font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             경비 <b>{{ won(spent) }}</b> / 예산
-            <input type="number" min="0" step="10000" placeholder="0" aria-label="예산" style="width:110px;height:30px;border:var(--bd);border-radius:8px;padding:0 8px"
+            <input name="plan-budget" type="number" min="0" step="10000" placeholder="0" aria-label="예산" style="width:110px;height:30px;border:var(--bd);border-radius:8px;padding:0 8px"
                    :value="state.budget || ''" @input="setPlan({ budget: Number($event.target.value) || 0 }, { redraw: false })">
           </div>
           <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
@@ -1012,7 +1012,7 @@ async function startOver() {
               🏠 출발 <b>{{ state.origin ? state.origin.name : '정하기' }}</b>
             </button>
             <span class="ep-sep">귀가</span>
-            <select class="mode-select" :value="state.returnMode" :disabled="!auth.isLoggedIn" aria-label="귀가 방식"
+            <select name="return-mode" class="mode-select" :value="state.returnMode" :disabled="!auth.isLoggedIn" aria-label="귀가 방식"
                     @change="setReturnMode($event.target.value, $event.target)">
               <option value="SAME">출발지로</option>
               <option value="PLACE">다른 곳</option>
@@ -1027,12 +1027,12 @@ async function startOver() {
           <small v-if="transitFare" class="muted" style="font-size:12px">경비에 도시 간 교통비 {{ won(transitFare) }} 포함</small>
           <div class="mode-row">
             기본 이동
-            <select :value="state.defaultMode" class="mode-select" aria-label="기본 이동 수단" @change="setPlan({ defaultMode: $event.target.value })">
+            <select name="default-mode" :value="state.defaultMode" class="mode-select" aria-label="기본 이동 수단" @change="setPlan({ defaultMode: $event.target.value })">
               <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
             </select>
-            <label class="switch"><input :checked="state.autoWalk" type="checkbox" @change="setPlan({ autoWalk: $event.target.checked })"> 가까우면 도보</label>
+            <label class="switch"><input name="auto-walk" :checked="state.autoWalk" type="checkbox" @change="setPlan({ autoWalk: $event.target.checked })"> 가까우면 도보</label>
             <label style="display:flex;align-items:center;gap:4px">하루 시작
-              <input :value="state.dayStart" type="time" class="mode-select" aria-label="하루 시작 시각"
+              <input name="default-day-start" :value="state.dayStart" type="time" class="mode-select" aria-label="하루 시작 시각"
                      @change="$event.target.value ? setPlan({ dayStart: $event.target.value }, { redraw: false }) : ($event.target.value = state.dayStart)">
             </label>
           </div>

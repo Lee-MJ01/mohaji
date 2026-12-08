@@ -109,7 +109,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
 
         <form class="searchbar" @submit.prevent="search">
           <RegionSelect v-model:sido="form.sidoCode" v-model:gugun="form.gugunCode" sido-placeholder="전체 지역" gugun-placeholder="전체 구·군" />
-          <input v-model="form.keyword" placeholder="장소 이름" maxlength="50" aria-label="장소 이름">
+          <input name="attraction-keyword" v-model="form.keyword" placeholder="장소 이름" maxlength="50" aria-label="장소 이름">
           <button class="btn btn-coral" type="submit">검색</button>
         </form>
         <div class="stickers" style="margin-top:18px">

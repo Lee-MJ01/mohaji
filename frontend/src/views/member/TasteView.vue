@@ -14,6 +14,13 @@ const toast = useToastStore();
 
 const meta = ref(null); // 질문 목록
 const profile = ref(null); // 저장된 결과 (없으면 null)
+const tastePrompt = computed(() => {
+  if (!profile.value) return '';
+  const { typeName, tags } = profile.value;
+  const tagText = (tags || []).filter(Boolean).join(', ');
+  return ("내 여행 취향은 '" + typeName + "' 유형" + (tagText ? '(' + tagText + ')' : '')
+    + '이에요. 이 취향에 맞는 국내 여행지 세 곳과 어울리는 일정 아이디어를 추천해 줘').slice(0, 500);
+});
 const error = ref('');
 const mode = ref('loading'); // loading | intro | play | result
 const step = ref(0);
@@ -138,9 +145,10 @@ async function reset() {
         </div>
       </div>
       <div class="result-acts">
+        <RouterLink class="btn btn-coral" :to="{ path: '/ai', query: { q: tastePrompt, send: '1' } }">🧭 이 취향으로 여행 추천받기</RouterLink>
         <button class="btn" type="button" @click="start(true)">다시 하기</button>
         <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
-        <RouterLink class="btn btn-coral" to="/rooms">여행방에서 같이 짜기</RouterLink>
+        <RouterLink class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
         <button class="link danger" type="button" @click="reset">결과 지우기</button>
       </div>
     </section>
