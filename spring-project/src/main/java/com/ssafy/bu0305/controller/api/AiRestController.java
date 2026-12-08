@@ -15,6 +15,9 @@ import com.ssafy.bu0305.ai.client.TravelAssistant;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.dto.AiChatRequest;
 import com.ssafy.bu0305.ai.dto.AiChatResponse;
+import com.ssafy.bu0305.ai.recommend.PlaceRecommender;
+import com.ssafy.bu0305.ai.recommend.RecommendRequest;
+import com.ssafy.bu0305.ai.recommend.RecommendResponse;
 import com.ssafy.bu0305.ai.tool.ToolRegistry;
 import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.exception.ApiException;
@@ -24,16 +27,32 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-/** AI 여행 도우미 (12회차) : 단일·다중 Tool 대화, Tool 목록, 연결 상태 */
+/** AI 여행 도우미 (12회차) : 단일·다중 Tool 대화, Tool 목록, 연결 상태, 화면 속 AI 추천 */
 @RestController
 @RequestMapping("/api/ai")
 @RequiredArgsConstructor
 public class AiRestController {
 
+    private static final int RECOMMEND_MAX_QUERY = 200;
+
     private final TravelAssistant travelAssistant;
     private final ToolRegistry toolRegistry;
     private final AiRateLimiter rateLimiter;
     private final AiProperties aiProps;
+    private final PlaceRecommender placeRecommender;
+
+    @PostMapping("/recommend")
+    public RecommendResponse recommend(@RequestBody(required = false) RecommendRequest req, HttpSession session) {
+        String query = req == null || req.query() == null ? "" : req.query().trim();
+        if (query.isEmpty()) {
+            throw ApiException.badRequest("무엇을 찾는지 알려 주세요.");
+        }
+        if (query.length() > RECOMMEND_MAX_QUERY) {
+            throw ApiException.badRequest("질문은 200자 이하로 입력해 주세요.");
+        }
+        rateLimiter.check(session.getId());
+        return placeRecommender.recommend(req);
+    }
 
     @PostMapping("/chat")
     public AiChatResponse chat(@Valid @RequestBody AiChatRequest req, @LoginMember(required = false) Member login,

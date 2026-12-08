@@ -45,6 +45,14 @@ public interface AttractionMapper {
     List<Attraction> selectNearbyRestaurants(@Param("sidoCode") int sidoCode, @Param("gugunCode") Integer gugunCode,
             @Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta, @Param("size") int size);
 
+    /** 화면 속 AI 추천 후보 (개요·인기도 포함, 지역·범위·유형·키워드·제외·가까운 순 반영) */
+    List<Attraction> selectRecommendCandidates(@Param("sidoCode") Integer sidoCode,
+            @Param("gugunCode") Integer gugunCode, @Param("minLat") Double minLat, @Param("maxLat") Double maxLat,
+            @Param("minLng") Double minLng, @Param("maxLng") Double maxLng,
+            @Param("contentTypeIds") List<Integer> contentTypeIds, @Param("keywords") List<String> keywords,
+            @Param("excludeNos") List<Integer> excludeNos, @Param("nearLat") Double nearLat,
+            @Param("nearLng") Double nearLng, @Param("seed") int seed, @Param("limit") int limit);
+
     // ---------- 관리자 : 관광지 등록·수정·삭제 ----------
 
     int insert(Attraction attraction);

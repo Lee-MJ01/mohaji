@@ -9,7 +9,12 @@ export const aiApi = {
   getDraft: (id) => http.get(`/ai/drafts/${encodeURIComponent(id)}`).then(data),
   saveDraftAsPlan: (id, startDate) => http.post(`/ai/drafts/${encodeURIComponent(id)}/plan`,
     startDate ? { startDate } : undefined).then(data),
+  recommend: (body, { signal } = {}) => http.post('/ai/recommend', body, { signal }).then(data),
 };
+
+export function recommend(body, { signal } = {}) {
+  return aiApi.recommend(body, { signal });
+}
 
 /**
  * SSE 조각을 받아 이벤트 단위로 돌려 주는 파서.

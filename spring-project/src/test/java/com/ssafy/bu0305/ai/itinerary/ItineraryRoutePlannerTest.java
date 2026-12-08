@@ -93,4 +93,45 @@ class ItineraryRoutePlannerTest {
         assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 3, 4);
         assertThat(routed.days().getFirst().items().getLast().time()).isEqualTo("18:00");
     }
+
+    @Test
+    void longAfternoonGap_insertsNearbyThemeSpotBeforeDinner() {
+        Candidate lunch = spot(1, "점심 식당", 39, 35.000);
+        Candidate afternoon = spot(2, "해운대해수욕장", 12, 35.002);
+        Candidate dinner = spot(3, "저녁 식당", 39, 35.004);
+        Candidate nearbySea = spot(10, "송정해변 전망대", 12, 35.003);
+        Candidate unrelated = spot(11, "도심 박물관", 14, 35.0025);
+        when(mapper.selectNearbyRestaurants(6, null, 35.003, 129.0, .12, 20)).thenReturn(List.of());
+        when(mapper.selectNearbyRestaurants(6, null, 35.002, 129.0, .12, 20)).thenReturn(List.of());
+        // 점심 12:00~13:00 → 해운대 13:05~15:35 (이후 18:00까지 145분 빈 시간)
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(lunch, "12:00", 60), item(afternoon, "13:05", 150), item(dinner, "18:00", 60)));
+
+        var routed = planner.plan(List.of(day), request("바다 위주"),
+                pool(lunch, afternoon, dinner, nearbySea, unrelated), List.of());
+
+        var items = routed.days().getFirst().items();
+        assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 2, 10, 3);
+        assertThat(items.get(2).time()).isEqualTo("15:40");
+        assertThat(items.get(2).reason()).contains("테마");
+        assertThat(items.get(3).time()).isEqualTo("18:00");
+    }
+
+    @Test
+    void longAfternoonGap_withoutNearbyCandidate_pullsDinnerEarlier() {
+        Candidate lunch = spot(1, "점심 식당", 39, 35.000);
+        Candidate afternoon = spot(2, "해운대해수욕장", 12, 35.002);
+        Candidate dinner = spot(3, "저녁 식당", 39, 35.004);
+        when(mapper.selectNearbyRestaurants(6, null, 35.002, 129.0, .12, 20)).thenReturn(List.of());
+        // 점심 12:00~13:00 → 해운대 13:05~15:35, 넣을 후보가 없으면 저녁을 17:00으로 앞당긴다
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(lunch, "12:00", 60), item(afternoon, "13:05", 150), item(dinner, "18:00", 60)));
+
+        var routed = planner.plan(List.of(day), request("바다 위주"),
+                pool(lunch, afternoon, dinner), List.of());
+
+        var items = routed.days().getFirst().items();
+        assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 2, 3);
+        assertThat(items.get(2).time()).isEqualTo("17:00");
+    }
 }

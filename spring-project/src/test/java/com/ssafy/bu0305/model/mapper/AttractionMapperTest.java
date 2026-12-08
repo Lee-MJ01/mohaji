@@ -136,6 +136,58 @@ class AttractionMapperTest {
         assertThat(a1).isNotEqualTo(b);
     }
 
+    @Test
+    void selectList_aiSeedSort_withoutKeywordUsesSeedOrder_whileDefaultStaysUnchanged() {
+        SearchCondition plain = new SearchCondition();
+        plain.setSidoCode(BUSAN);
+        plain.setSize(10);
+        List<Integer> defaultOrder = nos(attractionMapper.selectList(plain));
+
+        SearchCondition ai1 = new SearchCondition();
+        ai1.setSidoCode(BUSAN);
+        ai1.setSize(10);
+        ai1.setSort(SearchCondition.SORT_AI);
+        ai1.setSeed(20261208);
+
+        SearchCondition ai2 = new SearchCondition();
+        ai2.setSidoCode(BUSAN);
+        ai2.setSize(10);
+        ai2.setSort(SearchCondition.SORT_AI);
+        ai2.setSeed(20261208);
+
+        SearchCondition aiOther = new SearchCondition();
+        aiOther.setSidoCode(BUSAN);
+        aiOther.setSize(10);
+        aiOther.setSort(SearchCondition.SORT_AI);
+        aiOther.setSeed(20261209);
+
+        List<Integer> r1 = nos(attractionMapper.selectList(ai1));
+        List<Integer> r2 = nos(attractionMapper.selectList(ai2));
+        List<Integer> rOther = nos(attractionMapper.selectList(aiOther));
+
+        assertThat(r1).hasSize(10).isEqualTo(r2);
+        assertThat(r1).isNotEqualTo(rOther);
+        assertThat(r1).isNotEqualTo(defaultOrder);
+    }
+
+    @Test
+    void selectList_aiSeedSort_ignoredWhenKeywordIsPresent() {
+        SearchCondition withKw = new SearchCondition();
+        withKw.setSidoCode(BUSAN);
+        withKw.setKeyword("해운대");
+        withKw.setSort(SearchCondition.SORT_AI);
+        withKw.setSeed(77);
+        withKw.setSize(5);
+
+        SearchCondition plainKw = new SearchCondition();
+        plainKw.setSidoCode(BUSAN);
+        plainKw.setKeyword("해운대");
+        plainKw.setSize(5);
+
+        assertThat(withKw.isAiSeedSort()).isFalse();
+        assertThat(nos(attractionMapper.selectList(withKw))).isEqualTo(nos(attractionMapper.selectList(plainKw)));
+    }
+
     private static List<Integer> nos(List<Attraction> rows) {
         return rows.stream().map(Attraction::getNo).toList();
     }

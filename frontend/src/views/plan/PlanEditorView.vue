@@ -31,6 +31,7 @@ import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, leg
 import { buildSchedule } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isCarArrival, parkingMeta, sumNearestParking } from '@/utils/parking';
+import { buildPlanContext, pickToAttraction } from '@/utils/planContext';
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import PlanHeader from '@/components/plan/PlanHeader.vue';
 import PlanTimeline from '@/components/plan/PlanTimeline.vue';
@@ -42,6 +43,7 @@ import PlanGuide from '@/components/plan/PlanGuide.vue';
 import CustomPlaceForm from '@/components/plan/CustomPlaceForm.vue';
 import EndpointPicker from '@/components/plan/EndpointPicker.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
 
 /**
  * 편집은 모두 op(docs/ROOM_PLAN_OPS.md) 로 한다 : dispatch(op) → applyOp 로 새 상태 → 화면 반영 → 'op' 이벤트.
@@ -437,7 +439,7 @@ watch(() => activeBlock.value?.uid, () => {
   publishAfterMove();
 }, { flush: 'sync' });
 
-function drawSearchPins() {
+function drawSearchPins(highlightNo = null) {
   if (!searchLayer) return;
   searchLayer.clearLayers();
   searchResults.forEach((a) => {
@@ -456,8 +458,10 @@ function drawSearchPins() {
     info.addEventListener('click', () => { peek.value = a; searchOpen.value = true; map.getMap().closePopup(); });
     box.appendChild(btn);
     box.appendChild(info);
+    const active = highlightNo != null && Number(a.no) === Number(highlightNo);
     // 여행지 찾기 화면과 같은 유형별 핀 (담은 장소는 번호 원이라 구분된다)
-    L.marker([a.latitude, a.longitude], { icon: pinIcon(a.contentTypeId) }).bindPopup(box).addTo(searchLayer);
+    L.marker([a.latitude, a.longitude], { icon: pinIcon(a.contentTypeId, active), zIndexOffset: active ? 500 : 0 })
+      .bindPopup(box).addTo(searchLayer);
   });
 }
 
@@ -468,6 +472,33 @@ function onResults(list, { fit = false } = {}) {
     const pts = list.filter((a) => a.latitude && a.longitude).map((a) => [a.latitude, a.longitude]);
     moveMap(() => map.fitTo(pts, { padding: [60, 60], maxZoom: 14 }));
   }
+}
+
+// ---------------- 화면 속 AI 추천 (R18) ----------------
+const excludeNos = computed(() => allItems.value.map((it) => it.attractionNo).filter((n) => n != null));
+const aiContext = computed(() => ({
+  sidoCode: activeBlock.value?.sidoCode ?? prefillSido ?? null,
+  gugunCode: activeBlock.value?.gugunCode ?? null,
+  bounds: viewport.value?.bounds ?? null,
+  near: blockCenter.value ?? viewport.value?.center ?? null,
+  excludeNos: excludeNos.value,
+  contextNote: buildPlanContext(state, state.curDay),
+}));
+const aiChips = computed(() => {
+  const n = state.curDay + 1;
+  return [`${n}일차 점심 먹을 곳`, `${n}일차 저녁·야경`, '비 오면 갈 실내', '숙소 추천', '근처 카페'];
+});
+function onAiResults(items) {
+  const list = (items || []).map((p) => pickToAttraction(p, activeBlock.value?.sidoCode));
+  onResults(list, { fit: false });
+}
+function addAiPlace(item) {
+  addPlace(pickToAttraction(item, activeBlock.value?.sidoCode));
+}
+function focusAiPlace(item) {
+  const a = pickToAttraction(item, activeBlock.value?.sidoCode);
+  drawSearchPins(a.no);
+  focusPlace(a);
 }
 /** 검색 결과에서 연 장소 정보 패널 (같은 장소를 다시 누르면 닫는다) */
 const peek = ref(null);
@@ -1222,6 +1253,10 @@ async function startOver() {
             {{ pickBusy ? '찾는 중…' : picking ? '✕ 찍기 취소' : '📍 지도에서 찍기' }}
           </button>
         </div>
+        <AiAssistPanel v-show="!sheetOpen" page="editor" title="AI 장소 추천" action-label="＋ 담기"
+                       placeholder="예) 2일차 점심 먹을 곳, 비 오는 날 실내" :chips="aiChips"
+                       :context="aiContext" :added-nos="excludeNos"
+                       @results="onAiResults" @action="addAiPlace" @focus="focusAiPlace" />
       </section>
     </div>
     <PlanGuide />

@@ -9,6 +9,7 @@ const props = defineProps({
   a: { type: Object, required: true },
   addable: { type: Boolean, default: false },
   active: { type: Boolean, default: false },
+  reason: { type: String, default: '' },
 });
 const emit = defineEmits(['hover']);
 
@@ -27,6 +28,12 @@ const broken = ref(false);
            width="320" height="220" @error="broken = true">
       <div v-else class="noimg">NO IMAGE</div>
     </div>
-    <div class="bd"><div><b>{{ a.title }}</b><small>📍 {{ areaText(a) || a.addr1 || '' }}</small></div></div>
+    <div class="bd">
+      <div>
+        <b>{{ a.title }}</b>
+        <small>📍 {{ areaText(a) || a.addr1 || '' }}</small>
+        <p v-if="reason" class="pc-reason">{{ reason }}</p>
+      </div>
+    </div>
   </RouterLink>
 </template>

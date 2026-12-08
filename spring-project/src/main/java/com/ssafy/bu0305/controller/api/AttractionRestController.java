@@ -34,6 +34,9 @@ public class AttractionRestController {
     /** 지역(시도·구군) / 콘텐츠 유형 / 키워드 검색 + 페이징 */
     @GetMapping
     public PageResponse<Attraction> search(@ModelAttribute SearchCondition cond, HttpServletRequest request) {
+        // 사용자 목록 화면(/attractions)은 기존 정렬을 그대로 유지한다
+        cond.setSort(null);
+        cond.setSeed(null);
         PageResponse<Attraction> result = attractionService.search(cond);
         if (cond.getSidoCode() != null && cond.getPage() == 1) {
             Viewer viewer = Viewer.from(request);

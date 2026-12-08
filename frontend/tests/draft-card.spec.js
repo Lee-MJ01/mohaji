@@ -107,4 +107,36 @@ describe('DraftCard 저장', () => {
     expect(http.post).toHaveBeenCalledWith('/rooms/r-1/proposals', { draftId: 'd-1' });
     expect(aiApi.saveDraftAsPlan).not.toHaveBeenCalled();
   });
+
+  it('뉴스 출처 제목을 대괄호로 본문에 넣지 않고 작은 출처: 뉴스 링크와 툴팁으로 분리한다', () => {
+    const withIssue = {
+      ...draft,
+      issues: [
+        {
+          kind: 'RECOMMEND',
+          target: '부산 겨울 온천',
+          reason: '겨울 여행으로 온천과 야경이 잘 어울려요.',
+          source: { type: 'NEWS', newsId: 1, link: 'https://news.example.com/1', title: '온천·미식·야경으로 즐기는 부산의 겨울' },
+        },
+        {
+          kind: 'AVOID',
+          target: '공사 구간',
+          reason: '도로 정비로 혼잡해요.',
+          source: { type: 'NEWS', newsId: 2, link: 'https://news.example.com/2', title: '부산 도로 공사 안내' },
+        },
+      ],
+    };
+    const { wrapper } = build(true, withIssue);
+
+    expect(wrapper.text()).not.toContain('[온천·미식·야경으로 즐기는 부산의 겨울]');
+    expect(wrapper.text()).not.toContain('[부산 도로 공사 안내]');
+    const links = wrapper.findAll('.ai-issue-source');
+    expect(links).toHaveLength(2);
+    expect(links[0].text()).toBe('출처: 뉴스');
+    expect(links[0].attributes('title')).toBe('부산 도로 공사 안내');
+    expect(links[0].attributes('href')).toBe('https://news.example.com/2');
+    expect(links[1].text()).toBe('출처: 뉴스');
+    expect(links[1].attributes('title')).toBe('온천·미식·야경으로 즐기는 부산의 겨울');
+    expect(links[1].attributes('href')).toBe('https://news.example.com/1');
+  });
 });

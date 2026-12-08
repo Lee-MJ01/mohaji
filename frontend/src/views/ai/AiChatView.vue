@@ -220,14 +220,17 @@ async function send() {
                         @select="selectConversation" @remove="removeConversation" @create="newConversation" />
 
       <section class="ai-main" aria-label="대화">
-        <div ref="logEl" class="ai-log">
-          <div v-if="!turns.length" class="ai-empty">
+        <div ref="logEl" class="ai-log" :class="{ 'is-compact': !turns.length && mode === 'form' }">
+          <div v-if="!turns.length && mode === 'chat'" class="ai-empty">
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
               <button type="button" class="sticker" @click="selectMode('form')">📝 양식으로 물어보기</button>
             </div>
           </div>
+          <p v-else-if="!turns.length && mode === 'form'" class="muted ai-empty-form">
+            아래 양식을 채워 보내면 여기에서 일정이 만들어져요.
+          </p>
           <template v-for="(t, i) in turns" :key="i">
             <div v-if="t.role === 'user'" class="ai-msg user"><p>{{ t.text }}</p></div>
             <div v-else class="ai-msg bot">
@@ -269,4 +272,6 @@ async function send() {
 .ai-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 #ai .ai-tabs .btn { font-size: .875rem; padding: 7px 10px; }
 .ai-tabs [aria-selected="true"] { background: var(--mustard-s); }
+#ai .ai-log.is-compact { min-height: 0; padding: 6px 2px; }
+.ai-empty-form { margin: 0; font-size: 14px; }
 </style>

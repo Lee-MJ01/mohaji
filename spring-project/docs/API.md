@@ -367,6 +367,15 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
 
+### 화면 속 AI 추천 (관광지 찾기·편집기·여행방 공용)
+
+| Method | URL | 요청 → 응답 |
+|---|---|---|
+| POST | `/api/ai/recommend` | `{ query, page?, sidoCode?, gugunCode?, bounds?: { minLat, maxLat, minLng, maxLng }, nearLat?, nearLng?, excludeNos?: [], contextNote?, limit? }` → `{ message, items: [{ attractionNo, name, contentType, reason, image, lat, lng, addr, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName }], ai }`. 로그인 선택 |
+
+- `query` 필수(1~200자, 빈 값 400 `"무엇을 찾는지 알려 주세요."`), `contextNote` 최대 300자, `limit` 기본 6(최대 10), 세션당 분당 요청 제한 적용(429).
+- DB 후보(최대 120곳) 안에서만 추천하며, AI 키가 없거나 8초 안에 응답하지 못하면 규칙 기반 상위 결과를 돌려준다(`ai: false`, `reason`은 유형·구군 사실 정보만).
+
 ### 관리·시연용 (12회차, 그대로 유지)
 
 | Method | URL | 설명 |

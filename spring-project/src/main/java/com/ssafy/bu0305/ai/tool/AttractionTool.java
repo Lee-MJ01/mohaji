@@ -1,11 +1,16 @@
 package com.ssafy.bu0305.ai.tool;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.resource.dto.AttractionInfo;
@@ -15,17 +20,26 @@ import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.service.AttractionService;
 import com.ssafy.bu0305.model.service.RegionService;
 
-import lombok.RequiredArgsConstructor;
-
 /** 관광지 Tool : 검색과 주변 장소. 로직은 기존 Service 에 위임한다 */
 @Component
-@RequiredArgsConstructor
 public class AttractionTool {
 
     static final int LIMIT = 5;
 
     private final AttractionService attractionService;
     private final RegionService regionService;
+    private final Clock clock;
+
+    @Autowired
+    public AttractionTool(AttractionService attractionService, RegionService regionService, Clock clock) {
+        this.attractionService = attractionService;
+        this.regionService = regionService;
+        this.clock = clock;
+    }
+
+    public AttractionTool(AttractionService attractionService, RegionService regionService) {
+        this(attractionService, regionService, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Tool(name = "searchAttractions", description = "지역·키워드·유형으로 EnjoyTrip DB 의 관광지를 최대 5곳 찾는다. 결과에 번호(no)와 위도·경도가 있어 날씨·충전소·주변 장소 조회의 입력으로 쓴다.")
     public List<AttractionInfo> searchAttractions(
@@ -71,8 +85,18 @@ public class AttractionTool {
         cond.setContentTypeId(typeId);
         cond.setKeyword(kw);
         cond.setSize(LIMIT);
+        if (kw == null) {
+            // 키워드 없는 AI 검색은 가나다 앞부분만 나오지 않게 인기·그날 고정 씨앗으로 고른다
+            cond.setSort(SearchCondition.SORT_AI);
+            cond.setSeed(dailySeed(sidoCode, typeId));
+        }
         List<Attraction> items = attractionService.search(cond).getItems();
         return items.stream().limit(LIMIT).map(AttractionInfo::from).toList();
+    }
+
+    int dailySeed(Integer sidoCode, Integer typeId) {
+        int hash = Objects.hash(LocalDate.now(clock), sidoCode, typeId);
+        return hash == Integer.MIN_VALUE ? 1 : Math.abs(hash) + 1;
     }
 
     private static String titles(List<AttractionInfo> list) {

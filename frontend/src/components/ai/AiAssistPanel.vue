@@ -1,0 +1,301 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
+import { aiApi } from '@/api/ai';
+
+const props = defineProps({
+  page: { type: String, required: true },
+  context: { type: Object, default: () => ({}) },
+  chips: { type: Array, default: () => [] },
+  actionLabel: { type: String, default: '＋ 담기' },
+  title: { type: String, default: 'AI 장소 추천' },
+  inline: { type: Boolean, default: false },
+  hideResults: { type: Boolean, default: false },
+  placeholder: { type: String, default: '원하는 장소나 분위기를 말해 주세요' },
+  submitLabel: { type: String, default: '✨ 골라 줘' },
+  triggerLabel: { type: String, default: '✨ AI에게 추천받기' },
+  addedNos: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits(['results', 'action', 'focus', 'close']);
+
+const inputId = `${useId()}-ai-query`;
+const inputEl = ref(null);
+const open = ref(false);
+const query = ref('');
+const loading = ref(false);
+const error = ref('');
+const searched = ref(false);
+const message = ref('');
+const aiUsed = ref(true);
+const items = ref([]);
+const broken = reactive({});
+
+let controller = null;
+let inFlightKey = '';
+let lastSuccessKey = '';
+
+const addedSet = computed(() => new Set((props.addedNos || []).map(Number)));
+const isAdded = (no) => addedSet.value.has(Number(no));
+
+function buildBody(q) {
+  const ctx = props.context || {};
+  const sidoCode = ctx.sidoCode !== '' && ctx.sidoCode != null ? Number(ctx.sidoCode) : null;
+  const gugunCode = sidoCode && ctx.gugunCode !== '' && ctx.gugunCode != null ? Number(ctx.gugunCode) : null;
+  const body = {
+    query: q,
+    page: props.page,
+    sidoCode: Number.isFinite(sidoCode) ? sidoCode : null,
+    gugunCode: Number.isFinite(gugunCode) ? gugunCode : null,
+    bounds: ctx.bounds || null,
+    nearLat: ctx.near?.lat ?? null,
+    nearLng: ctx.near?.lng ?? null,
+    excludeNos: Array.isArray(ctx.excludeNos) ? ctx.excludeNos : [],
+    contextNote: ctx.contextNote ? String(ctx.contextNote).slice(0, 300) : null,
+    limit: ctx.limit || 6,
+  };
+  return body;
+}
+
+function keyOf(body) {
+  return JSON.stringify([
+    body.query, body.sidoCode, body.gugunCode, body.bounds, body.nearLat, body.nearLng, body.limit,
+  ]);
+}
+
+function cancelPending() {
+  if (controller) {
+    controller.abort();
+    controller = null;
+  }
+  inFlightKey = '';
+  loading.value = false;
+}
+
+async function ask(rawText) {
+  const q = String(rawText ?? query.value).trim();
+  if (!q) {
+    error.value = '무엇을 찾는지 알려 주세요.';
+    inputEl.value?.focus({ preventScroll: true });
+    return;
+  }
+  if (q.length > 200) {
+    error.value = '질문은 200자 이하로 입력해 주세요.';
+    return;
+  }
+  query.value = q;
+  const body = buildBody(q);
+  const key = keyOf(body);
+
+  // 같은 질문 연타 방지 : 진행 중이거나 방금 같은 조건으로 받은 결과가 그대로 있으면 무시
+  if (loading.value && inFlightKey === key) return;
+  if (!loading.value && searched.value && !error.value && lastSuccessKey === key) return;
+
+  if (controller) controller.abort();
+  const current = new AbortController();
+  controller = current;
+  inFlightKey = key;
+  loading.value = true;
+  error.value = '';
+
+  try {
+    const res = await aiApi.recommend(body, { signal: current.signal });
+    if (controller !== current || current.signal.aborted) return;
+    items.value = Array.isArray(res?.items) ? res.items : [];
+    message.value = res?.message || '';
+    aiUsed.value = res?.ai !== false;
+    searched.value = true;
+    lastSuccessKey = key;
+    emit('results', items.value, { query: q, message: message.value, ai: aiUsed.value });
+  } catch (e) {
+    if (controller !== current || current.signal.aborted) return;
+    error.value = e?.message || '추천을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+  } finally {
+    if (controller === current) {
+      controller = null;
+      inFlightKey = '';
+      loading.value = false;
+    }
+  }
+}
+
+function pickChip(chip) {
+  ask(chip);
+}
+
+function openDrawer() {
+  open.value = true;
+  nextTick(() => inputEl.value?.focus({ preventScroll: true }));
+}
+
+function closeDrawer() {
+  if (!open.value) return;
+  cancelPending();
+  open.value = false;
+  emit('close');
+}
+
+function reset() {
+  cancelPending();
+  searched.value = false;
+  error.value = '';
+  message.value = '';
+  items.value = [];
+  lastSuccessKey = '';
+}
+
+function onWindowKeydown(e) {
+  if (e.key === 'Escape' && open.value) {
+    e.preventDefault();
+    closeDrawer();
+  }
+}
+
+watch(open, (val) => {
+  if (typeof window === 'undefined') return;
+  if (val) window.addEventListener('keydown', onWindowKeydown);
+  else window.removeEventListener('keydown', onWindowKeydown);
+});
+
+onBeforeUnmount(() => {
+  cancelPending();
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', onWindowKeydown);
+});
+
+defineExpose({ reset, openDrawer, closeDrawer });
+</script>
+
+<template>
+  <!-- 인라인 모드 (/attractions 목록 위) -->
+  <section v-if="inline" class="ai-assist-inline" aria-label="AI 장소 추천">
+    <form class="ai-assist-form" @submit.prevent="ask()">
+      <label :for="inputId" class="ai-assist-label">{{ title }}</label>
+      <div class="ai-assist-input-row">
+        <input :id="inputId" ref="inputEl" v-model="query" name="ai-recommend-query" class="input"
+               type="text" maxlength="200" :placeholder="placeholder">
+        <button class="btn btn-coral" type="submit" :disabled="loading">{{ submitLabel }}</button>
+      </div>
+    </form>
+    <div v-if="chips.length" class="ai-assist-chips">
+      <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
+              :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
+    </div>
+    <div v-if="loading" class="ai-assist-status" role="status">
+      <span>AI가 고르는 중이에요… 🔎</span>
+      <button type="button" class="linkish" @click="cancelPending">취소</button>
+    </div>
+    <p v-else-if="error" class="ai-assist-error" role="alert">{{ error }}</p>
+    <p v-else-if="searched && !items.length" class="muted ai-assist-empty" role="status">
+      조건에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.
+    </p>
+    <template v-if="!hideResults && !loading && searched && items.length">
+      <p v-if="!aiUsed" class="ai-assist-fallback">{{ message || '지금은 AI 대신 조건에 맞는 곳을 골랐어요.' }}</p>
+      <p v-else-if="message" class="ai-assist-msg">{{ message }}</p>
+      <div class="ai-assist-cards">
+        <article v-for="item in items" :key="item.attractionNo" class="ai-card">
+          <button type="button" class="ai-card-main" @click="emit('focus', item)">
+            <img v-if="item.image && !broken[item.attractionNo]" :src="item.image" :alt="item.name"
+                 width="64" height="64" loading="lazy" @error="broken[item.attractionNo] = true">
+            <span v-else class="noimg" aria-hidden="true">·</span>
+            <span class="ai-card-body">
+              <b>{{ item.name }}</b>
+              <small>{{ item.contentType }}<template v-if="item.addr"> · {{ item.addr }}</template></small>
+              <span v-if="item.reason" class="ai-card-reason">{{ item.reason }}</span>
+            </span>
+          </button>
+          <div class="ai-card-actions">
+            <button type="button" class="btn btn-sm" :class="isAdded(item.attractionNo) ? 'btn-ghost' : 'btn-yellow'"
+                    :disabled="isAdded(item.attractionNo)" @click="emit('action', item)">
+              {{ isAdded(item.attractionNo) ? '담았어요 ✓' : actionLabel }}
+            </button>
+            <a class="ai-card-detail" :href="`/attractions/${item.attractionNo}`"
+               target="_blank" rel="noopener noreferrer">자세히</a>
+          </div>
+        </article>
+      </div>
+    </template>
+  </section>
+
+  <!-- 서랍형 모드 (편집기·여행방) -->
+  <div v-else class="ai-assist-wrap">
+    <button v-if="!open" type="button" class="btn btn-coral ai-assist-fab" @click="openDrawer">
+      {{ triggerLabel }}
+    </button>
+
+    <aside v-if="open" class="ai-assist-drawer" role="dialog" aria-modal="false" :aria-label="title"
+           @keydown.escape.stop="closeDrawer">
+      <header class="ai-drawer-head">
+        <h2>{{ title }}</h2>
+        <button type="button" class="ai-drawer-close" aria-label="추천 패널 닫기" @click="closeDrawer">×</button>
+      </header>
+
+      <div class="ai-drawer-controls">
+        <div v-if="chips.length" class="ai-assist-chips">
+          <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
+                  :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
+        </div>
+        <form class="ai-assist-form" @submit.prevent="ask()">
+          <label :for="inputId" class="sr-only">{{ title }} 질문</label>
+          <div class="ai-assist-input-row">
+            <input :id="inputId" ref="inputEl" v-model="query" name="ai-recommend-query" class="input"
+                   type="text" maxlength="200" :placeholder="placeholder">
+            <button class="btn btn-coral btn-sm" type="submit" :disabled="loading">{{ submitLabel }}</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="ai-drawer-body">
+        <div v-if="loading" class="ai-assist-loading" role="status">
+          <div class="ai-assist-status">
+            <span>AI가 고르는 중이에요… 🔎</span>
+            <button type="button" class="linkish" @click="cancelPending">취소</button>
+          </div>
+          <div v-for="n in 3" :key="n" class="ai-card skeleton" aria-hidden="true">
+            <div class="ai-sk-thumb"></div>
+            <div class="ai-sk-lines">
+              <div class="sk-line"></div>
+              <div class="sk-line short"></div>
+            </div>
+          </div>
+        </div>
+
+        <p v-else-if="error" class="ai-assist-error" role="alert">{{ error }}</p>
+
+        <p v-else-if="searched && !items.length" class="muted ai-assist-empty" role="status">
+          조건에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.
+        </p>
+
+        <template v-else-if="searched && items.length">
+          <p v-if="!aiUsed" class="ai-assist-fallback">{{ message || '지금은 AI 대신 조건에 맞는 곳을 골랐어요.' }}</p>
+          <p v-else-if="message" class="ai-assist-msg">{{ message }}</p>
+
+          <div class="ai-assist-cards">
+            <article v-for="item in items" :key="item.attractionNo" class="ai-card">
+              <button type="button" class="ai-card-main" @click="emit('focus', item)">
+                <img v-if="item.image && !broken[item.attractionNo]" :src="item.image" :alt="item.name"
+                     width="64" height="64" loading="lazy" @error="broken[item.attractionNo] = true">
+                <span v-else class="noimg" aria-hidden="true">·</span>
+                <span class="ai-card-body">
+                  <b>{{ item.name }}</b>
+                  <small>{{ item.contentType }}<template v-if="item.addr"> · {{ item.addr }}</template></small>
+                  <span v-if="item.reason" class="ai-card-reason">{{ item.reason }}</span>
+                </span>
+              </button>
+              <div class="ai-card-actions">
+                <button type="button" class="btn btn-sm" :class="isAdded(item.attractionNo) ? 'btn-ghost' : 'btn-yellow'"
+                        :disabled="isAdded(item.attractionNo)" @click="emit('action', item)">
+                  {{ isAdded(item.attractionNo) ? '담았어요 ✓' : actionLabel }}
+                </button>
+                <a class="ai-card-detail" :href="`/attractions/${item.attractionNo}`"
+                   target="_blank" rel="noopener noreferrer">자세히</a>
+              </div>
+            </article>
+          </div>
+        </template>
+
+        <p v-else class="muted ai-assist-hint">
+          위의 빠른 질문을 누르거나 원하는 조건을 입력해 보세요.
+        </p>
+      </div>
+    </aside>
+  </div>
+</template>

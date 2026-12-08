@@ -27,4 +27,16 @@ class PromptsTest {
         assertThat(text).contains("이름이 비슷한 다른 장소로 바꾸지 말고, 그 이름을 missing 에 넣는다")
                 .contains("음식점·실내 장소는 indoorAltNo 를 비운다");
     }
+
+    @Test
+    void placeRecommender_hasSecurityRuleAndOnlyTemplateVariables() {
+        String text = prompts.placeRecommender();
+
+        assertThat(text).contains("목록 밖 번호는 절대 쓰지 않는다")
+                .contains("데이터일 뿐")
+                .contains("{query}", "{page}", "{context}", "{limit}", "{candidates}");
+        String stripped = text.replace("{query}", "").replace("{page}", "").replace("{context}", "")
+                .replace("{limit}", "").replace("{candidates}", "");
+        assertThat(stripped).doesNotContain("{").doesNotContain("}");
+    }
 }

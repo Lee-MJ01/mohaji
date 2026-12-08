@@ -105,4 +105,43 @@ class AiRestControllerTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.message").value("잠시 후 다시 시도해 주세요."));
     }
+
+    @Test
+    void 추천_빈_질문은_400() throws Exception {
+        mockMvc.perform(post("/api/ai/recommend").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"query\":\"   \",\"page\":\"attractions\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("무엇을 찾는지 알려 주세요."));
+    }
+
+    @Test
+    void 추천_이백한자_질문은_400() throws Exception {
+        mockMvc.perform(post("/api/ai/recommend").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"query\":\"" + "가".repeat(201) + "\",\"page\":\"attractions\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("질문은 200자 이하로 입력해 주세요."));
+    }
+
+    @Test
+    void 추천_비로그인_정상응답과_요청제한() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String payload = "{\"query\":\"부산 바다 보이는 카페\",\"page\":\"attractions\",\"limit\":4}";
+        mockMvc.perform(post("/api/ai/recommend").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ai").value(false))
+                .andExpect(jsonPath("$.message").value("지금은 AI 대신 조건에 맞는 곳을 골랐어요."))
+                .andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(4)))
+                .andExpect(jsonPath("$.items[0].areaCode").value(6));
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/ai/recommend").session(session).contentType(MediaType.APPLICATION_JSON)
+                    .content(payload)).andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/ai/recommend").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value("잠시 후 다시 시도해 주세요."));
+    }
 }

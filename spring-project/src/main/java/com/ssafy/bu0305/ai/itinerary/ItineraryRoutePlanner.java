@@ -30,8 +30,14 @@ import lombok.extern.slf4j.Slf4j;
 class ItineraryRoutePlanner {
 
     private static final int RESTAURANT = 39;
+    private static final int LODGING = 32;
     private static final int NOON = 12 * 60;
+    private static final int AFTERNOON_START = 13 * 60;
+    private static final int EARLY_DINNER = 17 * 60;
     private static final int DINNER = 18 * 60;
+    private static final int LONG_GAP_MIN = 90;
+    private static final int FILLER_STAY_MIN = 60;
+    private static final double FILLER_MAX_KM = 15.0;
     private static final int DAY_END = 24 * 60;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
@@ -68,9 +74,38 @@ class ItineraryRoutePlanner {
                     place = nearbyMeal(previous, original, req.region(), reserved, used, issues);
                 }
                 int hint = minutes(item.time(), available);
+                boolean isDinner = meal && (hadMeal || hint >= 16 * 60);
+                // 오후에 저녁까지 빈 시간이 길면 근처 테마 장소를 하나 보태거나 저녁 시각을 앞당긴다
+                if (isDinner && previous != null && available >= AFTERNOON_START
+                        && DINNER - (available + travelMinutes(previous, place)) >= LONG_GAP_MIN) {
+                    Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, issues);
+                    if (filler != null) {
+                        int fillerStart = available + travelMinutes(previous, filler);
+                        int fillerEnd = fillerStart + FILLER_STAY_MIN;
+                        if (fillerEnd + travelMinutes(filler, place) + 60 <= DAY_END) {
+                            used.add(filler.attractionNo());
+                            available = fillerEnd;
+                            previous = filler;
+                            items.add(new ItineraryDraft.Item(items.size() + 1, filler.attractionNo(), filler.name(),
+                                    ContentTypeLabel.of(filler.contentTypeId()),
+                                    LocalTime.ofSecondOfDay(fillerStart * 60L).format(TIME), FILLER_STAY_MIN,
+                                    theme.active() ? "오후에 들르기 좋은 근처 테마 장소예요" : "오후에 들르기 좋은 근처 장소예요",
+                                    null));
+                            if (!ItineraryTheme.requested(req.places(), item.name())) {
+                                place = nearbyMeal(previous, original, req.region(), reserved, used, issues);
+                            }
+                        }
+                    }
+                }
                 int start = previous == null ? hint : available + travelMinutes(previous, place);
                 if (meal) {
-                    start = Math.max(start, hadMeal || hint >= 16 * 60 ? DINNER : NOON);
+                    int mealFloor = NOON;
+                    if (isDinner) {
+                        boolean stillLongAfternoonGap = previous != null && available >= AFTERNOON_START
+                                && DINNER - start >= LONG_GAP_MIN;
+                        mealFloor = stillLongAfternoonGap ? EARLY_DINNER : DINNER;
+                    }
+                    start = Math.max(start, mealFloor);
                 }
                 int defaultStay = meal ? 60 : 90;
                 int stay = item.stayMin() > 0 && item.stayMin() <= DAY_END ? item.stayMin() : defaultStay;
@@ -94,6 +129,18 @@ class ItineraryRoutePlanner {
         }
         return new Routed(result, new CandidatePool(candidates, pool.hotplaces(), pool.reviews(),
                 pool.weather(), pool.news(), pool.notes()), warnings);
+    }
+
+    private Candidate nearbyAfternoonFiller(Candidate previous, ItineraryTheme theme, List<Candidate> candidates,
+            Set<Integer> reserved, Set<Integer> used, List<JudgedIssue> issues) {
+        return candidates.stream()
+                .filter(c -> c.contentTypeId() != RESTAURANT && c.contentTypeId() != LODGING)
+                .filter(c -> !reserved.contains(c.attractionNo()) && !used.contains(c.attractionNo()))
+                .filter(c -> !avoid(c, issues))
+                .filter(c -> !theme.active() || theme.matches(c))
+                .filter(c -> distance(previous, c) <= FILLER_MAX_KM)
+                .min(Comparator.comparingDouble(c -> distance(previous, c)))
+                .orElse(null);
     }
 
     private Candidate nearbyMeal(Candidate previous, Candidate original, RegionScope scope, Set<Integer> reserved,

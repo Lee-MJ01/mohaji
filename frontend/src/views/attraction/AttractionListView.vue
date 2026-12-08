@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { attractionsApi } from '@/api/attractions';
 import { useListQuery } from '@/composables/useListQuery';
@@ -8,13 +8,16 @@ import { usePopIn } from '@/composables/usePopIn';
 import { pinIcon } from '@/utils/mapIcons';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES } from '@/utils/constants';
+import { pickToAttraction } from '@/utils/planContext';
 import RegionSelect from '@/components/common/RegionSelect.vue';
 import PostcardCard from '@/components/common/PostcardCard.vue';
 import SkeletonCards from '@/components/common/SkeletonCards.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
 
 const PAGE_SIZE = 12;
+const AI_CHIPS = ['아이랑 가기 좋은 곳', '비 오는 날 실내', '바다 보이는 카페', '야경 명소', '조용한 산책길'];
 const route = useRoute();
 const router = useRouter();
 // 검색 상태 = 주소 쿼리 (새로고침·뒤로가기·링크 공유 가능)
@@ -22,10 +25,13 @@ const { query, apply } = useListQuery({ sidoCode: '', gugunCode: '', contentType
 
 const root = ref(null);
 const mapEl = ref(null);
+const assistRef = ref(null);
 const res = ref(null);
 const error = ref('');
 const loading = ref(false);
 const activeNo = ref(null);
+const mapBounds = ref(null);
+const aiMode = ref(null); // { query, message, ai, items: [{ attraction, reason }] }
 
 // 필터 폼은 "검색" 을 눌러야 주소에 반영
 const form = ref({ sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword });
@@ -33,6 +39,47 @@ const form = ref({ sidoCode: query.value.sidoCode, gugunCode: query.value.gugunC
 usePopIn(root);
 const map = useLeafletMap(mapEl);
 const markers = new Map(); // no -> { marker, type }
+
+function updateMapBounds() {
+  const m = map.getMap();
+  if (!m) return;
+  const size = m.getSize?.();
+  if (size && (!size.x || !size.y)) return;
+  const b = m.getBounds?.();
+  if (!b) return;
+  mapBounds.value = {
+    minLat: Math.max(-90, b.getSouth()),
+    maxLat: Math.min(90, b.getNorth()),
+    minLng: Math.max(-180, b.getWest()),
+    maxLng: Math.min(180, b.getEast()),
+  };
+}
+
+const aiContext = computed(() => {
+  const sido = form.value.sidoCode || query.value.sidoCode;
+  const gugun = form.value.gugunCode || query.value.gugunCode;
+  if (sido) {
+    return { sidoCode: Number(sido), gugunCode: gugun ? Number(gugun) : null };
+  }
+  return mapBounds.value ? { bounds: mapBounds.value } : {};
+});
+
+function onAiResults(items, meta = {}) {
+  if (!items || !items.length) {
+    aiMode.value = null;
+    if (res.value?.items) map.whenReady(() => renderMarkers(res.value.items));
+    return;
+  }
+  const mapped = items.map((p) => ({ attraction: pickToAttraction(p), reason: p.reason || '' }));
+  aiMode.value = { query: meta.query || '', message: meta.message || '', ai: meta.ai !== false, items: mapped };
+  map.whenReady(() => renderMarkers(mapped.map((x) => x.attraction)));
+}
+
+function exitAiMode() {
+  aiMode.value = null;
+  assistRef.value?.reset();
+  if (res.value?.items) map.whenReady(() => renderMarkers(res.value.items));
+}
 
 function renderMarkers(items) {
   map.clear();
@@ -87,15 +134,23 @@ async function load() {
 
 watch(query, () => {
   if (route.name !== 'attractions') return;
+  aiMode.value = null;
+  assistRef.value?.reset();
   form.value = { sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword };
   load();
 });
-onMounted(load);
+onMounted(() => {
+  map.whenReady(() => {
+    updateMapBounds();
+    map.onMoveEnd(updateMapBounds);
+  });
+  load();
+});
 
-const search = () => apply({ ...form.value, keyword: form.value.keyword.trim(), page: 1 });
-const setType = (id) => apply({ contentTypeId: id, page: 1 });
-const reset = () => apply({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', page: 1 });
-const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
+const search = () => { exitAiMode(); apply({ ...form.value, keyword: form.value.keyword.trim(), page: 1 }); };
+const setType = (id) => { exitAiMode(); apply({ contentTypeId: id, page: 1 }); };
+const reset = () => { exitAiMode(); apply({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', page: 1 }); };
+const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0 }); };
 </script>
 
 <template>
@@ -106,6 +161,11 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
           <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
         </div></div>
+
+        <AiAssistPanel ref="assistRef" inline hide-results page="attractions"
+                       title="원하는 여행 분위기를 말해 보세요" placeholder="무엇을 하고 싶어요?"
+                       submit-label="✨ 골라 줘" :chips="AI_CHIPS" :context="aiContext"
+                       @results="onAiResults" />
 
         <form class="searchbar" @submit.prevent="search">
           <RegionSelect v-model:sido="form.sidoCode" v-model:gugun="form.gugunCode" sido-placeholder="전체 지역" gugun-placeholder="전체 구·군" />
@@ -120,21 +180,41 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           </button>
         </div>
 
-        <div class="result-bar">
-          <span v-if="loading">불러오는 중…</span>
-          <span v-else-if="res"><b>{{ res.total.toLocaleString() }}</b> 곳을 찾았어요</span>
-          <span v-else></span>
-          <button class="btn btn-ghost btn-sm" type="button" @click="reset">↺ 조건 초기화</button>
-        </div>
-        <div class="pc-grid">
-          <SkeletonCards v-if="loading && !res" :count="6" />
-          <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
-          <EmptyBox v-else-if="res && !res.items.length" title="조건에 맞는 장소가 없어요" desc="지역이나 테마를 바꿔 보세요." />
-          <template v-else-if="res">
-            <PostcardCard v-for="a in res.items" :key="a.no" :a="a" addable :active="activeNo === a.no" @hover="highlight" />
-          </template>
-        </div>
-        <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
+        <template v-if="aiMode">
+          <div class="ai-mode-banner">
+            <div class="ai-mode-copy">
+              <strong>✨ "{{ aiMode.query }}"에 맞는 {{ aiMode.items.length }}곳이에요</strong>
+              <p v-if="!aiMode.ai" class="ai-assist-fallback">{{ aiMode.message || '지금은 AI 대신 조건에 맞는 곳을 골랐어요.' }}</p>
+              <p v-else-if="aiMode.message" class="ai-mode-msg">{{ aiMode.message }}</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" @click="exitAiMode">전체 목록으로 돌아가기</button>
+          </div>
+          <div class="pc-grid">
+            <PostcardCard v-for="it in aiMode.items" :key="it.attraction.no" :a="it.attraction" :reason="it.reason"
+                          addable :active="activeNo === it.attraction.no" @hover="highlight" />
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="result-bar">
+            <span v-if="loading">불러오는 중…</span>
+            <span v-else-if="res" class="result-summary">
+              <span><b>{{ res.total.toLocaleString() }}</b> 곳을 찾았어요</span>
+              <span class="result-hint muted">너무 많나요? 위에서 하고 싶은 걸 말해 보세요</span>
+            </span>
+            <span v-else></span>
+            <button class="btn btn-ghost btn-sm" type="button" @click="reset">↺ 조건 초기화</button>
+          </div>
+          <div class="pc-grid">
+            <SkeletonCards v-if="loading && !res" :count="6" />
+            <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
+            <EmptyBox v-else-if="res && !res.items.length" title="조건에 맞는 장소가 없어요" desc="지역이나 테마를 바꿔 보세요." />
+            <template v-else-if="res">
+              <PostcardCard v-for="a in res.items" :key="a.no" :a="a" addable :active="activeNo === a.no" @hover="highlight" />
+            </template>
+          </div>
+          <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
+        </template>
       </section>
 
       <aside class="explore-map">

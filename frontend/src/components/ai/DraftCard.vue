@@ -87,11 +87,13 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
     <ul v-if="avoids.length || recommends.length" class="ai-issues">
       <li v-for="(it, i) in avoids" :key="'a' + i" class="ai-issue avoid">
         <b>⚠ 피하기: {{ it.target }}</b> <span>{{ it.reason }}</span>
-        <a v-if="it.source && safeLink(it.source.link)" :href="safeLink(it.source.link)" target="_blank" rel="noopener noreferrer">[{{ it.source.title || '기사' }}]</a>
+        <a v-if="it.source && safeLink(it.source.link)" class="ai-issue-source" :href="safeLink(it.source.link)"
+           :title="it.source.title || '뉴스 기사'" target="_blank" rel="noopener noreferrer">출처: 뉴스</a>
       </li>
       <li v-for="(it, i) in recommends" :key="'r' + i" class="ai-issue recommend">
         <b>★ 추천: {{ it.target }}</b> <span>{{ it.reason }}</span>
-        <a v-if="it.source && safeLink(it.source.link)" :href="safeLink(it.source.link)" target="_blank" rel="noopener noreferrer">[{{ it.source.title || '기사' }}]</a>
+        <a v-if="it.source && safeLink(it.source.link)" class="ai-issue-source" :href="safeLink(it.source.link)"
+           :title="it.source.title || '뉴스 기사'" target="_blank" rel="noopener noreferrer">출처: 뉴스</a>
       </li>
     </ul>
 
@@ -145,4 +147,5 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 <style scoped>
 #ai .ai-draft-foot { flex-wrap: wrap; }
 .draft-date { width: auto; max-width: 100%; }
+.ai-issue-source { margin-left: 6px; font-size: 12px; color: var(--muted); text-decoration: underline; white-space: nowrap; }
 </style>
