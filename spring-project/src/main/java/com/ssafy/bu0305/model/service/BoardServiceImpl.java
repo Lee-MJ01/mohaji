@@ -2,6 +2,7 @@ package com.ssafy.bu0305.model.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchField;
 import com.ssafy.bu0305.model.mapper.BoardMapper;
 import com.ssafy.bu0305.model.mapper.CommentMapper;
+import com.ssafy.bu0305.notification.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,11 +28,29 @@ public class BoardServiceImpl implements BoardService {
 
     private final BoardMapper boardMapper;
     private final CommentMapper commentMapper;
+    private NotificationService notifications;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     @Override
     public PageResponse<Board> list(BoardSearch cond) {
+        return list(cond, null);
+    }
+
+    @Override
+    public PageResponse<Board> list(BoardSearch cond, Member login) {
         cond.setPage(Math.max(cond.getPage(), 1));
         cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
+        cond.setAuthorUserId(null);
+        if (Boolean.TRUE.equals(cond.getMine())) {
+            if (login == null) {
+                return new PageResponse<>(List.of(), 0, cond.getPage(), cond.getSize());
+            }
+            cond.setAuthorUserId(login.getUserId());
+        }
         if (cond.getField() == null) {
             cond.setField(SearchField.TITLE);
         }
@@ -94,7 +114,8 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional
     public Comment addComment(Member login, int boardId, Comment comment) {
-        if (boardMapper.selectById(boardId) == null) {
+        Board board = boardMapper.selectById(boardId);
+        if (board == null) {
             throw ApiException.notFound("게시글을 찾을 수 없어요.");
         }
         String content = comment.getContent() == null ? "" : comment.getContent().trim();
@@ -105,7 +126,31 @@ public class BoardServiceImpl implements BoardService {
         comment.setBoardId(boardId);
         comment.setUserId(login.getUserId());
         commentMapper.insert(comment);
+        if (notifications != null) {
+            String writerName = login.getUserName() != null ? login.getUserName() : login.getUserId();
+            notifications.notify(board.getUserId(), "BOARD_COMMENT", "내 글에 댓글이 달렸어요",
+                    writerName + "님이 '" + board.getTitle() + "' 글에 댓글을 남겼어요.",
+                    "/boards/" + boardId, login.getUserId());
+        }
         return commentMapper.selectById(comment.getCommentId());
+    }
+
+    @Override
+    @Transactional
+    public Comment modifyComment(Member login, int commentId, Comment comment) {
+        Comment existing = commentMapper.selectById(commentId);
+        if (existing == null) {
+            throw ApiException.notFound("댓글을 찾을 수 없어요.");
+        }
+        if (!existing.getUserId().equals(login.getUserId())) {
+            throw ApiException.forbidden("작성자만 수정할 수 있어요.");
+        }
+        String content = comment == null || comment.getContent() == null ? "" : comment.getContent().trim();
+        if (content.isEmpty() || content.length() > 500) {
+            throw ApiException.badRequest("댓글은 1~500자로 입력해 주세요.");
+        }
+        commentMapper.update(commentId, content);
+        return commentMapper.selectById(commentId);
     }
 
     @Override

@@ -156,6 +156,11 @@ export const useRoomStore = defineStore('room', {
         case 'WISH_ADDED':
           if (p.wish && !s.wishes.some(byId('wishId', p.wish.wishId))) s.wishes.push({ likedByMe: false, ...p.wish });
           break;
+        case 'WISH_UPDATED': {
+          const i = s.wishes.findIndex(byId('wishId', p.wish?.wishId));
+          if (i >= 0) s.wishes[i] = { ...s.wishes[i], ...p.wish };
+          break;
+        }
         case 'WISH_REMOVED':
           s.wishes = s.wishes.filter((w) => w.wishId !== p.wishId);
           break;

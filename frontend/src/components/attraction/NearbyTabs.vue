@@ -21,7 +21,7 @@ const TABS = [
 const tab = ref(props.initial);
 const panel = ref(null);
 usePopIn(panel); // 근처 관광지 엽서 카드(data-pop) 등장
-const loading = ref(false);
+const loading = ref(props.initial !== 'info');
 const error = ref('');
 const data = ref(null);
 const brokenImages = ref(new Set());
@@ -35,29 +35,33 @@ const overview = computed(() => {
 const evLabel = (x) => (x.state === 'ok' ? `대기 ${x.available} / ${x.total}` : x.state === 'use' ? `충전중 ${x.charging} / ${x.total}` : '점검중');
 const evClass = (x) => (x.state === 'ok' ? 'forest' : x.state === 'use' ? '' : 'plain');
 
+let seq = 0; // 탭을 빨리 바꿀 때 늦게 온 옛 응답이 현재 탭에 끼어들지 않게
 async function open(id) {
+  const mine = ++seq;
   tab.value = id;
   data.value = null;
   error.value = '';
-  if (id === 'info') return;
+  if (id === 'info') { loading.value = false; return; }
   loading.value = true;
   try {
+    let result = null;
     if (id === 'ev') {
-      data.value = hasPos ? await feedsApi.chargers({ lat: a.latitude, lng: a.longitude, radiusKm: 5 }) : { noPos: true };
+      result = hasPos ? await feedsApi.chargers({ lat: a.latitude, lng: a.longitude, radiusKm: 5 }) : { noPos: true };
     } else if (id === 'hot') {
-      data.value = await attractionsApi.nearby(a.no, { type: 'hotplace', size: 6 });
+      result = await attractionsApi.nearby(a.no, { type: 'hotplace', size: 6 });
     } else if (id === 'near') {
-      data.value = await attractionsApi.nearby(a.no, { type: 'attraction', size: 6 });
+      result = await attractionsApi.nearby(a.no, { type: 'attraction', size: 6 });
     } else if (id === 'news') {
       let res = await feedsApi.news({ keyword: a.title, size: 5 });
       let fallback = false;
       if (!res.items.length) { res = await feedsApi.news({ sidoCode: a.areaCode, size: 5 }); fallback = true; }
-      data.value = { items: res.items, fallback };
+      result = { items: res.items, fallback };
     }
+    if (mine === seq) data.value = result;
   } catch (e) {
-    error.value = e.message;
+    if (mine === seq) error.value = e.message;
   } finally {
-    loading.value = false;
+    if (mine === seq) loading.value = false;
   }
 }
 onMounted(() => open(props.initial));
@@ -69,7 +73,7 @@ onMounted(() => open(props.initial));
   </div>
   <div ref="panel" class="panel">
     <p v-if="tab === 'info'" class="overview">{{ overview }}</p>
-    <div v-else-if="loading"><div class="skeleton sk-line" style="height:80px"></div></div>
+    <div v-else-if="loading" role="status" aria-live="polite"><div class="skeleton sk-line" style="height:80px"></div><span class="sr-only">불러오는 중이에요…</span></div>
     <EmptyBox v-else-if="error" em="😢" title="불러오지 못했어요" :desc="error" />
 
     <template v-else-if="tab === 'ev' && data">
@@ -96,7 +100,7 @@ onMounted(() => open(props.initial));
         <RouterLink v-for="h in data" :key="h.hotplaceId" class="sc" :to="`/hotplaces/${h.hotplaceId}`">
           <img v-if="h.imagePath && !brokenImages.has(h.imagePath)" :src="h.imagePath" :alt="h.title"
                loading="lazy" width="320" height="240" style="height:auto" @error="brokenImages.add(h.imagePath)">
-          <div v-else class="noimg" style="aspect-ratio: 4 / 3; height:auto">NO IMAGE</div>
+          <div v-else class="noimg" style="aspect-ratio: 4 / 3; height:auto">사진 준비 중</div>
           <div class="cap"><div><b>{{ h.title }}</b><br><small>📍 {{ h.distanceKm }}km · ♥ {{ h.likeCount }}</small></div></div>
         </RouterLink>
       </div>

@@ -13,6 +13,10 @@ public interface BoardService {
 
     PageResponse<Board> list(BoardSearch cond);
 
+    default PageResponse<Board> list(BoardSearch cond, Member login) {
+        return list(cond);
+    }
+
     /** 상세 (조회수는 ViewCountService 가 센다) */
     Board get(int boardId);
 
@@ -28,6 +32,8 @@ public interface BoardService {
     List<Comment> comments(int boardId);
 
     Comment addComment(Member login, int boardId, Comment comment);
+
+    Comment modifyComment(Member login, int commentId, Comment comment);
 
     void removeComment(Member login, int commentId);
 

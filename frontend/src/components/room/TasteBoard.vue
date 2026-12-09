@@ -9,6 +9,7 @@ import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { barPercent } from '@/utils/taste';
+import { avatarColor, avatarLabel } from '@/utils/avatar';
 
 const room = useRoomStore();
 const toast = useToastStore();
@@ -28,12 +29,25 @@ const adding = ref(0);
 const me = computed(() => summary.value?.members.find((m) => m.userId === room.myId));
 const done = computed(() => summary.value?.members.filter((m) => m.done) || []);
 const STATE = { AGREE: '같은 편', SPLIT: '갈려요', MIXED: '반반' };
-const initial = (name) => name?.[0] || '?';
+/** 축 문구 : 앞에 이미 "갈려요" 가 붙으므로 문구 끝의 같은 말은 떼고 보여 준다 (옛 서버 응답 대비) */
+const axisText = (a) => String(a.text || '').replace(/\s*갈려요$/, '');
+const axisLabel = (a) => {
+  const head = STATE[a.state] || '';
+  const body = axisText(a);
+  return body && body !== head ? `${head} · ${body}` : head;
+};
+const initial = (name) => avatarLabel(name);
 
-async function load() {
+async function load(sidoPromise = null) {
   error.value = '';
   try {
-    summary.value = await roomsApi.taste(roomId.value);
+    // 시도 목록과 취향 요약을 함께 받되, option 이 먼저 그려지도록 sidos 를 먼저 반영한다
+    const [sum, list] = await Promise.all([
+      roomsApi.taste(roomId.value),
+      sidoPromise || Promise.resolve(null),
+    ]);
+    if (list) sidos.value = list;
+    summary.value = sum;
     if (!sido.value && summary.value.defaultSido) sido.value = String(summary.value.defaultSido);
     if (sido.value && done.value.length) loadRecs();
   } catch (e) {
@@ -58,6 +72,8 @@ watch(sido, async (v) => {
   gugun.value = '';
   guguns.value = v ? await regionsApi.guguns(v).catch(() => []) : [];
 });
+// 찜이 늘면(다른 탭에서 방금 담은 경우 포함) 가장 많이 찜한 지역으로 시도를 다시 맞춘다
+watch(() => room.snapshot?.wishes?.length, () => { if (!sido.value && summary.value) load(); });
 
 async function addWish(p) {
   adding.value = p.no;
@@ -73,9 +89,8 @@ async function addWish(p) {
   }
 }
 
-onMounted(async () => {
-  load();
-  sidos.value = await regionsApi.sidos().catch(() => []);
+onMounted(() => {
+  load(regionsApi.sidos().catch(() => []));
 });
 </script>
 
@@ -96,7 +111,7 @@ onMounted(async () => {
 
       <ul class="people">
         <li v-for="m in summary.members" :key="m.userId" :class="{ wait: !m.done }">
-          <span class="avatar">{{ initial(m.userName) }}</span>
+          <span class="avatar" :style="m.done ? { background: avatarColor(m.userId || m.userName) } : {}">{{ initial(m.userName) }}</span>
           <span><b>{{ m.userName }}</b><small>{{ m.done ? m.typeName : '아직 안 했어요' }}</small></span>
         </li>
       </ul>
@@ -106,13 +121,13 @@ onMounted(async () => {
           <div v-for="a in summary.group.axes" :key="a.key" class="axis">
             <div class="axis-head">
               <span>{{ a.left }}</span>
-              <span class="state" :class="a.state.toLowerCase()">{{ STATE[a.state] }} · {{ a.text }}</span>
+              <span class="state" :class="a.state.toLowerCase()">{{ axisLabel(a) }}</span>
               <span>{{ a.right }}</span>
             </div>
             <div class="track">
               <span class="mean" :style="{ left: `${barPercent(a.mean)}%` }" title="평균"></span>
               <span v-for="(m, i) in done" :key="m.userId" class="dot"
-                    :style="{ left: `${barPercent(m.scores[a.key])}%`, top: `${50 + (i % 3 - 1) * 9}%` }"
+                    :style="{ left: `${barPercent(m.scores[a.key])}%`, top: `${50 + (i % 3 - 1) * 9}%`, background: avatarColor(m.userId || m.userName) }"
                     :title="`${m.userName} : ${m.scores[a.key]}`">{{ initial(m.userName) }}</span>
             </div>
           </div>
@@ -178,7 +193,7 @@ onMounted(async () => {
 .people li > span:last-child { display: grid; font-size: 14px; }
 .people small { color: var(--muted); font-size: 12px; }
 .people li.wait .avatar { background: var(--white); }
-.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 700; font-size: 13px; }
+.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 800; font-size: 11.5px; color: var(--ink); letter-spacing: -0.02em; }
 .axes { display: grid; gap: 18px; }
 .axis-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); gap: 8px; }
 .state { color: var(--ink); font-weight: 700; font-size: 13px; }
@@ -186,7 +201,7 @@ onMounted(async () => {
 .state.agree { color: var(--forest); }
 .track { position: relative; height: 12px; margin: 10px 0 6px; border: var(--bd); border-radius: 999px; background: linear-gradient(90deg, var(--sky-s), var(--white) 50%, var(--coral-s)); }
 .mean { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--ink); transform: translateX(-50%); border-radius: 2px; }
-.dot { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; border: var(--bd); border-radius: 50%; background: var(--mustard); font-size: 11px; font-weight: 700; transform: translate(-50%, -50%); }
+.dot { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; border: var(--bd); border-radius: 50%; background: var(--mustard); font-size: 10px; font-weight: 800; color: var(--ink); transform: translate(-50%, -50%); }
 .tips ul { margin: 8px 0 0; padding-left: 4px; list-style: none; display: grid; gap: 6px; }
 .recs { display: grid; gap: 10px; }
 .recs-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }

@@ -39,6 +39,8 @@ const props = defineProps({
   origin: { type: Object, default: null },
   /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
   ret: { type: Object, default: null },
+  /** 관광지 번호 → 영업시간·휴무일 캐시 (F4·D6) */
+  hoursByNo: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose', 'parking-loaded', 'focus-parking']);
 
@@ -80,7 +82,7 @@ useSortable(listEl, {
   <div class="day-block" :data-day-block="d" :style="{ '--c': dayColor(d) }">
     <h4>
       <i></i>Day {{ d + 1 }} · {{ label }}
-      <small>{{ items.length }}곳{{ items.length > 1 ? ` · ${dayKm(items).toFixed(1)}km` : '' }}</small>
+      <small title="장소 사이 직선거리 합계예요 (구간 칩은 도로 기준 거리)">{{ items.length }}곳{{ items.length > 1 ? ` · 직선 ${dayKm(items).toFixed(1)}km` : '' }}</small>
       <button v-if="canOptimize" class="btn btn-sm opt-btn day-opt" type="button" :disabled="optimizingDay || guest"
               :title="guest ? '로그인하면 볼 수 있어요' : '블록마다 도착역·앞 블록·전날 숙소에서 이어지게, 다음 출발역 쪽으로 끝나게 순서를 바꿔요 (지역 순서·📌·방문 시각은 그대로)'"
               @click="emit('optimize-day', d)">
@@ -102,6 +104,7 @@ useSortable(listEl, {
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
                    :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null" :date="date"
                    :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
+                   :hours-by-no="hoursByNo"
                    @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @update="(...a) => emit('update', ...a)"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"

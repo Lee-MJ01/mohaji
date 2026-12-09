@@ -6,7 +6,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: (
 vi.mock('@/router', () => ({ default: { push: vi.fn(), currentRoute: { value: { fullPath: '/friends' } } } }));
 vi.mock('@/api/friends', () => ({
   friendsApi: {
-    list: vi.fn(), suggestions: vi.fn(), request: vi.fn(), accept: vi.fn(), dismiss: vi.fn(), unfriend: vi.fn(),
+    list: vi.fn(), suggestions: vi.fn(), search: vi.fn().mockResolvedValue([]), request: vi.fn(), accept: vi.fn(), dismiss: vi.fn(), unfriend: vi.fn(),
   },
 }));
 
@@ -72,7 +72,7 @@ describe('친구 화면', () => {
     await flushPromises();
     await wrapper.find('form').trigger('submit');
     expect(friendsApi.request).not.toHaveBeenCalled();
-    expect(wrapper.find('.err').text()).toBe('친구의 아이디를 써 주세요.');
+    expect(wrapper.find('.err').text()).toBe('친구의 이름이나 아이디를 써 주세요.');
 
     friendsApi.request.mockRejectedValue(Object.assign(new Error('없는 아이디예요.'), { status: 404 }));
     await wrapper.find('#friend-id').setValue('nobody');

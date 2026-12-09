@@ -20,7 +20,12 @@ public interface MemberService {
 
     Member getMember(String userId);
 
-    void modify(Member member);
+    /** 새 비밀번호(userPw)를 함께 바꾸려면 현재 비밀번호가 필요하다 (없거나 틀리면 400). 비밀번호를 안 바꾸면 currentPw 는 안 본다. */
+    void modify(Member member, String currentPw);
+
+    default void modify(Member member) {
+        modify(member, null);
+    }
 
     void withdraw(String userId);
 

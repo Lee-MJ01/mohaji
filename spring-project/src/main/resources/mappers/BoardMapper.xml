@@ -5,6 +5,7 @@
     <!-- 검색 대상은 enum 값(TITLE/CONTENT/WRITER)으로만 분기 : ${} 를 쓰지 않는다 -->
     <sql id="where">
         <where>
+            <if test="authorUserId != null and authorUserId != ''">AND b.user_id = #{authorUserId}</if>
             <if test="keyword != null and keyword != ''">
                 <choose>
                     <when test="field.name() == 'CONTENT'">AND b.content LIKE CONCAT('%', #{keyword}, '%')</when>
@@ -22,7 +23,8 @@
         <include refid="where"/>
         <choose>
             <when test="sort == 'views'">ORDER BY b.engaged_hit DESC, b.hit DESC, b.board_id DESC</when>
-            <otherwise>ORDER BY b.board_id DESC</otherwise>
+            <!-- 최신순 = 작성일 내림차순 (같은 시각이면 번호 큰 글 먼저) -->
+            <otherwise>ORDER BY b.created_at DESC, b.board_id DESC</otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>

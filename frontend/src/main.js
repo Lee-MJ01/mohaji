@@ -7,5 +7,7 @@ import 'leaflet/dist/leaflet.css';
 import './assets/css/tokens.css';
 import './assets/css/app.css';
 import './assets/css/home.css';
+import { registerServiceWorker } from './utils/pwa';
 
 createApp(App).use(createPinia()).use(router).mount('#app');
+registerServiceWorker();

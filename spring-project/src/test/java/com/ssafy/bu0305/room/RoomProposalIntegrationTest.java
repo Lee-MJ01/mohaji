@@ -69,18 +69,31 @@ class RoomProposalIntegrationTest {
         assertThrows(ApiException.class,()->service.edit(room,editor,proposal,op(Map.of("type","ADD_DAY"))));
         int other=service.create(room,owner,"다른 안");
         service.vote(room,editor,other);
+        service.unvote(room,editor);
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM room_votes WHERE room_id=?",Integer.class,room));
         service.vote(room,editor,proposal);
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM room_votes WHERE room_id=?",Integer.class,room));
         assertThrows(ApiException.class,()->service.confirm(room,editor,proposal));
         service.confirm(room,owner,proposal);
+        // 확정 시 방 대화에 시스템 메시지가 남는다
+        Integer confirmMsg = db.queryForObject(
+                "SELECT COUNT(*) FROM room_messages WHERE room_id=? AND kind='SYSTEM' AND content LIKE '%확정됐어요%'",
+                Integer.class, room);
+        assertTrue(confirmMsg != null && confirmMsg >= 1);
         assertThrows(ApiException.class,()->service.vote(room,editor,other));
         assertThrows(ApiException.class,()->service.edit(room,owner,proposal,op(Map.of("type","ADD_DAY"))));
         int copy=service.take(room,editor);
         assertEquals(copy,service.take(room,editor));
         assertEquals(editor.getUserId(),plans.get(copy,editor).getPlan().getUserId());
+        // 가져가기 제목에 (복사)가 붙지 않는다
+        assertEquals("함께 만드는 안", plans.get(copy,editor).getPlan().getTitle());
         assertThrows(ApiException.class,()->plans.get(service.planId(room,proposal),owner));
         service.reopen(room,owner);
         assertEquals("PLANNING",service.board(room,editor).status());
+        // 방 1인 예산 설정 시 계획안 스냅샷 예산에 연동된다
+        roomPlan.setBudget(room, owner.getUserId(), 250_000);
+        Map<?, ?> snapPlan = (Map<?, ?>) service.snapshot(room, owner, proposal).get("plan");
+        assertEquals(250_000, ((Number) snapPlan.get("budget")).intValue());
     }
 
     @Test void copiedPlansArePrivateAndRemovalIsScopedToRoom() {

@@ -28,6 +28,8 @@ public class SimpleComposer {
                 .sorted(byTheme.thenComparing(Comparator.comparingInt(Candidate::popularity).reversed())).toList());
         List<Candidate> restaurants = new ArrayList<>(
                 pool.attractions().stream().filter(c -> c.contentTypeId() == RESTAURANT).toList());
+        List<Candidate> lodgings = new ArrayList<>(
+                pool.attractions().stream().filter(c -> c.contentTypeId() == LODGING).toList());
         boolean province = req.region().kind() == RegionScope.Kind.PROVINCE;
 
         List<ItineraryDraft.Day> days = new ArrayList<>();
@@ -35,30 +37,48 @@ public class SimpleComposer {
             Candidate seed = attractions.remove(0);
             List<Candidate> picked = new ArrayList<>();
             picked.add(seed);
-            attractions.stream()
+            boolean hasMarket = ItineraryRoutePlanner.isMarket(seed.name());
+            List<Candidate> rest = attractions.stream()
                     .filter(c -> !province || Objects.equals(c.gugunCode(), seed.gugunCode()))
-                    .sorted(byTheme.thenComparingDouble(c -> dist(seed, c))).limit(PER_DAY - 1)
-                    .forEach(picked::add);
+                    .sorted(byTheme.thenComparingDouble(c -> dist(seed, c)))
+                    .toList();
+            for (Candidate cand : rest) {
+                if (picked.size() >= PER_DAY) {
+                    break;
+                }
+                if (hasMarket && ItineraryRoutePlanner.isMarket(cand.name())) {
+                    continue;
+                }
+                picked.add(cand);
+                hasMarket |= ItineraryRoutePlanner.isMarket(cand.name());
+            }
             attractions.removeAll(picked);
             List<Candidate> meals = province
                     ? restaurants.stream().filter(r -> Objects.equals(r.gugunCode(), seed.gugunCode())).toList()
                     : restaurants;
-            Candidate lunch = nearest(meals, picked);
+            Candidate lunch = nearestMeal(meals, picked);
             if (lunch != null) {
                 restaurants.remove(lunch);
                 meals = meals.stream().filter(r -> r != lunch).toList();
             }
-            Candidate dinner = nearest(meals, picked);
+            Candidate dinner = nearestMeal(meals, picked);
             if (dinner != null) {
                 restaurants.remove(dinner);
             }
-            days.add(new ItineraryDraft.Day(d, req.start().plusDays(d - 1), null, build(picked, lunch, dinner)));
+            Candidate stay = null;
+            if (dayCount >= 2 && d < dayCount && !lodgings.isEmpty()) {
+                stay = nearest(lodgings, picked);
+                if (stay != null) {
+                    lodgings.remove(stay);
+                }
+            }
+            days.add(new ItineraryDraft.Day(d, req.start().plusDays(d - 1), null, build(picked, lunch, dinner, stay)));
         }
         return days;
     }
 
-    /** 10:00 부터 2시간 간격 : 관광1, 점심(12:00), 관광2, 관광3, 저녁(18:00), 관광4. 음식점이 없으면 그 칸은 건너뛴다 */
-    private static List<ItineraryDraft.Item> build(List<Candidate> a, Candidate lunch, Candidate dinner) {
+    /** 10:00 부터 2시간 간격 : 관광1, 점심(12:00), 관광2, 관광3, 저녁(18:00), 관광4, (1박 이상이면) 숙소. 음식점이 없으면 그 칸은 건너뛴다 */
+    private static List<ItineraryDraft.Item> build(List<Candidate> a, Candidate lunch, Candidate dinner, Candidate stay) {
         List<ItineraryDraft.Item> items = new ArrayList<>();
         addAt(items, a, 0, "10:00");
         add(items, lunch, "12:00");
@@ -66,6 +86,7 @@ public class SimpleComposer {
         addAt(items, a, 2, "16:00");
         add(items, dinner, "18:00");
         addAt(items, a, 3, "20:00");
+        add(items, stay, "21:30");
         return items;
     }
 
@@ -80,9 +101,18 @@ public class SimpleComposer {
             return;
         }
         boolean meal = c.contentTypeId() == RESTAURANT;
+        boolean lodging = c.contentTypeId() == LODGING;
+        String reason = meal ? "근처에서 식사하기 좋은 곳이에요"
+                : lodging ? "일정을 마치고 머물기 좋은 근처 숙소예요"
+                : "인기가 많은 관광지예요";
         items.add(new ItineraryDraft.Item(items.size() + 1, c.attractionNo(), c.name(),
-                ContentTypeLabel.of(c.contentTypeId()), time, meal ? 60 : 90,
-                meal ? "근처에서 식사하기 좋은 곳이에요" : "인기가 많은 관광지예요", null));
+                ContentTypeLabel.of(c.contentTypeId()), time, (meal || lodging) ? 60 : 90,
+                reason, null));
+    }
+
+    private static Candidate nearestMeal(List<Candidate> pool, List<Candidate> day) {
+        List<Candidate> mainMeals = pool.stream().filter(c -> !ItineraryRoutePlanner.isDessertOrCafe(c.name())).toList();
+        return nearest(mainMeals.isEmpty() ? pool : mainMeals, day);
     }
 
     private static Candidate nearest(List<Candidate> pool, List<Candidate> day) {

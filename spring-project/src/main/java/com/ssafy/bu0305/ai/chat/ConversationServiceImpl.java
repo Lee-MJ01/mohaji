@@ -7,20 +7,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.bu0305.ai.dto.DraftAlternative;
 import com.ssafy.bu0305.ai.itinerary.DraftPlanConverter;
+import com.ssafy.bu0305.ai.itinerary.DraftSwapService;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.service.PlanService;
 
 import jakarta.servlet.http.HttpSession;
-import lombok.RequiredArgsConstructor;
 
 @Service
-@RequiredArgsConstructor
 public class ConversationServiceImpl implements ConversationService {
 
     static final int TITLE_MAX = 30;
@@ -30,6 +31,23 @@ public class ConversationServiceImpl implements ConversationService {
     private final DbDraftStore dbDrafts;
     private final SessionChatStore sessionChat;
     private final PlanService planService;
+    private final DraftSwapService draftSwapService;
+
+    @Autowired
+    public ConversationServiceImpl(AiChatMapper mapper, DbDraftStore dbDrafts, SessionChatStore sessionChat,
+            PlanService planService, DraftSwapService draftSwapService) {
+        this.mapper = mapper;
+        this.dbDrafts = dbDrafts;
+        this.sessionChat = sessionChat;
+        this.planService = planService;
+        this.draftSwapService = draftSwapService;
+    }
+
+    /** 단위 테스트 호환용 생성자 */
+    ConversationServiceImpl(AiChatMapper mapper, DbDraftStore dbDrafts, SessionChatStore sessionChat,
+            PlanService planService) {
+        this(mapper, dbDrafts, sessionChat, planService, null);
+    }
 
     private static String title(String firstMessage) {
         if (firstMessage == null || firstMessage.isBlank()) {
@@ -73,7 +91,7 @@ public class ConversationServiceImpl implements ConversationService {
         AiConversation c = owned(userId, conversationId);
         List<ItineraryDraft> drafts = new ArrayList<>();
         for (String draftId : mapper.listDraftIds(conversationId)) {
-            dbDrafts.find(draftId).ifPresent(drafts::add);
+            dbDrafts.find(draftId).map(this::withCoords).ifPresent(drafts::add);
         }
         return new ConversationDetail(c, mapper.allMessages(conversationId), drafts);
     }
@@ -159,19 +177,55 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ItineraryDraft getDraft(Member login, HttpSession session, String draftId) {
         if (login == null) {
-            return new SessionDraftStore(session).find(draftId).orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
+            return new SessionDraftStore(session).find(draftId)
+                    .map(this::withCoords)
+                    .orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
         }
         Map<String, Object> row = mapper.findDraft(draftId);
         if (row == null) {
             throw ApiException.forbidden(FORBIDDEN);
         }
         owned(login.getUserId(), (String) row.get("conversationId"));
-        return dbDrafts.find(draftId).orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
+        return dbDrafts.find(draftId)
+                .map(this::withCoords)
+                .orElseThrow(() -> ApiException.forbidden(FORBIDDEN));
     }
 
     @Override
     public int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate) {
         ItineraryDraft draft = getDraft(login, session, draftId);
         return planService.create(login, DraftPlanConverter.toRequest(draft, startDate));
+    }
+
+    @Override
+    public List<DraftAlternative> getDraftAlternatives(Member login, HttpSession session, String draftId,
+            int dayNo, int seq) {
+        if (draftSwapService == null) {
+            return List.of();
+        }
+        ItineraryDraft draft = getDraft(login, session, draftId);
+        return draftSwapService.alternatives(draft, dayNo, seq);
+    }
+
+    @Override
+    @Transactional
+    public ItineraryDraft swapDraftItem(Member login, HttpSession session, String draftId, int dayNo, int seq,
+            int attractionNo) {
+        if (draftSwapService == null) {
+            throw ApiException.badRequest("장소 교체 기능을 사용할 수 없어요.");
+        }
+        ItineraryDraft draft = getDraft(login, session, draftId);
+        ItineraryDraft updated = draftSwapService.swap(draft, dayNo, seq, attractionNo);
+        if (login == null) {
+            new SessionDraftStore(session).update(updated);
+        } else {
+            dbDrafts.update(updated);
+            mapper.touchConversation(updated.conversationId());
+        }
+        return updated;
+    }
+
+    private ItineraryDraft withCoords(ItineraryDraft draft) {
+        return draftSwapService == null ? draft : draftSwapService.enrichCoordinates(draft);
     }
 }

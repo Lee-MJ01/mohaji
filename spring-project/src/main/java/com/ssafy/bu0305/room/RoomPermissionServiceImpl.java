@@ -9,10 +9,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.notification.NotificationService;
 import com.ssafy.bu0305.room.dto.RoomMember;
 import com.ssafy.bu0305.room.dto.RoomPermissionRequest;
 import com.ssafy.bu0305.room.dto.TripRoom;
@@ -34,13 +36,19 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
     private final RoomEventPublisher publisher;
     private final RoomChatService chat;
     private final Clock clock;
+    private NotificationService notifications;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     /** key = roomId|userId|topic → 만료 시각 */
     private final ConcurrentHashMap<String, Instant> nudgeUntil = new ConcurrentHashMap<>();
 
     @Override
     public RoomPermissionRequest requestPermission(String roomId, String userId) {
-        access.requireMember(roomId, userId, true);
+        TripRoom room = access.requireMember(roomId, userId, true);
         RoomMember me = mapper.findMember(roomId, userId);
         if (!"EDITOR".equals(me.getRole())) {
             throw ApiException.badRequest("이미 날짜·예산을 정할 권한이 있어요.");
@@ -68,6 +76,11 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         payload.put("createdAt", saved.getCreatedAt());
         publisher.publish("PERMISSION_REQUESTED", roomId, new Actor(me.getUserId(), me.getUserName()), payload);
         chat.system(roomId, "🙋 " + me.getUserName() + "님이 날짜·예산을 정할 권한을 요청했어요.");
+        if (notifications != null && room != null) {
+            notifications.notify(room.getOwnerId(), "ROOM_PERMISSION_REQUEST", "공동 방장 권한 요청",
+                    me.getUserName() + "님이 '" + room.getTitle() + "' 방의 날짜·예산 권한을 요청했어요.",
+                    "/rooms/" + roomId, userId);
+        }
         return saved;
     }
 
@@ -87,7 +100,7 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
 
     @Override
     public Map<String, Object> approveRequest(String roomId, String userId, long requestId) {
-        access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireOwner(roomId, userId, true);
         RoomPermissionRequest req = requirePendingRequest(roomId, requestId);
         RoomMember target = mapper.findMember(roomId, req.getUserId());
         if (target == null) {
@@ -115,6 +128,11 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         publisher.publish("PERMISSION_DECIDED", roomId, actor, decidedPayload);
 
         chat.system(roomId, "✅ " + target.getUserName() + "님이 공동 방장이 됐어요. 이제 날짜·예산을 정할 수 있어요.");
+        if (notifications != null && room != null) {
+            notifications.notify(target.getUserId(), "ROOM_PERMISSION_DECIDED", "공동 방장 권한을 받았어요",
+                    "'" + room.getTitle() + "' 방에서 날짜·예산을 정할 수 있게 됐어요.",
+                    "/rooms/" + roomId, userId);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("message", "공동 방장 권한을 허락했어요.");
@@ -125,7 +143,7 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
 
     @Override
     public Map<String, Object> rejectRequest(String roomId, String userId, long requestId) {
-        access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireOwner(roomId, userId, true);
         RoomPermissionRequest req = requirePendingRequest(roomId, requestId);
         mapper.decidePermissionRequest(requestId, "REJECTED");
         mapper.touchActivity(roomId);
@@ -144,6 +162,11 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         publisher.publish("PERMISSION_DECIDED", roomId, actor, decidedPayload);
 
         chat.system(roomId, targetName + "님의 권한 요청을 방장이 정중히 넘겼어요.");
+        if (notifications != null && room != null) {
+            notifications.notify(req.getUserId(), "ROOM_PERMISSION_DECIDED", "권한 요청 안내",
+                    "'" + room.getTitle() + "' 방장이 권한 요청을 정중히 넘겼어요.",
+                    "/rooms/" + roomId, userId);
+        }
         return Map.of("message", "권한 요청을 넘겼어요.");
     }
 
@@ -191,6 +214,38 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         enforceNudgeCooldown(roomId, userId, normalized);
         mapper.touchActivity(roomId);
         chat.system(roomId, message);
+        notifyNudge(room, userId, name, normalized);
+    }
+
+    private void notifyNudge(TripRoom room, String senderId, String senderName, String topic) {
+        if (notifications == null || room == null) {
+            return;
+        }
+        String roomId = room.getRoomId();
+        String roomTitle = room.getTitle() == null ? "여행방" : room.getTitle();
+        if ("TASTE".equals(topic)) {
+            List<RoomMember> members = mapper.listMembers(roomId);
+            if (members == null) return;
+            for (RoomMember m : members) {
+                notifications.notify(m.getUserId(), "ROOM_NUDGE", "여행 취향 테스트 부탁",
+                        "'" + roomTitle + "'에서 " + senderName + "님이 취향 테스트를 부탁했어요.",
+                        "/rooms/" + roomId + "?tab=taste", senderId);
+            }
+            return;
+        }
+        String tab = switch (topic) {
+            case "DATES" -> "dates";
+            case "CONFIRM" -> "plans";
+            default -> "overview";
+        };
+        String topicText = switch (topic) {
+            case "DATES" -> "여행 날짜를 정해 달라고";
+            case "BUDGET" -> "1인 예산을 정해 달라고";
+            default -> "계획안 확정을";
+        };
+        notifications.notify(room.getOwnerId(), "ROOM_NUDGE", "여행방 재촉 알림",
+                "'" + roomTitle + "'에서 " + senderName + "님이 " + topicText + " 재촉했어요.",
+                "/rooms/" + roomId + "?tab=" + tab, senderId);
     }
 
     private RoomPermissionRequest requirePendingRequest(String roomId, long requestId) {
@@ -204,6 +259,20 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         return req;
     }
 
+    @Override
+    public Map<String, Long> nudgeCooldowns(String roomId, String userId) {
+        access.requireMember(roomId, userId);
+        Instant now = clock.instant();
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (String topic : List.of("DATES", "BUDGET", "CONFIRM", "TASTE")) {
+            Instant until = nudgeUntil.get(roomId + "|" + userId + "|" + topic);
+            if (until != null && until.isAfter(now)) {
+                out.put(topic, Math.max(1L, Duration.between(now, until).toSeconds()));
+            }
+        }
+        return out;
+    }
+
     private void enforceNudgeCooldown(String roomId, String userId, String topic) {
         Instant now = clock.instant();
         if (nudgeUntil.size() >= MAX_NUDGE_ENTRIES) {
@@ -211,16 +280,18 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         }
         String key = roomId + "|" + userId + "|" + topic;
         Instant until = now.plus(NUDGE_COOLDOWN);
-        boolean[] allowed = { false };
+        Instant[] blockedUntil = { null };
         nudgeUntil.compute(key, (k, existing) -> {
             if (existing != null && existing.isAfter(now)) {
+                blockedUntil[0] = existing;
                 return existing;
             }
-            allowed[0] = true;
             return until;
         });
-        if (!allowed[0]) {
-            throw ApiException.tooManyRequests("조금 전에 재촉했어요. 잠시 뒤에 다시 눌러 주세요.");
+        if (blockedUntil[0] != null) {
+            long remainSec = Math.max(1L, Duration.between(now, blockedUntil[0]).toSeconds());
+            long remainMin = (remainSec + 59L) / 60L;
+            throw ApiException.tooManyRequests("조금 전에 재촉했어요. 약 " + remainMin + "분 뒤에 다시 눌러 주세요.");
         }
     }
 

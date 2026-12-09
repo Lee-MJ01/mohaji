@@ -101,6 +101,16 @@ class PlanServiceImplTest {
     }
 
     @Test
+    void 좋아요_받은_계획이_추천_계획뿐이면_좋아요순에도_보여_준다() {
+        Plan featured = planWithVisibility(7, true);
+        when(planMapper.selectFeatured(3)).thenReturn(List.of(featured));
+        when(planMapper.selectMostLiked(4)).thenReturn(List.of(featured));
+
+        var actual = service.showcase();
+        assertEquals(List.of(7), actual.popular().stream().map(p -> p.planId()).toList());
+    }
+
+    @Test
     void 비공개_계획은_추천할_수_없다() {
         when(planMapper.lockPlan(8)).thenReturn(planWithVisibility(8, false));
         var error = assertThrows(ApiException.class, () -> service.setFeatured(member("admin"), 8, true, null));

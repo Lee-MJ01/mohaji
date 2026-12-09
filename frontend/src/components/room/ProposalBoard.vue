@@ -180,14 +180,19 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
           <div class="pb-actions">
             <button type="button" class="btn btn-sm" :class="planning ? 'btn-yellow' : ''" @click="toggle(p)">{{ planning ? '✏️ 함께 편집' : '🗺️ 일정 보기' }}</button>
             <template v-if="planning">
-              <button type="button" class="btn btn-sm" :disabled="busy || Boolean(p.myVote)" @click="act('put', '/vote', { proposalId: p.proposalId })">{{ p.myVote ? '✓ 투표함' : '👍 투표' }}</button>
+              <button
+                type="button" class="btn btn-sm" :class="{ 'btn-coral': Boolean(p.myVote) }"
+                :aria-pressed="Boolean(p.myVote)" :disabled="busy"
+                :title="p.myVote ? '다시 누르면 투표를 취소해요' : '이 계획안에 투표해요'"
+                @click="p.myVote ? act('delete', '/vote') : act('put', '/vote', { proposalId: p.proposalId })"
+              >{{ p.myVote ? '✓ 투표 취소' : '👍 투표' }}</button>
               <button v-if="board.owner" type="button" class="btn btn-sm btn-forest" :disabled="busy" @click="confirmProposal(p)">확정</button>
               <button type="button" class="btn btn-sm pb-del" :disabled="busy" :aria-label="`${p.title} 삭제`" title="계획안 삭제" @click="removeProposal(p)">🗑</button>
             </template>
           </div>
         </article>
       </div>
-      <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다른 안에 투표하면 표가 옮겨가요{{ board.owner ? ' · 방장이 확정하면 편집이 멈춰요' : '' }}</p>
+      <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다시 누르면 투표 취소 · 다른 안에 투표하면 표가 옮겨가요{{ board.owner ? ' · 방장이 확정하면 편집이 멈춰요' : '' }}</p>
       <MemberActionBar
         v-if="planning && !board.owner && board.proposals.length" class="pb-nudge"
         topic="CONFIRM" nudge-label="🔔 확정 재촉하기" :show-request="false"

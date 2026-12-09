@@ -102,8 +102,17 @@ onMounted(() => {
               <option value="">어느 지역? (나중에 골라도 돼요)</option>
               <option v-for="s in sidos" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
             </select>
-            <input name="start-date" v-model="start" type="date" aria-label="출발일">
-            <input name="end-date" v-model="end" type="date" :min="start" aria-label="도착일">
+            <div class="date-range">
+              <label class="date-field" for="home-start-date">
+                <span>출발</span>
+                <input id="home-start-date" name="start-date" v-model="start" type="date">
+              </label>
+              <span class="date-sep" aria-hidden="true">~</span>
+              <label class="date-field" for="home-end-date">
+                <span>도착</span>
+                <input id="home-end-date" name="end-date" v-model="end" type="date" :min="start">
+              </label>
+            </div>
             <button class="btn btn-coral" type="submit">계획 시작</button>
           </form>
         </div>
@@ -117,6 +126,11 @@ onMounted(() => {
           <RouterLink class="pick-choice" to="/ai?mode=form">
             <span aria-hidden="true">💬</span>
             <span><b>AI에게 물어보기</b><small>가는 곳과 기간을 고르면 코스를 짜 줘요</small></span>
+            <span aria-hidden="true">→</span>
+          </RouterLink>
+          <RouterLink class="pick-choice" to="/rooms">
+            <span aria-hidden="true">🤝</span>
+            <span><b>친구와 여행방에서 함께 짜기</b><small>장소 찜·투표·공동 편집까지 한 방에서 끝내요</small></span>
             <span aria-hidden="true">→</span>
           </RouterLink>
         </aside>
@@ -211,8 +225,13 @@ onMounted(() => {
 @media (min-width: 960px) {
   .hero .hero-grid { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
 }
-.hero .searchbar { flex-wrap: wrap; }
+.hero .searchbar { flex-wrap: wrap; align-items: center; }
 .hero .searchbar select { max-width: 280px; }
+.date-range { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.date-field { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: var(--bd); border-radius: 10px; background: var(--white); height: 42px; }
+.date-field span { font-size: 12.5px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.date-field input[type="date"] { border: 0; background: transparent; height: 36px; padding: 0; min-width: 0; font-size: 14px; color: var(--ink); }
+.date-sep { font-weight: 800; color: var(--muted); }
 .pick-start { display: grid; gap: 12px; min-width: 0; padding: 20px; border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); background: var(--white); }
 .pick-start .title { font-size: clamp(22px, 3vw, 32px); }
 .pick-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border: var(--bd); border-radius: var(--r-sm); background: var(--cream); transition: transform var(--t), border-color var(--t); }
@@ -228,6 +247,7 @@ onMounted(() => {
 .passes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .region-skeleton { min-height: 94px; border-radius: 16px; }
 .pass { grid-template-columns: minmax(0, 1fr) 36px; }
+.pass .r { writing-mode: horizontal-tb; letter-spacing: 0; font-size: 16px; }
 .region-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .rank { font-weight: 800; color: var(--muted); }
 .rank.top { color: var(--danger); }
@@ -236,7 +256,9 @@ onMounted(() => {
 .meter { height: 8px; margin-top: 8px; border: 1px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--cream); }
 .meter span { display: block; height: 100%; background: var(--coral); }
 @media (max-width: 640px) {
-  .hero .searchbar select, .hero .searchbar input, .hero .searchbar .btn { min-width: 0; max-width: none; width: 100%; }
+  .hero .searchbar select, .hero .searchbar .btn, .date-range { min-width: 0; max-width: none; width: 100%; }
+  .date-field { flex: 1 1 0; }
+  .date-field input[type="date"] { width: 100%; }
   .passes { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

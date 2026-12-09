@@ -3,12 +3,13 @@
  * 방 머리글: 이름(방장은 눌러서 바꾸기)·상태 배지·멤버 얼굴·링크 복사·친구 초대·방장 메뉴/나가기.
  * 서버가 보내는 이벤트와 같은 결과를 내 화면에도 바로 적용한다(같은 이벤트가 또 와도 결과는 같다).
  */
-import { computed, inject, nextTick, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { friendsApi } from '@/api/friends';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
+import { avatarColor, avatarLabel } from '@/utils/avatar';
 import { inviteUrl } from '@/utils/room';
 import { invitableFriends } from '@/utils/friends';
 
@@ -101,6 +102,13 @@ async function addFriend(f) {
 
 // ---------- 방장 메뉴 ----------
 const menuOpen = ref(false);
+// 메뉴가 열려 있는 동안 Esc 로 닫는다 (포커스 위치와 상관없이)
+function onMenuKey(e) { if (e.key === 'Escape') menuOpen.value = false; }
+watch(menuOpen, (open) => {
+  if (open) document.addEventListener('keydown', onMenuKey);
+  else document.removeEventListener('keydown', onMenuKey);
+});
+onBeforeUnmount(() => document.removeEventListener('keydown', onMenuKey));
 const pick = ref(null); // 'kick' | 'owner' | 'demote' : 멤버를 고르는 창
 
 async function resetInvite() {
@@ -242,7 +250,7 @@ async function leave() {
 
     <ul class="faces" aria-label="함께하는 사람">
       <li v-for="m in snap.members" :key="m.userId" :title="m.online ? '지금 보고 있어요' : '지금은 자리에 없어요'">
-        <span class="avatar" :class="{ on: m.online }">{{ m.userName?.[0] }}</span>
+        <span class="avatar" :class="{ on: m.online }" :style="{ background: avatarColor(m.userId || m.userName) }">{{ avatarLabel(m.userName) }}</span>
         <span class="nm">
           {{ m.userName }}
           <span v-if="m.role === 'OWNER'" class="role-badge owner" title="방장">👑 방장</span>
@@ -301,6 +309,8 @@ async function leave() {
 .conn { color: var(--muted); font-size: 13px; }
 .rh-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .menu-wrap { position: relative; }
+/* 투명 배경은 버튼 아래에 깔아 \"방 관리 ▾\" 를 다시 눌러 닫을 수 있게 한다 */
+.menu-wrap > button { position: relative; z-index: 22; }
 .menu-back { position: fixed; inset: 0; z-index: 20; }
 .menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 200px; display: grid; padding: 6px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-sm); }
 .menu-panel button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
@@ -312,6 +322,6 @@ async function leave() {
 .nm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .role-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); background: var(--mustard-s); }
 .role-badge.manager { background: var(--forest-s); }
-.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; font-size: 12px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
 .avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--forest); border: 2px solid var(--white); }
 </style>

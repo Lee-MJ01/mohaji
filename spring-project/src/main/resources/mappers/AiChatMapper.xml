@@ -81,6 +81,12 @@
         VALUES (#{draftId}, #{conversationId}, #{bodyJson})
     </insert>
 
+    <update id="updateDraft">
+        UPDATE ai_itinerary_drafts
+        SET body = #{bodyJson}
+        WHERE draft_id = #{draftId}
+    </update>
+
     <select id="findDraft" resultType="map">
         SELECT conversation_id AS conversationId, CAST(body AS CHAR) AS body
         FROM ai_itinerary_drafts

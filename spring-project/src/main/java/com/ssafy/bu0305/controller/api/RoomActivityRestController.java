@@ -28,6 +28,8 @@ import com.ssafy.bu0305.room.dto.MyDatesRequest;
 import com.ssafy.bu0305.room.dto.RoomMessage;
 import com.ssafy.bu0305.room.dto.RoomTask;
 import com.ssafy.bu0305.room.dto.RoomWish;
+import com.ssafy.bu0305.room.dto.TaskBatchRequest;
+import com.ssafy.bu0305.room.dto.TaskBatchResult;
 import com.ssafy.bu0305.room.dto.TaskRequest;
 import com.ssafy.bu0305.room.dto.WishRequest;
 
@@ -88,7 +90,13 @@ public class RoomActivityRestController {
     @PostMapping("/wishes")
     @ResponseStatus(HttpStatus.CREATED)
     public RoomWish addWish(@LoginMember Member login, @PathVariable String id, @RequestBody WishRequest req) {
-        return boardService.addWish(id, login.getUserId(), req.attractionNo(), req.memo());
+        return boardService.addWish(id, login.getUserId(), req);
+    }
+
+    @PatchMapping("/wishes/{wishId}")
+    public RoomWish updateWish(@LoginMember Member login, @PathVariable String id, @PathVariable int wishId,
+            @RequestBody WishRequest req) {
+        return boardService.updateWishMemo(id, login.getUserId(), wishId, req == null ? null : req.memo());
     }
 
     @DeleteMapping("/wishes/{wishId}")
@@ -114,6 +122,13 @@ public class RoomActivityRestController {
     @ResponseStatus(HttpStatus.CREATED)
     public RoomTask addTask(@LoginMember Member login, @PathVariable String id, @RequestBody TaskRequest req) {
         return boardService.addTask(id, login.getUserId(), req.title(), req.assigneeId());
+    }
+
+    @PostMapping("/tasks/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TaskBatchResult addTasksBatch(@LoginMember Member login, @PathVariable String id,
+            @RequestBody TaskBatchRequest req) {
+        return boardService.addTasksBatch(id, login.getUserId(), req == null ? null : req.titles());
     }
 
     @PatchMapping("/tasks/{taskId}")

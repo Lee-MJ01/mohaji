@@ -147,4 +147,45 @@ class BoardServiceImplTest {
         ApiException e = assertThrows(ApiException.class, () -> service.write(member("ssafy", "USER"), b));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
     }
+
+    @Test
+    void 댓글_수정은_작성자만_가능하고_빈_내용은_400() {
+        Comment existing = new Comment();
+        existing.setCommentId(7);
+        existing.setUserId("ssafy");
+        existing.setContent("원래 댓글");
+        Comment updated = new Comment();
+        updated.setCommentId(7);
+        updated.setUserId("ssafy");
+        updated.setContent("고친 댓글");
+        when(commentMapper.selectById(7)).thenReturn(existing, updated);
+
+        Comment editReq = new Comment();
+        editReq.setContent("  고친 댓글  ");
+        Comment res = service.modifyComment(member("ssafy", "USER"), 7, editReq);
+        assertEquals("고친 댓글", res.getContent());
+        verify(commentMapper).update(7, "고친 댓글");
+
+        // 타인은 403
+        when(commentMapper.selectById(7)).thenReturn(existing);
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ApiException.class, () -> service.modifyComment(member("other", "USER"), 7, editReq)).getStatus());
+
+        // 빈 내용은 400
+        Comment empty = new Comment();
+        empty.setContent("   ");
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.modifyComment(member("ssafy", "USER"), 7, empty)).getStatus());
+    }
+
+    @Test
+    void 내글만_필터는_로그인_사용자만_조회한다() {
+        com.ssafy.bu0305.model.dto.BoardSearch cond = new com.ssafy.bu0305.model.dto.BoardSearch();
+        cond.setMine(true);
+        assertEquals(0, service.list(cond, null).getTotal());
+
+        when(boardMapper.count(cond)).thenReturn(0);
+        service.list(cond, member("ssafy", "USER"));
+        assertEquals("ssafy", cond.getAuthorUserId());
+    }
 }

@@ -184,13 +184,28 @@ public class CandidateCollector {
         if (theme.active()) {
             List<Attraction> rows = attractionMapper.selectThemedCandidates(region.sidoCode(), region.gugunCode(),
                     theme.keywords(), theme.types(), SIGHT_COUNT, (int) seed);
-            rows.stream().filter(CandidateCollector::hasPosition).map(CandidateCollector::toCandidate)
-                    .forEach(sights::add);
+            // 전통시장이 후보를 도배하지 않도록 테마 후보 안 시장은 최대 2곳으로 제한한다
+            int marketCount = 0;
+            for (Attraction a : rows) {
+                if (!hasPosition(a)) {
+                    continue;
+                }
+                if (a.getTitle() != null && a.getTitle().contains("시장")) {
+                    if (marketCount >= 2) {
+                        continue;
+                    }
+                    marketCount++;
+                }
+                sights.add(toCandidate(a));
+            }
         }
         sights.addAll(pickDefaults(region, SIGHTS, SIGHT_COUNT, seed));
         picked.addAll(sights.stream().filter(distinctByNo()).limit(SIGHT_COUNT).toList());
         picked.addAll(pickDefaults(region, FOOD, FOOD_COUNT, seed));
-        picked.addAll(pickDefaults(region, STAY, STAY_COUNT, seed));
+        int nights = req.start() != null && req.end() != null
+                ? (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(req.start(), req.end())) : 0;
+        int stayTarget = Math.max(STAY_COUNT, Math.min(5, nights + 1));
+        picked.addAll(pickDefaults(region, STAY, stayTarget, seed));
         return picked.stream().filter(distinctByNo()).limit(MAX_CANDIDATES).toList();
     }
 

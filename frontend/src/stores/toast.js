@@ -12,7 +12,7 @@ export const useToastStore = defineStore('toast', {
     show(message, type = '', action = null) {
       const id = ++seq;
       this.items.push({ id, message, type, action });
-      setTimeout(() => this.dismiss(id), action ? 6000 : 2600);
+      setTimeout(() => this.dismiss(id), action?.ms ?? (action ? 6000 : 2600));
     },
     dismiss(id) { this.items = this.items.filter((t) => t.id !== id); },
     run(t) { this.dismiss(t.id); t.action?.run(); },

@@ -7,10 +7,12 @@ import { MODES, PLACE_KINDS, blockKey, dayKm, isCustom, kakaoPlaceUrl, modeOf } 
 import { fmtMinutes, routeStepLines, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
 import StopParking from './StopParking.vue';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 import { isCarArrival } from '@/utils/parking';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
 import { fmtClock, fmtHm, parseHm, stayOf } from '@/utils/schedule';
+import { checkHoursWarning } from '@/utils/hours';
 
 // 지역 블록 한 칸 : (앞 블록과 지역이 다르면) 연결 카드 + 블록 머리(지역·이동 수단·순서 최적화) + 장소 목록(사이사이 구간 칩)
 const props = defineProps({
@@ -40,6 +42,8 @@ const props = defineProps({
   sched: { type: Object, default: () => ({}) },
   /** 귀가 가짜 블록 (plan.withEndpoints) : 연결 카드와 도착 줄만 */
   endpoint: { type: Boolean, default: false },
+  /** 관광지 번호 → 영업시간·휴무일·브레이크타임 캐시 (F4·D6) */
+  hoursByNo: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
 
@@ -166,32 +170,36 @@ const isCarStop = (it, i) => isCarArrival(it, i, {
   defaultMode: props.defaultMode,
 });
 const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(i));
+const hoursInfo = (it) => (it?.attractionNo ? props.hoursByNo?.[it.attractionNo] || null : null);
+const hoursWarn = (it) => checkHoursWarning(hoursInfo(it), props.date, props.times[it.uid]);
 </script>
 
 <template>
   <div class="region-block" :class="{ active, 'endpoint-block': endpoint }" :data-b-uid="block.uid" :style="{ '--c': dayColor(d) }"
        @click="endpoint || emit('activate', d, b)">
-    <button v-if="link.prev && !link.same" type="button" class="region-link" :class="{ stale, empty: !transit }"
-            :title="`${blockLabel(link.prev)} → ${blockLabel(block)} 이동 수단`" @click.stop="emit('transit', d, b)">
-      <span>{{ transit ? transitLine(transit) : `🧭 ${blockLabel(link.prev)} → ${blockLabel(block)}` }}</span>
-      <small>{{ transitMeta }}</small>
+    <!-- 바깥은 div, 안쪽 버튼들은 형제로 둔다 (버튼 안에 버튼을 넣지 않기) -->
+    <div v-if="link.prev && !link.same" class="region-link" :class="{ stale, empty: !transit }">
+      <button type="button" class="region-link-main" :title="`${blockLabel(link.prev)} → ${blockLabel(block)} 이동 수단`" @click.stop="emit('transit', d, b)">
+        <span>{{ transit ? transitLine(transit) : `🧭 ${blockLabel(link.prev)} → ${blockLabel(block)}` }}</span>
+        <small>{{ transitMeta }}</small>
+      </button>
       <template v-if="transit && !stale">
         <small v-if="sched.overnight" class="access">🌙 전날 밤 출발편 — 전날 일정에 출발 시각이 반영돼요</small>
-        <small v-if="access.in" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
-               @click.stop="togglePanel('in')" @keydown.enter.stop="togglePanel('in')">
+        <button v-if="access.in" type="button" class="access pickable" title="눌러서 이동 방법 고르기"
+                @click.stop="togglePanel('in')">
           {{ accessText(access.in, lastTitle, transit.fromName) }}{{ access.in.res.chosen && routeSummary(access.in.res) ? ` (${routeSummary(access.in.res)})` : '' }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }} ▾
-        </small>
+        </button>
         <small v-else-if="sched.leaveBy != null" class="access">↳ {{ fmtClock(sched.leaveBy) }}까지 {{ transit.fromName || '출발지' }}로 출발</small>
         <small v-if="sched.miss" class="access warn">⚠ 앞 일정이 길어 {{ fmtMinutes(sched.miss) }} 늦어요 — 체류 시간을 줄이거나 다른 편을 골라 주세요</small>
-        <small v-if="access.out" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
-               @click.stop="togglePanel('out')" @keydown.enter.stop="togglePanel('out')">
-          {{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}{{ access.out.res.chosen && routeSummary(access.out.res) ? ` (${routeSummary(access.out.res)})` : '' }} ▾</small>
-        <span v-if="!readonly && needsCoords(transit)" class="relocate" role="button" tabindex="0"
-              @click.stop="emit('relocate', d, b)" @keydown.enter.stop="emit('relocate', d, b)">
+        <button v-if="access.out" type="button" class="access pickable" title="눌러서 이동 방법 고르기"
+                @click.stop="togglePanel('out')">
+          {{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}{{ access.out.res.chosen && routeSummary(access.out.res) ? ` (${routeSummary(access.out.res)})` : '' }} ▾</button>
+        <button v-if="!readonly && needsCoords(transit)" type="button" class="relocate"
+                @click.stop="emit('relocate', d, b)">
           📍 {{ transit.fromLat == null ? transit.fromName : transit.toName }} 위치를 못 찾아 가는 시간이 빠졌어요 · 다시 찾기
-        </span>
+        </button>
       </template>
-    </button>
+    </div>
     <RouteOptionsPanel v-if="access.in && isOpen('in')" :leg="access.in.leg" :from-name="lastTitle" :to-name="transit?.fromName"
                        @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('in')" />
     <RouteOptionsPanel v-if="access.out && isOpen('out')" :leg="access.out.leg" :from-name="transit?.toName" :to-name="block.items[0]?.title"
@@ -204,9 +212,9 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
     <div class="block-head" title="잡고 끌어서 블록째 옮기기">
       <span class="grip" aria-hidden="true">⠿</span>
       <b>📍 {{ block.name }}<small v-if="b === 0 && link.same"> (이어서)</small></b>
-      <small class="meta">
+      <small class="meta" title="블록 머리의 km 는 장소 사이 직선거리 합계이고, 아래 구간 칩은 도로·경로 기준 거리예요">
         <b v-if="blockTime" class="block-time">{{ blockTime }}</b>
-        {{ block.items.length }}곳{{ block.items.length > 1 ? ` · ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
+        {{ block.items.length }}곳{{ block.items.length > 1 ? ` · 직선 ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
       </small>
       <select :name="'region-mode-' + block.uid" class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
               @click.stop @change="emit('mode', d, b, $event.target.value || null)">
@@ -245,6 +253,12 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
           <div>
             <b>{{ it.title }}<em v-if="isCustom(it)" class="custom-badge" title="관광지가 아닌 직접 고른 위치">직접</em></b>
             <small :class="{ warn: times[it.uid]?.late }">{{ timeText(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+            <small v-if="hoursWarn(it).closedWarning" class="hours-warn" :title="hoursWarn(it).restDate || '휴무일 안내'">
+              ⚠ {{ hoursWarn(it).closedWarning }}<template v-if="hoursWarn(it).restDate"> ({{ hoursWarn(it).restDate }})</template>
+            </small>
+            <small v-if="hoursWarn(it).breakWarning" class="hours-warn break" :title="hoursWarn(it).openHours || '브레이크타임 안내'">
+              ⏰ {{ hoursWarn(it).breakWarning }}
+            </small>
           </div>
           <div class="stop-acts">
             <button class="more" :class="{ on: openUid === it.uid }" type="button" :aria-expanded="openUid === it.uid"
@@ -271,6 +285,14 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
             <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
             <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <div v-if="hoursInfo(it)?.available" class="stop-hours">
+              <small v-if="hoursInfo(it).openHours">🕒 {{ hoursInfo(it).openHours }}</small>
+              <small v-if="hoursInfo(it).restDate">🗓 휴무 · {{ hoursInfo(it).restDate }}</small>
+              <small v-if="hoursInfo(it).breakTime && !(hoursInfo(it).openHours || '').includes(hoursInfo(it).breakTime)">☕ 브레이크타임 · {{ hoursInfo(it).breakTime }}</small>
+            </div>
+            <div class="stop-directions">
+              <ExternalMapLinks :to="it" :from="i > 0 ? block.items[i - 1] : null" :mode="legs[it.uid]?.res?.mode || block.mode || defaultMode" label="🧭 길찾기" compact />
+            </div>
             <button class="detail-close" type="button" title="접기 (Esc)" @click.stop="openUid = null">▴ 접기</button>
           </div>
         </div>

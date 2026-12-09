@@ -34,14 +34,27 @@ export const roomsApi = {
   setTripDates: (id, start, end) => http.put(`${base(id)}/trip-dates`, { start, end }).then(data),
   setBudget: (id, budgetPerPerson) => http.put(`${base(id)}/budget`, { budgetPerPerson }).then(data),
 
-  // 찜
-  addWish: (id, attractionNo, memo) => http.post(`${base(id)}/wishes`, { attractionNo, memo }).then(data),
+  // 찜 (관광지 attractionNo 또는 카카오 장소 객체)
+  addWish: (id, attractionNoOrBody, memo) => {
+    const body = typeof attractionNoOrBody === 'object' && attractionNoOrBody !== null
+      ? attractionNoOrBody
+      : { attractionNo: attractionNoOrBody, memo };
+    return http.post(`${base(id)}/wishes`, body).then(data);
+  },
+  updateWish: (id, wishId, memo) => http.patch(`${base(id)}/wishes/${wishId}`, { memo }).then(data),
   removeWish: (id, wishId) => http.delete(`${base(id)}/wishes/${wishId}`).then(data),
   like: (id, wishId) => http.put(`${base(id)}/wishes/${wishId}/like`).then(data),
   unlike: (id, wishId) => http.delete(`${base(id)}/wishes/${wishId}/like`).then(data),
 
+  // 지출·정산 (F2)
+  expenses: (id) => http.get(`${base(id)}/expenses`).then(data),
+  addExpense: (id, body) => http.post(`${base(id)}/expenses`, body).then(data),
+  updateExpense: (id, expenseId, body) => http.patch(`${base(id)}/expenses/${expenseId}`, body).then(data),
+  removeExpense: (id, expenseId) => http.delete(`${base(id)}/expenses/${expenseId}`).then(data),
+
   // 할 일 (고칠 때는 값이 있는 것만, 담당자 비우기는 clearAssignee: true)
   addTask: (id, title, assigneeId) => http.post(`${base(id)}/tasks`, { title, assigneeId }).then(data),
+  addTasksBatch: (id, titles) => http.post(`${base(id)}/tasks/batch`, { titles }).then(data),
   updateTask: (id, taskId, body) => http.patch(`${base(id)}/tasks/${taskId}`, body).then(data),
   removeTask: (id, taskId) => http.delete(`${base(id)}/tasks/${taskId}`).then(data),
 
@@ -53,6 +66,7 @@ export const roomsApi = {
   rejectPermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/reject`).then(data),
   revokeManager: (id, userId) => http.delete(`${base(id)}/managers/${encodeURIComponent(userId)}`).then(data),
   nudge: (id, topic) => http.post(`${base(id)}/nudges`, { topic }).then(data),
+  nudgeCooldowns: (id) => http.get(`${base(id)}/nudges/cooldown`).then(data),
 
   // 우리 성향·궁합
 };

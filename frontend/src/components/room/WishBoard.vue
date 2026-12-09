@@ -1,8 +1,11 @@
 <script setup>
 /* 찜: 장소를 검색해서 방에 담고, 👍로 의견을 모은다. 찜은 방 멤버 누구나 뺄 수 있다 */
-import { computed, inject, ref } from 'vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import { roomsApi } from '@/api/rooms';
 import { attractionsApi } from '@/api/attractions';
+import { placesApi } from '@/api/places';
+import { regionsApi } from '@/api/regions';
+import { CONTENT_TYPES } from '@/utils/constants';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
@@ -14,27 +17,118 @@ const { flashes } = inject('roomFlash', { flashes: {} });
 
 const roomId = computed(() => room.snapshot.room.roomId);
 const wishes = computed(() => room.snapshot.wishes);
-const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo)));
+const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo).filter((n) => n != null)));
+const wishedKakao = computed(() => new Set(wishes.value.map((w) => w.kakaoPlaceId).filter(Boolean)));
 
-// ---------- 장소 검색 ----------
+// ---------- 장소 검색 (지역·유형 필터 + 카카오 장소 검색) ----------
+const sidos = ref([]);
+const sidoCode = ref('');
+const contentTypeId = ref('');
 const keyword = ref('');
 const results = ref([]);
+const kakaoPlaces = ref([]);
+const kakaoAvailable = ref(false);
+const kakaoLoading = ref(false);
 const brokenImages = ref(new Set());
 const searched = ref(false);
 const searching = ref(false);
-const memoFor = ref(null); // 메모를 쓰는 중인 장소 번호
-const memo = ref('');
-const adding = ref(false);
+const addingNo = ref(null);
+const addingKakaoId = ref(null);
+const editingMemoId = ref(null);
+const memoDraft = ref('');
+const savingMemo = ref(false);
+
+onMounted(() => {
+  regionsApi.sidos().then((list) => { sidos.value = list || []; }).catch(() => {});
+  placesApi.status().then(({ available }) => { kakaoAvailable.value = Boolean(available); }).catch(() => {});
+});
+
+const canSearch = computed(() => Boolean(keyword.value.trim() || sidoCode.value || contentTypeId.value));
 
 async function search() {
   const q = keyword.value.trim();
-  if (!q) return;
+  if (!canSearch.value) return;
   searching.value = true;
+  kakaoPlaces.value = [];
+  const sido = sidos.value.find((s) => String(s.sidoCode) === String(sidoCode.value));
+  const kakaoPromise = q && kakaoAvailable.value
+    ? (() => {
+      kakaoLoading.value = true;
+      return placesApi.search({ q: sido ? `${sido.sidoName} ${q}`.slice(0, 50) : q })
+        .then((res) => {
+          const list = res?.live ? (res.places || []) : [];
+          kakaoPlaces.value = sido ? list.filter((p) => p.sidoCode === sido.sidoCode) : list;
+        })
+        .catch(() => { kakaoPlaces.value = []; })
+        .finally(() => { kakaoLoading.value = false; });
+    })()
+    : Promise.resolve();
+
   try {
-    const res = await attractionsApi.list({ keyword: q, size: 10 });
+    const res = await attractionsApi.list({
+      sidoCode: sidoCode.value || undefined,
+      contentTypeId: contentTypeId.value || undefined,
+      keyword: q || undefined,
+      sort: 'popular',
+      size: 10,
+    });
     results.value = res.items ?? [];
     searched.value = true;
-    memoFor.value = null;
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    searching.value = false;
+  }
+  await kakaoPromise;
+}
+
+/** 1클릭 즉시 찜 (메모는 찜한 뒤 카드에서 선택 편집) */
+async function add(a) {
+  if (addingNo.value != null) return;
+  addingNo.value = a.no;
+  try {
+    const wish = await roomsApi.addWish(roomId.value, a.no);
+    room.applyEvent({ type: 'WISH_ADDED', roomId: roomId.value, payload: { wish: { ...wish, likedByMe: false } } });
+    toast.show('찜에 담았어요 · 필요하면 아래 카드에서 메모를 남길 수 있어요', 'ok');
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    addingNo.value = null;
+  }
+}
+
+/** D8: 관광지 DB 에 없는 카카오 장소(식당·카페·숙소)도 바로 여행방 찜에 담기 */
+async function addKakao(p) {
+  const kid = p?.kakaoId;
+  if (!kid || addingKakaoId.value != null) return;
+  addingKakaoId.value = kid;
+  try {
+    const wish = await roomsApi.addWish(roomId.value, {
+      kakaoPlaceId: kid,
+      placeName: p.name,
+      placeAddr: p.addr || null,
+      placeLat: p.lat ?? null,
+      placeLng: p.lng ?? null,
+      placeSido: p.sidoCode ?? null,
+      placeGugun: p.gugunCode ?? null,
+      placeKind: p.kind || 'PLACE',
+    });
+    room.applyEvent({ type: 'WISH_ADDED', roomId: roomId.value, payload: { wish: { ...wish, likedByMe: false } } });
+    toast.show('카카오 장소를 찜에 담았어요 · 아래 카드에서 메모를 남길 수 있어요', 'ok');
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    addingKakaoId.value = null;
+  }
+}
+
+async function searchNearbyAttraction(p) {
+  searching.value = true;
+  try {
+    const res = await attractionsApi.list({ nearLat: p.lat, nearLng: p.lng, sort: 'distance', size: 6 });
+    results.value = res.items ?? [];
+    searched.value = true;
+    toast.show(`'${p.name}' 근처 관광지 ${results.value.length}곳을 찾았어요`);
   } catch (e) {
     toast.show(e.message, 'err');
   } finally {
@@ -42,23 +136,23 @@ async function search() {
   }
 }
 
-function startAdd(a) {
-  memoFor.value = a.no;
-  memo.value = '';
+function startEditMemo(w) {
+  editingMemoId.value = w.wishId;
+  memoDraft.value = w.memo || '';
 }
 
-async function add(a) {
-  if (adding.value) return;
-  adding.value = true;
+async function saveMemo(w) {
+  if (savingMemo.value) return;
+  savingMemo.value = true;
   try {
-    const wish = await roomsApi.addWish(roomId.value, a.no, memo.value.trim() || undefined);
-    room.applyEvent({ type: 'WISH_ADDED', roomId: roomId.value, payload: { wish: { ...wish, likedByMe: false } } });
-    toast.show('찜에 담았어요', 'ok');
-    memoFor.value = null;
+    const updated = await roomsApi.updateWish(roomId.value, w.wishId, memoDraft.value.trim());
+    room.applyEvent({ type: 'WISH_UPDATED', roomId: roomId.value, payload: { wish: updated } });
+    editingMemoId.value = null;
+    toast.show('메모를 저장했어요', 'ok');
   } catch (e) {
     toast.show(e.message, 'err');
   } finally {
-    adding.value = false;
+    savingMemo.value = false;
   }
 }
 
@@ -93,30 +187,63 @@ async function remove(w) {
   <div class="wb">
     <section class="box">
       <h3>장소 찾기</h3>
-      <form class="searchbar" @submit.prevent="search">
-        <input v-model="keyword" type="search" placeholder="가고 싶은 장소 이름으로 검색해요" maxlength="50" aria-label="장소 이름">
-        <button class="btn btn-sm btn-coral" type="submit" :disabled="searching || !keyword.trim()">{{ searching ? '찾는 중…' : '검색' }}</button>
+      <form class="wish-search" @submit.prevent="search">
+        <div class="wish-filters">
+          <select id="wish-sido" name="wish-sido" v-model="sidoCode" class="select" aria-label="지역 선택">
+            <option value="">전체 지역</option>
+            <option v-for="s in sidos" :key="s.sidoCode" :value="String(s.sidoCode)">{{ s.sidoName }}</option>
+          </select>
+          <select id="wish-type" name="wish-type" v-model="contentTypeId" class="select" aria-label="유형 선택">
+            <option value="">전체 유형</option>
+            <option v-for="t in CONTENT_TYPES" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
+          </select>
+        </div>
+        <div class="searchbar">
+          <input id="wish-keyword" name="wish-keyword" v-model="keyword" type="search" placeholder="가고 싶은 장소 이름으로 검색해요" maxlength="50" aria-label="장소 이름">
+          <button class="btn btn-sm btn-coral" type="submit" :disabled="searching || !canSearch">{{ searching ? '찾는 중…' : '검색' }}</button>
+        </div>
       </form>
-      <p v-if="searched && !results.length" class="muted">검색 결과가 없어요. 다른 이름으로 찾아보세요.</p>
+      <p v-if="searched && !results.length && !kakaoPlaces.length && !kakaoLoading" class="muted">검색 결과가 없어요. 지역·유형이나 이름을 바꿔 찾아보세요.</p>
       <ul v-if="results.length" class="results">
         <li v-for="a in results" :key="a.no">
           <img v-if="a.firstImage1 && !brokenImages.has(a.firstImage1)" :src="a.firstImage1" alt=""
                loading="lazy" width="56" height="56" @error="brokenImages.add(a.firstImage1)">
-          <span v-else-if="a.firstImage1" class="ph noimg" style="font-size:11px">NO IMAGE</span>
+          <span v-else-if="a.firstImage1" class="ph noimg" style="font-size:11px">사진 준비 중</span>
           <span v-else class="ph" aria-hidden="true">🏞️</span>
           <div class="info">
             <b>{{ a.title }}</b>
             <span class="muted">{{ a.addr1 }}</span>
-            <form v-if="memoFor === a.no" class="memo-row" @submit.prevent="add(a)">
-              <input v-model="memo" class="input" maxlength="100" placeholder="메모 (선택)" aria-label="메모" autofocus>
-              <button class="btn btn-sm btn-coral" type="submit" :disabled="adding">담기</button>
-              <button class="btn btn-sm btn-ghost" type="button" @click="memoFor = null">취소</button>
-            </form>
           </div>
           <button v-if="wished.has(a.no)" class="btn btn-sm" type="button" disabled>담았어요</button>
-          <button v-else-if="memoFor !== a.no" class="btn btn-sm btn-yellow" type="button" @click="startAdd(a)">찜</button>
+          <button v-else class="btn btn-sm btn-yellow" type="button" :disabled="addingNo === a.no" @click="add(a)">
+            {{ addingNo === a.no ? '담는 중…' : '찜' }}
+          </button>
         </li>
       </ul>
+      <div v-if="kakaoLoading || kakaoPlaces.length" class="kakao-box">
+        <p class="kakao-head"><b>숙소·식당 등 (카카오)</b> <small class="muted">식당·카페·숙소도 바로 찜에 담을 수 있어요</small></p>
+        <p v-if="kakaoLoading" class="muted">카카오 장소를 찾는 중…</p>
+        <ul v-else class="results">
+          <li v-for="(p, idx) in kakaoPlaces.slice(0, 6)" :key="p.kakaoId || idx">
+            <span class="ph" aria-hidden="true">{{ p.kind === 'HOTEL' ? '🏨' : '📍' }}</span>
+            <div class="info">
+              <b>{{ p.name }}</b>
+              <span class="muted">{{ [p.category, p.addr].filter(Boolean).join(' · ') }}</span>
+            </div>
+            <div class="kakao-btns">
+              <button v-if="p.kakaoId && wishedKakao.has(p.kakaoId)" class="btn btn-sm" type="button" disabled>담았어요</button>
+              <button v-else-if="p.kakaoId" class="btn btn-sm btn-yellow" type="button"
+                      :disabled="addingKakaoId === p.kakaoId" @click="addKakao(p)">
+                {{ addingKakaoId === p.kakaoId ? '담는 중…' : '찜' }}
+              </button>
+              <button class="btn btn-sm" type="button" @click="searchNearbyAttraction(p)">근처 관광지</button>
+              <a v-if="p.lat && p.lng" class="btn btn-sm btn-ghost"
+                 :href="`https://map.kakao.com/link/map/${encodeURIComponent(p.name)},${p.lat},${p.lng}`"
+                 target="_blank" rel="noopener noreferrer">지도 ↗</a>
+            </div>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <section class="box">
@@ -130,13 +257,27 @@ async function remove(w) {
           <div class="pic">
             <img v-if="w.firstImage1 && !brokenImages.has(w.firstImage1)" :src="w.firstImage1" alt=""
                  loading="lazy" width="84" height="84" @error="brokenImages.add(w.firstImage1)">
-            <span v-else-if="w.firstImage1" class="noimg" style="font-size:12px">NO IMAGE</span>
-            <span v-else aria-hidden="true">🏞️</span>
+            <span v-else-if="w.firstImage1" class="noimg" style="font-size:11px">사진 준비 중</span>
+            <span v-else aria-hidden="true">{{ w.kakaoPlaceId ? (w.placeKind === 'HOTEL' ? '🏨' : '📍') : '🏞️' }}</span>
           </div>
           <div class="body">
-            <b class="ttl"><RouterLink :to="`/attractions/${w.attractionNo}`">{{ w.title }}</RouterLink></b>
+            <b class="ttl">
+              <RouterLink v-if="w.attractionNo" :to="`/attractions/${w.attractionNo}`">{{ w.title }}</RouterLink>
+              <template v-else>
+                <a v-if="w.latitude && w.longitude"
+                   :href="`https://map.kakao.com/link/map/${encodeURIComponent(w.title)},${w.latitude},${w.longitude}`"
+                   target="_blank" rel="noopener noreferrer">{{ w.title }} ↗</a>
+                <span v-else>{{ w.title }}</span>
+                <span class="kakao-tag">카카오</span>
+              </template>
+            </b>
             <span class="muted addr">{{ w.addr1 }}</span>
-            <p v-if="w.memo" class="memo">“{{ w.memo }}”</p>
+            <form v-if="editingMemoId === w.wishId" class="memo-row" @submit.prevent="saveMemo(w)">
+              <input :name="'wish-memo-' + w.wishId" v-model="memoDraft" class="input" maxlength="100" placeholder="메모 입력 (비우면 삭제)" aria-label="찜 메모">
+              <button class="btn btn-sm btn-coral" type="submit" :disabled="savingMemo">저장</button>
+              <button class="btn btn-sm btn-ghost" type="button" @click="editingMemoId = null">취소</button>
+            </form>
+            <p v-else-if="w.memo" class="memo">“{{ w.memo }}”</p>
             <p class="by muted">{{ w.addedByName || '탈퇴한 회원' }}님이 담았어요</p>
             <span v-if="flashes['wish:' + w.wishId]" class="rm-who">{{ flashes['wish:' + w.wishId] }}</span>
           </div>
@@ -145,7 +286,10 @@ async function remove(w) {
               class="like" :class="{ on: w.likedByMe }" type="button" :aria-pressed="w.likedByMe"
               :aria-label="`좋아요 ${w.likeCount}개`" @click="toggleLike(w)"
             >👍 {{ w.likeCount }}</button>
-            <button class="btn btn-sm btn-ghost" type="button" @click="remove(w)">빼기</button>
+            <div class="act-right">
+              <button class="btn btn-sm btn-ghost" type="button" @click="startEditMemo(w)">{{ w.memo ? '메모 수정' : '+ 메모' }}</button>
+              <button class="btn btn-sm btn-ghost" type="button" @click="remove(w)">빼기</button>
+            </div>
           </div>
         </article>
       </div>
@@ -159,6 +303,14 @@ async function remove(w) {
 .box h3 { font-size: 16px; }
 .head { display: flex; align-items: center; gap: 10px; }
 .searchbar { box-shadow: none; padding: 4px; }
+.wish-search { display: grid; gap: 8px; }
+.wish-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.wish-filters .select { width: auto; min-width: 120px; height: 36px; font-size: 13.5px; }
+.kakao-box { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+.kakao-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
+.kakao-btns { display: inline-flex; gap: 4px; flex: none; flex-wrap: wrap; }
+.kakao-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--mustard-s); border: 1px solid var(--line); vertical-align: middle; }
+.act-right { display: inline-flex; gap: 4px; align-items: center; }
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .results li { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; }
 .results img, .results .ph { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; background: var(--cream); display: grid; place-items: center; font-size: 24px; }

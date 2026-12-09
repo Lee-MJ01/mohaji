@@ -14,7 +14,7 @@ const auth = useAuthStore();
 const toast = useToastStore();
 
 const form = reactive({
-  userId: '', userName: '', emailId: '', emailDomain: '', sidoCode: '', gugunCode: '', userPw: '', userPw2: '',
+  userId: '', userName: '', emailId: '', emailDomain: '', sidoCode: '', gugunCode: '', userPw: '', userPw2: '', currentPw: '',
 });
 const pwHint = ref({ cls: 'hint', text: '' });
 const ready = ref(false); // 기존 값을 채운 뒤에 지역 셀렉트를 그린다 (초기 선택 유지)
@@ -44,6 +44,7 @@ async function submit() {
   if (!form.userName.trim()) { toast.show('이름을 입력해 주세요.', 'err'); return; }
   if (!validEmail(form.emailId.trim(), form.emailDomain.trim())) { toast.show('이메일을 올바르게 입력해 주세요.', 'err'); return; }
   if (!checkPw()) return;
+  if (form.userPw && !form.currentPw) { toast.show('현재 비밀번호를 입력해 주세요.', 'err'); return; }
   busy.value = true;
   try {
     await membersApi.update({
@@ -51,6 +52,7 @@ async function submit() {
       sidoCode: form.sidoCode ? Number(form.sidoCode) : null,
       gugunCode: form.gugunCode ? Number(form.gugunCode) : null,
       userPw: form.userPw || null,
+      currentPw: form.userPw ? form.currentPw : null,
     });
     await auth.refresh();
     toast.show('정보를 저장했어요.');
@@ -92,6 +94,10 @@ async function submit() {
           <div class="field">
             <label for="userPw2">새 비밀번호 확인</label>
             <input id="userPw2" v-model="form.userPw2" class="input" type="password" autocomplete="new-password">
+          </div>
+          <div v-if="form.userPw" class="field full">
+            <label for="currentPw">현재 비밀번호</label>
+            <input id="currentPw" v-model="form.currentPw" class="input" type="password" required autocomplete="current-password" placeholder="지금 쓰는 비밀번호">
           </div>
           <span class="full" :class="pwHint.cls">{{ pwHint.text }}</span>
         </div>

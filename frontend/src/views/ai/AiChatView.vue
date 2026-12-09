@@ -43,6 +43,11 @@ let briefingController = null;
 function selectMode(value) {
   mode.value = value;
   if (value === 'form') openedForm.value = true;
+  // 대화로 바꾸면 주소의 mode=form 을 지워 새로고침해도 대화 화면이 유지되게 한다
+  if (value === 'chat' && route.query.mode) {
+    const { mode: _drop, ...rest } = route.query;
+    router.replace({ query: rest });
+  }
 }
 
 function moveTab(event) {
@@ -80,7 +85,7 @@ async function restoreGuestConversation() {
   } catch { return; }
   if (!id) return;
   if (id !== conversationId.value && conversations.value.some((c) => c.conversationId === id)) {
-    await selectConversation(id);
+    await selectConversation(id, { toChat: false });
     if (id !== conversationId.value) return;
   }
   try {
@@ -156,7 +161,7 @@ function newConversation() {
   msgEl.value?.focus();
 }
 
-async function selectConversation(id) {
+async function selectConversation(id, { toChat = true } = {}) {
   if (sending.value || id === conversationId.value) return;
   const userId = auth.user?.userId;
   try {
@@ -164,6 +169,7 @@ async function selectConversation(id) {
     if (auth.user?.userId !== userId || sending.value) return;
     const drafts = new Map((detail.drafts || []).map((d) => [d.draftId, d]));
     conversationId.value = id;
+    if (toChat) selectMode('chat');
     turns.value = (detail.messages || []).map((m) => {
       if (m.role === 'user') return { role: 'user', text: m.content };
       const draft = (m.draftId && drafts.get(m.draftId)) || null;
@@ -279,7 +285,6 @@ async function send() {
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
-              <button type="button" class="sticker" @click="selectMode('form')">📝 양식으로 물어보기</button>
             </div>
           </div>
           <p v-else-if="!turns.length && mode === 'form'" class="muted ai-empty-form">
@@ -289,7 +294,7 @@ async function send() {
             <div v-if="t.role === 'user'" class="ai-msg user"><p>{{ t.text }}</p></div>
             <div v-else class="ai-msg bot">
               <StepPanel :steps="t.steps" :running="t.running" />
-              <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" />
+              <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" @update:draft="t.draft = $event" />
               <p v-if="t.text" class="ai-answer-text">{{ t.text }}</p>
               <p v-else-if="t.running && !t.steps.length" class="muted">생각하고 있어요…</p>
             </div>
@@ -307,9 +312,10 @@ async function send() {
           <form class="ai-form" @submit.prevent="send">
             <label class="label" for="ai-message">질문</label>
             <textarea id="ai-message" ref="msgEl" v-model="message" class="textarea" name="message" rows="2" :maxlength="MAX_LEN" :disabled="sending"
-                      :placeholder="messagePlaceholder" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"></textarea>
+                      :placeholder="messagePlaceholder"
+                      @keydown.enter="if (!$event.shiftKey && !$event.isComposing) { $event.preventDefault(); send(); }"></textarea>
             <div class="ai-form-foot">
-              <span class="muted">{{ message.length }} / {{ MAX_LEN }} · Ctrl+Enter 로 보내요</span>
+              <span class="muted">{{ message.length }} / {{ MAX_LEN }} · Enter 로 보내기 · Shift+Enter 줄바꿈</span>
               <button class="btn btn-coral" type="submit" :disabled="sending">{{ sending ? '답하는 중…' : '보내기' }}</button>
             </div>
           </form>

@@ -48,6 +48,8 @@ const manual = reactive({ depTime: '', arrTime: '', fare: '', carrier: '' });
 const timetable = ref(null); // { options, notice }
 const ttLoading = ref(false);
 const error = ref('');
+/** 시간표 요청이 실패했을 때 (다시 불러오기·직접 입력 바로가기를 보여 준다) */
+const ttFailed = ref(false);
 /** 자동차·대중교통 : 카카오 경로 후보들 (RouteOption[]) · 고른 후보 · 고른 것 */
 const localOptions = ref(null);
 const localIdx = ref(0);
@@ -89,6 +91,7 @@ async function loadTimetable() {
   if (!ends.from.id || !ends.to.id) { error.value = `출발·도착 ${m.value.place}을 골라 주세요.`; return; }
   ttLoading.value = true;
   error.value = '';
+  ttFailed.value = false;
   try {
     showAll.value = false;
     timetable.value = await transitApi.timetable({
@@ -102,6 +105,7 @@ async function loadTimetable() {
     }
   } catch (err) {
     error.value = err.message;
+    ttFailed.value = true;
   } finally {
     ttLoading.value = false;
   }
@@ -169,6 +173,7 @@ function reset() {
   showAll.value = false;
   localOptions.value = null;
   error.value = '';
+  ttFailed.value = false;
   ['from', 'to'].forEach((side) => Object.assign(ends[side], { list: [], q: '', id: '', name: '' }));
 }
 watch(prevNight, () => { timetable.value = null; showAll.value = false; });
@@ -384,6 +389,10 @@ onMounted(() => {
 
       <p v-if="saving" class="muted" style="font-size:13px">역 위치를 찾는 중…</p>
       <p v-if="error" class="muted" style="color:var(--danger);font-size:13px">{{ error }}</p>
+      <div v-if="ttFailed" class="form-actions transit-retry" style="justify-content:flex-start;margin:4px 0 8px">
+        <button class="btn btn-sm btn-yellow" type="button" :disabled="ttLoading" @click="loadTimetable">다시 불러오기</button>
+        <button class="btn btn-sm" type="button" @click="manualOpen = true; ttFailed = false; error = ''">✍️ 직접 입력할게요</button>
+      </div>
       <div class="form-actions">
         <button v-if="current" type="button" class="btn btn-ghost" @click="emit('remove')">교통편 지우기</button>
         <button type="button" class="btn" @click="emit('close')">닫기</button>

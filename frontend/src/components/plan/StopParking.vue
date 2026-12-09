@@ -109,7 +109,7 @@ export function clearParkingCache() {
           </li>
         </ul>
         <p v-if="allMissingFee" class="parking-msg muted">요금은 공공데이터에 있는 주차장만 보여 드려요.</p>
-        <small class="parking-source muted">예상 요금 출처: 공공데이터 전국주차장정보표준데이터 (실제와 다를 수 있어요)</small>
+        <small class="parking-source muted">예상 요금 출처: 공공데이터 전국주차장정보표준데이터 · 부산 공영주차장 (실제와 다를 수 있어요)</small>
       </template>
     </div>
   </div>

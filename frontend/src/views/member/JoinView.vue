@@ -48,7 +48,12 @@ function checkPw() {
   pwHint.value = r.message ? { cls: r.ok ? 'hint ok' : 'hint err', text: r.message } : { cls: 'hint', text: '' };
   return r.ok;
 }
-watch(() => form.userPw2, checkPw);
+watch(() => [form.userPw, form.userPw2], () => {
+  if (!form.userPw && !form.userPw2) { pwHint.value = { cls: 'hint', text: '' }; return; }
+  if (form.userPw.length < 8) { pwHint.value = { cls: 'hint err', text: '비밀번호는 8자 이상이어야 해요.' }; return; }
+  if (form.userPw2) checkPw();
+  else pwHint.value = { cls: 'hint ok', text: '사용할 수 있는 길이예요. 확인 칸에도 한 번 더 입력해 주세요.' };
+});
 
 async function submit() {
   if (busy.value) return;
@@ -98,7 +103,8 @@ async function submit() {
           </div>
           <div class="field">
             <label for="userPw">비밀번호<span class="req">*</span></label>
-            <input id="userPw" v-model="form.userPw" class="input" type="password" placeholder="8자 이상" autocomplete="new-password" required>
+            <input id="userPw" v-model="form.userPw" class="input" type="password" placeholder="8자 이상" autocomplete="new-password" aria-describedby="join-pw-rule" required>
+            <small id="join-pw-rule" class="hint">비밀번호는 8자 이상으로 입력해 주세요.</small>
           </div>
           <div class="field">
             <label for="userPw2">비밀번호 확인<span class="req">*</span></label>

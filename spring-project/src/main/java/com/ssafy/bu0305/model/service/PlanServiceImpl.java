@@ -134,8 +134,11 @@ public class PlanServiceImpl implements PlanService {
     public PlanShowcase showcase() {
         List<Plan> featured = planMapper.selectFeatured(SHOWCASE_SIZE);
         Set<Integer> featuredIds = featured.stream().map(Plan::getPlanId).collect(Collectors.toSet());
-        List<PlanShowcase.Card> popular = planMapper.selectMostLiked(SHOWCASE_SIZE + featuredIds.size()).stream()
-                .filter(plan -> !featuredIds.contains(plan.getPlanId()))
+        // 추천에 이미 나온 계획은 뒤로 미룬다. 단, 좋아요 받은 계획이 그것뿐이면 비워 두지 않고 추천 계획도 보여 준다
+        List<Plan> liked = planMapper.selectMostLiked(SHOWCASE_SIZE + featuredIds.size());
+        List<Plan> ordered = new ArrayList<>(liked.stream().filter(plan -> !featuredIds.contains(plan.getPlanId())).toList());
+        ordered.addAll(liked.stream().filter(plan -> featuredIds.contains(plan.getPlanId())).toList());
+        List<PlanShowcase.Card> popular = ordered.stream()
                 .limit(SHOWCASE_SIZE)
                 .map(PlanShowcase.Card::of)
                 .toList();

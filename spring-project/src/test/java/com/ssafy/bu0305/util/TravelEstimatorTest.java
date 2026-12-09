@@ -14,6 +14,9 @@ class TravelEstimatorTest {
         assertEquals(9, TravelEstimator.minutes(1, "CAR"));       // 1.35km / 25km/h = 3.2분 + 5
         assertEquals(13, TravelEstimator.minutes(1, "TRANSIT"));  // 1.3km / 18km/h = 4.3분 + 8
         assertEquals(46, TravelEstimator.minutes(30, "CAR"));     // 40.5km / 60km/h = 40.5분 + 5
+        // 장거리 고속도로 보정: 서울→부산(직선 약 325km → 도로 439km) 90km/h 기준 약 5시간(298분)
+        int seoulToBusan = TravelEstimator.minutes(325, "CAR");
+        assertTrue(seoulToBusan >= 270 && seoulToBusan <= 330, "장거리 자동차 추정: " + seoulToBusan);
     }
 
     @Test

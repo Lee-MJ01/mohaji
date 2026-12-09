@@ -3,6 +3,7 @@ package com.ssafy.bu0305.friend;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.mapper.MemberMapper;
+import com.ssafy.bu0305.notification.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +30,12 @@ public class FriendServiceImpl implements FriendService {
 
     private final FriendMapper mapper;
     private final MemberMapper memberMapper;
+    private NotificationService notifications;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     /**
      * 두 아이디를 DB 와 같은 순서(대소문자 무시)로 정렬한 쌍.
@@ -60,6 +68,16 @@ public class FriendServiceImpl implements FriendService {
     }
 
     @Override
+    public List<FriendSearchItem> search(String userId, String query) {
+        String raw = query == null ? "" : query.trim();
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        String escaped = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return mapper.searchMembers(userId, escaped, raw, SUGGESTIONS);
+    }
+
+    @Override
     @Transactional
     public String request(String userId, String targetId) {
         String target = targetId == null ? "" : targetId.trim();
@@ -85,6 +103,8 @@ public class FriendServiceImpl implements FriendService {
             // 상대가 먼저 보낸 요청이 있으면 서로 원하는 것이니 바로 친구
             requireCapacity(userId);
             mapper.accept(p[0], p[1]);
+            notifyFriend(other.getUserId(), "FRIEND_ACCEPTED", "친구가 되었어요",
+                    memberName(userId) + "님과 친구가 되었어요.", userId);
             return "ACCEPTED";
         }
         requireCapacity(userId);
@@ -97,6 +117,8 @@ public class FriendServiceImpl implements FriendService {
             // 두 사람이 동시에 서로에게 보낸 경우 : 다음 요청이 수락으로 처리된다
             throw ApiException.conflict("잠시 후 다시 시도해 주세요.");
         }
+        notifyFriend(other.getUserId(), "FRIEND_REQUEST", "새 친구 요청이 왔어요",
+                memberName(userId) + "님이 친구 요청을 보냈어요.", userId);
         return "PENDING";
     }
 
@@ -109,6 +131,8 @@ public class FriendServiceImpl implements FriendService {
         }
         requireCapacity(userId);
         mapper.accept(row.getUserLo(), row.getUserHi());
+        notifyFriend(row.getRequesterId(), "FRIEND_ACCEPTED", "친구 요청이 수락됐어요",
+                memberName(userId) + "님이 친구 요청을 수락했어요.", userId);
     }
 
     @Override
@@ -159,6 +183,17 @@ public class FriendServiceImpl implements FriendService {
     private void requireCapacity(String userId) {
         if (mapper.countAccepted(userId) >= MAX_FRIENDS) {
             throw ApiException.conflict("친구는 " + MAX_FRIENDS + "명까지 둘 수 있어요.");
+        }
+    }
+
+    private String memberName(String userId) {
+        Member m = memberMapper.selectById(userId);
+        return m != null && m.getUserName() != null ? m.getUserName() : userId;
+    }
+
+    private void notifyFriend(String recipientId, String type, String title, String body, String actorId) {
+        if (notifications != null) {
+            notifications.notify(recipientId, type, title, body, "/friends", actorId);
         }
     }
 }

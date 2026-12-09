@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.bookmark.BookmarkMapper">
+
+    <select id="listFolders" resultType="com.ssafy.bu0305.bookmark.BookmarkFolder">
+        SELECT f.folder_id, f.user_id, f.name, f.is_default, f.created_at,
+               (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.folder_id) AS item_count
+        FROM bookmark_folders f
+        WHERE f.user_id = #{userId}
+        ORDER BY f.is_default DESC, f.folder_id ASC
+    </select>
+
+    <select id="findFolder" resultType="com.ssafy.bu0305.bookmark.BookmarkFolder">
+        SELECT f.folder_id, f.user_id, f.name, f.is_default, f.created_at,
+               (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.folder_id) AS item_count
+        FROM bookmark_folders f
+        WHERE f.folder_id = #{folderId}
+    </select>
+
+    <select id="findDefaultFolder" resultType="com.ssafy.bu0305.bookmark.BookmarkFolder">
+        SELECT f.folder_id, f.user_id, f.name, f.is_default, f.created_at,
+               (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.folder_id) AS item_count
+        FROM bookmark_folders f
+        WHERE f.user_id = #{userId} AND f.is_default = 1
+        ORDER BY f.folder_id ASC
+        LIMIT 1
+    </select>
+
+    <select id="countFolders" resultType="int">
+        SELECT COUNT(*) FROM bookmark_folders WHERE user_id = #{userId}
+    </select>
+
+    <insert id="insertFolder" useGeneratedKeys="true" keyProperty="folderId">
+        INSERT INTO bookmark_folders (user_id, name, is_default)
+        VALUES (#{userId}, #{name}, #{isDefault})
+    </insert>
+
+    <update id="updateFolderName">
+        UPDATE bookmark_folders SET name = #{name} WHERE folder_id = #{folderId}
+    </update>
+
+    <delete id="deleteFolder">
+        DELETE FROM bookmark_folders WHERE folder_id = #{folderId}
+    </delete>
+
+    <sql id="bookmarkSelect">
+        SELECT b.bookmark_id, b.folder_id, f.name AS folder_name, b.user_id, b.target_type,
+               b.attraction_no, b.hotplace_id, b.kakao_place_id,
+               COALESCE(a.title, h.title, b.place_name) AS title,
+               COALESCE(a.addr1, h.address, b.place_addr) AS addr,
+               COALESCE(a.first_image1, h.image_path) AS image,
+               COALESCE(a.latitude, h.latitude, b.place_lat) AS lat,
+               COALESCE(a.longitude, h.longitude, b.place_lng) AS lng,
+               COALESCE(a.area_code, h.sido_code, b.place_sido) AS sido_code,
+               COALESCE(a.si_gun_gu_code, b.place_gugun) AS gugun_code,
+               COALESCE(a.content_type_id, h.content_type_id) AS content_type_id,
+               b.place_kind, b.memo, b.created_at
+        FROM bookmarks b
+        JOIN bookmark_folders f ON f.folder_id = b.folder_id
+        LEFT JOIN attractions a ON a.no = b.attraction_no
+        LEFT JOIN hotplaces h ON h.hotplace_id = b.hotplace_id
+    </sql>
+
+    <select id="listBookmarks" resultType="com.ssafy.bu0305.bookmark.BookmarkItem">
+        <include refid="bookmarkSelect"/>
+        WHERE b.user_id = #{userId}
+        <if test="folderId != null">AND b.folder_id = #{folderId}</if>
+        <if test="targetType != null and targetType != ''">AND b.target_type = #{targetType}</if>
+        ORDER BY b.bookmark_id DESC
+    </select>
+
+    <select id="findBookmark" resultType="com.ssafy.bu0305.bookmark.BookmarkItem">
+        <include refid="bookmarkSelect"/>
+        WHERE b.bookmark_id = #{bookmarkId}
+    </select>
+
+    <select id="countBookmarks" resultType="int">
+        SELECT COUNT(*) FROM bookmarks WHERE user_id = #{userId}
+    </select>
+
+    <insert id="insertBookmark" useGeneratedKeys="true" keyProperty="bookmarkId">
+        INSERT INTO bookmarks (
+            folder_id, user_id, target_type, attraction_no, hotplace_id, kakao_place_id,
+            place_name, place_addr, place_lat, place_lng, place_sido, place_gugun, place_kind, memo
+        ) VALUES (
+            #{folderId}, #{userId}, #{targetType}, #{attractionNo,jdbcType=INTEGER},
+            #{hotplaceId,jdbcType=INTEGER}, #{kakaoPlaceId,jdbcType=VARCHAR},
+            #{title,jdbcType=VARCHAR}, #{addr,jdbcType=VARCHAR},
+            #{lat,jdbcType=DOUBLE}, #{lng,jdbcType=DOUBLE},
+            #{sidoCode,jdbcType=INTEGER}, #{gugunCode,jdbcType=INTEGER},
+            #{placeKind,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateBookmark">
+        UPDATE bookmarks
+        <set>
+            <if test="folderId != null">folder_id = #{folderId},</if>
+            <if test="setMemo">memo = #{memo,jdbcType=VARCHAR},</if>
+        </set>
+        WHERE bookmark_id = #{bookmarkId}
+    </update>
+
+    <delete id="deleteBookmark">
+        DELETE FROM bookmarks WHERE bookmark_id = #{bookmarkId}
+    </delete>
+</mapper>

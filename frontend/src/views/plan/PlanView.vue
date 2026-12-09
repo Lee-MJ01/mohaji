@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { plansApi } from '@/api/plans';
+import { attractionsApi } from '@/api/attractions';
 import { useEngagedView } from '@/composables/useEngagedView';
 import { feedsApi } from '@/api/feeds';
 import { useConfirmStore } from '@/stores/confirm';
@@ -14,11 +15,16 @@ import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
 import { PLACE_KINDS, RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, linksByUid, modeOf, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
 import { planCopyPath, resumePlanCopy } from '@/utils/planCopy';
-import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
+import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, routeSummary } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
+import { checkHoursWarning } from '@/utils/hours';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitLine, transitStaleReason, transitsByBlock } from '@/utils/transit';
+import { isPlanCachedOffline } from '@/utils/pwa';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
+import PlanExportMenu from '@/components/plan/PlanExportMenu.vue';
+import PlanChecklistPanel from '@/components/plan/PlanChecklistPanel.vue';
 
 // 계획 보기 (읽기 전용) : Day 목록 + 지도, 소유자에게만 수정·삭제, 공유 링크 복사
 const route = useRoute();
@@ -32,13 +38,28 @@ const error = ref(null);
 const sheetOpen = ref(false);
 const curDay = ref(0);
 const weather = ref({}); // dayIndex -> { text, title }
+const hoursByNo = ref({}); // attractionNo -> AttractionHours (F4·D6)
 const mapEl = ref(null);
 const listEl = ref(null);
 const map = useLeafletMap(mapEl);
 const id = computed(() => Number(route.params.id));
 const liking = ref(false);
 const copying = ref(false);
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+const offlineCached = ref(false);
 let loadVersion = 0;
+
+function syncOnline() {
+  online.value = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+}
+onMounted(() => {
+  window.addEventListener('online', syncOnline);
+  window.addEventListener('offline', syncOnline);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('online', syncOnline);
+  window.removeEventListener('offline', syncOnline);
+});
 
 const plan = computed(() => res.value.plan);
 const planLabel = computed(() => res.value.mine ? '내 여행'
@@ -111,12 +132,30 @@ const blockTime = (blk) => {
 };
 
 const dayIso = (d) => addDays(String(plan.value.startDate).slice(0, 10), d);
+const stopHoursWarn = (it, d) => checkHoursWarning(it?.attractionNo ? hoursByNo.value[it.attractionNo] : null, dayIso(d), schedule.value.items[it.uid]);
 const staleText = (t, prev, blk, d) => ({ region: '⚠ 블록 순서가 바뀌었어요', date: '⚠ 교통편 날짜가 이 날과 맞지 않아요' })[transitStaleReason(t, prev, blk, dayIso(d))];
 
 const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ');
 const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (spent.value / plan.value.budget) * 100) : 0));
 const over = computed(() => plan.value.budget > 0 && spent.value > plan.value.budget);
 const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
+const moveTotal = computed(() => {
+  const vals = Object.values(legRes.value.inner);
+  return {
+    min: vals.reduce((a, r) => a + (r?.minutes || 0), 0),
+    estimated: vals.some((r) => r?.estimated),
+    count: vals.length,
+  };
+});
+function legLine(r) {
+  if (!r) return '';
+  const m = modeOf(r.mode);
+  const how = r.chosen ? routeSummary(r) : '';
+  const head = how ? (how.startsWith('🚇') || how.startsWith('🚌') ? how : `${m.em} ${how}`) : `${m.em} ${m.name}`;
+  const km = r.meters != null ? ` · ${(r.meters / 1000).toFixed(1)}km` : '';
+  const fare = r.fare ? ` · ${won(r.fare)}` : '';
+  return `${head} · ${r.estimated ? '약 ' : ''}${fmtMinutes(r.minutes)}${km}${fare}`;
+}
 const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).slice(0, 10), d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
 // 받아 온 길찾기 경로가 있으면 실선, 아직 없거나 추정이면 점선 직선 (편집기와 같은 규칙)
@@ -188,25 +227,38 @@ async function loadWeather() {
   } catch { /* 키가 없거나 실패하면 조용히 생략 */ }
 }
 
+async function loadHours() {
+  if (!online.value || typeof attractionsApi.hoursBatch !== 'function') return;
+  const nos = [...new Set((res.value?.items || []).map((it) => Number(it.attractionNo)).filter((n) => n > 0))];
+  if (!nos.length) return;
+  try {
+    const data = await attractionsApi.hoursBatch(nos);
+    hoursByNo.value = data?.items || {};
+  } catch { /* 키 없음·실패 시 조용히 생략 */ }
+}
+
 async function load() {
   const version = ++loadVersion;
   res.value = null;
   error.value = null;
+  hoursByNo.value = {};
   try {
     const detail = await plansApi.get(id.value);
     if (version !== loadVersion || !isCurrentPlan(detail.plan.planId)) return;
     res.value = detail;
     document.title = `${plan.value.title} · EnjoyTrip`;
+    offlineCached.value = detail.mine ? await isPlanCachedOffline(detail.plan.planId) : false;
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
+    loadHours();
     routeLegs.refresh(legs.value.filter((l) => !l.choice), true);
   } catch (e) {
     if (version !== loadVersion || route.name !== 'plan-view') return;
     error.value = {
-      em: e.status === 403 ? '🔒' : '🧭',
-      title: e.status === 403 ? '비공개 계획이에요' : e.status === 404 ? '계획을 찾을 수 없어요' : '계획을 불러오지 못했어요',
-      desc: e.status === 403 ? '글쓴이가 공개로 바꾸면 볼 수 있어요.' : e.message,
+      em: e.status === 403 ? '🔒' : !online.value ? '📡' : '🧭',
+      title: e.status === 403 ? '비공개 계획이에요' : !online.value ? '오프라인이라 이 계획을 열 수 없어요' : e.status === 404 ? '계획을 찾을 수 없어요' : '계획을 불러오지 못했어요',
+      desc: e.status === 403 ? '글쓴이가 공개로 바꾸면 볼 수 있어요.' : !online.value ? '인터넷이 연결된 상태에서 한 번 열어 둔 내 계획만 오프라인에서 볼 수 있어요.' : e.message,
     };
   }
 }
@@ -278,14 +330,6 @@ function selectDay(d) {
 }
 function toggleSheet() { sheetOpen.value = !sheetOpen.value; map.invalidate(); }
 
-async function share() {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    toast.show('링크를 복사했어요', 'ok');
-  } catch {
-    toast.show('링크를 복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.', 'err');
-  }
-}
 async function remove() {
   const ok = await confirm.ask({ title: '계획을 삭제할까요?', message: '담아 둔 장소도 함께 사라지고 되돌릴 수 없어요.', okText: '삭제', danger: true });
   if (!ok) return;
@@ -306,6 +350,9 @@ async function remove() {
     </EmptyBox>
 
     <template v-if="res">
+      <div v-if="!online" class="offline-banner no-print" role="status">
+        📡 지금 오프라인 상태예요. 이 기기에 저장해 둔 내 여행 일정을 보고 있어요.
+      </div>
       <div class="page-head">
         <div>
           <h1 class="title"><span class="hand">{{ planLabel }}</span>{{ plan.title }}</h1>
@@ -315,11 +362,11 @@ async function remove() {
             <span v-if="res.mine"> · ❤️ {{ (plan.likeCount ?? 0).toLocaleString() }}</span>
           </p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" type="button" @click="share">🔗 공유 링크 복사</button>
+        <div class="plan-head-acts no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+          <PlanExportMenu :plan="plan" :days="days" :schedule="schedule" :spent="spent" :total-items="res.items.length" />
           <template v-if="res.mine">
-            <RouterLink class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
-            <button class="btn btn-danger" type="button" @click="remove">삭제</button>
+            <RouterLink v-if="online" class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
+            <button v-if="online" class="btn btn-danger" type="button" @click="remove">삭제</button>
           </template>
           <template v-else>
             <button class="btn" type="button" :aria-pressed="Boolean(plan.likedByMe)" :disabled="liking" @click="toggleLike">
@@ -338,6 +385,7 @@ async function remove() {
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <span v-if="plan.isPublic" class="tag forest">공개</span><span v-else class="tag plain">비공개</span>
             <span class="tag sky">{{ n }}일</span>
+            <span v-if="res.mine && offlineCached" class="tag plain no-print" title="오프라인에서도 이 일정을 다시 열 수 있어요">📡 오프라인 보기 가능</span>
           </div>
           <div style="font-size:13px">경비 <b>{{ won(spent) }}</b> / 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b>
             <small v-if="transitFare" class="muted"> (도시 간 교통비 {{ won(transitFare) }} 포함)</small></div>
@@ -364,6 +412,9 @@ async function remove() {
                   <small v-if="schedule.blocks[blk.uid]?.leaveBy != null && !staleText(transits[blk.uid], links[d][b].prev, blk, d)" class="access">
                     ↳ {{ fmtClock(schedule.blocks[blk.uid].leaveBy) }}까지 {{ transits[blk.uid].fromName || '출발지' }}로 출발{{ legRes.access[blk.uid]?.in ? ` (${fmtMinutes(legRes.access[blk.uid].in.minutes)})` : '' }}
                   </small>
+                  <small v-if="legRes.access[blk.uid]?.out && !staleText(transits[blk.uid], links[d][b].prev, blk, d)" class="access">
+                    ↳ {{ transits[blk.uid].toName || '도착지' }} → {{ blk.items[0]?.title || blk.name }} · {{ legLine(legRes.access[blk.uid].out) }}
+                  </small>
                 </template>
                 <span v-else>🧭 {{ prevName(links[d][b].prev) }} → {{ blk.name }}</span>
               </div>
@@ -371,24 +422,42 @@ async function remove() {
                 <b>📍 {{ blk.name }}<small v-if="b === 0 && links[d][b].same"> (이어서)</small></b>
                 <small class="meta"><b class="block-time">{{ blockTime(blk) }}</b>{{ blk.items.length }}곳 · {{ modeOf(blk.mode || plan.defaultMode).em }} {{ modeOf(blk.mode || plan.defaultMode).name }}</small>
               </div>
-              <div v-for="(it, i) in blk.items" :key="it.itemId" class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
-                <span class="n">{{ startOf(blocks, b) + i }}</span>
-                <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
-                <span v-else-if="isCustom(it)" class="stop-kind">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
-                <img v-else alt="" style="visibility:hidden">
-                <div>
-                  <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
-                  <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
-                  <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+              <template v-for="(it, i) in blk.items" :key="it.itemId">
+                <div v-if="i > 0 && legRes.inner[it.uid]" class="leg readonly-leg" :class="{ est: legRes.inner[it.uid].estimated }">
+                  <span>{{ legLine(legRes.inner[it.uid]) }}</span>
+                  <ExternalMapLinks class="no-print" :to="it" :from="blk.items[i - 1]" :mode="legRes.inner[it.uid].mode" label="" compact />
                 </div>
-                <span></span>
-                <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
-              </div>
+                <div class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
+                  <span class="n">{{ startOf(blocks, b) + i }}</span>
+                  <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
+                  <span v-else-if="isCustom(it)" class="stop-kind">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
+                  <img v-else alt="" style="visibility:hidden">
+                  <div>
+                    <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
+                    <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
+                    <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+                    <small v-if="stopHoursWarn(it, d).closedWarning" class="hours-warn" :title="stopHoursWarn(it, d).restDate || '휴무일 안내'">
+                      ⚠ {{ stopHoursWarn(it, d).closedWarning }}<template v-if="stopHoursWarn(it, d).restDate"> ({{ stopHoursWarn(it, d).restDate }})</template>
+                    </small>
+                    <small v-if="stopHoursWarn(it, d).breakWarning" class="hours-warn break" :title="stopHoursWarn(it, d).openHours || '브레이크타임 안내'">
+                      ⏰ {{ stopHoursWarn(it, d).breakWarning }}
+                    </small>
+                  </div>
+                  <span></span>
+                  <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
+                  <div class="stop-ext-row no-print">
+                    <ExternalMapLinks :to="it" :from="i > 0 ? blk.items[i - 1] : null" :mode="legRes.inner[it.uid]?.mode || blk.mode || plan.defaultMode" label="🧭 길찾기" compact />
+                  </div>
+                </div>
+              </template>
             </div>
             <template v-if="returnDay === d">
               <div v-if="returnBlock" class="region-link" :class="{ empty: !transits.RETURN }">
                 <template v-if="transits.RETURN"><span>{{ transitLine(transits.RETURN) }}</span><small>{{ transitMeta(transits.RETURN) }}</small></template>
                 <span v-else>🧭 {{ blocks[blocks.length - 1]?.name }} → 🏠 {{ returnPlace(plan).name }}</span>
+              </div>
+              <div v-else-if="legRes.inner['@return']" class="leg readonly-leg" :class="{ est: legRes.inner['@return'].estimated }">
+                <span>{{ legLine(legRes.inner['@return']) }}</span>
               </div>
               <p class="endpoint-stop" :title="returnPlace(plan).addr || ''">
                 <span class="ep-ic" aria-hidden="true">🏁</span><b>{{ returnPlace(plan).name }}</b> 도착<small>{{ endTime('@return', 'arrive') }}</small>
@@ -398,11 +467,28 @@ async function remove() {
           </div>
         </div>
         <div v-if="res" class="planner-foot">
-          <span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span>
+          <span>이동 <template v-if="moveTotal.count"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · </template>직선 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span>
           <small v-if="routeLegs.live.value === false" class="muted">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small>
         </div>
       </aside>
-      <section class="planner-map"><div ref="mapEl" class="map"></div></section>
+      <section class="planner-map no-print"><div ref="mapEl" class="map"></div></section>
     </div>
+
+    <PlanChecklistPanel
+      v-if="res && res.mine"
+      :plan-id="plan.planId"
+      :start-date="String(plan.startDate || '').slice(0, 10)"
+      :default-mode="plan.defaultMode || 'TRANSIT'"
+      :offline="!online"
+    />
   </main>
 </template>
+
+<style scoped>
+.readonly-leg { cursor: default; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.stop-ext-row { grid-column: 1 / -1; padding-top: 4px; border-top: 1px dashed var(--line); }
+.offline-banner {
+  margin-bottom: 12px; padding: 10px 14px; border: var(--bd); border-radius: var(--r);
+  background: var(--yellow); font-size: 13.5px; font-weight: 700;
+}
+</style>

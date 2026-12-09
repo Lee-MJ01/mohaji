@@ -80,7 +80,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
         <div class="ph">
           <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" :alt="p.title"
                loading="lazy" width="140" height="100" @error="brokenImages.add(p.thumbnail)">
-          <div v-else class="noimg">NO IMAGE</div>
+          <div v-else class="noimg">사진 준비 중</div>
         </div>
         <div class="bd">
           <span class="dday" :style="dday(p).muted ? 'color:var(--muted)' : ''">{{ dday(p).text }}</span>

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.SessionAttribute;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.model.dto.MemberModifyRequest;
 import com.ssafy.bu0305.model.service.MemberService;
 
 import jakarta.servlet.http.HttpSession;
@@ -59,9 +60,9 @@ public class MemberRestController {
 
     @PutMapping("/me")
     public Member modify(@SessionAttribute(SessionConst.LOGIN_MEMBER) Member login,
-            @RequestBody Member member, HttpSession session) {
+            @RequestBody MemberModifyRequest member, HttpSession session) {
         member.setUserId(login.getUserId()); // 본인 정보만 수정
-        memberService.modify(member);
+        memberService.modify(member, member.getCurrentPw());
         Member updated = memberService.getMember(login.getUserId());
         session.setAttribute(SessionConst.LOGIN_MEMBER, updated); // 헤더의 이름 등 세션 정보 갱신
         return updated;

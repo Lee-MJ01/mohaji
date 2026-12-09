@@ -39,11 +39,20 @@ class GroupTasteTest {
         assertEquals("다 같이 여유", axis(r, "pace").text());
         assertEquals(-75, axis(r, "pace").mean());
         assertEquals("SPLIT", axis(r, "active").state()); // 100 vs -100
-        assertEquals("힐링 vs 액티브 갈려요", axis(r, "active").text());
+        assertEquals("힐링 vs 액티브", axis(r, "active").text()); // "갈려요" 는 화면이 앞에 붙인다
         assertEquals("MIXED", axis(r, "culture").state()); // 50 vs -50 : 폭 100 은 갈림 아님
         assertEquals(List.of(GroupTaste.TIPS.get(TasteAxis.ACTIVE)), r.tips());
         assertEquals("하루 3~4곳이면 충분해요.", r.perDay());
         assertEquals(2, r.count());
+    }
+
+    @Test
+    void 모든_축이_정반대인_두_사람은_무엇이든_좋은_여행자가_아니다() {
+        GroupTaste.Result r = GroupTaste.of(List.of(
+                person(-100, -100, -100, -100, -100, -100),
+                person(100, 100, 100, 100, 100, 100)));
+        assertTrue(r.axes().stream().allMatch(a -> a.state().equals("SPLIT")));
+        assertEquals("취향이 달라서 더 재밌는 팀", r.typeName());
     }
 
     @Test

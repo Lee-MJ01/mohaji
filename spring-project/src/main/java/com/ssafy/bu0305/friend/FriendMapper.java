@@ -29,4 +29,8 @@ public interface FriendMapper {
 
     /** 같은 여행방 멤버 중 아직 친구도 요청도 아닌 사람 */
     List<FriendSuggestion> suggestions(@Param("userId") String userId, @Param("limit") int limit);
+
+    /** 이름 또는 아이디로 회원 검색 (관리자·본인 제외, 현재 친구 관계 포함) */
+    List<FriendSearchItem> searchMembers(@Param("userId") String userId, @Param("keyword") String keyword,
+            @Param("rawKeyword") String rawKeyword, @Param("limit") int limit);
 }

@@ -18,7 +18,9 @@ const picker = usePlanPickerStore();
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-ghost" @click="picker.close()">취소</button>
-        <RouterLink class="btn btn-coral" :to="{ path: '/plans/new', query: { add: picker.attractionNo } }" @click="picker.close()">+ 새 계획 만들기</RouterLink>
+        <RouterLink class="btn btn-coral"
+                    :to="picker.hotplace ? { path: '/plans/new', query: { addHotplace: picker.hotplace.hotplaceId } } : { path: '/plans/new', query: { add: picker.attractionNo } }"
+                    @click="picker.close()">+ 새 계획 만들기</RouterLink>
       </div>
     </div>
   </div>

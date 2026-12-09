@@ -21,4 +21,7 @@ public interface RoomPermissionService {
     Map<String, Object> revokeManager(String roomId, String userId, String targetUserId);
 
     void nudge(String roomId, String userId, String topic);
+
+    /** 재촉 항목별 남은 대기 시간(초). 쿨다운 중이 아닌 항목은 포함되지 않는다 */
+    Map<String, Long> nudgeCooldowns(String roomId, String userId);
 }

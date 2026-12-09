@@ -9,10 +9,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.friend.FriendList;
+import com.ssafy.bu0305.friend.FriendSearchItem;
 import com.ssafy.bu0305.friend.FriendService;
 import com.ssafy.bu0305.friend.FriendSuggestion;
 import com.ssafy.bu0305.model.dto.Member;
@@ -36,6 +38,11 @@ public class FriendRestController {
     @GetMapping("/suggestions")
     public List<FriendSuggestion> suggestions(@LoginMember Member login) {
         return friendService.suggestions(login.getUserId());
+    }
+
+    @GetMapping("/search")
+    public List<FriendSearchItem> search(@LoginMember Member login, @RequestParam(defaultValue = "") String q) {
+        return friendService.search(login.getUserId(), q);
     }
 
     /** 요청 보내기 (상대가 먼저 보냈으면 바로 친구) */

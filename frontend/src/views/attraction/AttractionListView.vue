@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { attractionsApi } from '@/api/attractions';
+import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { useListQuery } from '@/composables/useListQuery';
 import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { usePopIn } from '@/composables/usePopIn';
@@ -18,10 +20,17 @@ import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
 
 const PAGE_SIZE = 12;
 const AI_CHIPS = ['아이랑 가기 좋은 곳', '비 오는 날 실내', '바다 보이는 카페', '야경 명소', '조용한 산책길'];
+const SORTS = [
+  { id: 'popular', label: '인기순' },
+  { id: 'name', label: '가나다순' },
+  { id: 'distance', label: '거리순' },
+];
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
 // 검색 상태 = 주소 쿼리 (새로고침·뒤로가기·링크 공유 가능)
-const { query, apply } = useListQuery({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', page: 1 });
+const { query, apply } = useListQuery({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', sort: 'popular', nearLat: '', nearLng: '', page: 1 });
 
 const root = ref(null);
 const mapEl = ref(null);
@@ -31,6 +40,7 @@ const error = ref('');
 const loading = ref(false);
 const activeNo = ref(null);
 const mapBounds = ref(null);
+const mapOpen = ref(false);
 const aiMode = ref(null); // { query, message, ai, items: [{ attraction, reason }] }
 
 // 필터 폼은 "검색" 을 눌러야 주소에 반영
@@ -116,11 +126,18 @@ async function load() {
   loading.value = true;
   error.value = '';
   const q = query.value;
+  const sort = q.sort || 'popular';
+  const params = {
+    sidoCode: q.sidoCode || undefined, gugunCode: q.gugunCode || undefined,
+    contentTypeId: q.contentTypeId || undefined, keyword: q.keyword || undefined,
+    sort, page: q.page, size: PAGE_SIZE,
+  };
+  if (sort === 'distance' && q.nearLat && q.nearLng) {
+    params.nearLat = q.nearLat;
+    params.nearLng = q.nearLng;
+  }
   try {
-    res.value = await attractionsApi.list({
-      sidoCode: q.sidoCode || undefined, gugunCode: q.gugunCode || undefined,
-      contentTypeId: q.contentTypeId || undefined, keyword: q.keyword || undefined, page: q.page, size: PAGE_SIZE,
-    });
+    res.value = await attractionsApi.list(params);
     await nextTick();
     map.whenReady(() => renderMarkers(res.value.items));
   } catch (e) {
@@ -138,6 +155,7 @@ watch(query, () => {
   assistRef.value?.reset();
   form.value = { sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword };
   load();
+  if (auth.isLoggedIn) bookmarks.load();
 });
 onMounted(() => {
   map.whenReady(() => {
@@ -145,11 +163,34 @@ onMounted(() => {
     map.onMoveEnd(updateMapBounds);
   });
   load();
+  if (auth.isLoggedIn) bookmarks.load();
 });
 
 const search = () => { exitAiMode(); apply({ ...form.value, keyword: form.value.keyword.trim(), page: 1 }); };
 const setType = (id) => { exitAiMode(); apply({ contentTypeId: id, page: 1 }); };
-const reset = () => { exitAiMode(); apply({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', page: 1 }); };
+function setSort(sort) {
+  exitAiMode();
+  if (sort === 'distance') {
+    const c = map.getMap()?.getCenter?.();
+    const lat = c ? Number(c.lat.toFixed(5)) : 37.5665;
+    const lng = c ? Number(c.lng.toFixed(5)) : 126.978;
+    apply({ sort, nearLat: lat, nearLng: lng, page: 1 });
+    return;
+  }
+  apply({ sort, nearLat: '', nearLng: '', page: 1 });
+}
+async function toggleMap() {
+  mapOpen.value = !mapOpen.value;
+  if (mapOpen.value) {
+    await nextTick();
+    map.whenReady(() => {
+      map.getMap()?.invalidateSize?.();
+      const items = aiMode.value ? aiMode.value.items.map((x) => x.attraction) : res.value?.items;
+      if (items?.length) renderMarkers(items);
+    });
+  }
+}
+const reset = () => { exitAiMode(); apply({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', sort: 'popular', nearLat: '', nearLng: '', page: 1 }); };
 const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0 }); };
 </script>
 
@@ -157,10 +198,13 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
   <main id="list" ref="root" class="wrap">
     <div class="explore">
       <section>
-        <div class="page-head"><div>
-          <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
-          <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
-        </div></div>
+        <div class="page-head">
+          <div>
+            <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
+            <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
+          </div>
+          <RouterLink v-if="auth.isLoggedIn" class="btn btn-sm" to="/bookmarks">🔖 내 찜 폴더</RouterLink>
+        </div>
 
         <AiAssistPanel ref="assistRef" inline hide-results page="attractions"
                        title="원하는 여행 분위기를 말해 보세요" placeholder="무엇을 하고 싶어요?"
@@ -200,10 +244,20 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
             <span v-if="loading">불러오는 중…</span>
             <span v-else-if="res" class="result-summary">
               <span><b>{{ res.total.toLocaleString() }}</b> 곳을 찾았어요</span>
-              <span class="result-hint muted">너무 많나요? 위에서 하고 싶은 걸 말해 보세요</span>
+              <span v-if="(query.sort || 'popular') === 'distance'" class="result-hint muted">지도 중심에서 가까운 순이에요</span>
+              <span v-else class="result-hint muted">너무 많나요? 위에서 하고 싶은 걸 말해 보세요</span>
             </span>
             <span v-else></span>
-            <button class="btn btn-ghost btn-sm" type="button" @click="reset">↺ 조건 초기화</button>
+            <div class="result-actions">
+              <select id="attraction-sort" name="attraction-sort" class="select sort-select" aria-label="정렬 기준"
+                      :value="query.sort || 'popular'" @change="setSort($event.target.value)">
+                <option v-for="s in SORTS" :key="s.id" :value="s.id">{{ s.label }}</option>
+              </select>
+              <button class="btn btn-sm mobile-map-toggle" type="button" :aria-expanded="mapOpen" @click="toggleMap">
+                {{ mapOpen ? '🗺 지도 접기' : '🗺 지도 보기' }}
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="reset">↺ 조건 초기화</button>
+            </div>
           </div>
           <div class="pc-grid">
             <SkeletonCards v-if="loading && !res" :count="6" />
@@ -217,7 +271,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
         </template>
       </section>
 
-      <aside class="explore-map">
+      <aside class="explore-map" :class="{ 'mobile-collapsed': !mapOpen }">
         <div class="map-frame">
           <div ref="mapEl" class="map"></div>
           <div class="map-legend">
@@ -231,3 +285,8 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
     </div>
   </main>
 </template>
+
+<style scoped>
+.result-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sort-select { width: auto; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
+</style>

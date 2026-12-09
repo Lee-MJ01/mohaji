@@ -39,29 +39,43 @@ public class PhotoServiceImpl implements PhotoService {
         List<Photo> photos = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
 
-        // 1) 관광공사가 준 대표 사진 (빈 값·중복 제외)
-        for (String url : new String[] { a.getFirstImage1(), a.getFirstImage2() }) {
-            if (url != null && !url.isBlank() && seen.add(url)) {
-                photos.add(new Photo(url, "TOUR_API", a.getTitle(), null));
-            }
+        // 1) 관광공사가 준 대표 사진 (first_image2 는 first_image1 의 썸네일이라 1번이 없을 때만 쓴다)
+        String primary = hasText(a.getFirstImage1()) ? a.getFirstImage1() : a.getFirstImage2();
+        if (hasText(primary) && seen.add(canonicalUrl(primary))) {
+            photos.add(new Photo(primary.trim(), "TOUR_API", a.getTitle(), null));
         }
         // 2) 반경 3km 안의 회원 핫플 사진
         if (a.getLatitude() != null && a.getLongitude() != null) {
             hotplaceMapper.selectNearbyCandidates(a.getLatitude(), a.getLongitude(), 0.03, 40).stream()
+                    .filter(h -> hasText(h.getImagePath()))
                     .filter(h -> GeoUtil.km(a.getLatitude(), a.getLongitude(), h.getLatitude(), h.getLongitude()) <= HOTPLACE_KM)
                     .limit(HOTPLACE_MAX)
                     .forEach(h -> {
-                        if (seen.add(h.getImagePath())) {
-                            photos.add(new Photo(h.getImagePath(), "HOTPLACE", h.getTitle(), h.getHotplaceId()));
+                        if (seen.add(canonicalUrl(h.getImagePath()))) {
+                            photos.add(new Photo(h.getImagePath().trim(), "HOTPLACE", h.getTitle(), h.getHotplaceId()));
                         }
                     });
         }
         // 3) 관광공사 detailImage2 (키가 있을 때만, 실패하면 무시)
         for (String url : tourPhotoClient.images(a.getContentId())) {
-            if (seen.add(url)) {
-                photos.add(new Photo(url, "TOUR_API", a.getTitle(), null));
+            if (hasText(url) && seen.add(canonicalUrl(url))) {
+                photos.add(new Photo(url.trim(), "TOUR_API", a.getTitle(), null));
             }
         }
         return photos;
+    }
+
+    private static boolean hasText(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    /** http/https 차이 및 관광공사 썸네일(_image3_ vs _image2_)을 같은 사진으로 본다 */
+    static String canonicalUrl(String url) {
+        String norm = url.trim().replaceFirst("^https?://", "//");
+        int q = norm.indexOf('?');
+        if (q >= 0) {
+            norm = norm.substring(0, q);
+        }
+        return norm.replace("_image3_", "_image2_").toLowerCase(java.util.Locale.ROOT);
     }
 }

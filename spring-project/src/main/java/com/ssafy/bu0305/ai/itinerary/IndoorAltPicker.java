@@ -43,6 +43,13 @@ public final class IndoorAltPicker {
             }
         }
         List<ItineraryDraft.Day> out = new ArrayList<>();
+        // 비 대안은 이 초안의 어느 날에도 이미 들어 있는 장소로 하지 않는다 (일정끼리 서로의 대안이 되는 교차 방지)
+        Set<Integer> inPlan = new HashSet<>();
+        for (ItineraryDraft.Day d : days) {
+            for (ItineraryDraft.Item it : d.items()) {
+                inPlan.add(it.attractionNo());
+            }
+        }
         for (ItineraryDraft.Day d : days) {
             boolean hasWeather = d.weather() != null
                     || (pool.weather() != null && d.date() != null && pool.weather().containsKey(d.date()));
@@ -50,10 +57,7 @@ public final class IndoorAltPicker {
                 out.add(d);
                 continue;
             }
-            Set<Integer> inDay = new HashSet<>();
-            for (ItineraryDraft.Item it : d.items()) {
-                inDay.add(it.attractionNo());
-            }
+            Set<Integer> inDay = inPlan;
             List<ItineraryDraft.Item> items = new ArrayList<>();
             for (ItineraryDraft.Item it : d.items()) {
                 Candidate c = byNo.get(it.attractionNo());
@@ -66,6 +70,15 @@ public final class IndoorAltPicker {
                     continue;
                 }
                 if (c == null || c.contentTypeId() == RESTAURANT || INDOOR.contains(c.contentTypeId())) {
+                    if (it.indoorAlt() != null
+                            && (inPlan.contains(it.indoorAlt().attractionNo())
+                                    || uses.getOrDefault(it.indoorAlt().attractionNo(), 0) > MAX_USE)) {
+                        // 시장 → 다른 시장처럼 일정 안 다른 장소를 대안으로 말했거나 같은 대안이 MAX_USE 를 넘기면 비운다
+                        uses.merge(it.indoorAlt().attractionNo(), -1, Integer::sum);
+                        items.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
+                                it.time(), it.stayMin(), it.reason(), null));
+                        continue;
+                    }
                     items.add(it);
                     continue;
                 }

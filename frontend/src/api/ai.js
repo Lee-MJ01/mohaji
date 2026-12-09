@@ -7,6 +7,10 @@ export const aiApi = {
   getConversation: (id) => http.get(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   deleteConversation: (id) => http.delete(`/ai/conversations/${encodeURIComponent(id)}`).then(data),
   getDraft: (id) => http.get(`/ai/drafts/${encodeURIComponent(id)}`).then(data),
+  getDraftAlternatives: (id, { dayNo, seq }) =>
+    http.get(`/ai/drafts/${encodeURIComponent(id)}/alternatives`, { params: { dayNo, seq } }).then(data),
+  swapDraftItem: (id, { dayNo, seq, attractionNo }) =>
+    http.patch(`/ai/drafts/${encodeURIComponent(id)}/items`, { dayNo, seq, attractionNo }).then(data),
   saveDraftAsPlan: (id, startDate) => http.post(`/ai/drafts/${encodeURIComponent(id)}/plan`,
     startDate ? { startDate } : undefined).then(data),
   recommend: (body, { signal } = {}) => http.post('/ai/recommend', body, { signal }).then(data),

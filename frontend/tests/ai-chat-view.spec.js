@@ -110,13 +110,15 @@ describe('AI 화면 이어가기', () => {
   });
 
   it('대화가 비어 있는 양식 탭에서는 위쪽 대화 영역을 줄여 양식이 바로 보이게 한다', async () => {
-    const { wrapper } = await openAi({ mode: 'form' }, false);
+    const { wrapper, router } = await openAi({ mode: 'form' }, false);
     expect(wrapper.get('.ai-log').classes()).toContain('is-compact');
     expect(wrapper.find('.ai-empty').exists()).toBe(false);
 
     await wrapper.get('#ai-tab-chat').trigger('click');
+    await flushPromises();
     expect(wrapper.get('.ai-log').classes()).not.toContain('is-compact');
     expect(wrapper.find('.ai-empty').exists()).toBe(true);
+    expect(router.currentRoute.value.query.mode).toBeUndefined();
     wrapper.unmount();
   });
 

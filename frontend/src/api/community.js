@@ -10,6 +10,7 @@ export const boardsApi = {
   remove: (id) => http.delete(`/boards/${id}`).then(data),
   comments: (id) => http.get(`/boards/${id}/comments`).then(data),
   addComment: (id, content) => http.post(`/boards/${id}/comments`, { content }).then(data),
+  updateComment: (commentId, content) => http.put(`/comments/${commentId}`, { content }).then(data),
   removeComment: (commentId) => http.delete(`/comments/${commentId}`).then(data),
 };
 

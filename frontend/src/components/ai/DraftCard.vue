@@ -1,22 +1,31 @@
 <script setup>
-import { computed, nextTick, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import http from '@/api/http';
 import { aiApi } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { durationText, todayInKorea } from '@/utils/tripRequest';
+import DraftMapPreview from './DraftMapPreview.vue';
 
-// 일정 초안 카드 : 모든 문구는 텍스트 바인딩, 링크는 새 탭
+// 일정 초안 카드 : 모든 문구는 텍스트 바인딩, 링크는 새 탭. 지도 미리보기·장소 1클릭 교체(F3) 지원
 const props = defineProps({ draft: { type: Object, required: true } });
+const emit = defineEmits(['update:draft']);
 
-const avoids = computed(() => (props.draft.issues || []).filter((i) => i.kind === 'AVOID'));
-const recommends = computed(() => (props.draft.issues || []).filter((i) => i.kind === 'RECOMMEND'));
+const currentDraft = ref(props.draft);
+watch(() => props.draft, (next) => { currentDraft.value = next; });
+
+const draftId = computed(() => currentDraft.value?.draftId ?? currentDraft.value?.id ?? '');
+const avoids = computed(() => (currentDraft.value.issues || []).filter((i) => i.kind === 'AVOID'));
+const recommends = computed(() => (currentDraft.value.issues || []).filter((i) => i.kind === 'RECOMMEND'));
 const period = computed(() => {
-  const { startDate, endDate } = props.draft;
+  const { startDate, endDate } = currentDraft.value;
   if (!startDate) return '';
   return endDate && endDate !== startDate ? `${startDate} ~ ${endDate}` : startDate;
 });
+const hasMapPoints = computed(() => (currentDraft.value.days || []).some(
+  (d) => (d.items || []).some((it) => Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lng))),
+));
 const safeLink = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
 const auth = useAuthStore();
 const toast = useToastStore();
@@ -31,20 +40,87 @@ const dateId = `${useId()}-draft-start-date`;
 const today = todayInKorea();
 const validDate = computed(() => chosenDate.value && chosenDate.value >= today);
 
+// 장소 1클릭 교체 상태 (LLM 호출 없이 근처 같은 종류 후보 2~3곳 조회)
+const focusKey = ref('');
+const swapTarget = ref(null); // { dayNo, seq }
+const swapLoading = ref(false);
+const swapBusy = ref(false);
+const swapError = ref('');
+const alternatives = ref([]);
+
+const isSwapOpen = (dayNo, seq) => swapTarget.value?.dayNo === dayNo && swapTarget.value?.seq === seq;
+const hasCoords = (item) => Number.isFinite(Number(item?.lat)) && Number.isFinite(Number(item?.lng));
+
+function focusOnMap(dayNo, seq) {
+  focusKey.value = '';
+  nextTick(() => { focusKey.value = `${dayNo}:${seq}`; });
+}
+
+async function openSwap(dayNo, seq) {
+  if (!draftId.value || swapBusy.value) return;
+  if (isSwapOpen(dayNo, seq)) {
+    closeSwap();
+    return;
+  }
+  swapTarget.value = { dayNo, seq };
+  swapLoading.value = true;
+  swapError.value = '';
+  alternatives.value = [];
+  try {
+    const res = await aiApi.getDraftAlternatives(draftId.value, { dayNo, seq });
+    if (!isSwapOpen(dayNo, seq)) return;
+    alternatives.value = Array.isArray(res?.items) ? res.items : [];
+  } catch (e) {
+    if (!isSwapOpen(dayNo, seq)) return;
+    swapError.value = e?.message || '비슷한 장소를 불러오지 못했어요.';
+  } finally {
+    if (isSwapOpen(dayNo, seq)) swapLoading.value = false;
+  }
+}
+
+function closeSwap() {
+  swapTarget.value = null;
+  swapLoading.value = false;
+  swapError.value = '';
+  alternatives.value = [];
+}
+
+async function applySwap(dayNo, seq, cand) {
+  if (!draftId.value || swapBusy.value) return;
+  swapBusy.value = true;
+  try {
+    const updated = await aiApi.swapDraftItem(draftId.value, { dayNo, seq, attractionNo: cand.attractionNo });
+    currentDraft.value = updated;
+    savedPlanId.value = null;
+    emit('update:draft', updated);
+    closeSwap();
+    toast.show(`'${cand.name}'(으)로 바꿨어요`, 'ok');
+  } catch (e) {
+    toast.show(e?.message || '장소를 바꾸지 못했어요.', 'err');
+  } finally {
+    swapBusy.value = false;
+  }
+}
+
 async function requestDate() {
   pickingDate.value = true;
   await nextTick();
   dateInput.value?.focus();
 }
 
+function cancelDate() {
+  pickingDate.value = false;
+  chosenDate.value = '';
+}
+
 async function save() {
   if (saving.value || savedPlanId.value != null) return;
-  if (props.draft.undated && !pickingDate.value) return requestDate();
-  if (props.draft.undated && !validDate.value) return;
+  if (currentDraft.value.undated && !pickingDate.value) return requestDate();
+  if (currentDraft.value.undated && !validDate.value) return;
   saving.value = true;
   try {
-    const id = props.draft.draftId ?? props.draft.id;
-    const res = props.draft.undated ? await aiApi.saveDraftAsPlan(id, chosenDate.value) : await aiApi.saveDraftAsPlan(id);
+    const id = draftId.value;
+    const res = currentDraft.value.undated ? await aiApi.saveDraftAsPlan(id, chosenDate.value) : await aiApi.saveDraftAsPlan(id);
     savedPlanId.value = res.planId;
     pickingDate.value = false;
     toast.show('여행 계획으로 저장했어요', 'ok');
@@ -59,7 +135,7 @@ async function propose() {
   saving.value = true;
   try {
     const roomId = route.query.roomId;
-    await http.post('/rooms/' + encodeURIComponent(roomId) + '/proposals', { draftId: props.draft.draftId ?? props.draft.id });
+    await http.post('/rooms/' + encodeURIComponent(roomId) + '/proposals', { draftId: draftId.value });
     toast.show('여행방에 계획안을 만들었어요', 'ok');
     await router.push({name:'room',params:{id:roomId},query:{tab:'plans'}});
   } catch(e) { toast.show(e.message,'err'); }
@@ -74,14 +150,14 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 <template>
   <section class="ai-draft" aria-label="일정 초안">
     <header class="ai-draft-head">
-      <h2 class="ai-h">{{ draft.title || '일정 초안' }}</h2>
-      <span v-if="draft.undated" class="tag">📅 날짜 미정 · {{ durationText(Math.max(0, (draft.days?.length || 0) - 1)) }}</span>
-      <span v-if="draft.mode === 'SIMPLE'" class="tag">간단하게 만들었어요</span>
+      <h2 class="ai-h">{{ currentDraft.title || '일정 초안' }}</h2>
+      <span v-if="currentDraft.undated" class="tag">📅 날짜 미정 · {{ durationText(Math.max(0, (currentDraft.days?.length || 0) - 1)) }}</span>
+      <span v-if="currentDraft.mode === 'SIMPLE'" class="tag">간단하게 만들었어요</span>
     </header>
-    <p v-if="period || draft.people" class="muted">{{ period }}<template v-if="draft.people"><template v-if="period"> · </template>{{ draft.people }}명</template></p>
+    <p v-if="period || currentDraft.people" class="muted">{{ period }}<template v-if="currentDraft.people"><template v-if="period"> · </template>{{ currentDraft.people }}명</template></p>
 
-    <ul v-if="draft.assumptions && draft.assumptions.length" class="ai-assume">
-      <li v-for="(a, i) in draft.assumptions" :key="i">가정: {{ a }}</li>
+    <ul v-if="currentDraft.assumptions && currentDraft.assumptions.length" class="ai-assume">
+      <li v-for="(a, i) in currentDraft.assumptions" :key="i">가정: {{ a }}</li>
     </ul>
 
     <ul v-if="avoids.length || recommends.length" class="ai-issues">
@@ -97,28 +173,71 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
       </li>
     </ul>
 
-    <div v-for="day in draft.days || []" :key="day.dayNo" class="ai-day">
+    <DraftMapPreview v-if="hasMapPoints" :days="currentDraft.days || []" :focus-key="focusKey" />
+
+    <div v-for="day in currentDraft.days || []" :key="day.dayNo" class="ai-day">
       <h3 class="ai-day-h">
-        {{ day.dayNo }}일차 <span v-if="!draft.undated" class="muted">{{ md(day.date) }}</span>
-        <span v-if="!draft.undated && day.weather?.summary" class="ai-weather">{{ day.weather.icon }} {{ day.weather.summary }}</span>
+        {{ day.dayNo }}일차 <span v-if="!currentDraft.undated" class="muted">{{ md(day.date) }}</span>
+        <span v-if="!currentDraft.undated && day.weather?.summary" class="ai-weather">{{ day.weather.icon }} {{ day.weather.summary }}</span>
       </h3>
       <ol class="ai-items">
-        <li v-for="item in day.items || []" :key="item.seq" class="ai-item">
+        <li v-for="item in day.items || []" :key="`${day.dayNo}-${item.seq}-${item.attractionNo}`" class="ai-item">
           <span class="ai-time">{{ item.time }}</span>
-          <div>
-            <a :href="`/attractions/${item.attractionNo}`" target="_blank" rel="noopener noreferrer"><b>{{ item.name }}</b></a>
-            <span v-if="item.stayMin" class="muted"> · {{ item.stayMin }}분</span>
+          <div class="ai-item-body">
+            <div class="ai-item-top">
+              <div class="ai-item-name">
+                <a :href="`/attractions/${item.attractionNo}`" target="_blank" rel="noopener noreferrer"><b>{{ item.name }}</b></a>
+                <span v-if="item.stayMin" class="muted"> · {{ item.stayMin }}분</span>
+              </div>
+              <div class="ai-item-acts">
+                <button v-if="hasCoords(item)" type="button" class="ai-mini-btn"
+                        :title="`${item.name} 지도에서 보기`" :aria-label="`${item.name} 지도에서 보기`"
+                        @click="focusOnMap(day.dayNo, item.seq)">📍</button>
+                <button v-if="draftId" type="button" class="ai-mini-btn ai-swap-btn"
+                        :class="{ on: isSwapOpen(day.dayNo, item.seq) }"
+                        :aria-expanded="isSwapOpen(day.dayNo, item.seq)"
+                        :disabled="swapBusy"
+                        @click="openSwap(day.dayNo, item.seq)">
+                  {{ isSwapOpen(day.dayNo, item.seq) ? '닫기' : '🔄 바꾸기' }}
+                </button>
+              </div>
+            </div>
             <p v-if="item.reason" class="ai-reason">{{ item.reason }}</p>
             <p v-if="item.indoorAlt" class="ai-alt muted">
               비 오면 대신 <a :href="`/attractions/${item.indoorAlt.attractionNo}`" target="_blank" rel="noopener noreferrer">{{ item.indoorAlt.name }}</a>
             </p>
+            <div v-if="isSwapOpen(day.dayNo, item.seq)" class="ai-swap-box" role="region" :aria-label="`${item.name} 교체 후보`">
+              <div class="ai-swap-head">
+                <span>근처 비슷한 곳으로 바로 바꾸기</span>
+                <button type="button" class="ai-swap-close" aria-label="후보 닫기" @click="closeSwap">✕</button>
+              </div>
+              <p v-if="swapLoading" class="muted ai-swap-msg">근처 비슷한 곳을 찾고 있어요…</p>
+              <p v-else-if="swapError" class="ai-swap-err">{{ swapError }}</p>
+              <p v-else-if="!alternatives.length" class="muted ai-swap-msg">근처에 바꿀 만한 비슷한 장소가 없어요.</p>
+              <ul v-else class="ai-swap-list">
+                <li v-for="cand in alternatives" :key="cand.attractionNo" class="ai-swap-cand">
+                  <img v-if="cand.image" :src="cand.image" alt="" class="ai-swap-thumb" loading="lazy" width="44" height="44"
+                       @error="$event.target.style.display = 'none'">
+                  <div class="ai-swap-info">
+                    <b>{{ cand.name }}</b>
+                    <small class="muted">
+                      {{ cand.contentType }} · 약 {{ cand.distanceKm }}km<template v-if="cand.addr"> · {{ cand.addr }}</template>
+                    </small>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-yellow" :disabled="swapBusy"
+                          @click="applySwap(day.dayNo, item.seq, cand)">
+                    {{ swapBusy ? '바꾸는 중…' : '이곳으로' }}
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
         </li>
       </ol>
     </div>
 
-    <ul v-if="draft.warnings && draft.warnings.length" class="ai-warn">
-      <li v-for="(w, i) in draft.warnings" :key="i">{{ w }}</li>
+    <ul v-if="currentDraft.warnings && currentDraft.warnings.length" class="ai-warn">
+      <li v-for="(w, i) in currentDraft.warnings" :key="i">{{ w }}</li>
     </ul>
 
     <div class="ai-draft-foot">
@@ -140,6 +259,7 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
       <button type="submit" class="btn" :disabled="saving || !validDate">
         {{ saving ? '저장하는 중…' : '저장' }}
       </button>
+      <button type="button" class="btn btn-ghost" :disabled="saving" @click="cancelDate">취소</button>
     </form>
   </section>
 </template>
@@ -148,4 +268,39 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 #ai .ai-draft-foot { flex-wrap: wrap; }
 .draft-date { width: auto; max-width: 100%; }
 .ai-issue-source { margin-left: 6px; font-size: 12px; color: var(--muted); text-decoration: underline; white-space: nowrap; }
+.ai-item-body { min-width: 0; }
+.ai-item-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ai-item-name { min-width: 0; overflow-wrap: anywhere; }
+.ai-item-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.ai-mini-btn {
+  height: 26px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 999px;
+  background: var(--white); color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.ai-mini-btn:hover, .ai-mini-btn.on { background: var(--mustard); }
+.ai-mini-btn:disabled { opacity: .6; cursor: default; }
+.ai-swap-box {
+  margin-top: 8px; padding: 10px 12px; background: var(--paper); border: 1.5px solid var(--ink);
+  border-radius: 10px; display: grid; gap: 8px;
+}
+.ai-swap-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12.5px; font-weight: 800;
+}
+.ai-swap-close {
+  border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; padding: 0 4px;
+}
+.ai-swap-close:hover { color: var(--ink); }
+.ai-swap-msg { margin: 0; font-size: 13px; }
+.ai-swap-err { margin: 0; font-size: 13px; color: var(--coral); font-weight: 700; }
+.ai-swap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-swap-cand {
+  display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--white);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.ai-swap-thumb {
+  width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; border: 1px solid var(--line);
+}
+.ai-swap-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ai-swap-info b { font-size: 13.5px; overflow-wrap: anywhere; }
+.ai-swap-info small { font-size: 12px; overflow-wrap: anywhere; }
 </style>

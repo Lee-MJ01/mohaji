@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.AttractionHoursMapper">
+
+    <select id="selectByNo" resultType="AttractionHoursRow">
+        SELECT attraction_no, content_id, open_hours, rest_date, break_time, closed_days, fetched_at, status
+        FROM attraction_hours
+        WHERE attraction_no = #{attractionNo}
+    </select>
+
+    <select id="selectByNos" resultType="AttractionHoursRow">
+        SELECT attraction_no, content_id, open_hours, rest_date, break_time, closed_days, fetched_at, status
+        FROM attraction_hours
+        WHERE attraction_no IN
+        <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <insert id="upsert" parameterType="AttractionHoursRow">
+        INSERT INTO attraction_hours
+            (attraction_no, content_id, open_hours, rest_date, break_time, closed_days, fetched_at, status)
+        VALUES
+            (#{attractionNo}, #{contentId}, #{openHours}, #{restDate}, #{breakTime}, #{closedDays}, #{fetchedAt}, #{status})
+        ON DUPLICATE KEY UPDATE
+            content_id  = VALUES(content_id),
+            open_hours  = VALUES(open_hours),
+            rest_date   = VALUES(rest_date),
+            break_time  = VALUES(break_time),
+            closed_days = VALUES(closed_days),
+            fetched_at  = VALUES(fetched_at),
+            status      = VALUES(status)
+    </insert>
+</mapper>

@@ -50,6 +50,11 @@ public class RoomProposalController {
         proposals.vote(id, me, request.proposalId());
     }
 
+    @DeleteMapping("/vote")
+    public void unvote(@PathVariable String id, @LoginMember Member me) {
+        proposals.unvote(id, me);
+    }
+
     @PostMapping("/confirm")
     public void confirm(@PathVariable String id, @LoginMember Member me, @RequestBody Choice request) {
         proposals.confirm(id, me, request.proposalId());

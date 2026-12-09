@@ -91,7 +91,7 @@ public class ItineraryPipeline {
             days = simpleComposer.compose(req, pool);
             own.add("간단 모드로 만들었어요");
         }
-        Routed routed = routePlanner.plan(days, req, pool, judged);
+        Routed routed = routePlanner.plan(days, req, pool, judged, removedNosOf(base, days));
         Validation v = validator.validate(routed.days(), judged, routed.pool(), req.region());
 
         if (v.overLimitDay() != null && !simple) {
@@ -99,7 +99,7 @@ public class ItineraryPipeline {
             String reason = n + "일차 이동이 " + km(v, n, routed.pool()) + "km로 길어요";
             try {
                 ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
-                routed = routePlanner.plan(retried.days(), req, pool, judged);
+                routed = routePlanner.plan(retried.days(), req, pool, judged, removedNosOf(base, retried.days()));
                 v = validator.validate(routed.days(), judged, routed.pool(), req.region());
                 missing = retried.missing(); // 다시 짠 결과가 기준이다
             } catch (AiStepException e) {
@@ -120,11 +120,25 @@ public class ItineraryPipeline {
         List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(v.days(), routed.pool());
         Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), routed.pool(), finalDays);
 
+        java.util.Map<Integer, CandidatePool.Candidate> byNo = new java.util.HashMap<>();
+        if (routed.pool() != null && routed.pool().attractions() != null) {
+            for (CandidatePool.Candidate c : routed.pool().attractions()) {
+                byNo.put(c.attractionNo(), c);
+            }
+        }
         List<ItineraryDraft.Day> filled = new ArrayList<>();
         for (ItineraryDraft.Day d : finalDays) {
             LocalDate date = req.undated() ? null : d.date();
             ItineraryDraft.Weather w = date == null || pool.weather() == null ? null : pool.weather().get(date);
-            filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, d.items()));
+            List<ItineraryDraft.Item> withCoords = new ArrayList<>(d.items().size());
+            for (ItineraryDraft.Item it : d.items()) {
+                CandidatePool.Candidate c = byNo.get(it.attractionNo());
+                Double lat = it.lat() != null ? it.lat() : (c != null ? c.lat() : null);
+                Double lng = it.lng() != null ? it.lng() : (c != null ? c.lng() : null);
+                withCoords.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
+                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng));
+            }
+            filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, withCoords));
         }
         // 날짜 미정 초안은 저장할 때 일차 수로 기간을 정하므로, 후보가 부족해도 일차는 남긴다.
         while (req.undated() && filled.size() < dayCount) {
@@ -166,6 +180,16 @@ public class ItineraryPipeline {
         }
         return base.days().stream().flatMap(d -> d.items().stream()).map(ItineraryDraft.Item::attractionNo).distinct()
                 .toList();
+    }
+
+    /** AI 수정 때 사용자가 뺀 장소 번호 = 기존 초안 장소 − 새 결과 장소. 기존 초안이 없으면 빈 집합 */
+    static Set<Integer> removedNosOf(ItineraryDraft base, List<ItineraryDraft.Day> newDays) {
+        Set<Integer> removed = new java.util.HashSet<>(baseNosOf(base));
+        if (newDays != null) {
+            newDays.stream().flatMap(d -> d.items().stream()).map(ItineraryDraft.Item::attractionNo)
+                    .forEach(removed::remove);
+        }
+        return removed;
     }
 
     private long km(Validation v, int dayNo, CandidatePool pool) {

@@ -158,6 +158,34 @@
         ORDER BY w.wish_id
     </select>
 
+    <select id="listWishesExtended" resultType="com.ssafy.bu0305.room.dto.RoomWish">
+        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id,
+               COALESCE(a.title, w.place_name) AS title,
+               COALESCE(a.addr1, w.place_addr) AS addr1,
+               a.first_image1,
+               COALESCE(a.latitude, w.place_lat) AS latitude,
+               COALESCE(a.longitude, w.place_lng) AS longitude,
+               COALESCE(a.area_code, w.place_sido) AS place_sido,
+               COALESCE(a.si_gun_gu_code, w.place_gugun) AS place_gugun,
+               w.place_kind,
+               w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
+               (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
+               EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
+        FROM room_wishes w
+        LEFT JOIN attractions a ON a.no = w.attraction_no
+        LEFT JOIN members u ON u.user_id = w.added_by
+        WHERE w.room_id = #{roomId}
+        ORDER BY w.wish_id
+    </select>
+
+    <select id="countCustomWishColumn" resultType="int">
+        SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'room_wishes'
+          AND COLUMN_NAME = 'kakao_place_id'
+    </select>
+
     <select id="listTasks" resultType="com.ssafy.bu0305.room.dto.RoomTask">
         SELECT t.task_id, t.room_id, t.title, t.assignee_id, a.user_name AS assignee_name, t.done,
                t.created_by, c.user_name AS created_by_name, t.created_at, t.updated_at
@@ -206,6 +234,22 @@
         VALUES (#{roomId}, #{attractionNo}, #{addedBy,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR})
     </insert>
 
+    <insert id="insertCustomWish" useGeneratedKeys="true" keyProperty="wishId">
+        INSERT INTO room_wishes (
+            room_id, attraction_no, kakao_place_id, place_name, place_addr,
+            place_lat, place_lng, place_sido, place_gugun, place_kind, added_by, memo
+        ) VALUES (
+            #{roomId}, NULL, #{kakaoPlaceId}, #{title}, #{addr1,jdbcType=VARCHAR},
+            #{latitude,jdbcType=DOUBLE}, #{longitude,jdbcType=DOUBLE},
+            #{placeSido,jdbcType=INTEGER}, #{placeGugun,jdbcType=INTEGER},
+            #{placeKind,jdbcType=VARCHAR}, #{addedBy,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateWishMemo">
+        UPDATE room_wishes SET memo = #{memo,jdbcType=VARCHAR} WHERE wish_id = #{wishId}
+    </update>
+
     <select id="findWish" resultType="com.ssafy.bu0305.room.dto.RoomWish">
         SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
                w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
@@ -213,6 +257,25 @@
                EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
         FROM room_wishes w
         JOIN attractions a ON a.no = w.attraction_no
+        LEFT JOIN members u ON u.user_id = w.added_by
+        WHERE w.wish_id = #{wishId}
+    </select>
+
+    <select id="findWishExtended" resultType="com.ssafy.bu0305.room.dto.RoomWish">
+        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id,
+               COALESCE(a.title, w.place_name) AS title,
+               COALESCE(a.addr1, w.place_addr) AS addr1,
+               a.first_image1,
+               COALESCE(a.latitude, w.place_lat) AS latitude,
+               COALESCE(a.longitude, w.place_lng) AS longitude,
+               COALESCE(a.area_code, w.place_sido) AS place_sido,
+               COALESCE(a.si_gun_gu_code, w.place_gugun) AS place_gugun,
+               w.place_kind,
+               w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
+               (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
+               EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
+        FROM room_wishes w
+        LEFT JOIN attractions a ON a.no = w.attraction_no
         LEFT JOIN members u ON u.user_id = w.added_by
         WHERE w.wish_id = #{wishId}
     </select>

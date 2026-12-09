@@ -136,4 +136,21 @@ class ParkingFeeIndexTest {
         assertEquals(FEE_B, index.find(place, "key"));
         verify(client, times(2)).fetchPage(1, 1000, "key");
     }
+
+    @Test
+    void 전국표준에_부산요금이_비어있으면_부산공영주차장_색인으로_채운다() {
+        PublicParkingClient national = mock(PublicParkingClient.class);
+        com.ssafy.bu0305.external.BusanParkingClient busan = mock(com.ssafy.bu0305.external.BusanParkingClient.class);
+        when(national.fetchPage(1, 1000, "key")).thenReturn(new PageResult(
+                List.of(new PublicParking("해운대 공영주차장", "부산 해운대구", 35.1587, 129.1604, null)), 1));
+        when(busan.fetchPage(1, 1000, "key")).thenReturn(new PageResult(
+                List.of(new PublicParking("해운대 공영주차장", "부산 해운대구", 35.1587, 129.1604, FEE_A)), 1));
+
+        Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneId.of("UTC"));
+        ParkingFeeIndex index = new ParkingFeeIndex(national, busan, Runnable::run, clock);
+        NearPlace target = new NearPlace("1", "해운대 공영주차장", "부산", 35.1587, 129.1604, 50, null);
+
+        assertNull(index.find(target, "key"));
+        assertEquals(FEE_A, index.find(target, "key"));
+    }
 }

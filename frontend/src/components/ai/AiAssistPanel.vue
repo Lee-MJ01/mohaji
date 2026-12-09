@@ -14,9 +14,11 @@ const props = defineProps({
   submitLabel: { type: String, default: '✨ 골라 줘' },
   triggerLabel: { type: String, default: '✨ AI에게 추천받기' },
   addedNos: { type: Array, default: () => [] },
+  days: { type: Array, default: () => [] },
+  selectedDay: { type: Number, default: 0 },
 });
 
-const emit = defineEmits(['results', 'action', 'focus', 'close']);
+const emit = defineEmits(['results', 'action', 'focus', 'close', 'select-day']);
 
 const inputId = `${useId()}-ai-query`;
 const inputEl = ref(null);
@@ -36,6 +38,18 @@ let lastSuccessKey = '';
 
 const addedSet = computed(() => new Set((props.addedNos || []).map(Number)));
 const isAdded = (no) => addedSet.value.has(Number(no));
+
+function cleanReason(item) {
+  const raw = String(item?.reason || '').replace(/\*\*/g, '').replace(/^#+\s*/, '').trim();
+  if (!raw) return '';
+  // "음식점 · 기장군"처럼 바로 위 주소 줄과 겹치는 문구는 중복 노출하지 않는다
+  const type = String(item?.contentType || '').trim();
+  const addr = String(item?.addr || '').trim();
+  if (type && raw.startsWith(`${type} ·`) && addr && raw.split('·').slice(1).every((p) => addr.includes(p.trim()))) {
+    return '';
+  }
+  return raw;
+}
 
 function buildBody(q) {
   const ctx = props.context || {};
@@ -58,7 +72,7 @@ function buildBody(q) {
 
 function keyOf(body) {
   return JSON.stringify([
-    body.query, body.sidoCode, body.gugunCode, body.bounds, body.nearLat, body.nearLng, body.limit,
+    body.query, body.sidoCode, body.gugunCode, body.bounds, body.nearLat, body.nearLng, body.contextNote, body.limit,
   ]);
 }
 
@@ -229,6 +243,12 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
       </header>
 
       <div class="ai-drawer-controls">
+        <div v-if="days.length" class="ai-day-pick" role="group" aria-label="담을 날 선택">
+          <span class="ai-day-lbl">담을 날</span>
+          <button v-for="(dLabel, idx) in days" :key="dLabel" type="button" class="sticker ai-day-btn"
+                  :class="{ on: idx === selectedDay }" :aria-pressed="idx === selectedDay"
+                  @click="emit('select-day', idx)">{{ dLabel }}</button>
+        </div>
         <div v-if="chips.length" class="ai-assist-chips">
           <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
                   :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
@@ -277,7 +297,7 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
                 <span class="ai-card-body">
                   <b>{{ item.name }}</b>
                   <small>{{ item.contentType }}<template v-if="item.addr"> · {{ item.addr }}</template></small>
-                  <span v-if="item.reason" class="ai-card-reason">{{ item.reason }}</span>
+                  <span v-if="cleanReason(item)" class="ai-card-reason">{{ cleanReason(item) }}</span>
                 </span>
               </button>
               <div class="ai-card-actions">
@@ -299,3 +319,9 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
     </aside>
   </div>
 </template>
+
+<style scoped>
+.ai-day-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.ai-day-lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ai-day-btn { padding: 3px 9px; font-size: 12px; }
+</style>

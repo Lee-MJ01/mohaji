@@ -9,5 +9,10 @@ public interface DraftStore {
 
     void save(ItineraryDraft draft);
 
+    /** 기존 초안 내용을 덮어쓴다 (장소 1클릭 교체 등) */
+    default void update(ItineraryDraft draft) {
+        save(draft);
+    }
+
     Optional<ItineraryDraft> find(String draftId);
 }

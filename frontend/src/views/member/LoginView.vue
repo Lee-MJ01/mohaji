@@ -9,6 +9,7 @@ const route = useRoute();
 const redirectNotice = computed(() => {
   const target = safeRedirect(route.query.redirect);
   if (target.startsWith('/rooms/join/')) return '여행방 초대를 받았어요. 로그인하거나 가입하면 바로 들어가요.';
+  if (target === '/rooms' || target.startsWith('/rooms/')) return '로그인하면 친구와 함께 장소를 찜하고 투표로 일정을 짤 수 있어요.';
   if (target === '/ai') return '로그인하면 지금까지 나눈 대화와 일정이 그대로 남아요.';
   if (isPlanCopyPath(target)) return '로그인하면 이 계획을 바로 내 계획으로 만들어 드려요.';
   if (target.startsWith('/plans/new')) return '로그인하면 작성 중인 계획이 자동으로 저장돼요.';

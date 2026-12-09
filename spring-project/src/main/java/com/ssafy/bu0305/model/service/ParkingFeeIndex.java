@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.bu0305.external.BusanParkingClient;
 import com.ssafy.bu0305.external.KakaoLocalClient.NearPlace;
 import com.ssafy.bu0305.external.PublicParkingClient;
 import com.ssafy.bu0305.external.PublicParkingClient.PageResult;
@@ -47,6 +48,7 @@ public class ParkingFeeIndex {
     }
 
     private final PublicParkingClient client;
+    private final BusanParkingClient busanClient;
     private final Executor executor;
     private final Clock clock;
     private final AtomicBoolean loading = new AtomicBoolean(false);
@@ -54,13 +56,19 @@ public class ParkingFeeIndex {
     private volatile long failedAtMillis = Long.MIN_VALUE;
 
     @Autowired
-    public ParkingFeeIndex(PublicParkingClient client) {
-        this(client, task -> Thread.ofVirtual().name("parking-fee-index").start(task), Clock.systemUTC());
+    public ParkingFeeIndex(PublicParkingClient client, BusanParkingClient busanClient) {
+        this(client, busanClient, task -> Thread.ofVirtual().name("parking-fee-index").start(task), Clock.systemUTC());
     }
 
     /** 테스트용 생성자 (백그라운드 실행기·시계 주입) */
     ParkingFeeIndex(PublicParkingClient client, Executor executor, Clock clock) {
+        this(client, null, executor, clock);
+    }
+
+    /** 테스트용 생성자 (부산 공영주차장 포함) */
+    ParkingFeeIndex(PublicParkingClient client, BusanParkingClient busanClient, Executor executor, Clock clock) {
         this.client = client;
+        this.busanClient = busanClient;
         this.executor = executor;
         this.clock = clock;
     }
@@ -99,27 +107,63 @@ public class ParkingFeeIndex {
 
     private void loadAll(String serviceKey) {
         try {
-            PageResult first = client.fetchPage(1, PAGE_SIZE, serviceKey);
-            if (first.items().isEmpty() && first.totalCount() <= 0) {
-                return;
-            }
             Map<Long, List<PublicParking>> nextGrid = new HashMap<>();
-            indexRows(nextGrid, first.items());
-            int totalPages = first.totalCount() > 0
-                    ? Math.min(MAX_PAGES, (first.totalCount() + PAGE_SIZE - 1) / PAGE_SIZE)
-                    : 1;
-            for (int page = 2; page <= totalPages; page++) {
-                PageResult pr = client.fetchPage(page, PAGE_SIZE, serviceKey);
-                if (pr.items().isEmpty()) {
-                    break;
+            boolean loadedAny = false;
+            boolean anyError = false;
+
+            // 1) 전국주차장정보표준데이터
+            try {
+                PageResult first = client.fetchPage(1, PAGE_SIZE, serviceKey);
+                if (!first.items().isEmpty() || first.totalCount() > 0) {
+                    indexRows(nextGrid, first.items());
+                    int totalPages = first.totalCount() > 0
+                            ? Math.min(MAX_PAGES, (first.totalCount() + PAGE_SIZE - 1) / PAGE_SIZE)
+                            : 1;
+                    for (int page = 2; page <= totalPages; page++) {
+                        PageResult pr = client.fetchPage(page, PAGE_SIZE, serviceKey);
+                        if (pr.items().isEmpty()) {
+                            break;
+                        }
+                        indexRows(nextGrid, pr.items());
+                    }
+                    loadedAny = true;
                 }
-                indexRows(nextGrid, pr.items());
+            } catch (RuntimeException e) {
+                anyError = true;
+                log.warn("공공데이터 전국주차장 요금 색인을 불러오지 못했어요: {}", e.getMessage());
             }
-            snapshot = new Snapshot(nextGrid, clock.millis());
-            failedAtMillis = Long.MIN_VALUE;
-        } catch (RuntimeException e) {
-            failedAtMillis = clock.millis();
-            log.warn("공공데이터 주차장 요금 색인을 불러오지 못했어요: {}", e.getMessage());
+
+            // 2) 부산 공영주차장 (전국 표준데이터에서 요금이 빈 부산 주차장을 보충)
+            if (busanClient != null) {
+                try {
+                    int bSize = BusanParkingClient.DEFAULT_PAGE_SIZE;
+                    PageResult bFirst = busanClient.fetchPage(1, bSize, serviceKey);
+                    if (!bFirst.items().isEmpty() || bFirst.totalCount() > 0) {
+                        indexRows(nextGrid, bFirst.items());
+                        int bPages = bFirst.totalCount() > 0
+                                ? Math.min(MAX_PAGES, (bFirst.totalCount() + bSize - 1) / bSize)
+                                : 1;
+                        for (int page = 2; page <= bPages; page++) {
+                            PageResult pr = busanClient.fetchPage(page, bSize, serviceKey);
+                            if (pr.items().isEmpty()) {
+                                break;
+                            }
+                            indexRows(nextGrid, pr.items());
+                        }
+                        loadedAny = true;
+                    }
+                } catch (RuntimeException e) {
+                    anyError = true;
+                    log.warn("부산 공영주차장 요금 색인을 불러오지 못했어요: {}", e.getMessage());
+                }
+            }
+
+            if (loadedAny) {
+                snapshot = new Snapshot(nextGrid, clock.millis());
+                failedAtMillis = Long.MIN_VALUE;
+            } else if (anyError) {
+                failedAtMillis = clock.millis();
+            }
         } finally {
             loading.set(false);
         }

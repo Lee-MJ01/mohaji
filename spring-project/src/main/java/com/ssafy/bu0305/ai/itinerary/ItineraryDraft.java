@@ -38,7 +38,13 @@ public record ItineraryDraft(
     }
 
     public record Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,
-            String reason, Alt indoorAlt) implements Serializable {
+            String reason, Alt indoorAlt, Double lat, Double lng) implements Serializable {
+
+        /** 좌표가 없는 기존 호출·테스트용 생성자 */
+        public Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,
+                String reason, Alt indoorAlt) {
+            this(seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt, null, null);
+        }
     }
 
     public record Alt(int attractionNo, String name) implements Serializable {

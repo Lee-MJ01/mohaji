@@ -1,6 +1,8 @@
 package com.ssafy.bu0305.controller.api;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -11,9 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.AttractionHours;
 import com.ssafy.bu0305.model.dto.Photo;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
+import com.ssafy.bu0305.model.service.AttractionHoursService;
 import com.ssafy.bu0305.model.service.AttractionService;
 import com.ssafy.bu0305.model.service.PhotoService;
 import com.ssafy.bu0305.model.service.PopularRegionService;
@@ -28,14 +32,19 @@ import lombok.RequiredArgsConstructor;
 public class AttractionRestController {
 
     private final AttractionService attractionService;
+    private final AttractionHoursService attractionHoursService;
     private final PhotoService photoService;
     private final PopularRegionService popularRegionService;
 
     /** 지역(시도·구군) / 콘텐츠 유형 / 키워드 검색 + 페이징 */
     @GetMapping
     public PageResponse<Attraction> search(@ModelAttribute SearchCondition cond, HttpServletRequest request) {
-        // 사용자 목록 화면(/attractions)은 기존 정렬을 그대로 유지한다
-        cond.setSort(null);
+        // 사용자 목록 화면(/attractions)은 공개 정렬(popular/name/distance)만 허용하고 내부용 ai·seed 는 비운다
+        String s = cond.getSort();
+        if (!SearchCondition.SORT_POPULAR.equals(s) && !SearchCondition.SORT_NAME.equals(s)
+                && !SearchCondition.SORT_DISTANCE.equals(s)) {
+            cond.setSort(null);
+        }
         cond.setSeed(null);
         PageResponse<Attraction> result = attractionService.search(cond);
         if (cond.getSidoCode() != null && cond.getPage() == 1) {
@@ -75,5 +84,25 @@ public class AttractionRestController {
             @RequestParam(defaultValue = "6") int size) {
         return "hotplace".equals(type) ? attractionService.nearbyHotplaces(no, size)
                 : attractionService.nearbyAttractions(no, size);
+    }
+
+    /** 영업시간·휴무일·브레이크타임 단건 조회 (F4·D6 : 키·정보 없으면 available=false 로 조용히 반환) */
+    @GetMapping("/{no:\\d+}/hours")
+    public AttractionHours hours(@PathVariable int no) {
+        return attractionHoursService.getHours(no);
+    }
+
+    /** 영업시간·휴무일·브레이크타임 일괄 조회 (계획 편집기·보기용) */
+    @GetMapping("/hours")
+    public Map<String, Object> hoursBatch(@RequestParam(required = false) String nos) {
+        if (nos == null || nos.isBlank()) {
+            return Map.of("items", Map.of());
+        }
+        List<Integer> parsed = Arrays.stream(nos.split(","))
+                .map(String::trim)
+                .filter(s -> s.matches("\\d{1,9}"))
+                .map(Integer::parseInt)
+                .toList();
+        return Map.of("items", attractionHoursService.getHoursBatch(parsed));
     }
 }

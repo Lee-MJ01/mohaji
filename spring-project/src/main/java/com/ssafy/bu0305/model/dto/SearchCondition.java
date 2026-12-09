@@ -7,11 +7,17 @@ import lombok.Data;
 public class SearchCondition {
     /** AI 도구 전용 정렬 : 이미지 있음 → 인기 → 날짜 고정 씨앗 */
     public static final String SORT_AI = "ai";
+    /** 사용자 목록 정렬 : 인기순(사진·계획 수) / 가나다순 / 거리순 */
+    public static final String SORT_POPULAR = "popular";
+    public static final String SORT_NAME = "name";
+    public static final String SORT_DISTANCE = "distance";
 
     private Integer sidoCode;
     private Integer gugunCode;
     private Integer contentTypeId;
     private String keyword;
+    /** LIKE 이스케이프 전 원본 키워드 (이름 일치 우선 정렬에 쓴다) */
+    private String rawKeyword;
     /** 가까운 순 정렬 기준 (선택). 없으면 사진 있는 곳 먼저·번호순 */
     private Double nearLat;
     private Double nearLng;
@@ -19,7 +25,7 @@ public class SearchCondition {
     private Double maxLat;
     private Double minLng;
     private Double maxLng;
-    /** 내부 전용 정렬 모드 (현재 "ai" 만 지원 — 목록 화면 API 에서는 비운다) */
+    /** 정렬 모드 (목록 API: popular / name / distance, 내부 전용: ai) */
     private String sort;
     /** AI 정렬용 일자 고정 씨앗 */
     private Integer seed;
@@ -29,6 +35,22 @@ public class SearchCondition {
     /** AI 도구에서 키워드 없이 검색할 때만 인기·씨앗 정렬을 쓴다 */
     public boolean isAiSeedSort() {
         return SORT_AI.equals(sort) && (keyword == null || keyword.isBlank());
+    }
+
+    public boolean isPopularSort() {
+        return SORT_POPULAR.equals(sort);
+    }
+
+    public boolean isNameSort() {
+        return SORT_NAME.equals(sort);
+    }
+
+    public boolean isDistanceSort() {
+        return SORT_DISTANCE.equals(sort);
+    }
+
+    public String getEffectiveRawKeyword() {
+        return rawKeyword != null ? rawKeyword : keyword;
     }
 
     public int getEffectiveSeed() {

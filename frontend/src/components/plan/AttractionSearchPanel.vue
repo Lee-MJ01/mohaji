@@ -5,6 +5,7 @@ import { placesApi } from '@/api/places';
 import { regionsApi } from '@/api/regions';
 import { useDebounce } from '@/composables/useDebounce';
 import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES, typeName } from '@/utils/constants';
 
@@ -16,8 +17,33 @@ const props = defineProps({
   near: { type: Object, default: null },
 });
 const open = defineModel({ type: Boolean, default: false });
-const emit = defineEmits(['results', 'add', 'focus', 'places', 'add-place', 'focus-place']);
+const emit = defineEmits(['results', 'add', 'focus', 'places', 'add-place', 'focus-place', 'add-bookmark', 'focus-bookmark']);
 const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
+
+const mode = ref('search'); // search | bookmarks
+const bmFolderId = ref('ALL');
+const filteredBookmarks = computed(() => {
+  const q = keyword.value.toLowerCase();
+  return bookmarks.items.filter((it) => {
+    if (bmFolderId.value !== 'ALL' && String(it.folderId) !== String(bmFolderId.value)) return false;
+    if (q) {
+      const hay = `${it.title || ''} ${it.addr || ''} ${it.memo || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+});
+function openBookmarksTab() {
+  mode.value = 'bookmarks';
+  open.value = true;
+  filtersOpen.value = false;
+  bookmarks.load();
+}
+function openSearchTab() {
+  mode.value = 'search';
+  if (!last || !results.value || needsRefresh.value) search();
+}
 
 const resultsId = useId();
 const filtersId = useId();
@@ -50,8 +76,38 @@ const available = ref(null);
 const kakao = ref(null);
 let statusReady;
 let last = null; // 더 보기는 검색 당시 조건으로 이어서 요청한다
+let lastReqKey = '';
+let inFlightKey = '';
 let version = 0; // 입력·범위가 바뀐 뒤 도착한 예전 결과를 버린다
 let pendingSearch = false;
+
+const NOISE_CATEGORY_RE = /(태권도|합기도|검도|복싱|주짓수|아파트|빌라|오피스텔|부동산|공인중개|어린이집|유치원|초등|중학|고등|학원|하천|내과|치과|약국|의원|세탁|철물)/;
+const LODGING_HINT_RE = /(숙박|호텔|모텔|펜션|리조트|게스트하우스|민박|스테이|캠핑|글램핑|콘도|호스텔)/;
+function isLodgingCandidate(p) {
+  if (p?.kind === 'HOTEL') return true;
+  return LODGING_HINT_RE.test(`${p?.category || ''} ${p?.name || ''}`);
+}
+function rankKakaoPlaces(list, q) {
+  const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  const nq = norm(q);
+  // 여행과 무관한 생활시설(태권도장·아파트·하천 등)은 사용자가 직접 검색하지 않았으면 제외한다
+  const filtered = (list || []).filter((p) => {
+    const cat = `${p.category || ''}`;
+    if (!NOISE_CATEGORY_RE.test(cat)) return true;
+    const match = cat.match(NOISE_CATEGORY_RE);
+    return match && nq.includes(match[1]);
+  });
+  const base = filtered.length ? filtered : (list || []);
+  if (!nq) return base;
+  const rankOf = (p) => {
+    const name = norm(p.name);
+    if (name === nq) return 0;
+    if (name.startsWith(nq)) return 1;
+    if (name.includes(nq)) return 2;
+    return 3;
+  };
+  return [...base].sort((a, b) => rankOf(a) - rankOf(b));
+}
 
 onMounted(() => {
   regionsApi.sidos().then((list) => { sidos.value = list; }).catch(() => {});
@@ -62,24 +118,35 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { version += 1; });
 
-async function search() {
+function search() {
+  mode.value = 'search';
+  return runSearch();
+}
+async function runSearch() {
   searchLater.cancel();
   open.value = true;
   pendingSearch = viewScope.value && (!props.viewport || props.moving);
   if (pendingSearch) return;
 
-  const request = ++version;
   const bounds = viewScope.value ? props.viewport.bounds : null;
   const sido = sidos.value.find((s) => String(s.sidoCode) === scope.value);
   const near = nearby.value;
   const q = keyword.value;
-  last = {
+  const nextLast = {
     ...bounds,
     sidoCode: sido ? scope.value : undefined,
     contentTypeId: contentType.value || undefined,
     keyword: q || undefined,
     nearLat: near?.lat, nearLng: near?.lng,
   };
+  const reqKey = JSON.stringify({ ...nextLast, kakao: Boolean(q && auth.isLoggedIn && available.value !== false) });
+  // 입력 디바운스 직후 엔터·검색 버튼 재클릭 등 동일 조건 중복 호출 방지
+  if (loading.value && inFlightKey === reqKey) return;
+  if (!loading.value && results.value && lastReqKey === reqKey && !needsRefresh.value) return;
+
+  const request = ++version;
+  last = nextLast;
+  inFlightKey = reqKey;
   if (viewScope.value) searchedRevision.value = props.viewport.revision;
   usedNear.value = !!near;
   broadView.value = !!bounds && (bounds.maxLat - bounds.minLat > 6 || bounds.maxLng - bounds.minLng > 6);
@@ -99,11 +166,15 @@ async function search() {
     page.value = 1;
     total.value = res.total ?? res.items.length;
     results.value = res.items;
+    lastReqKey = reqKey;
     emit('results', res.items, { fit: !viewScope.value && open.value });
   } catch (e) {
     if (request === version) error.value = e.message;
   } finally {
-    if (request === version) loading.value = false;
+    if (request === version) {
+      loading.value = false;
+      inFlightKey = '';
+    }
   }
 }
 
@@ -144,7 +215,8 @@ async function searchKakao(q, sido, near, bounds, request) {
       kakao.value = null;
       return;
     }
-    const places = sido ? res.places.filter((p) => p.sidoCode === sido.sidoCode) : res.places;
+    const filtered = sido ? res.places.filter((p) => p.sidoCode === sido.sidoCode) : res.places;
+    const places = rankKakaoPlaces(filtered, q);
     kakao.value = { places };
     emit('places', places);
   } catch {
@@ -160,12 +232,16 @@ function showResults() {
 }
 function typeKeyword() {
   open.value = true;
+  if (mode.value === 'bookmarks') return;
   version += 1;
   searchLater();
 }
 function closeResults() {
   open.value = false;
   filtersOpen.value = false;
+  // 검색을 닫으면 지도 위 임시 검색 핀도 함께 정리한다
+  emit('results', []);
+  emit('places', []);
 }
 watch(open, (value) => {
   if (!value) {
@@ -204,6 +280,10 @@ const kakaoLine = (p) => [p.category, p.addr, dist(p.distance)].filter(Boolean).
       <button class="search-icon" type="submit" aria-label="장소 검색">🔍</button>
       <input name="search-keyword" v-model="query" placeholder="가고 싶은 곳 검색" maxlength="50" aria-label="장소 이름"
              :aria-controls="resultsId" @focus="showResults" @click="showResults" @input="typeKeyword">
+      <button v-if="auth.isLoggedIn" class="search-filter-button" type="button"
+              :aria-pressed="open && mode === 'bookmarks'" aria-label="내 찜 폴더에서 불러오기" @click="openBookmarksTab">
+        🔖 내 찜
+      </button>
       <button class="search-filter-button" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId"
               :aria-label="hasFilters ? '필터 적용됨' : '필터'" @click="filtersOpen = !filtersOpen">
         필터 ⚙ <i v-if="hasFilters" class="filter-dot" aria-hidden="true"></i>
@@ -239,12 +319,42 @@ const kakaoLine = (p) => [p.category, p.addr, dist(p.distance)].filter(Boolean).
     <button v-if="!open && needsRefresh" class="btn btn-sm search-again" type="button" @click="search">이 지역에서 다시 찾기</button>
     <div v-show="open" :id="resultsId" class="search-results">
       <div class="search-results-head">
-        <button class="search-scope" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId" @click="filtersOpen = !filtersOpen">
+        <div v-if="auth.isLoggedIn" class="search-mode-tabs" role="tablist" aria-label="검색 출처">
+          <button type="button" role="tab" class="btn btn-sm" :class="{ 'btn-yellow': mode === 'search' }"
+                  :aria-selected="mode === 'search'" @click="openSearchTab">검색</button>
+          <button type="button" role="tab" class="btn btn-sm" :class="{ 'btn-yellow': mode === 'bookmarks' }"
+                  :aria-selected="mode === 'bookmarks'" @click="openBookmarksTab">🔖 내 찜 ({{ bookmarks.items.length }})</button>
+        </div>
+        <button v-if="mode === 'search'" class="search-scope" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId" @click="filtersOpen = !filtersOpen">
           범위 · {{ viewScope ? '📍 지금 지도에 보이는 곳' : sidos.find((s) => String(s.sidoCode) === scope)?.sidoName || '전국' }} ▾
         </button>
         <button class="search-close search-sheet-close" type="button" aria-label="아래 검색 결과 닫기" @click="closeResults">×</button>
       </div>
-      <div class="results">
+      <div v-if="mode === 'bookmarks'" class="results">
+        <div class="bm-pick-bar">
+          <select id="editor-bm-folder" name="editor-bm-folder" v-model="bmFolderId" class="select" aria-label="찜 폴더 선택">
+            <option value="ALL">전체 폴더 ({{ bookmarks.items.length }})</option>
+            <option v-for="f in bookmarks.folders" :key="f.folderId" :value="String(f.folderId)">{{ f.name }} ({{ f.itemCount ?? 0 }})</option>
+          </select>
+          <RouterLink class="linkish" to="/bookmarks" target="_blank" rel="noopener noreferrer">폴더 관리 ↗</RouterLink>
+        </div>
+        <p v-if="bookmarks.loading && !bookmarks.loaded" class="muted search-message" role="status">내 찜을 불러오는 중…</p>
+        <p v-else-if="!filteredBookmarks.length" class="muted search-message">담아 둔 찜 장소가 없어요.</p>
+        <div v-for="bm in filteredBookmarks" :key="bm.bookmarkId" class="result-item">
+          <button class="result-focus" type="button" @click="emit('focus-bookmark', bm)">
+            <img v-if="bm.image" :src="bm.image" alt="" loading="lazy" width="44" height="44"
+                 @error="$event.target.style.visibility = 'hidden'">
+            <span v-else class="noimg kind">{{ bm.targetType === 'HOTPLACE' ? '📷' : bm.placeKind === 'HOTEL' ? '🏨' : '🔖' }}</span>
+            <span>
+              <b>{{ bm.title }}</b>
+              <small>{{ [bm.folderName, bm.addr].filter(Boolean).join(' · ') }}</small>
+            </span>
+          </button>
+          <button class="btn btn-sm btn-yellow" type="button" :aria-label="`${bm.title} 일정에 담기`"
+                  @click="emit('add-bookmark', bm)">＋</button>
+        </div>
+      </div>
+      <div v-else class="results">
         <p v-if="broadView" class="muted search-message">지도를 넓게 보고 있어 관광지는 전국에서 찾아요.</p>
         <p v-if="loading || (viewScope && moving)" class="muted search-message" role="status">찾는 중…</p>
         <p v-if="error" class="muted search-message" role="status">{{ error }}</p>
@@ -280,7 +390,7 @@ const kakaoLine = (p) => [p.category, p.addr, dist(p.distance)].filter(Boolean).
               <span class="kakao-acts">
                 <button class="btn btn-sm btn-yellow" type="button" :aria-label="`${p.name} ${p.kind === 'HOTEL' ? '숙소로 담기' : '담기'}`"
                         @click="emit('add-place', p, p.kind)">＋</button>
-                <button class="btn btn-sm" type="button" :aria-label="other(p.kind) === 'HOTEL' ? '숙소로 담기' : '장소로 담기'"
+                <button v-if="isLodgingCandidate(p)" class="btn btn-sm" type="button" :aria-label="other(p.kind) === 'HOTEL' ? '숙소로 담기' : '장소로 담기'"
                         @click="emit('add-place', p, other(p.kind))">{{ KIND_EM[other(p.kind)] }}</button>
               </span>
             </div>

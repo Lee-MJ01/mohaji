@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import L from 'leaflet';
 import { hotplacesApi } from '@/api/hotplaces';
+import { placesApi } from '@/api/places';
+import { attractionsApi } from '@/api/attractions';
 import { NO_VIEW } from '@/api/views';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
@@ -40,6 +42,15 @@ const mapEl = ref(null);
 const map = useLeafletMap(mapEl);
 let marker = null;
 
+// 장소·주소 검색 (카카오 로컬 우선, 미설정이면 관광지 DB 검색으로 대체)
+const placeQuery = ref('');
+const placeResults = ref([]);
+const placeSearching = ref(false);
+const placeSearched = ref(false);
+const kakaoAvailable = ref(null);
+const pickedLabel = ref('');
+let reverseSeq = 0;
+
 const touch = () => { dirty.value = true; };
 const revoke = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
 
@@ -60,25 +71,94 @@ const onPick = (e) => { setFile(e.target.files[0]); e.target.value = ''; };
 const onDrop = (e) => { over.value = false; if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
 
 // ---------- 지도 : 클릭하면 마커, 마커는 끌어서 옮길 수 있다 ----------
-function setPoint(lat, lng) {
+function setPoint(lat, lng, { resolveAddr = false, label = '' } = {}) {
   form.latitude = Number(lat.toFixed(6));
   form.longitude = Number(lng.toFixed(6));
+  if (label) pickedLabel.value = label;
   if (!marker) {
     marker = L.marker([lat, lng], { draggable: true, icon: pinIcon(form.contentTypeId) }).addTo(map.getMap());
-    marker.on('dragend', () => { const p = marker.getLatLng(); setPoint(p.lat, p.lng); touch(); });
+    marker.on('dragend', () => { const p = marker.getLatLng(); setPoint(p.lat, p.lng, { resolveAddr: true }); touch(); });
   } else {
     marker.setLatLng([lat, lng]);
   }
+  if (resolveAddr) resolveAddress(lat, lng);
 }
-const pickHint = computed(() => (form.latitude == null ? '아직 위치를 고르지 않았어요' : `위도 ${form.latitude}, 경도 ${form.longitude}`));
+async function resolveAddress(lat, lng) {
+  if (kakaoAvailable.value === false) return;
+  const seq = ++reverseSeq;
+  try {
+    const r = await placesApi.reverse(lat, lng);
+    if (seq !== reverseSeq || !r) return;
+    const addr = r.addr || [r.sidoName, r.gugunName].filter(Boolean).join(' ');
+    if (addr) {
+      pickedLabel.value = addr;
+      if (!form.address.trim()) form.address = addr;
+    }
+  } catch { /* 역지오코딩 미지원·바다 등은 조용히 무시 */ }
+}
+async function searchPlace() {
+  const q = placeQuery.value.trim();
+  if (!q) return;
+  placeSearching.value = true;
+  placeSearched.value = false;
+  try {
+    let items = [];
+    if (kakaoAvailable.value !== false) {
+      try {
+        const res = await placesApi.search({ q });
+        if (res?.live) {
+          kakaoAvailable.value = true;
+          items = (res.places || []).slice(0, 6).map((p) => ({
+            key: `k-${p.kakaoId || p.name}-${p.lat}`,
+            name: p.name,
+            addr: p.addr || [p.sidoName, p.gugunName].filter(Boolean).join(' '),
+            lat: p.lat,
+            lng: p.lng,
+          }));
+        } else {
+          kakaoAvailable.value = false;
+        }
+      } catch { /* 카카오 실패 시 관광지 검색으로 보충 */ }
+    }
+    if (!items.length) {
+      const res = await attractionsApi.list({ keyword: q, size: 6 });
+      items = (res.items || []).filter((a) => a.latitude && a.longitude).map((a) => ({
+        key: `a-${a.no}`,
+        name: a.title,
+        addr: a.addr1 || [a.sidoName, a.gugunName].filter(Boolean).join(' '),
+        lat: a.latitude,
+        lng: a.longitude,
+      }));
+    }
+    placeResults.value = items;
+    placeSearched.value = true;
+  } finally {
+    placeSearching.value = false;
+  }
+}
+function choosePlace(p) {
+  setPoint(p.lat, p.lng, { label: p.addr || p.name });
+  map.whenReady(() => map.setView([p.lat, p.lng], 15));
+  if (p.addr) form.address = p.addr;
+  if (!form.title.trim() && p.name) form.title = p.name;
+  placeResults.value = [];
+  placeSearched.value = false;
+  touch();
+}
+const pickHint = computed(() => {
+  if (form.latitude == null) return '위에서 장소·주소를 찾거나 지도를 눌러 위치를 골라 주세요';
+  const label = pickedLabel.value || form.address.trim();
+  return label ? `위치 선택됨 · ${label}` : '지도에 위치를 선택했어요 (핀을 끌어 미세 조정할 수 있어요)';
+});
 const selectType = (tid) => {
   form.contentTypeId = tid; touch();
   marker?.setIcon(pinIcon(tid));
 };
 
 onMounted(async () => {
+  placesApi.status().then(({ available }) => { kakaoAvailable.value = Boolean(available); }).catch(() => { kakaoAvailable.value = false; });
   map.whenReady(() => {
-    map.getMap().on('click', (e) => { setPoint(e.latlng.lat, e.latlng.lng); touch(); });
+    map.getMap().on('click', (e) => { setPoint(e.latlng.lat, e.latlng.lng, { resolveAddr: true }); touch(); });
     map.invalidate();
   });
   if (!id.value) return;
@@ -154,7 +234,23 @@ async function submit() {
           <span v-if="fileMsg" class="hint err">{{ fileMsg }}</span>
         </div>
         <div class="field">
-          <label>위치 <span class="req">*</span></label>
+          <label for="hotplace-place-search">위치 <span class="req">*</span></label>
+          <div class="place-search">
+            <input id="hotplace-place-search" name="hotplace-place-search" v-model="placeQuery" class="input" type="search"
+                   maxlength="50" placeholder="장소 이름이나 주소로 위치 찾기" @keydown.enter.prevent="searchPlace">
+            <button class="btn btn-sm" type="button" :disabled="placeSearching || !placeQuery.trim()" @click="searchPlace">
+              {{ placeSearching ? '찾는 중…' : '검색' }}
+            </button>
+          </div>
+          <ul v-if="placeResults.length" class="place-results" aria-label="위치 검색 결과">
+            <li v-for="p in placeResults" :key="p.key">
+              <button type="button" @click="choosePlace(p)">
+                <b>{{ p.name }}</b>
+                <small v-if="p.addr" class="muted">{{ p.addr }}</small>
+              </button>
+            </li>
+          </ul>
+          <small v-else-if="placeSearched" class="hint">검색 결과가 없어요. 다른 이름이나 지도를 눌러 직접 찍어 주세요.</small>
           <div class="map-frame pick-map"><div ref="mapEl" class="map"></div><span class="hint-chip">지도를 눌러 위치를 찍어 주세요</span></div>
           <span class="hint" :class="{ ok: form.latitude != null }">{{ pickHint }}</span>
         </div>
@@ -191,3 +287,13 @@ async function submit() {
     </form>
   </main>
 </template>
+
+<style scoped>
+.place-search { display: flex; gap: 6px; margin-bottom: 6px; }
+.place-search .input { height: 38px; flex: 1; min-width: 0; }
+.place-results { list-style: none; margin: 0 0 6px; padding: 4px; border: var(--bd); border-radius: 10px; background: var(--white); display: grid; gap: 2px; max-height: 180px; overflow-y: auto; }
+.place-results button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 8px; cursor: pointer; display: grid; gap: 2px; }
+.place-results button:hover { background: var(--mustard-s); }
+.place-results b { font-size: 13.5px; color: var(--ink); }
+.place-results small { font-size: 12px; }
+</style>

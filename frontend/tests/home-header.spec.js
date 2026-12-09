@@ -38,17 +38,19 @@ async function mountWith(comp, { loggedIn = false } = {}) {
 }
 
 describe('AppHeader', () => {
-  it('주 메뉴 3개와 더보기 7개 항목을 보여 준다 (비로그인은 여행방 없음)', async () => {
+  it('주 메뉴 3개와 더보기 8개 항목을 보여 준다 (비로그인은 여행 계획→/plans/new, 더보기에 여행방 안내)', async () => {
     const { w } = await mountWith(AppHeader);
     const main = w.findAll('.menu > a').map((a) => a.text());
     expect(main).toEqual(['여행 계획', '여행지 찾기', 'AI 도우미']);
-    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['여행 취향 테스트', '핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
-    expect(w.text()).not.toContain('여행방');
+    expect(w.get('.menu > a').attributes('href')).toBe('/plans/new');
+    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['함께 짜는 여행방', '여행 취향 테스트', '핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
   });
 
-  it('로그인하면 여행방이 여행 계획 바로 뒤에 나온다', async () => {
+  it('로그인하면 여행방이 여행 계획 바로 뒤에 나오고 여행 계획은 /plans 로 간다', async () => {
     const { w } = await mountWith(AppHeader, { loggedIn: true });
     expect(w.findAll('.menu > a').map((a) => a.text())).toEqual(['여행 계획', '여행방', '여행지 찾기', 'AI 도우미']);
+    expect(w.get('.menu > a').attributes('href')).toBe('/plans');
+    expect(w.findAll('.dd-panel a').map((a) => a.text())).toEqual(['여행 취향 테스트', '핫플레이스', '여행 뉴스', '충전소', '공지사항', '자유게시판', 'QnA']);
   });
 
   it('데스크톱과 모바일의 로그인·가입 링크가 이전 화면 주소를 이어 준다', async () => {

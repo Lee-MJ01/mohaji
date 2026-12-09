@@ -25,7 +25,8 @@ public final class TravelEstimator {
         double road = km * factor(mode);
         double min = switch (mode) {
             case "WALK" -> road / 4.5 * 60;
-            case "CAR" -> road / (road < 5 ? 25 : road < 20 ? 40 : 60) * 60 + 5; // + 주차·출발
+            // 단거리 시내(25~40) · 근교(60) · 간선(75) · 장거리 고속도로(90km/h)
+            case "CAR" -> road / (road < 5 ? 25 : road < 20 ? 40 : road < 60 ? 60 : road < 150 ? 75 : 90) * 60 + 5;
             default -> road / 18 * 60 + 8;                                     // 대중교통 + 대기·환승
         };
         return Math.max(1, (int) Math.ceil(min));
