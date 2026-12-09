@@ -362,11 +362,11 @@ main { min-height: calc(100vh - 260px); }
 .budget-bar { height: 10px; border: var(--bd); border-radius: 999px; background: var(--white); overflow: hidden; }
 .budget-bar i { display: block; height: 100%; background: var(--forest); transition: width var(--t-slow) var(--ease); }
 .budget-bar.over i { background: var(--danger); }
-.day-tabs { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 18px; overflow: hidden; border-bottom: 1px dashed var(--line); background: var(--paper); }
-.day-tabs button { flex: none; border: var(--bd); border-radius: 10px; background: var(--white); padding: 4px 12px; font-weight: 800; cursor: pointer; }
+.day-tabs { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 12px; overflow: hidden; border-bottom: 1px dashed var(--line); background: var(--paper); }
+.day-tabs button { flex: none; border: var(--bd); border-radius: 10px; background: var(--white); padding: 4px 9px; font-size: 13px; font-weight: 800; cursor: pointer; }
 .day-tabs button.on { background: var(--c, var(--mustard)); color: #fff; }
 /* Day 탭만 가로로 넘긴다 (오른쪽 보기·비율 버튼은 줄지 않고 늘 보인다) */
-.day-tab-list { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px 0; }
+.day-tab-list { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px 0; }
 .day-list { flex: 1; overflow: auto; padding: 12px 18px; }
 .day-block { margin-bottom: 18px; }
 .day-block h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 8px; }
@@ -456,7 +456,7 @@ main { min-height: calc(100vh - 260px); }
 .day-start.own input { border-color: var(--ink); }
 /* 지역 블록 (Day › 지역 블록 › 장소) */
 .blocks { min-height: 44px; }
-.blocks:empty::before { content: "검색해서 장소를 담거나 다른 날의 지역 블록을 끌어 오세요"; display: block; padding: 12px; text-align: center; font-family: var(--hand); font-size: 17px; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 12px; }
+.blocks:empty::before { content: "검색해서 장소를 담거나 다른 날의 지역 블록을 끌어 오세요"; display: block; padding: 12px; text-align: center; font-family: var(--hand); font-size: 17px; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 12px; overflow-wrap: break-word; word-break: keep-all; }
 .region-block { margin-bottom: 10px; padding: 6px 6px 0; border: 1.5px dashed var(--line); border-radius: 14px; transition: border-color var(--t-fast), background var(--t-fast); }
 .region-block.active { border: 1.5px solid var(--c, var(--ink)); background: color-mix(in srgb, var(--c, #fff) 6%, transparent); }
 .region-block.sortable-ghost { opacity: .35; }
@@ -469,8 +469,10 @@ main { min-height: calc(100vh - 260px); }
 .region-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--mustard-s); border: var(--bd); font-size: 13px; font-weight: 600; }
 .region-link small { font-family: var(--hand); font-size: 15px; color: var(--muted); font-weight: 400; }
 .region-link { width: 100%; text-align: left; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); }
-button.region-link { cursor: pointer; }
-button.region-link:hover { box-shadow: var(--sh-sm); }
+.region-link:hover { box-shadow: var(--sh-sm); }
+/* 연결 카드 안 "이동 수단 고르기" 버튼 (바깥은 div — 버튼 안에 버튼을 넣지 않는다) */
+.region-link-main { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.region-link .access:is(button) { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
 .region-link.empty { background: transparent; border-style: dashed; }
 .region-link.stale { background: #ffe3dc; }
 .region-link.stale small { color: var(--danger); }
@@ -652,7 +654,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .plan-editor .planner-side::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 999px; border: 2px solid var(--paper); }
 .plan-editor .planner-head { position: sticky; left: 0; }
 .plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; min-height: var(--day-tabs-height); flex: none; }
-.plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: wrap; }
+.plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: nowrap; }
+/* 요약이 길어도 저장 버튼이 다음 줄로 밀리지 않게 : 요약 칸만 줄어들며 줄바꿈 */
+.plan-editor .planner-foot > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.plan-editor .planner-foot > button, .plan-editor .planner-foot > small { flex: none; white-space: nowrap; }
 .plan-editor .day-list { flex: 1 0 auto; overflow: visible; }
 .plan-editor .tl-head { top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); }
 .planner-map { position: relative; min-height: 0; overflow: hidden; }
@@ -722,9 +727,9 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .cp-kind.on { background: var(--mustard); }
 .cp-kind input { position: absolute; opacity: 0; pointer-events: none; }
 /* 화면 비율 버튼 : Day 탭 줄 오른쪽 끝 */
-.day-tabs .layout-tools { display: flex; gap: 4px; margin-left: auto; padding-left: 8px; flex: none; }
+.day-tabs .layout-tools { display: flex; gap: 3px; margin-left: auto; padding-left: 6px; flex: none; }
 .day-tabs .layout-tools + .layout-tools { margin-left: 0; border-left: 1px dashed var(--line); }
-.day-tabs .layout-tools button { padding: 4px 8px; font-weight: 400; }
+.day-tabs .layout-tools button { padding: 4px 6px; font-size: 13px; font-weight: 400; }
 .day-tabs .layout-tools button.on { background: var(--ink); color: #fff; }
 
 /* 계획·지도 비율 (데스크톱) : 목록 폭 = --side-w (기본·최소 420px — Day 탭 2개 + 보기·비율 버튼이 넘치지 않는 폭), 경계 끌기 · 지도 크게(목록 접음) · 넓으면 Day 를 가로로 */
@@ -803,7 +808,7 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .passes { grid-template-columns: repeat(2, 1fr); }
   .memos, .tickets { grid-template-columns: 1fr; }
   .explore { grid-template-columns: 1fr; }
-  .explore-map { position: relative; top: 0; height: 360px; order: -1; }
+  .explore-map { position: relative; top: 0; height: 360px; order: -1; margin-top: 16px; }
   .detail-top, .widgets { grid-template-columns: minmax(0, 1fr); }
   .profile { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
@@ -813,7 +818,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   /* Leaflet 내부 컨트롤(z 1000)만 지도 컨테이너 안에 가두어 하단 시트·저장 줄(z 700) 위로 올라오지 않게 한다 (검색·AI 서랍은 시트 위에 유지) */
   .planner-map > .map { isolation: isolate; z-index: 0; }
   /* 저작권 표시는 지우지 않고 시트 바로 위 왼쪽(보이는 지도 영역)으로 옮긴다 */
-  .planner-map .leaflet-bottom.leaflet-right { right: auto; left: 6px; bottom: calc(46% + 4px); }
+  .planner-map .leaflet-bottom.leaflet-right { right: auto; left: 6px; bottom: calc(46% + 4px); transition: bottom var(--t) var(--ease); }
+  /* 시트를 88% 로 펼쳤을 때는 저작권 표시도 시트 위 남은 지도 영역(위쪽)으로 올린다 */
+  .planner.sheet-open .planner-map .leaflet-bottom.leaflet-right,
+  .planner:has(.planner-side.expanded) .planner-map .leaflet-bottom.leaflet-right { bottom: calc(88% + 4px); }
   .planner-map .leaflet-control-attribution { border-radius: 6px; }
   .planner-side { position: absolute; left: 0; right: 0; bottom: 0; z-index: 700; height: 46%; border-right: 0; border-top: var(--bd); border-radius: 20px 20px 0 0; transition: height var(--t) var(--ease); }
   .planner-side.expanded { height: 88%; }
@@ -836,6 +844,12 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .weather-row { grid-template-columns: repeat(3, 1fr); }
   .panel { padding: 18px; }
   .tabs button { padding: 8px 12px; font-size: 13.5px; }
+  /* 모바일 : 고정 헤더에 제목이 가리지 않게 여백, 지도 범례는 왼쪽 위 확대 버튼·오른쪽 아래 저작권 표기와 모두 겹치지 않게 오른쪽 위로 */
+  #ai .page-head { padding-top: 64px; }
+  .explore-map .map-legend { top: 10px; right: 10px; left: auto; bottom: auto; padding: 5px 9px; gap: 6px 8px; font-size: 12px; max-width: calc(100% - 62px); }
+  /* 여행방 탭 6개는 좁은 화면에서도 한 줄에 모두 보이게 균등 분할 */
+  .room-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; overflow: visible; }
+  .room-tabs button { padding: 8px 2px; font-size: 13px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

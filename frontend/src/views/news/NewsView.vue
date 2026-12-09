@@ -7,6 +7,7 @@ import { useToastStore } from '@/stores/toast';
 import { useListQuery } from '@/composables/useListQuery';
 import { usePopIn } from '@/composables/usePopIn';
 import { fmtRelative } from '@/utils/format';
+import { newsSummary } from '@/utils/news';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
@@ -82,11 +83,11 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
       <template v-else>
         <div v-for="n in res.items" :key="n.link" class="memo" data-pop>
           <h3>
-            <span style="min-width:0;overflow-wrap:anywhere">{{ n.title }}</span>
-            <a :href="n.link" target="_blank" rel="noopener noreferrer" style="flex:none;margin-left:8px">원문 ↗</a>
+            <a :href="n.link" target="_blank" rel="noopener noreferrer" style="min-width:0;overflow-wrap:anywhere;color:inherit">{{ n.title }}<span class="sr-only"> (새 창에서 원문 열기)</span></a>
+            <a :href="n.link" target="_blank" rel="noopener noreferrer" style="flex:none;margin-left:8px" aria-hidden="true" tabindex="-1">원문 ↗</a>
           </h3>
           <p class="muted" style="font-size:13px">{{ meta(n) }}</p>
-          <p v-if="n.summary" style="font-size:14px;margin-top:6px">{{ cut(n.summary) }}</p>
+          <p v-if="newsSummary(n)" style="font-size:14px;margin-top:6px">{{ cut(newsSummary(n)) }}</p>
         </div>
       </template>
     </div>

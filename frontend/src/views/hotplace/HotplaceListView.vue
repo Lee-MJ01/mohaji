@@ -6,7 +6,7 @@ import { regionsApi } from '@/api/regions';
 import { useToastStore } from '@/stores/toast';
 import { useListQuery } from '@/composables/useListQuery';
 import { usePopIn } from '@/composables/usePopIn';
-import { handleApiError } from '@/utils/apiError';
+import { handleApiError, requireLogin } from '@/utils/apiError';
 import { fmtShort } from '@/utils/format';
 import { CONTENT_TYPES } from '@/utils/constants';
 import PagerNav from '@/components/common/PagerNav.vue';
@@ -45,6 +45,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
 
 // 좋아요 토글 (로그인 필요 : 401 이면 로그인 화면으로)
 async function like(h) {
+  if (!requireLogin('좋아요를 누르려면 로그인이 필요해요. 로그인 화면으로 이동할게요.')) return;
   try {
     const r = await (h.liked ? hotplacesApi.unlike(h.hotplaceId) : hotplacesApi.like(h.hotplaceId));
     h.liked = r.liked;

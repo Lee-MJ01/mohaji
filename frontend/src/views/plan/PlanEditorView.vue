@@ -1203,11 +1203,12 @@ async function startOver() {
 </script>
 
 <template>
-  <main id="editor" class="wrap">
+  <!-- 여행방 안에서는 바깥 RoomView 가 이미 main 이라 div 로 (main 안에 main 중첩 방지) -->
+  <component :is="roomSnapshot ? 'div' : 'main'" id="editor" class="wrap">
     <EmptyBox v-if="loadError" em="🧭" title="계획을 불러오지 못했어요" :desc="loadError">
       <RouterLink class="btn btn-coral" to="/plans">목록으로</RouterLink>
     </EmptyBox>
-    <div v-show="!loadError" ref="plannerEl" class="planner split plan-editor" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value }" :style="layout.style.value">
+    <div v-show="!loadError" ref="plannerEl" class="planner split plan-editor" :class="{ wide, 'map-full': collapsed, resizing: layout.dragging.value, 'sheet-open': sheetOpen }" :style="layout.style.value">
       <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }">
         <button class="sheet-handle" type="button" :aria-expanded="sheetOpen" :aria-label="sheetOpen ? '목록 접기' : '목록 펼치기'" @click="toggleSheet"></button>
         <PlanHeader :plan="state" :room="!!roomSnapshot" :logged-in="auth.isLoggedIn" :title-invalid="titleInvalid"
@@ -1296,5 +1297,5 @@ async function startOver() {
                     @save="saveEndpoint" @clear="clearOrigin" @pick-map="pickEndpointOnMap" @close="endpoint = null" />
     <TransitPicker v-if="picker" :from-block="picker.fromBlock" :to-block="picker.toBlock" :date="picker.date" :want-time="picker.wantTime" :current="picker.current"
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
-  </main>
+  </component>
 </template>

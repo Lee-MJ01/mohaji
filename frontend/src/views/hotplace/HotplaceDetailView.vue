@@ -6,7 +6,7 @@ import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
-import { handleApiError } from '@/utils/apiError';
+import { handleApiError, requireLogin } from '@/utils/apiError';
 import { fmtDate } from '@/utils/format';
 import { typeName } from '@/utils/constants';
 import MiniMap from '@/components/attraction/MiniMap.vue';
@@ -53,6 +53,7 @@ watch(id, () => { if (route.name === 'hotplace-detail') load(); }, { immediate: 
 useEngagedView('hotplaces', id, computed(() => h.value?.hotplaceId === id.value));
 
 async function toggleLike() {
+  if (!requireLogin('좋아요를 누르려면 로그인이 필요해요. 로그인 화면으로 이동할게요.')) return;
   try {
     const r = await (h.value.liked ? hotplacesApi.unlike(id.value) : hotplacesApi.like(id.value));
     h.value.liked = r.liked;

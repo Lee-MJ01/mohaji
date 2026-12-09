@@ -167,27 +167,29 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
 <template>
   <div class="region-block" :class="{ active, 'endpoint-block': endpoint }" :data-b-uid="block.uid" :style="{ '--c': dayColor(d) }"
        @click="endpoint || emit('activate', d, b)">
-    <button v-if="link.prev && !link.same" type="button" class="region-link" :class="{ stale, empty: !transit }"
-            :title="`${blockLabel(link.prev)} → ${blockLabel(block)} 이동 수단`" @click.stop="emit('transit', d, b)">
-      <span>{{ transit ? transitLine(transit) : `🧭 ${blockLabel(link.prev)} → ${blockLabel(block)}` }}</span>
-      <small>{{ transitMeta }}</small>
+    <!-- 바깥은 div, 안쪽 버튼들은 형제로 둔다 (버튼 안에 버튼을 넣지 않기) -->
+    <div v-if="link.prev && !link.same" class="region-link" :class="{ stale, empty: !transit }">
+      <button type="button" class="region-link-main" :title="`${blockLabel(link.prev)} → ${blockLabel(block)} 이동 수단`" @click.stop="emit('transit', d, b)">
+        <span>{{ transit ? transitLine(transit) : `🧭 ${blockLabel(link.prev)} → ${blockLabel(block)}` }}</span>
+        <small>{{ transitMeta }}</small>
+      </button>
       <template v-if="transit && !stale">
         <small v-if="sched.overnight" class="access">🌙 전날 밤 출발편 — 전날 일정에 출발 시각이 반영돼요</small>
-        <small v-if="access.in" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
-               @click.stop="togglePanel('in')" @keydown.enter.stop="togglePanel('in')">
+        <button v-if="access.in" type="button" class="access pickable" title="눌러서 이동 방법 고르기"
+                @click.stop="togglePanel('in')">
           {{ accessText(access.in, lastTitle, transit.fromName) }}{{ access.in.res.chosen && routeSummary(access.in.res) ? ` (${routeSummary(access.in.res)})` : '' }}{{ sched.leaveBy != null ? ` · ${fmtClock(sched.leaveBy)}까지 출발` : '' }} ▾
-        </small>
+        </button>
         <small v-else-if="sched.leaveBy != null" class="access">↳ {{ fmtClock(sched.leaveBy) }}까지 {{ transit.fromName || '출발지' }}로 출발</small>
         <small v-if="sched.miss" class="access warn">⚠ 앞 일정이 길어 {{ fmtMinutes(sched.miss) }} 늦어요 — 체류 시간을 줄이거나 다른 편을 골라 주세요</small>
-        <small v-if="access.out" class="access pickable" role="button" tabindex="0" title="눌러서 이동 방법 고르기"
-               @click.stop="togglePanel('out')" @keydown.enter.stop="togglePanel('out')">
-          {{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}{{ access.out.res.chosen && routeSummary(access.out.res) ? ` (${routeSummary(access.out.res)})` : '' }} ▾</small>
-        <span v-if="!readonly && needsCoords(transit)" class="relocate" role="button" tabindex="0"
-              @click.stop="emit('relocate', d, b)" @keydown.enter.stop="emit('relocate', d, b)">
+        <button v-if="access.out" type="button" class="access pickable" title="눌러서 이동 방법 고르기"
+                @click.stop="togglePanel('out')">
+          {{ accessText(access.out, transit.toName, block.items[0]?.title || block.name) }}{{ access.out.res.chosen && routeSummary(access.out.res) ? ` (${routeSummary(access.out.res)})` : '' }} ▾</button>
+        <button v-if="!readonly && needsCoords(transit)" type="button" class="relocate"
+                @click.stop="emit('relocate', d, b)">
           📍 {{ transit.fromLat == null ? transit.fromName : transit.toName }} 위치를 못 찾아 가는 시간이 빠졌어요 · 다시 찾기
-        </span>
+        </button>
       </template>
-    </button>
+    </div>
     <RouteOptionsPanel v-if="access.in && isOpen('in')" :leg="access.in.leg" :from-name="lastTitle" :to-name="transit?.fromName"
                        @choose="choose" @auto="choose(null)" @preview="(p) => emit('preview', p)" @close="togglePanel('in')" />
     <RouteOptionsPanel v-if="access.out && isOpen('out')" :leg="access.out.leg" :from-name="transit?.toName" :to-name="block.items[0]?.title"
