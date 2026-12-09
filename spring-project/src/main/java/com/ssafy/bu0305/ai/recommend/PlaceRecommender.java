@@ -145,9 +145,9 @@ public class PlaceRecommender {
             return new RecommendResponse(EMPTY_MESSAGE, List.of(), aiProps.available());
         }
         if (!aiProps.available() || chatClient == null) {
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         }
-        return pickWithAi(req, query, candidates, limit);
+        return pickWithAi(req, query, candidates, limit, nearLat, nearLng);
     }
 
     /** 질문 문장에서 유형 코드·검색 키워드·카페 여부를 규칙으로 뽑는다 */
@@ -447,12 +447,22 @@ public class PlaceRecommender {
         }
         if (nearLat != null && nearLng != null && a.getLatitude() != null && a.getLongitude() != null) {
             double km = GeoUtil.km(nearLat, nearLng, a.getLatitude(), a.getLongitude());
-            s += Math.max(0, 20.0 - km * 2.0);
+            if (km <= 3.0) {
+                s += 36.0;
+            } else if (km <= 6.0) {
+                s += 24.0;
+            } else if (km <= 10.0) {
+                s += 12.0;
+            } else {
+                // 현재 Day 일정에서 10km 이상 떨어진 곳은 크게 감점해 근처 장소가 먼저 오게 한다
+                s -= Math.min(40.0, (km - 10.0) * 2.5);
+            }
         }
         return s;
     }
 
-    private RecommendResponse pickWithAi(RecommendRequest req, String query, List<Attraction> candidates, int limit) {
+    private RecommendResponse pickWithAi(RecommendRequest req, String query, List<Attraction> candidates, int limit,
+            Double nearLat, Double nearLng) {
         List<Attraction> sent = candidates.size() > MAX_AI_CANDIDATES
                 ? candidates.subList(0, MAX_AI_CANDIDATES) : candidates;
         Map<Integer, Attraction> byNo = new HashMap<>();
@@ -483,19 +493,19 @@ public class PlaceRecommender {
         } catch (TimeoutException e) {
             future.cancel(true);
             log.warn("화면 속 AI 추천 시간 초과({}ms) → 규칙 대체", timeout.toMillis());
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
             log.warn("화면 속 AI 추천 중단 → 규칙 대체");
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         } catch (ExecutionException | RuntimeException e) {
             log.warn("화면 속 AI 추천 실패 → 규칙 대체", e);
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         }
 
         if (out == null || out.items() == null || out.items().isEmpty()) {
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         }
 
         List<Pick> picks = new ArrayList<>();
@@ -508,12 +518,12 @@ public class PlaceRecommender {
             if (a == null || !seen.add(a.getNo())) {
                 continue;
             }
-            String reason = p.reason() == null || p.reason().isBlank() ? factReason(a) : p.reason().trim();
+            String reason = p.reason() == null || p.reason().isBlank() ? factReason(a, nearLat, nearLng) : p.reason().trim();
             picks.add(toPick(a, reason));
         }
 
         if (picks.isEmpty()) {
-            return ruleFallback(candidates, limit);
+            return ruleFallback(candidates, limit, nearLat, nearLng);
         }
         String msg = out.message() == null || out.message().isBlank()
                 ? "질문에 잘 맞는 " + picks.size() + "곳을 골라 봤어요 ✨"
@@ -521,8 +531,8 @@ public class PlaceRecommender {
         return new RecommendResponse(msg, picks, true);
     }
 
-    private static RecommendResponse ruleFallback(List<Attraction> candidates, int limit) {
-        List<Pick> picks = candidates.stream().limit(limit).map(a -> toPick(a, factReason(a))).toList();
+    private static RecommendResponse ruleFallback(List<Attraction> candidates, int limit, Double nearLat, Double nearLng) {
+        List<Pick> picks = candidates.stream().limit(limit).map(a -> toPick(a, factReason(a, nearLat, nearLng))).toList();
         return new RecommendResponse(FALLBACK_MESSAGE, picks, false);
     }
 
@@ -544,12 +554,38 @@ public class PlaceRecommender {
     }
 
     static String factReason(Attraction a) {
+        return factReason(a, null, null);
+    }
+
+    static String factReason(Attraction a, Double nearLat, Double nearLng) {
+        // 현재 일정 좌표가 있으면 주소 줄과 겹치는 "유형 · 구군" 대신 일정과의 거리·소개를 안내한다
+        if (nearLat != null && nearLng != null && a.getLatitude() != null && a.getLongitude() != null) {
+            double km = GeoUtil.km(nearLat, nearLng, a.getLatitude(), a.getLongitude());
+            String distText = km < 1.0
+                    ? String.format(Locale.ROOT, "일정 근처 약 %dm", Math.max(50, (int) Math.round(km * 1000 / 50.0) * 50))
+                    : String.format(Locale.ROOT, "일정에서 약 %.1fkm", km);
+            String snippet = cleanOverviewSnippet(a.getOverview());
+            return snippet != null ? distText + " · " + snippet : distText;
+        }
         String type = typeLabel(a);
         String region = gugunOrSido(a);
         if (region.isEmpty() || "-".equals(region)) {
             return type;
         }
         return type + " · " + region;
+    }
+
+    private static String cleanOverviewSnippet(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String cleaned = raw.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        int dot = cleaned.indexOf('.');
+        String first = dot > 12 && dot <= 60 ? cleaned.substring(0, dot + 1) : cleaned;
+        return first.length() > 54 ? first.substring(0, 52).strip() + "…" : first;
     }
 
     static String typeLabel(Attraction a) {

@@ -184,4 +184,41 @@ class ItineraryRoutePlannerTest {
         assertThat(ItineraryPipeline.removedNosOf(base, newDays)).containsExactly(2);
         assertThat(ItineraryPipeline.removedNosOf(null, newDays)).isEmpty();
     }
+
+    @Test
+    void dinnerReplacesDessertShop_andOvernightTripSuggestsLodging_andCapsMarkets() {
+        Candidate beach = spot(1, "해운대해수욕장", 12, 35.158);
+        Candidate market1 = spot(2, "국제시장", 38, 35.159);
+        Candidate market2 = spot(3, "자갈치시장", 38, 35.160);
+        Candidate bingsu = spot(4, "남천녹차팥빙수", 39, 35.1585);
+        Candidate day2Spot = spot(5, "광안리해수욕장", 12, 35.153);
+        Candidate hotel = spot(6, "해운대 오션 호텔", 32, 35.161);
+        when(mapper.selectNearbyRestaurants(org.mockito.ArgumentMatchers.eq(6), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.eq(.12), org.mockito.ArgumentMatchers.eq(20))).thenReturn(List.of(
+                restaurant(7, "남천녹차팥빙수", 35.1585),
+                restaurant(8, "해운대 국밥집", 35.162)));
+
+        ItineraryDraft.Day day1 = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(beach, "10:00", 90), item(market1, "12:00", 60),
+                        item(market2, "14:00", 60), item(bingsu, "18:00", 60)));
+        ItineraryDraft.Day day2 = new ItineraryDraft.Day(2, DAY.plusDays(1), null,
+                List.of(item(day2Spot, "10:00", 90)));
+
+        NormalizedRequest twoDays = new NormalizedRequest(REGION, DAY, DAY.plusDays(1), 2, null, "맛집",
+                List.of(), null, null, List.of(), false);
+        var routed = planner.plan(List.of(day1, day2), twoDays,
+                pool(beach, market1, market2, bingsu, day2Spot, hotel), List.of());
+
+        List<ItineraryDraft.Item> d1Items = routed.days().get(0).items();
+        // 같은 날 전통시장은 1곳으로 완화
+        assertThat(d1Items.stream().filter(i -> i.name().contains("시장")).count()).isLessThanOrEqualTo(1);
+        // 저녁 18:00 팥빙수집 대신 일반 식당으로 교체
+        assertThat(d1Items).extracting(ItineraryDraft.Item::name).contains("해운대 국밥집").doesNotContain("남천녹차팥빙수");
+        // 1박 2일 첫날 끝에 숙소 제안 포함
+        assertThat(d1Items.getLast().contentType()).isEqualTo("숙박");
+        assertThat(d1Items.getLast().attractionNo()).isEqualTo(6);
+        // 마지막 날(2일차)에는 숙소를 넣지 않는다
+        assertThat(routed.days().get(1).items()).noneMatch(i -> "숙박".equals(i.contentType()));
+    }
 }

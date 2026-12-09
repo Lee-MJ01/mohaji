@@ -37,6 +37,11 @@ async function requestDate() {
   dateInput.value?.focus();
 }
 
+function cancelDate() {
+  pickingDate.value = false;
+  chosenDate.value = '';
+}
+
 async function save() {
   if (saving.value || savedPlanId.value != null) return;
   if (props.draft.undated && !pickingDate.value) return requestDate();
@@ -140,6 +145,7 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
       <button type="submit" class="btn" :disabled="saving || !validDate">
         {{ saving ? '저장하는 중…' : '저장' }}
       </button>
+      <button type="button" class="btn btn-ghost" :disabled="saving" @click="cancelDate">취소</button>
     </form>
   </section>
 </template>

@@ -285,7 +285,6 @@ async function send() {
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
-              <button type="button" class="sticker" @click="selectMode('form')">📝 양식으로 물어보기</button>
             </div>
           </div>
           <p v-else-if="!turns.length && mode === 'form'" class="muted ai-empty-form">
@@ -313,9 +312,10 @@ async function send() {
           <form class="ai-form" @submit.prevent="send">
             <label class="label" for="ai-message">질문</label>
             <textarea id="ai-message" ref="msgEl" v-model="message" class="textarea" name="message" rows="2" :maxlength="MAX_LEN" :disabled="sending"
-                      :placeholder="messagePlaceholder" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"></textarea>
+                      :placeholder="messagePlaceholder"
+                      @keydown.enter="if (!$event.shiftKey && !$event.isComposing) { $event.preventDefault(); send(); }"></textarea>
             <div class="ai-form-foot">
-              <span class="muted">{{ message.length }} / {{ MAX_LEN }} · Ctrl+Enter 로 보내요</span>
+              <span class="muted">{{ message.length }} / {{ MAX_LEN }} · Enter 로 보내기 · Shift+Enter 줄바꿈</span>
               <button class="btn btn-coral" type="submit" :disabled="sending">{{ sending ? '답하는 중…' : '보내기' }}</button>
             </div>
           </form>
