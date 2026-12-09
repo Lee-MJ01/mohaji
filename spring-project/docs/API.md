@@ -49,7 +49,7 @@
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `nearLat`·`nearLng`(국내 좌표, 선택)를 주면 그 위치에서 가까운 순, 없으면 사진 있는 곳 먼저·번호순 |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&sort=popular\|name\|distance&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `sort=popular`(인기순·사진 우선) / `name`(가나다순) / `distance`(거리순, `nearLat`·`nearLng` 기준). `keyword`가 있으면 이름 완전·앞부분 일치를 먼저 정렬 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
@@ -82,12 +82,12 @@
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순) |
+| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&mine=true&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순, `mine=true` 는 로그인 사용자의 글만 조회) |
 | GET | `/api/boards/{id}` | 공개 | 상세 + 조회수 (규칙은 아래 "조회수" 절) |
 | POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000) }` → 201 `{ id }` |
 | PUT · DELETE | `/api/boards/{id}` | 작성자 | 타인이면 403 (관리자 삭제는 `/api/admin/boards/{id}`) |
 | GET · POST | `/api/boards/{id}/comments` | 조회 공개 · 등록 🔒 | `{ content(1~500) }` → 201 `Comment` |
-| DELETE | `/api/comments/{commentId}` | 작성자·관리자 | |
+| PUT · DELETE | `/api/comments/{commentId}` | 작성자 | 댓글 수정(`{ content(1~500) }` → `Comment`) · 삭제 |
 
 `Board` : `boardId, userId, userName, title, content, hit, engagedHit, commentCount, createdAt, updatedAt` · `Comment` : `commentId, boardId, userId, userName, content, createdAt`
 
@@ -120,7 +120,7 @@
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
 | GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `likes`는 좋아요 수, 계획 번호 내림차순 |
-| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 3개씩. 두 목록에 같은 계획이 들어가지 않는다. |
+| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 3개씩. 좋아요 목록은 추천에 없는 계획을 먼저 채우고, 모자라면 추천 계획도 넣는다. |
 | GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
 | PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획은 403 |
 | DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획은 403 |
@@ -174,7 +174,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 전국주차장정보표준데이터 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 같은 좌표(소수 4자리) 30분 캐시. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·표준데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
+| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 주차장 요금(전국주차장정보표준데이터 + 부산광역시 공영주차장 정보 조회) 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 같은 좌표(소수 4자리) 30분 캐시. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
 
 - `ParkingLot` : `{ name, addr, distance(m), lat, lng, placeUrl, fee: { free, basicMinutes, basicFee, unitMinutes, unitFee, dayFee } \| null, estimatedFee(원 \| null) }`
 - 요금 매칭 : 카카오 주차장 좌표 기준 직선거리 100m 이내 후보 중 이름 유사도(≥ 0.3)가 가장 높은 것을 우선 선택하고, 유사도가 낮아도 50m 이내 후보가 있으면 가장 가까운 것을 채택한다. 표준데이터에 없는 지역이나 주차장은 `fee: null`, `estimatedFee: null`로 내려 준다.
@@ -217,7 +217,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/hotplaces?contentTypeId=&sidoCode=&sort=latest\|popular\|views&page=&size=` | 공개 | 목록 (로그인하면 `liked` 포함, `popular` = 좋아요순, `views` = 많이 본 순, `hit` 포함) |
+| GET | `/api/hotplaces?contentTypeId=&sidoCode=&sort=latest\|popular\|views&mine=true&page=&size=` | 공개 | 목록 (로그인하면 `liked` 포함, `popular` = 좋아요순, `views` = 많이 본 순, `mine=true` = 로그인 사용자의 핫플만, `hit` 포함) |
 | GET | `/api/hotplaces/{id}` | 공개 | 상세 |
 | GET | `/api/hotplaces/{id}/nearby?size=3` | 공개 | 근처 관광지 |
 | POST | `/api/hotplaces` | 🔒 | multipart : `image`(필수) + 폼 필드 `title, contentTypeId, visitDate, description, latitude, longitude, address` → 201 `{ hotplaceId }` |
@@ -444,9 +444,9 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
 | GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
 | POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
-| PUT | `/vote` | `{proposalId}`에 내 한 표를 둔다. |
-| POST / DELETE | `/confirm` | 방장이 `{proposalId}`로 확정 / 확정 해제 |
-| POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환. 반복하면 이미 가져간 복사본을 연다. |
+| PUT / DELETE | `/vote` | `{proposalId}`에 내 한 표를 둔다 / 내 표를 취소한다. |
+| POST / DELETE | `/confirm` | 방장이 `{proposalId}`로 확정 / 확정 해제 (확정·해제 시 방 대화에 시스템 메시지 기록) |
+| POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환(제목 `(복사)` 없이 원본 제목 유지). 반복하면 이미 가져간 복사본을 연다. |
 
 여행방은 10일, 정규화된 상태에서 지역 블록 60개까지다. 서버가 커밋한 뒤 방 토픽에 `PROPOSAL_OP` 또는 `PROPOSALS_CHANGED`를 보낸다. 재접속 및 편집 거절 뒤에는 스냅샷을 다시 읽는다. 기존 오류 응답의 `message`를 사용자에게 표시한다.
 
@@ -498,13 +498,15 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | POST | `/api/rooms/{id}/permission-requests/{rid}/approve` | → `{ message, userId, role: "MANAGER" }` 권한 승인 (역할 `MANAGER`, 시스템 메시지 + `ROLE_CHANGED`·`PERMISSION_DECIDED` 이벤트) | 방장 |
 | POST | `/api/rooms/{id}/permission-requests/{rid}/reject` | → `{ message }` 권한 거절 (시스템 메시지 + `PERMISSION_DECIDED` 이벤트) | 방장 |
 | DELETE | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "EDITOR" }` 공동 방장 해제 (`ROLE_CHANGED` 이벤트) | 방장 |
-| POST | `/api/rooms/{id}/nudges` | `{ topic: "DATES"\|"BUDGET"\|"CONFIRM"\|"TASTE" }` → `{ message }` 재촉 시스템 메시지 전송. 방장이 누르면 400, 같은 사람·같은 방·같은 topic 30분 내 재요청 429 | 멤버(방장 제외) |
+| POST | `/api/rooms/{id}/nudges` | `{ topic: "DATES"\|"BUDGET"\|"CONFIRM"\|"TASTE" }` → `{ message, cooldownSeconds }` 재촉 시스템 메시지 전송. 방장이 누르면 400, 같은 사람·같은 방·같은 topic 30분 내 재요청 429(남은 분 안내) | 멤버(방장 제외) |
+| GET | `/api/rooms/{id}/nudges/cooldown` | → `{ [topic]: remainingSeconds }` 현재 사용자의 재촉 항목별 남은 대기 시간(초) | 멤버 |
 
 ### 찜·할 일 (`RoomActivityRestController`)
 
 | Method | URL | 요청 → 응답 | 권한 |
 |---|---|---|---|
 | POST | `/api/rooms/{id}/wishes` | `{ attractionNo, memo? }` → 201 `RoomWish` | 멤버 |
+| PATCH | `/api/rooms/{id}/wishes/{wishId}` | `{ memo }` → `RoomWish` (찜 메모 추가·수정·삭제, `WISH_UPDATED` 이벤트) | 멤버 |
 | DELETE | `/api/rooms/{id}/wishes/{wishId}` | → `{ message }` | 멤버 |
 | PUT | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 (이미 눌렀으면 그대로, 이벤트 없음) | 멤버 |
 | DELETE | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 취소 | 멤버 |
@@ -596,7 +598,7 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `MY_DATES_UPDATED` | `{ userId, days }` | 내 가능한 날 저장 |
 | `TRIP_DATES_SET` | `{ tripStart, tripEnd }` (해제는 둘 다 `null`) | 여행 날짜 |
 | `BUDGET_SET` | `{ budgetPerPerson }` | 1인 예산 |
-| `WISH_ADDED` | `{ wish: RoomWish }` (`likedByMe` 는 항상 `false`, 받은 쪽이 자기 상태로 보정) | 찜 추가 |
+| `WISH_ADDED` · `WISH_UPDATED` | `{ wish: RoomWish }` (`likedByMe` 는 항상 `false`, 받은 쪽이 자기 상태로 보정) | 찜 추가·메모 수정 |
 | `WISH_REMOVED` | `{ wishId }` | 찜 빼기 |
 | `WISH_LIKED` | `{ wishId, likeCount, userId, liked }` | 👍 켜기·끄기 (바뀐 경우에만) |
 | `TASK_ADDED` · `TASK_UPDATED` | `{ task: RoomTask }` | 할 일 추가·수정 |
@@ -605,6 +607,18 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `PERMISSION_DECIDED` | `{ requestId, userId, userName, status }` | 권한 요청 승인·거절 |
 | `ROLE_CHANGED` | `{ userId, userName, role }` | 공동 방장 부여·해제 |
 | `PRESENCE` | `{ online:[userId…], viewing:{ userId: 계획안 번호 } }` (`actor:null`) | 구독·구독 해제·연결 끊김·presence 전송 |
+
+## 친구 (`/api/friends`, 전부 🔒)
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET | `/api/friends` | `{ friends, received, sent }` 친구·받은 요청·보낸 요청 목록 |
+| GET | `/api/friends/suggestions` | 같은 여행방에 있는 아직 친구가 아닌 멤버 추천(최대 10명) |
+| GET | `/api/friends/search?q=` | 이름 또는 아이디로 회원 검색(최대 10명, 관리자·본인 제외, 현재 관계 `NONE\|FRIEND\|SENT\|RECEIVED` 포함) |
+| POST | `/api/friends/requests` | `{ userId }` 친구 요청 (상대가 먼저 보냈으면 바로 친구) |
+| POST | `/api/friends/requests/{userId}/accept` | 받은 요청 수락 |
+| DELETE | `/api/friends/requests/{userId}` | 받은 요청 거절 또는 보낸 요청 취소 |
+| DELETE | `/api/friends/{userId}` | 친구 끊기 |
 
 ## 입력 규칙
 

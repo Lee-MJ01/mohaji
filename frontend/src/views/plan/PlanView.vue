@@ -14,7 +14,7 @@ import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
 import { PLACE_KINDS, RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, kakaoPlaceUrl, linksByUid, modeOf, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
 import { planCopyPath, resumePlanCopy } from '@/utils/planCopy';
-import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
+import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, routeSummary } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitLine, transitStaleReason, transitsByBlock } from '@/utils/transit';
@@ -117,6 +117,23 @@ const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fa
 const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (spent.value / plan.value.budget) * 100) : 0));
 const over = computed(() => plan.value.budget > 0 && spent.value > plan.value.budget);
 const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
+const moveTotal = computed(() => {
+  const vals = Object.values(legRes.value.inner);
+  return {
+    min: vals.reduce((a, r) => a + (r?.minutes || 0), 0),
+    estimated: vals.some((r) => r?.estimated),
+    count: vals.length,
+  };
+});
+function legLine(r) {
+  if (!r) return '';
+  const m = modeOf(r.mode);
+  const how = r.chosen ? routeSummary(r) : '';
+  const head = how ? (how.startsWith('🚇') || how.startsWith('🚌') ? how : `${m.em} ${how}`) : `${m.em} ${m.name}`;
+  const km = r.meters != null ? ` · ${(r.meters / 1000).toFixed(1)}km` : '';
+  const fare = r.fare ? ` · ${won(r.fare)}` : '';
+  return `${head} · ${r.estimated ? '약 ' : ''}${fmtMinutes(r.minutes)}${km}${fare}`;
+}
 const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).slice(0, 10), d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
 // 받아 온 길찾기 경로가 있으면 실선, 아직 없거나 추정이면 점선 직선 (편집기와 같은 규칙)
@@ -279,9 +296,17 @@ function selectDay(d) {
 function toggleSheet() { sheetOpen.value = !sheetOpen.value; map.invalidate(); }
 
 async function share() {
+  if (!plan.value.isPublic) {
+    const ok = await confirm.ask({
+      title: '비공개 계획이에요',
+      message: '지금은 비공개 상태라 링크를 보내도 다른 사람은 열 수 없어요. 공개하려면 수정 화면에서 공개를 켜 주세요. 그래도 링크를 복사할까요?',
+      okText: '그래도 복사',
+    });
+    if (!ok) return;
+  }
   try {
     await navigator.clipboard.writeText(location.href);
-    toast.show('링크를 복사했어요', 'ok');
+    toast.show(plan.value.isPublic ? '링크를 복사했어요' : '링크를 복사했어요 (비공개 계획이라 본인만 열 수 있어요)', 'ok');
   } catch {
     toast.show('링크를 복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.', 'err');
   }
@@ -316,7 +341,9 @@ async function remove() {
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" type="button" @click="share">🔗 공유 링크 복사</button>
+          <button class="btn" type="button" :title="plan.isPublic ? '공유 링크 복사' : '비공개 계획이에요 (공개로 바꿔야 다른 사람이 볼 수 있어요)'" @click="share">
+            {{ plan.isPublic ? '🔗 공유 링크 복사' : '🔒 링크 복사 (비공개)' }}
+          </button>
           <template v-if="res.mine">
             <RouterLink class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
             <button class="btn btn-danger" type="button" @click="remove">삭제</button>
@@ -364,6 +391,9 @@ async function remove() {
                   <small v-if="schedule.blocks[blk.uid]?.leaveBy != null && !staleText(transits[blk.uid], links[d][b].prev, blk, d)" class="access">
                     ↳ {{ fmtClock(schedule.blocks[blk.uid].leaveBy) }}까지 {{ transits[blk.uid].fromName || '출발지' }}로 출발{{ legRes.access[blk.uid]?.in ? ` (${fmtMinutes(legRes.access[blk.uid].in.minutes)})` : '' }}
                   </small>
+                  <small v-if="legRes.access[blk.uid]?.out && !staleText(transits[blk.uid], links[d][b].prev, blk, d)" class="access">
+                    ↳ {{ transits[blk.uid].toName || '도착지' }} → {{ blk.items[0]?.title || blk.name }} · {{ legLine(legRes.access[blk.uid].out) }}
+                  </small>
                 </template>
                 <span v-else>🧭 {{ prevName(links[d][b].prev) }} → {{ blk.name }}</span>
               </div>
@@ -371,24 +401,32 @@ async function remove() {
                 <b>📍 {{ blk.name }}<small v-if="b === 0 && links[d][b].same"> (이어서)</small></b>
                 <small class="meta"><b class="block-time">{{ blockTime(blk) }}</b>{{ blk.items.length }}곳 · {{ modeOf(blk.mode || plan.defaultMode).em }} {{ modeOf(blk.mode || plan.defaultMode).name }}</small>
               </div>
-              <div v-for="(it, i) in blk.items" :key="it.itemId" class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
-                <span class="n">{{ startOf(blocks, b) + i }}</span>
-                <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
-                <span v-else-if="isCustom(it)" class="stop-kind">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
-                <img v-else alt="" style="visibility:hidden">
-                <div>
-                  <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
-                  <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
-                  <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+              <template v-for="(it, i) in blk.items" :key="it.itemId">
+                <div v-if="i > 0 && legRes.inner[it.uid]" class="leg readonly-leg" :class="{ est: legRes.inner[it.uid].estimated }">
+                  <span>{{ legLine(legRes.inner[it.uid]) }}</span>
                 </div>
-                <span></span>
-                <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
-              </div>
+                <div class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
+                  <span class="n">{{ startOf(blocks, b) + i }}</span>
+                  <img v-if="it.firstImage1" :src="it.firstImage1" alt="" @error="$event.target.style.visibility = 'hidden'">
+                  <span v-else-if="isCustom(it)" class="stop-kind">{{ PLACE_KINDS[it.place.kind]?.em || '📍' }}</span>
+                  <img v-else alt="" style="visibility:hidden">
+                  <div>
+                    <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
+                    <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
+                    <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+                  </div>
+                  <span></span>
+                  <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
+                </div>
+              </template>
             </div>
             <template v-if="returnDay === d">
               <div v-if="returnBlock" class="region-link" :class="{ empty: !transits.RETURN }">
                 <template v-if="transits.RETURN"><span>{{ transitLine(transits.RETURN) }}</span><small>{{ transitMeta(transits.RETURN) }}</small></template>
                 <span v-else>🧭 {{ blocks[blocks.length - 1]?.name }} → 🏠 {{ returnPlace(plan).name }}</span>
+              </div>
+              <div v-else-if="legRes.inner['@return']" class="leg readonly-leg" :class="{ est: legRes.inner['@return'].estimated }">
+                <span>{{ legLine(legRes.inner['@return']) }}</span>
               </div>
               <p class="endpoint-stop" :title="returnPlace(plan).addr || ''">
                 <span class="ep-ic" aria-hidden="true">🏁</span><b>{{ returnPlace(plan).name }}</b> 도착<small>{{ endTime('@return', 'arrive') }}</small>
@@ -398,7 +436,7 @@ async function remove() {
           </div>
         </div>
         <div v-if="res" class="planner-foot">
-          <span>이동 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span>
+          <span>이동 <template v-if="moveTotal.count"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · </template>직선 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳</span>
           <small v-if="routeLegs.live.value === false" class="muted">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small>
         </div>
       </aside>
@@ -406,3 +444,7 @@ async function remove() {
     </div>
   </main>
 </template>
+
+<style scoped>
+.readonly-leg { cursor: default; justify-content: flex-start; pointer-events: none; }
+</style>

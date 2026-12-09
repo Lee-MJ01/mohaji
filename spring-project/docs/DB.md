@@ -19,6 +19,7 @@
 | 21 | `21_return_leg.sql` | 마지막 장소 → 귀가지 구간 이동 방법 컬럼 (`plans.return_leg_mode`·`return_leg_choice`) |
 | 22 | `22_plan_likes_popular.sql` | 14~21번 이후 적용. 계획 좋아요·운영자 추천과 인기 지역 기록을 추가한다. (처음엔 21번이었으나 번호가 겹쳐 22번으로 바꿈) |
 | 23 | `23_room_manager.sql` | 여행방 공동 방장(MANAGER)·권한 요청 `room_permission_requests` |
+| 24 | `24_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"

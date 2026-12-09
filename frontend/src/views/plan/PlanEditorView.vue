@@ -224,6 +224,20 @@ const blockCenter = computed(() => {
   if (!pts.length) return null;
   return { lat: pts.reduce((a, it) => a + Number(it.latitude), 0) / pts.length, lng: pts.reduce((a, it) => a + Number(it.longitude), 0) / pts.length };
 });
+/** 현재 Day 전체 장소들의 가운데 (AI 추천 서랍이 현재 Day 근처를 우선하도록) */
+const curDayCenter = computed(() => {
+  const items = dayItems(state.days[state.curDay] || []).filter((it) => it.latitude != null && it.longitude != null);
+  if (!items.length) return blockCenter.value;
+  return {
+    lat: items.reduce((a, it) => a + Number(it.latitude), 0) / items.length,
+    lng: items.reduce((a, it) => a + Number(it.longitude), 0) / items.length,
+  };
+});
+const curDayRegion = computed(() => {
+  const blocks = state.days[state.curDay] || [];
+  const active = blocks.find((b) => b.uid === state.activeUid) || blocks[blocks.length - 1] || activeBlock.value;
+  return { sidoCode: active?.sidoCode ?? prefillSido ?? null, gugunCode: active?.gugunCode ?? null };
+});
 const transitFare = computed(() => transitFareTotal(state.transits, augLinks.value, aug.value)); // 출발지 → 첫 블록 · 귀가 교통편 포함
 const spent = computed(() => spentTotal(state.days) + transitFare.value); // 경비 = 장소 비용 + 도시 간 교통비
 const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
@@ -479,10 +493,10 @@ function onResults(list, { fit = false } = {}) {
 // ---------------- 화면 속 AI 추천 (R18) ----------------
 const excludeNos = computed(() => allItems.value.map((it) => it.attractionNo).filter((n) => n != null));
 const aiContext = computed(() => ({
-  sidoCode: activeBlock.value?.sidoCode ?? prefillSido ?? null,
-  gugunCode: activeBlock.value?.gugunCode ?? null,
-  bounds: viewport.value?.bounds ?? null,
-  near: blockCenter.value ?? viewport.value?.center ?? null,
+  sidoCode: curDayRegion.value.sidoCode,
+  gugunCode: curDayRegion.value.gugunCode,
+  bounds: curDayCenter.value ? null : (viewport.value?.bounds ?? null),
+  near: curDayCenter.value ?? viewport.value?.center ?? null,
   excludeNos: excludeNos.value,
   contextNote: buildPlanContext(state, state.curDay),
 }));
@@ -699,8 +713,88 @@ function onBlockMoved({ fromDay, toDay, oldIndex, newIndex }) {
   dispatch({ type: 'MOVE_BLOCK', blockUid: blk.uid, dayNo: toDay + 1, afterBlockUid: afterOf(state.days[toDay], blk.uid, newIndex) });
 }
 function removeStop(d, b, i) {
-  const it = state.days[d][b].items[i];
-  if (it) dispatch({ type: 'REMOVE_ITEM', uid: it.uid }); // 빈 블록 정리·이웃 같은 지역 합치기는 applyOp 가
+  const blk = state.days[d]?.[b];
+  const it = blk?.items[i];
+  if (!it) return;
+  const savedItem = { ...it, place: it.place ? { ...it.place } : it.place };
+  const afterUid = i > 0 ? blk.items[i - 1].uid : null;
+  const afterBlockUid = b > 0 ? state.days[d][b - 1].uid : null;
+  const savedBlock = { uid: blk.uid, dayNo: d + 1, afterBlockUid, mode: blk.mode || null };
+  const savedTransit = state.transits[blk.uid] ? { ...state.transits[blk.uid] } : null;
+
+  if (!dispatch({ type: 'REMOVE_ITEM', uid: it.uid })) return; // 빈 블록 정리·이웃 같은 지역 합치기는 applyOp 가
+
+  toast.show(`'${it.title}'을(를) 뺐어요`, '', {
+    label: '실행 취소',
+    ms: 5000,
+    run: () => {
+      const existing = findBlock(savedBlock.uid);
+      let ok = false;
+      if (existing) {
+        const prevUid = afterUid && existing.items.some((x) => x.uid === afterUid) ? afterUid : null;
+        ok = dispatch({ type: 'ADD_ITEM', item: savedItem, to: { blockUid: existing.uid, afterUid: prevUid } });
+      } else {
+        const targetDay = Math.min(d, state.days.length - 1);
+        const dayBlocks = state.days[targetDay] || [];
+        const prevBlkUid = savedBlock.afterBlockUid && dayBlocks.some((x) => x.uid === savedBlock.afterBlockUid)
+          ? savedBlock.afterBlockUid : null;
+        ok = dispatch({
+          type: 'ADD_ITEM',
+          item: savedItem,
+          to: { newBlock: { uid: savedBlock.uid, dayNo: targetDay + 1, afterBlockUid: prevBlkUid, mode: savedBlock.mode } },
+        });
+        if (ok && savedTransit && findBlock(savedBlock.uid)) {
+          dispatch({ type: 'SET_TRANSIT', toBlockUid: savedBlock.uid, transit: savedTransit }, { quiet: true });
+        }
+      }
+      if (ok) toast.show(`'${savedItem.title}'을(를) 다시 넣었어요`, 'ok');
+    },
+  });
+}
+
+function addDay() {
+  if (props.roomSnapshot) {
+    dispatch({ type: 'ADD_DAY' });
+    return;
+  }
+  if (state.days.length >= MAX_DAYS) {
+    toast.show('여행 기간은 30일까지예요', 'err');
+    return;
+  }
+  onDates('end', addDays(state.endDate, 1));
+  selectDay(state.days.length - 1);
+  toast.show(`Day ${state.days.length}을(를) 추가했어요`, 'ok');
+}
+
+async function removeDay() {
+  if (props.roomSnapshot) {
+    dispatch({ type: 'REMOVE_DAY', dayNo: state.curDay + 1 });
+    return;
+  }
+  if (state.days.length <= 1) {
+    toast.show('최소 하루는 남겨 두어야 해요', 'err');
+    return;
+  }
+  const d = state.curDay;
+  const count = dayItems(state.days[d] || []).length;
+  if (count > 0) {
+    const ok = await confirm.ask({
+      title: `Day ${d + 1}을(를) 삭제할까요?`,
+      message: `이 날에 담긴 장소 ${count}곳도 함께 빠져요.`,
+      okText: '삭제',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  const nextDays = state.days.filter((_, idx) => idx !== d);
+  const nextStarts = state.dayStarts.filter((_, idx) => idx !== d);
+  state.days = nextDays;
+  state.dayStarts = fitDayStarts(nextStarts, nextDays.length);
+  state.endDate = addDays(state.startDate, nextDays.length - 1);
+  selectDay(Math.min(d, nextDays.length - 1));
+  touch();
+  redraw(false);
+  toast.show(`Day ${d + 1}을(를) 삭제했어요`);
 }
 /** 연결 카드 → 교통편 고르기 (b = -1 이면 귀가) */
 function openTransit(d, b) {
@@ -1215,8 +1309,8 @@ async function startOver() {
                     :date-invalid="dateInvalid" :spent="spent" :transit-fare="transitFare"
                     @set-plan="setHeaderPlan" @dates="onDates" @public-change="setPublic"
                     @open-endpoint="openEndpoint" @return-mode="setReturnMode"
-                    @add-day="dispatch({ type: 'ADD_DAY' })"
-                    @remove-day="dispatch({ type: 'REMOVE_DAY', dayNo: state.curDay + 1 })" />
+                    @add-day="addDay"
+                    @remove-day="removeDay" />
         <div ref="dayTabsEl" class="day-tabs">
           <!-- Day 가 많으면 이 칸 안에서만 가로로 넘긴다 (오른쪽 보기·비율 버튼은 늘 보이게) -->
           <div class="day-tab-list">
@@ -1248,10 +1342,10 @@ async function startOver() {
                          @parking-loaded="onParkingLoaded" @focus-parking="focusParking" />
         </div>
         <div ref="footEl" class="planner-foot">
-          <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '블록 안 이동만 (도시 간 이동 제외)'">
-            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="불러온 주변 주차장 중 가장 가까운 곳의 예상 주차비 합계예요 (저장하지 않는 화면 계산값)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
+          <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '시간은 도로·경로 기준, km 는 장소 사이 직선거리 합계예요 (도시 간 이동 제외)'">
+            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · 직선 {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="불러온 주변 주차장 중 가장 가까운 곳의 예상 주차비 합계예요 (저장하지 않는 화면 계산값)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
-          <button v-if="!state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
+          <button v-if="!roomSnapshot && !state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>
           <button v-if="!roomSnapshot" class="btn btn-forest btn-sm" type="button" :disabled="saving" @click="save()">저장</button>
         </div>
@@ -1287,6 +1381,8 @@ async function startOver() {
         <AiAssistPanel v-show="!sheetOpen" page="editor" title="AI 장소 추천" action-label="＋ 담기"
                        placeholder="예) 2일차 점심 먹을 곳, 비 오는 날 실내" :chips="aiChips"
                        :context="aiContext" :added-nos="excludeNos"
+                       :days="state.days.map((_, idx) => `Day ${idx + 1}`)" :selected-day="state.curDay"
+                       @select-day="selectDay"
                        @results="onAiResults" @action="addAiPlace" @focus="focusAiPlace" />
       </section>
     </div>

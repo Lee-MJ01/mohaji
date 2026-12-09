@@ -218,7 +218,8 @@ main { min-height: calc(100vh - 260px); }
 .board-table tr:last-child td { border-bottom: 0; }
 .board-table tbody tr { transition: background var(--t-fast); cursor: pointer; }
 .board-table tbody tr:hover { background: var(--mustard-s); }
-.board-table .num, .board-table .date, .board-table .hit, .board-table .writer { width: 1%; white-space: nowrap; color: var(--muted); text-align: center; }
+.board-table .num, .board-table .date, .board-table .hit, .board-table .writer { width: 1%; white-space: nowrap; text-align: center; }
+.board-table td.num, .board-table td.date, .board-table td.hit, .board-table td.writer { color: var(--muted); }
 .board-table .ttl { font-weight: 600; color: var(--ink); }
 .board-table .ttl .cmt { color: var(--coral); font-weight: 800; margin-left: 4px; }
 .board-table tr.pinned { background: var(--coral-s); }
@@ -803,12 +804,14 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 1024px) {
   .menu { display: none; }
   .menu-toggle { display: grid; place-items: center; }
-  .site-header .user .hello, .site-header .user .btn:not(.btn-coral) { display: none; }
+  .site-header .user .hello, .site-header .user .user-desktop-only { display: none; }
   .pc-grid { grid-template-columns: repeat(2, 1fr); }
   .passes { grid-template-columns: repeat(2, 1fr); }
   .memos, .tickets { grid-template-columns: 1fr; }
   .explore { grid-template-columns: 1fr; }
-  .explore-map { position: relative; top: 0; height: 360px; order: -1; margin-top: 16px; }
+  .explore-map { position: relative; top: 0; height: 300px; order: -1; margin-top: 16px; }
+  .explore-map.mobile-collapsed { display: none; }
+  .mobile-map-toggle { display: inline-flex; }
   .detail-top, .widgets { grid-template-columns: minmax(0, 1fr); }
   .profile { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
@@ -857,6 +860,7 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 }
 
 /* ---------- 20. 구현 보충 (목업에 없는 공통 보조 규칙) ---------- */
+.mobile-map-toggle { display: none; }
 .error-page { min-height: 62vh; display: grid; place-items: center; padding: 40px 0; }
 .error-page .empty { width: min(520px, 100%); background: var(--white); box-shadow: var(--sh); }
 .error-page .big-code { display: block; font-size: 84px; line-height: 1; color: var(--coral); }

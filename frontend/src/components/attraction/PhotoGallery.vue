@@ -12,12 +12,24 @@ const zoom = ref(false);
 const brokenMain = ref(false);
 const hidden = ref(new Set());
 
+function dedupePhotos(list) {
+  const seen = new Set();
+  return (list || []).filter((p) => {
+    const raw = p?.url?.trim();
+    if (!raw) return false;
+    const key = raw.replace(/^https?:\/\//i, '//').split('?')[0].replace('_image3_', '_image2_').toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 onMounted(async () => {
   try {
-    photos.value = await attractionsApi.photos(props.attraction.no);
+    photos.value = dedupePhotos(await attractionsApi.photos(props.attraction.no));
   } catch {
-    photos.value = [props.attraction.firstImage1, props.attraction.firstImage2].filter(Boolean)
-      .map((url) => ({ url, source: 'TOUR_API', title: props.attraction.title }));
+    const primary = props.attraction.firstImage1 || props.attraction.firstImage2;
+    photos.value = primary ? [{ url: primary, source: 'TOUR_API', title: props.attraction.title }] : [];
   }
 });
 
@@ -33,7 +45,7 @@ const hide = (i) => { hidden.value = new Set([...hidden.value, i]); };
     <div class="main">
       <img v-if="photo && !brokenMain" :src="photo.url" :alt="attraction.title" loading="lazy" width="640" height="480"
            style="cursor:zoom-in" @click="zoom = true" @error="brokenMain = true">
-      <div v-else class="noimg">NO IMAGE</div>
+      <div v-else class="noimg">사진 준비 중</div>
     </div>
     <span v-if="photo" class="tag src plain">{{ label }}</span>
     <div v-if="photos.length > 1" class="thumbs">

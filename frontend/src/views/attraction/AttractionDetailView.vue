@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { attractionsApi } from '@/api/attractions';
 import { useAuthStore } from '@/stores/auth';
 import { usePlanPickerStore } from '@/stores/planPicker';
+import { useToastStore } from '@/stores/toast';
 import { areaText } from '@/utils/format';
 import { typeName } from '@/utils/constants';
 import PhotoGallery from '@/components/attraction/PhotoGallery.vue';
@@ -14,8 +15,10 @@ import MiniMap from '@/components/attraction/MiniMap.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const picker = usePlanPickerStore();
+const toast = useToastStore();
 
 const a = ref(null);
 const error = ref(null);
@@ -34,9 +37,39 @@ const homepage = computed(() => {
   try { host = new URL(href).hostname; } catch { /* 그대로 */ }
   return { href, text: `${host} ↗` };
 });
+const fullAddress = computed(() => [a.value?.addr1, a.value?.addr2].filter(Boolean).join(' ').trim());
 const info = computed(() => [
-  ['📍', [a.value.addr1, a.value.addr2].filter(Boolean).join(' ')], ['☎', a.value.tel],
+  ['📍', fullAddress.value, true], ['☎', a.value.tel, false],
 ].filter(([, v]) => v));
+
+const kakaoMapUrl = computed(() => {
+  if (!a.value) return '';
+  if (hasPos.value) return `https://map.kakao.com/link/map/${encodeURIComponent(a.value.title)},${a.value.latitude},${a.value.longitude}`;
+  return `https://map.kakao.com/?q=${encodeURIComponent(fullAddress.value || a.value.title)}`;
+});
+const naverMapUrl = computed(() => {
+  if (!a.value) return '';
+  const q = [a.value.sidoName, a.value.title].filter(Boolean).join(' ');
+  return `https://map.naver.com/p/search/${encodeURIComponent(q)}`;
+});
+
+async function copyAddress() {
+  if (!fullAddress.value) return;
+  try {
+    await navigator.clipboard.writeText(fullAddress.value);
+    toast.show('주소를 복사했어요.', 'ok');
+  } catch {
+    toast.show('주소를 복사하지 못했어요. 직접 선택해 복사해 주세요.', 'err');
+  }
+}
+
+function goBack() {
+  if (typeof window !== 'undefined' && window.history.state?.back?.startsWith('/attractions')) {
+    router.back();
+  } else {
+    router.push('/attractions');
+  }
+}
 
 async function load() {
   a.value = null;
@@ -59,6 +92,9 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
     </EmptyBox>
 
     <template v-else-if="a">
+      <div class="detail-back">
+        <button type="button" class="btn btn-ghost btn-sm" @click="goBack">← 목록으로</button>
+      </div>
       <div class="detail-top">
         <PhotoGallery :key="a.no" :attraction="a" />
         <div>
@@ -66,7 +102,13 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
           <h1 class="page-title" style="margin:10px 0 4px">{{ a.title }}</h1>
           <p class="muted">{{ areaText(a) }}</p>
           <div class="info-list">
-            <div v-for="[k, v] in info" :key="k"><span>{{ k }}</span><span>{{ v }}</span></div>
+            <div v-for="[k, v, copyable] in info" :key="k">
+              <span>{{ k }}</span>
+              <span class="info-val">
+                <span>{{ v }}</span>
+                <button v-if="copyable" type="button" class="btn btn-ghost btn-sm copy-addr" @click="copyAddress">주소 복사</button>
+              </span>
+            </div>
             <div v-if="homepage">
               <span>🔗</span>
               <span>
@@ -78,6 +120,8 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-coral" type="button" @click="picker.show(a.no)">🧳 여행 계획에 담기</button>
             <button class="btn" type="button" @click="tabsRef?.open('hot')">📷 근처 핫플</button>
+            <a class="btn btn-sm" :href="kakaoMapUrl" target="_blank" rel="noopener noreferrer">🗺 카카오맵 ↗</a>
+            <a class="btn btn-sm" :href="naverMapUrl" target="_blank" rel="noopener noreferrer">🗺 네이버지도 ↗</a>
           </div>
           <MiniMap v-if="hasPos" :key="a.no" :lat="a.latitude" :lng="a.longitude" :type="a.contentTypeId" />
         </div>
@@ -98,3 +142,9 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
     </template>
   </main>
 </template>
+
+<style scoped>
+.detail-back { margin-bottom: 10px; }
+.info-val { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.copy-addr { height: 26px; padding: 0 8px; font-size: 12px; }
+</style>

@@ -36,6 +36,7 @@ public class AttractionServiceImpl implements AttractionService {
 
         // 키워드 : 공백 제거, LIKE 와일드카드(%, _)는 일반 문자로 검색
         String keyword = cond.getKeyword() == null ? "" : cond.getKeyword().trim();
+        cond.setRawKeyword(keyword.isEmpty() ? null : keyword);
         cond.setKeyword(keyword.isEmpty() ? null
                 : keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
 

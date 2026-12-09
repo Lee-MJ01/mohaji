@@ -32,13 +32,15 @@
     <select id="selectList" parameterType="SearchCondition" resultType="Attraction">
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>
-        <if test="aiSeedSort">
+        <if test="aiSeedSort or popularSort">
             LEFT JOIN (
                 SELECT pi.attraction_no, COUNT(*) AS cnt
                 FROM plan_items pi
                 WHERE pi.attraction_no IS NOT NULL
                 GROUP BY pi.attraction_no
             ) p ON p.attraction_no = a.no
+        </if>
+        <if test="aiSeedSort">
             LEFT JOIN (
                 SELECT l.sido_code, l.gugun_code, COUNT(*) AS cnt
                 FROM region_interest_logs l
@@ -48,19 +50,39 @@
             ) r ON r.sido_code = a.area_code AND r.gugun_code = a.si_gun_gu_code
         </if>
         <include refid="searchWhere"/>
+        ORDER BY
+        <if test="keyword != null and keyword != ''">
+            CASE
+                WHEN REPLACE(a.title, ' ', '') = REPLACE(#{effectiveRawKeyword}, ' ', '') THEN 0
+                WHEN REPLACE(a.title, ' ', '') LIKE CONCAT(REPLACE(#{keyword}, ' ', ''), '%') THEN 1
+                ELSE 2
+            END,
+        </if>
         <choose>
+            <!-- 가나다순 -->
+            <when test="nameSort">
+                a.title ASC, a.no
+            </when>
+            <!-- 인기순 : 사진 있음 → 여행 계획에 많이 담긴 순 → 소개 충실도 -->
+            <when test="popularSort">
+                (a.first_image1 IS NULL OR a.first_image1 = ''),
+                COALESCE(p.cnt, 0) DESC,
+                (a.overview IS NULL OR a.overview = ''),
+                CHAR_LENGTH(COALESCE(a.overview, '')) DESC,
+                a.no
+            </when>
             <!-- 가까운 순 : 위도·경도 차의 제곱합 (경도는 위도 36° 근처 cos 값 0.81 로 줄여 거리 비율을 맞춘다), 좌표 없는 곳은 뒤로 -->
             <when test="nearLat != null and nearLng != null">
-                ORDER BY (a.latitude IS NULL OR a.longitude IS NULL),
-                         POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2), a.no
+                (a.latitude IS NULL OR a.longitude IS NULL),
+                POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2), a.no
             </when>
             <!-- AI 도구 키워드 없는 검색 : 이미지 있음 → 인기(계획·관심 지역) → 그날 고정 씨앗 -->
             <when test="aiSeedSort">
-                ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''),
-                         (COALESCE(p.cnt, 0) + COALESCE(r.cnt, 0)) DESC,
-                         RAND(#{effectiveSeed}), a.no
+                (a.first_image1 IS NULL OR a.first_image1 = ''),
+                (COALESCE(p.cnt, 0) + COALESCE(r.cnt, 0)) DESC,
+                RAND(#{effectiveSeed}), a.no
             </when>
-            <otherwise>ORDER BY (a.first_image1 IS NULL OR a.first_image1 = ''), a.no</otherwise>
+            <otherwise>(a.first_image1 IS NULL OR a.first_image1 = ''), a.no</otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>

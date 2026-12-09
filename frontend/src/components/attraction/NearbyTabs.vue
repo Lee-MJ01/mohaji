@@ -100,7 +100,7 @@ onMounted(() => open(props.initial));
         <RouterLink v-for="h in data" :key="h.hotplaceId" class="sc" :to="`/hotplaces/${h.hotplaceId}`">
           <img v-if="h.imagePath && !brokenImages.has(h.imagePath)" :src="h.imagePath" :alt="h.title"
                loading="lazy" width="320" height="240" style="height:auto" @error="brokenImages.add(h.imagePath)">
-          <div v-else class="noimg" style="aspect-ratio: 4 / 3; height:auto">NO IMAGE</div>
+          <div v-else class="noimg" style="aspect-ratio: 4 / 3; height:auto">사진 준비 중</div>
           <div class="cap"><div><b>{{ h.title }}</b><br><small>📍 {{ h.distanceKm }}km · ♥ {{ h.likeCount }}</small></div></div>
         </RouterLink>
       </div>

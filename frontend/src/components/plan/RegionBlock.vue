@@ -202,9 +202,9 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
     <div class="block-head" title="잡고 끌어서 블록째 옮기기">
       <span class="grip" aria-hidden="true">⠿</span>
       <b>📍 {{ block.name }}<small v-if="b === 0 && link.same"> (이어서)</small></b>
-      <small class="meta">
+      <small class="meta" title="블록 머리의 km 는 장소 사이 직선거리 합계이고, 아래 구간 칩은 도로·경로 기준 거리예요">
         <b v-if="blockTime" class="block-time">{{ blockTime }}</b>
-        {{ block.items.length }}곳{{ block.items.length > 1 ? ` · ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
+        {{ block.items.length }}곳{{ block.items.length > 1 ? ` · 직선 ${dayKm(block.items).toFixed(1)}km` : '' }}{{ total.n ? ` · ${total.estimated ? '약 ' : ''}${fmtMinutes(total.min)}` : '' }}
       </small>
       <select :name="'region-mode-' + block.uid" class="mode-select" :value="block.mode || ''" aria-label="이 지역 이동 수단"
               @click.stop @change="emit('mode', d, b, $event.target.value || null)">

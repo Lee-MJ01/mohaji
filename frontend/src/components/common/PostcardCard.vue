@@ -26,7 +26,7 @@ const broken = ref(false);
     <div class="ph">
       <img v-if="a.firstImage1 && !broken" :src="a.firstImage1" :alt="a.title" loading="lazy"
            width="320" height="220" @error="broken = true">
-      <div v-else class="noimg">NO IMAGE</div>
+      <div v-else class="noimg">사진 준비 중</div>
     </div>
     <div class="bd">
       <div>

@@ -34,8 +34,12 @@ public class AttractionRestController {
     /** 지역(시도·구군) / 콘텐츠 유형 / 키워드 검색 + 페이징 */
     @GetMapping
     public PageResponse<Attraction> search(@ModelAttribute SearchCondition cond, HttpServletRequest request) {
-        // 사용자 목록 화면(/attractions)은 기존 정렬을 그대로 유지한다
-        cond.setSort(null);
+        // 사용자 목록 화면(/attractions)은 공개 정렬(popular/name/distance)만 허용하고 내부용 ai·seed 는 비운다
+        String s = cond.getSort();
+        if (!SearchCondition.SORT_POPULAR.equals(s) && !SearchCondition.SORT_NAME.equals(s)
+                && !SearchCondition.SORT_DISTANCE.equals(s)) {
+            cond.setSort(null);
+        }
         cond.setSeed(null);
         PageResponse<Attraction> result = attractionService.search(cond);
         if (cond.getSidoCode() != null && cond.getPage() == 1) {

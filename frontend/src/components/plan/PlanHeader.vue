@@ -49,6 +49,8 @@ function changeDayStart(input) {
       <input name="plan-start-date" type="date" :value="plan.startDate" :class="{ invalid: dateInvalid }" aria-label="출발일" @change="emit('dates', 'start', $event.target.value)"> ~
       <input name="plan-end-date" type="date" :value="plan.endDate" :class="{ invalid: dateInvalid }" aria-label="도착일" @change="emit('dates', 'end', $event.target.value)">
       <small v-if="plan.days.length" class="muted plan-duration">{{ plan.days.length - 1 }}박 {{ plan.days.length }}일</small>
+      <button class="btn btn-sm" type="button" @click="emit('add-day')">+ 하루 추가</button>
+      <button v-if="plan.days.length > 1" class="btn btn-sm btn-ghost" type="button" @click="emit('remove-day')">선택한 날 삭제</button>
     </div>
     <button class="plan-settings-toggle" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="toggleSettings">
       <b>⚙️ 여행 설정</b>
