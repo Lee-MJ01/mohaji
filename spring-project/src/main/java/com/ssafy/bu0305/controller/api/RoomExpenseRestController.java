@@ -1,0 +1,56 @@
+package com.ssafy.bu0305.controller.api;
+
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.model.dto.Member;
+import com.ssafy.bu0305.room.RoomExpenseService;
+import com.ssafy.bu0305.room.dto.ExpenseRequest;
+import com.ssafy.bu0305.room.dto.RoomExpense;
+import com.ssafy.bu0305.room.dto.RoomExpenseSummary;
+
+import lombok.RequiredArgsConstructor;
+
+/** 여행방 지출 기록·정산 API (F2, 로그인·방 멤버 전용) */
+@RestController
+@RequestMapping("/api/rooms/{id}/expenses")
+@RequiredArgsConstructor
+public class RoomExpenseRestController {
+
+    private final RoomExpenseService expenseService;
+
+    @GetMapping
+    public RoomExpenseSummary summary(@LoginMember Member login, @PathVariable String id) {
+        return expenseService.summary(id, login.getUserId());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public RoomExpense add(@LoginMember Member login, @PathVariable String id, @RequestBody ExpenseRequest req) {
+        return expenseService.add(id, login.getUserId(), req);
+    }
+
+    @PatchMapping("/{expenseId:\\d+}")
+    public RoomExpense update(@LoginMember Member login, @PathVariable String id,
+            @PathVariable int expenseId, @RequestBody ExpenseRequest req) {
+        return expenseService.update(id, login.getUserId(), expenseId, req);
+    }
+
+    @DeleteMapping("/{expenseId:\\d+}")
+    public Map<String, String> remove(@LoginMember Member login, @PathVariable String id,
+            @PathVariable int expenseId) {
+        expenseService.remove(id, login.getUserId(), expenseId);
+        return Map.of("message", "지출 기록을 지웠어요.");
+    }
+}

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.room.RoomExpenseMapper">
+
+    <select id="listExpenses" resultType="com.ssafy.bu0305.room.dto.RoomExpense">
+        SELECT e.expense_id, e.room_id, e.payer_id,
+               COALESCE(u.user_name, e.payer_name) AS payer_name,
+               e.title, e.category, e.amount, e.spent_date, e.memo,
+               e.created_by, e.created_at, e.updated_at
+        FROM room_expenses e
+        LEFT JOIN members u ON u.user_id = e.payer_id
+        WHERE e.room_id = #{roomId}
+        ORDER BY COALESCE(e.spent_date, DATE(e.created_at)) DESC, e.expense_id DESC
+    </select>
+
+    <select id="listSharesByRoom" resultType="com.ssafy.bu0305.room.dto.RoomExpenseShare">
+        SELECT s.expense_id, s.user_id, u.user_name, s.share_amount
+        FROM room_expense_shares s
+        JOIN room_expenses e ON e.expense_id = s.expense_id
+        LEFT JOIN members u ON u.user_id = s.user_id
+        WHERE e.room_id = #{roomId}
+        ORDER BY s.expense_id, s.user_id
+    </select>
+
+    <select id="listSharesByExpense" resultType="com.ssafy.bu0305.room.dto.RoomExpenseShare">
+        SELECT s.expense_id, s.user_id, u.user_name, s.share_amount
+        FROM room_expense_shares s
+        LEFT JOIN members u ON u.user_id = s.user_id
+        WHERE s.expense_id = #{expenseId}
+        ORDER BY s.user_id
+    </select>
+
+    <select id="findExpense" resultType="com.ssafy.bu0305.room.dto.RoomExpense">
+        SELECT e.expense_id, e.room_id, e.payer_id,
+               COALESCE(u.user_name, e.payer_name) AS payer_name,
+               e.title, e.category, e.amount, e.spent_date, e.memo,
+               e.created_by, e.created_at, e.updated_at
+        FROM room_expenses e
+        LEFT JOIN members u ON u.user_id = e.payer_id
+        WHERE e.expense_id = #{expenseId}
+    </select>
+
+    <select id="countExpenses" resultType="int">
+        SELECT COUNT(*) FROM room_expenses WHERE room_id = #{roomId}
+    </select>
+
+    <insert id="insertExpense" useGeneratedKeys="true" keyProperty="expenseId">
+        INSERT INTO room_expenses (room_id, payer_id, payer_name, title, category, amount, spent_date, memo, created_by)
+        VALUES (#{roomId}, #{payerId,jdbcType=VARCHAR}, #{payerName,jdbcType=VARCHAR}, #{title}, #{category}, #{amount},
+                #{spentDate,jdbcType=DATE}, #{memo,jdbcType=VARCHAR}, #{createdBy,jdbcType=VARCHAR})
+    </insert>
+
+    <update id="updateExpense">
+        UPDATE room_expenses
+        SET payer_id = #{payerId,jdbcType=VARCHAR},
+            payer_name = #{payerName,jdbcType=VARCHAR},
+            title = #{title},
+            category = #{category},
+            amount = #{amount},
+            spent_date = #{spentDate,jdbcType=DATE},
+            memo = #{memo,jdbcType=VARCHAR},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE expense_id = #{expenseId}
+    </update>
+
+    <delete id="deleteExpense">
+        DELETE FROM room_expenses WHERE expense_id = #{expenseId}
+    </delete>
+
+    <insert id="insertShares">
+        INSERT INTO room_expense_shares (expense_id, user_id, share_amount) VALUES
+        <foreach collection="shares" item="s" separator=",">
+            (#{expenseId}, #{s.userId}, #{s.shareAmount})
+        </foreach>
+    </insert>
+
+    <delete id="deleteShares">
+        DELETE FROM room_expense_shares WHERE expense_id = #{expenseId}
+    </delete>
+</mapper>
