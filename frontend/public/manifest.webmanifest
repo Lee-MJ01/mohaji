@@ -1,0 +1,31 @@
+{
+  "name": "EnjoyTrip — 여행 계획 도우미",
+  "short_name": "EnjoyTrip",
+  "description": "여행 일정 짜기부터 오프라인 내 계획 보기까지 함께하는 여행 도우미",
+  "start_url": "/plans",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf7ee",
+  "theme_color": "#ffc93c",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

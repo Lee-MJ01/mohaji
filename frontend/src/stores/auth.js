@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { authApi } from '@/api/auth';
+import { clearOfflinePlanCache } from '@/utils/pwa';
 
 /** 로그인 상태는 메모리(Pinia)에만 둔다. 새로고침하면 /api/auth/session으로 다시 확인한다. */
 export const useAuthStore = defineStore('auth', {
@@ -28,6 +29,7 @@ export const useAuthStore = defineStore('auth', {
         await authApi.logout();
       } finally {
         this.user = null;
+        await clearOfflinePlanCache();
       }
     },
     /** 정보 수정 후 최신 회원 정보 다시 읽기 */
