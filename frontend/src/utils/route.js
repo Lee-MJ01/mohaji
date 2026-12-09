@@ -51,7 +51,7 @@ export function estimateMinutes(km, mode) {
   const road = km * (FACTOR[mode] || FACTOR.TRANSIT);
   let min;
   if (mode === 'WALK') min = (road / 4.5) * 60;
-  else if (mode === 'CAR') min = (road / (road < 5 ? 25 : road < 20 ? 40 : 60)) * 60 + 5;
+  else if (mode === 'CAR') min = (road / (road < 5 ? 25 : road < 20 ? 40 : road < 60 ? 60 : road < 150 ? 75 : 90)) * 60 + 5;
   else min = (road / 18) * 60 + 8;
   return Math.max(1, Math.ceil(min));
 }

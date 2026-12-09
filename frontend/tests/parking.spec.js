@@ -146,15 +146,21 @@ describe('RegionBlock 구간 수단 메뉴와 주차장 줄', () => {
     await w.find('button.leg').trigger('click');
     await flushPromises();
 
-    const modeButtons = w.findAll('.rp-leg-mode button');
-    expect(modeButtons.map((btn) => btn.text())).toEqual(['🚗 자동차', '🚇 대중교통', '🚶 도보']);
+    const modeButtons = w.findAll('.rp-tabs button');
+    expect(modeButtons.map((btn) => btn.text())).toEqual(expect.arrayContaining([
+      expect.stringContaining('🚗 자동차'),
+      expect.stringContaining('🚇 대중교통'),
+      expect.stringContaining('🚶 도보'),
+    ]));
 
     // 대중교통 선택 → 'TRANSIT'
-    await modeButtons[1].trigger('click');
+    const transitBtn = modeButtons.find((btn) => btn.text().includes('대중교통'));
+    await transitBtn.trigger('click');
     expect(w.emitted('leg-mode')[0]).toEqual([0, 0, 1, 'TRANSIT']);
 
     // 블록 기본(CAR)과 같은 자동차 선택 → 상속(null)
-    await modeButtons[0].trigger('click');
+    const carBtn = modeButtons.find((btn) => btn.text().includes('자동차'));
+    await carBtn.trigger('click');
     expect(w.emitted('leg-mode')[1]).toEqual([0, 0, 1, null]);
   });
 

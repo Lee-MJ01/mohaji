@@ -21,12 +21,10 @@ const props = defineProps({
 });
 const emit = defineEmits(['choose', 'auto', 'preview', 'close', 'leg-mode']);
 
-/** 이 구간 수단 바로 바꾸기 버튼 순서 : 자동차 · 대중교통 · 도보 */
-const QUICK_MODES = [modeOf('CAR'), modeOf('TRANSIT'), modeOf('WALK')];
 const activeLegMode = computed(() => props.currentLegMode || props.leg.choice?.mode || props.leg.mode);
-function chooseLegMode(nextMode) {
+function selectTab(nextMode) {
   mode.value = nextMode;
-  emit('leg-mode', nextMode);
+  if (props.allowLegMode) emit('leg-mode', nextMode);
 }
 
 const auth = useAuthStore();
@@ -108,15 +106,9 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
       <b>{{ fromName || '출발' }} → {{ toName || '도착' }}</b>
       <button class="x" type="button" aria-label="닫기" @click="emit('close')">✕</button>
     </div>
-    <div v-if="allowLegMode" class="rp-leg-mode" role="group" aria-label="이 구간 이동 수단">
-      <span>이 구간은</span>
-      <button v-for="qm in QUICK_MODES" :key="qm.id" type="button" :class="{ on: activeLegMode === qm.id }"
-              :aria-pressed="activeLegMode === qm.id" @click="chooseLegMode(qm.id)">
-        {{ qm.em }} {{ qm.name }}
-      </button>
-    </div>
-    <div class="rp-tabs" role="tablist">
-      <button v-for="m in MODES" :key="m.id" type="button" role="tab" :aria-selected="mode === m.id" :class="{ on: mode === m.id }" @click="mode = m.id">
+    <div class="rp-tabs" role="tablist" aria-label="이 구간 이동 수단">
+      <button v-for="m in MODES" :key="m.id" type="button" role="tab" :aria-selected="mode === m.id"
+              :class="{ on: mode === m.id, active: allowLegMode && activeLegMode === m.id }" @click="selectTab(m.id)">
         {{ m.em }} {{ m.name }} <small>{{ tabTime(m.id) }}</small>
       </button>
     </div>
