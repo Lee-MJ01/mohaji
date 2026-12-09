@@ -1,6 +1,7 @@
 <script setup>
 /* 한눈에: 권한 요청(방장)·여행 날짜·1인 예산·남은 할 일·찜 상위 3·계획안 자리 */
-import { computed, inject, ref } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
+import http from '@/api/http';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
@@ -24,6 +25,18 @@ const tripText = computed(() => (r.value.tripStart
   : ''));
 
 const decidingId = ref(null);
+
+// 확정된 계획안 : 한눈에 카드에도 제목·득표를 보여 준다 (확정된 방일 때만 불러옴)
+const confirmedId = computed(() => (r.value.status === 'CONFIRMED' ? r.value.confirmedProposalId : null));
+const confirmedPlan = ref(null);
+watch(confirmedId, async (id) => {
+  confirmedPlan.value = null;
+  if (!id) return;
+  try {
+    const { data } = await http.get(`/rooms/${roomId.value}/proposals`);
+    if (confirmedId.value === id) confirmedPlan.value = data.proposals.find((p) => p.proposalId === id) || null;
+  } catch { /* 못 불러와도 기본 안내만 보여 준다 */ }
+}, { immediate: true });
 
 async function decide(req, approve) {
   if (decidingId.value != null) return;
@@ -98,9 +111,13 @@ async function decide(req, approve) {
       <button class="btn btn-sm" type="button" @click="emit('goto', 'wishes')">찜 보러 가기</button>
     </section>
 
-    <section class="card wide soon">
-      <h3>계획안과 투표</h3>
-      <button class="btn btn-sm" type="button" @click="emit('goto', 'plans')">계획안과 투표 보기</button>
+    <section class="card wide" :class="confirmedId ? 'confirmed' : 'soon'">
+      <h3>{{ confirmedId ? '확정된 계획안' : '계획안과 투표' }}</h3>
+      <template v-if="confirmedId">
+        <p class="big">{{ confirmedPlan?.title || '확정된 계획안' }}</p>
+        <p v-if="confirmedPlan" class="muted">{{ confirmedPlan.votes ? `${confirmedPlan.votes}표를 받아 확정됐어요` : '이 계획안으로 확정됐어요' }}</p>
+      </template>
+      <button class="btn btn-sm" type="button" @click="emit('goto', 'plans')">{{ confirmedId ? '일정·지도 보기' : '계획안과 투표 보기' }}</button>
     </section>
   </div>
 </template>
@@ -122,5 +139,6 @@ async function decide(req, approve) {
 .chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 999px; background: var(--forest-s); border: 1.5px solid var(--ink); font-weight: 700; font-size: 13px; }
 .top { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .soon { background: var(--cream); border-style: dashed; box-shadow: none; }
+.confirmed { background: #f1faf3; box-shadow: 4px 4px 0 var(--forest); }
 @media (max-width: 640px) { .ov { grid-template-columns: 1fr; } }
 </style>

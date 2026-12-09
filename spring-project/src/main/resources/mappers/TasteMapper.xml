@@ -30,7 +30,7 @@
 
     <select id="topWishSido" resultType="int">
         SELECT a.area_code FROM room_wishes w JOIN attractions a ON a.no = w.attraction_no
-        WHERE w.room_id = #{roomId}
+        WHERE w.room_id = #{roomId} AND a.area_code IS NOT NULL
         GROUP BY a.area_code ORDER BY COUNT(*) DESC, a.area_code LIMIT 1
     </select>
 

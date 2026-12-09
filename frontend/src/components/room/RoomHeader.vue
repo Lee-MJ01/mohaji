@@ -3,7 +3,7 @@
  * 방 머리글: 이름(방장은 눌러서 바꾸기)·상태 배지·멤버 얼굴·링크 복사·친구 초대·방장 메뉴/나가기.
  * 서버가 보내는 이벤트와 같은 결과를 내 화면에도 바로 적용한다(같은 이벤트가 또 와도 결과는 같다).
  */
-import { computed, inject, nextTick, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { friendsApi } from '@/api/friends';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
@@ -101,6 +101,13 @@ async function addFriend(f) {
 
 // ---------- 방장 메뉴 ----------
 const menuOpen = ref(false);
+// 메뉴가 열려 있는 동안 Esc 로 닫는다 (포커스 위치와 상관없이)
+function onMenuKey(e) { if (e.key === 'Escape') menuOpen.value = false; }
+watch(menuOpen, (open) => {
+  if (open) document.addEventListener('keydown', onMenuKey);
+  else document.removeEventListener('keydown', onMenuKey);
+});
+onBeforeUnmount(() => document.removeEventListener('keydown', onMenuKey));
 const pick = ref(null); // 'kick' | 'owner' | 'demote' : 멤버를 고르는 창
 
 async function resetInvite() {
@@ -301,6 +308,8 @@ async function leave() {
 .conn { color: var(--muted); font-size: 13px; }
 .rh-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .menu-wrap { position: relative; }
+/* 투명 배경은 버튼 아래에 깔아 \"방 관리 ▾\" 를 다시 눌러 닫을 수 있게 한다 */
+.menu-wrap > button { position: relative; z-index: 22; }
 .menu-back { position: fixed; inset: 0; z-index: 20; }
 .menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 200px; display: grid; padding: 6px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-sm); }
 .menu-panel button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }

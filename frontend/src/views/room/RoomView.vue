@@ -143,7 +143,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
 
       <div class="layout">
         <section class="main">
-          <div class="tabs" role="tablist">
+          <div class="tabs room-tabs" role="tablist">
             <button
               v-for="t in TABS" :key="t.id" type="button" role="tab" :class="{ on: tab === t.id }"
               :aria-selected="tab === t.id" @click="tab = t.id"

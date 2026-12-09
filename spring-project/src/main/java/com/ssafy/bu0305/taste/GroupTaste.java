@@ -60,7 +60,8 @@ public final class GroupTaste {
             String text;
             if (n >= 2 && max - min >= SPLIT_GAP) {
                 state = "SPLIT";
-                text = axis.left() + " vs " + axis.right() + " 갈려요";
+                // 화면에서 앞에 "갈려요" 를 이미 붙여 보여 주므로 여기서는 양쪽만 적는다 (문구 중복 방지)
+                text = axis.left() + " vs " + axis.right();
                 tips.add(TIPS.get(axis));
             } else if (Math.abs(mean) >= LEAN) {
                 state = "AGREE";
@@ -73,7 +74,13 @@ public final class GroupTaste {
         }
         int pace = means.get(TasteAxis.PACE);
         String perDay = pace <= -LEAN ? "하루 3~4곳이면 충분해요." : pace >= LEAN ? "하루 6곳 넘게 돌아도 좋아요." : "하루 4~5곳이 알맞아요.";
-        return new Result(n, n == 0 ? null : TasteScorer.typeName(means), n == 0 ? List.of() : TasteScorer.tags(means),
+        String typeName = n == 0 ? null : TasteScorer.typeName(means);
+        // 모두가 정반대라 평균이 0 에 모이면 "무엇이든 좋은" 이 아니라 의견이 크게 갈린다고 알려 준다
+        boolean anySplit = axes.stream().anyMatch(a -> "SPLIT".equals(a.state()));
+        if (n >= 2 && anySplit && TasteScorer.strongest(means).isEmpty()) {
+            typeName = "취향이 달라서 더 재밌는 팀";
+        }
+        return new Result(n, typeName, n == 0 ? List.of() : TasteScorer.tags(means),
                 means, axes, tips, perDay);
     }
 
