@@ -212,4 +212,18 @@ class FriendServiceImplTest {
         service.accept("FR_Z", "fr_c");
         assertEquals(HttpStatus.FORBIDDEN, statusOf(() -> rooms.addFriend(roomId, "fr_c", "FR_Z")));
     }
+
+    @Test
+    void 이름과_아이디로_친구_후보를_검색하고_관계를_돌려준다() {
+        service.request("fr_a", "fr_b");
+        List<FriendSearchItem> byName = service.search("fr_a", "비이");
+        assertEquals(1, byName.size());
+        assertEquals("fr_b", byName.get(0).userId());
+        assertEquals("SENT", byName.get(0).relation());
+
+        // 본인·관리자는 검색 결과에서 빠진다
+        assertTrue(service.search("fr_a", "에이").stream().noneMatch(r -> r.userId().equals("fr_a")));
+        assertTrue(service.search("fr_a", "fr_admin").isEmpty());
+        assertTrue(service.search("fr_a", "   ").isEmpty());
+    }
 }

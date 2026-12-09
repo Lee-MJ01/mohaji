@@ -29,8 +29,20 @@ public class BoardServiceImpl implements BoardService {
 
     @Override
     public PageResponse<Board> list(BoardSearch cond) {
+        return list(cond, null);
+    }
+
+    @Override
+    public PageResponse<Board> list(BoardSearch cond, Member login) {
         cond.setPage(Math.max(cond.getPage(), 1));
         cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
+        cond.setAuthorUserId(null);
+        if (Boolean.TRUE.equals(cond.getMine())) {
+            if (login == null) {
+                return new PageResponse<>(List.of(), 0, cond.getPage(), cond.getSize());
+            }
+            cond.setAuthorUserId(login.getUserId());
+        }
         if (cond.getField() == null) {
             cond.setField(SearchField.TITLE);
         }
@@ -106,6 +118,24 @@ public class BoardServiceImpl implements BoardService {
         comment.setUserId(login.getUserId());
         commentMapper.insert(comment);
         return commentMapper.selectById(comment.getCommentId());
+    }
+
+    @Override
+    @Transactional
+    public Comment modifyComment(Member login, int commentId, Comment comment) {
+        Comment existing = commentMapper.selectById(commentId);
+        if (existing == null) {
+            throw ApiException.notFound("댓글을 찾을 수 없어요.");
+        }
+        if (!existing.getUserId().equals(login.getUserId())) {
+            throw ApiException.forbidden("작성자만 수정할 수 있어요.");
+        }
+        String content = comment == null || comment.getContent() == null ? "" : comment.getContent().trim();
+        if (content.isEmpty() || content.length() > 500) {
+            throw ApiException.badRequest("댓글은 1~500자로 입력해 주세요.");
+        }
+        commentMapper.update(commentId, content);
+        return commentMapper.selectById(commentId);
     }
 
     @Override

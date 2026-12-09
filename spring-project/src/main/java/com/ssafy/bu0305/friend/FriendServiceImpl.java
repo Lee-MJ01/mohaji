@@ -60,6 +60,16 @@ public class FriendServiceImpl implements FriendService {
     }
 
     @Override
+    public List<FriendSearchItem> search(String userId, String query) {
+        String raw = query == null ? "" : query.trim();
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        String escaped = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return mapper.searchMembers(userId, escaped, raw, SUGGESTIONS);
+    }
+
+    @Override
     @Transactional
     public String request(String userId, String targetId) {
         String target = targetId == null ? "" : targetId.trim();

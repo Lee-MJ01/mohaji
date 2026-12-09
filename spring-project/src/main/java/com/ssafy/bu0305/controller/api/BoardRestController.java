@@ -39,8 +39,8 @@ public class BoardRestController {
     private final ViewCountService viewCountService;
 
     @GetMapping
-    public PageResponse<Board> list(@ModelAttribute BoardSearch cond) {
-        return boardService.list(cond);
+    public PageResponse<Board> list(@ModelAttribute BoardSearch cond, @LoginMember(required = false) Member login) {
+        return boardService.list(cond, login);
     }
 
     /** 상세 : 조회수는 ViewCountService 규칙(같은 시청자 30분 1회, 봇 제외)으로 센다 */

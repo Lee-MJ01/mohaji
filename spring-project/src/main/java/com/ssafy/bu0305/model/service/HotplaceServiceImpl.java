@@ -41,8 +41,16 @@ public class HotplaceServiceImpl implements HotplaceService {
     public PageResponse<Hotplace> list(HotplaceSearch cond, Member login) {
         cond.setPage(Math.max(cond.getPage(), 1));
         cond.setSize(Math.min(Math.max(cond.getSize(), 1), MAX_SIZE));
-        cond.setSort("popular".equals(cond.getSort()) ? "popular" : "latest");
+        String s = cond.getSort();
+        cond.setSort("popular".equals(s) ? "popular" : "views".equals(s) ? "views" : "latest");
         cond.setLoginUserId(login == null ? null : login.getUserId());
+        cond.setAuthorUserId(null);
+        if (Boolean.TRUE.equals(cond.getMine())) {
+            if (login == null) {
+                return new PageResponse<>(List.of(), 0, cond.getPage(), cond.getSize());
+            }
+            cond.setAuthorUserId(login.getUserId());
+        }
 
         int total = hotplaceMapper.count(cond);
         List<Hotplace> items = total == 0 ? List.of() : hotplaceMapper.selectList(cond);

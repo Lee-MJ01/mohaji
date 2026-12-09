@@ -59,4 +59,25 @@
         ORDER BY rooms DESC, m.user_name
         LIMIT #{limit}
     </select>
+
+    <select id="searchMembers" resultType="com.ssafy.bu0305.friend.FriendSearchItem">
+        SELECT m.user_id AS userId,
+               m.user_name AS userName,
+               CASE
+                   WHEN f.status = 'ACCEPTED' THEN 'FRIEND'
+                   WHEN f.status = 'PENDING' AND f.requester_id = #{userId} THEN 'SENT'
+                   WHEN f.status = 'PENDING' THEN 'RECEIVED'
+                   ELSE 'NONE'
+               END AS relation
+        FROM members m
+        LEFT JOIN friendships f
+               ON f.user_lo = LEAST(#{userId}, m.user_id)
+              AND f.user_hi = GREATEST(#{userId}, m.user_id)
+        WHERE m.role = 'USER'
+          AND m.user_id &lt;&gt; #{userId}
+          AND (m.user_name LIKE CONCAT('%', #{keyword}, '%') OR m.user_id LIKE CONCAT('%', #{keyword}, '%'))
+        ORDER BY (m.user_id = #{rawKeyword} OR m.user_name = #{rawKeyword}) DESC,
+                 m.user_name, m.user_id
+        LIMIT #{limit}
+    </select>
 </mapper>

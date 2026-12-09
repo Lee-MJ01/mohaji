@@ -10,6 +10,9 @@ public interface FriendService {
     /** 같은 여행방에 있는 사람 중 아직 친구가 아닌 사람 (최대 10명) */
     List<FriendSuggestion> suggestions(String userId);
 
+    /** 이름 또는 아이디로 친구 후보 검색 (최대 10명) */
+    List<FriendSearchItem> search(String userId, String query);
+
     /**
      * 친구 요청. 상대가 이미 나에게 요청해 두었으면 바로 친구가 된다.
      * @return "PENDING"(요청 보냄) 또는 "ACCEPTED"(친구가 됨)

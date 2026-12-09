@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { friendsApi } from '@/api/friends';
+import { useDebounce } from '@/composables/useDebounce';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
+import { avatarColor, avatarLabel } from '@/utils/avatar';
 import { freshSuggestions } from '@/utils/friends';
 import { fmtDate } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
@@ -21,8 +23,44 @@ const busy = ref(''); // 처리 중인 userId (버튼 두 번 누르기 막기)
 const userId = ref('');
 const formError = ref('');
 const sending = ref(false);
+const searchResults = ref([]);
+const searching = ref(false);
+const searched = ref(false);
+let searchSeq = 0;
 
 const shownSuggestions = computed(() => (list.value ? freshSuggestions(suggestions.value, list.value) : []));
+
+async function runSearch(raw = userId.value) {
+  const q = raw.trim();
+  if (!q) {
+    searchResults.value = [];
+    searched.value = false;
+    return;
+  }
+  const mine = ++searchSeq;
+  searching.value = true;
+  try {
+    const rows = await friendsApi.search(q);
+    if (mine !== searchSeq) return;
+    searchResults.value = rows || [];
+    searched.value = true;
+  } catch {
+    if (mine === searchSeq) searchResults.value = [];
+  } finally {
+    if (mine === searchSeq) searching.value = false;
+  }
+}
+const debouncedSearch = useDebounce(() => runSearch(userId.value), 250);
+function onQueryInput() {
+  formError.value = '';
+  if (!userId.value.trim()) {
+    debouncedSearch.cancel();
+    searchResults.value = [];
+    searched.value = false;
+    return;
+  }
+  debouncedSearch();
+}
 
 async function load() {
   error.value = '';
@@ -39,12 +77,25 @@ onMounted(load);
 async function send(target = userId.value) {
   const id = target.trim();
   formError.value = '';
-  if (!id) { formError.value = '친구의 아이디를 써 주세요.'; return; }
+  if (!id) { formError.value = '친구의 이름이나 아이디를 써 주세요.'; return; }
+  // 폼 제출인데 이름 검색 결과가 여러 명이거나 아이디가 아닌 경우 검색 결과를 보여 준다
+  if (target === userId.value) {
+    const exact = searchResults.value.find((r) => r.userId.toLowerCase() === id.toLowerCase());
+    if (!exact && (searchResults.value.length > 0 || /[가-힣\s]/.test(id))) {
+      await runSearch(id);
+      if (searchResults.value.length === 1 && searchResults.value[0].relation === 'NONE') {
+        return send(searchResults.value[0].userId);
+      }
+      if (!searchResults.value.length) formError.value = '일치하는 회원을 찾지 못했어요.';
+      return;
+    }
+  }
   sending.value = true;
   try {
     const res = await friendsApi.request(id);
     toast.show(res.message, 'ok');
-    if (target === userId.value) userId.value = '';
+    if (target === userId.value) { userId.value = ''; searchResults.value = []; searched.value = false; }
+    else if (userId.value.trim()) runSearch(userId.value);
     await load();
   } catch (e) {
     if (target === userId.value) formError.value = e.message;
@@ -95,13 +146,27 @@ async function unfriend(f) {
     </div>
 
     <form class="panel add" @submit.prevent="send()">
-      <label for="friend-id"><b>아이디로 친구 요청</b></label>
+      <label for="friend-id"><b>이름 또는 아이디로 친구 찾기</b></label>
       <div class="add-row">
-        <input id="friend-id" v-model="userId" class="input" :class="{ invalid: formError }" maxlength="20"
-               placeholder="친구의 아이디" autocomplete="off" @input="formError = ''">
-        <button class="btn btn-coral" type="submit" :disabled="sending">{{ sending ? '보내는 중…' : '요청 보내기' }}</button>
+        <input id="friend-id" v-model="userId" class="input" :class="{ invalid: formError }" maxlength="30"
+               placeholder="친구의 이름이나 아이디를 입력하세요" autocomplete="off" @input="onQueryInput">
+        <button class="btn btn-coral" type="submit" :disabled="sending || searching">{{ sending ? '보내는 중…' : '검색·요청' }}</button>
       </div>
       <small v-if="formError" class="err" role="alert">{{ formError }}</small>
+      <div v-if="searching" class="muted" style="font-size:13px">회원을 찾는 중…</div>
+      <ul v-else-if="searchResults.length" class="people search-list" aria-label="회원 검색 결과">
+        <li v-for="r in searchResults" :key="r.userId">
+          <span class="avatar" :style="{ background: avatarColor(r.userId) }">{{ avatarLabel(r.userName) }}</span>
+          <span class="who"><b>{{ r.userName }}</b><small>{{ r.userId }}</small></span>
+          <span class="acts">
+            <span v-if="r.relation === 'FRIEND'" class="tag forest">이미 친구</span>
+            <span v-else-if="r.relation === 'SENT'" class="tag plain">요청 보냄</span>
+            <button v-else-if="r.relation === 'RECEIVED'" class="btn btn-sm btn-forest" type="button" :disabled="busy === r.userId" @click="accept(r)">수락</button>
+            <button v-else class="btn btn-sm btn-coral" type="button" :disabled="sending" @click="send(r.userId)">요청 보내기</button>
+          </span>
+        </li>
+      </ul>
+      <small v-else-if="searched && userId.trim()" class="muted">‘{{ userId.trim() }}’에 맞는 회원이 없어요.</small>
       <div v-if="shownSuggestions.length" class="suggest">
         <small class="muted">같은 여행방에 있는 사람</small>
         <div class="chips">
@@ -124,7 +189,7 @@ async function unfriend(f) {
         <div class="panel-head"><h3 id="h-received">받은 요청 <span class="tag coral">{{ list.received.length }}</span></h3></div>
         <ul class="people">
           <li v-for="f in list.received" :key="f.userId">
-            <span class="avatar">{{ f.userName?.[0] }}</span>
+            <span class="avatar" :style="{ background: avatarColor(f.userId) }">{{ avatarLabel(f.userName) }}</span>
             <span class="who"><b>{{ f.userName }}</b><small>{{ f.userId }} · {{ fmtDate(f.at) }}</small></span>
             <span class="acts">
               <button class="btn btn-sm btn-forest" type="button" :disabled="busy === f.userId" @click="accept(f)">수락</button>
@@ -140,7 +205,7 @@ async function unfriend(f) {
           <p v-if="!list.friends.length" class="muted none">아직 친구가 없어요. 위에서 아이디로 요청해 보세요.</p>
           <ul v-else class="people">
             <li v-for="f in list.friends" :key="f.userId">
-              <span class="avatar">{{ f.userName?.[0] }}</span>
+              <span class="avatar" :style="{ background: avatarColor(f.userId) }">{{ avatarLabel(f.userName) }}</span>
               <span class="who"><b>{{ f.userName }}</b><small>{{ f.userId }} · {{ fmtDate(f.at) }}부터</small></span>
               <span class="acts">
                 <button class="btn btn-sm btn-ghost" type="button" :disabled="busy === f.userId" @click="unfriend(f)">끊기</button>
@@ -154,7 +219,7 @@ async function unfriend(f) {
           <p v-if="!list.sent.length" class="muted none">수락을 기다리는 요청이 없어요.</p>
           <ul v-else class="people">
             <li v-for="f in list.sent" :key="f.userId">
-              <span class="avatar wait">{{ f.userName?.[0] }}</span>
+              <span class="avatar wait">{{ avatarLabel(f.userName) }}</span>
               <span class="who"><b>{{ f.userName }}</b><small>{{ f.userId }} · 수락 기다리는 중</small></span>
               <span class="acts">
                 <button class="btn btn-sm btn-ghost" type="button" :disabled="busy === f.userId" @click="cancel(f)">취소</button>
@@ -182,7 +247,8 @@ async function unfriend(f) {
 .people { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 .people li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line, #e2d8c6); }
 .people li:last-child { border-bottom: 0; }
-.avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 700; }
+.avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 800; font-size: 12px; color: var(--ink); }
+.search-list { border-top: 1px dashed var(--line, #e2d8c6); padding-top: 6px; margin-top: 4px; }
 .avatar.wait { background: var(--white); }
 .who { display: grid; flex: 1; min-width: 0; }
 .who small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { boardsApi } from '@/api/community';
 import { useAuthStore } from '@/stores/auth';
 import { useListQuery } from '@/composables/useListQuery';
+import { requireLogin } from '@/utils/apiError';
 import { fmtShort } from '@/utils/format';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
@@ -14,7 +15,7 @@ const FIELDS = ['TITLE', 'CONTENT', 'WRITER'];
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', sort: 'latest', page: 1 });
+const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', sort: 'latest', mine: '', page: 1 });
 
 const res = ref(null);
 const error = ref('');
@@ -27,7 +28,9 @@ async function load() {
   try {
     res.value = await boardsApi.list({
       field: FIELDS.includes(q.field) ? q.field : 'TITLE', keyword: q.keyword || undefined,
-      sort: q.sort === 'views' ? 'views' : 'latest', page: q.page, size: SIZE,
+      sort: q.sort === 'views' ? 'views' : 'latest',
+      mine: q.mine === '1' ? true : undefined,
+      page: q.page, size: SIZE,
     });
   } catch (e) {
     error.value = e.message;
@@ -44,17 +47,25 @@ onMounted(load);
 const search = () => apply({ field: fieldInput.value, keyword: keywordInput.value.trim(), page: 1 });
 const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
 const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - i;
+function goWrite() {
+  if (!requireLogin('글을 쓰려면 로그인이 필요해요. 로그인 화면으로 이동할게요.', '/boards/new')) return;
+  router.push('/boards/new');
+}
 </script>
 
 <template>
   <main id="board" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">여행자들의 수다</span>자유게시판</h1></div>
-      <RouterLink v-if="auth.isLoggedIn" class="btn btn-coral" to="/boards/new">✎ 글쓰기</RouterLink>
+      <button class="btn btn-coral" type="button" @click="goWrite">✎ 글쓰기</button>
     </div>
     <CommunityTabs />
     <div class="list-tools">
-      <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
+        <button v-if="auth.isLoggedIn" type="button" class="sticker" :class="{ on: query.mine === '1' }"
+                @click="apply({ mine: query.mine === '1' ? '' : '1', page: 1 })">내 글만</button>
+      </div>
         <select class="select" aria-label="정렬" style="height:40px;width:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
           <option value="latest">최신순</option><option value="views">많이 본 순</option>
         </select>
@@ -73,8 +84,8 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
         <tr v-else-if="error"><td colspan="5"><EmptyBox em="😢" title="목록을 불러오지 못했어요" :desc="error" /></td></tr>
         <tr v-else-if="!res.items.length">
           <td colspan="5">
-            <EmptyBox em="💬" :title="query.keyword ? '검색 결과가 없어요' : '아직 글이 없어요'" :desc="query.keyword ? '다른 검색어로 찾아보세요.' : '첫 번째 이야기를 들려 주세요.'">
-              <RouterLink v-if="auth.isLoggedIn" class="btn btn-coral" to="/boards/new">✎ 글쓰기</RouterLink>
+            <EmptyBox em="💬" :title="query.mine === '1' ? '내가 쓴 글이 아직 없어요' : query.keyword ? '검색 결과가 없어요' : '아직 글이 없어요'" :desc="query.keyword ? '다른 검색어로 찾아보세요.' : '첫 번째 이야기를 들려 주세요.'">
+              <button class="btn btn-coral" type="button" @click="goWrite">✎ 글쓰기</button>
             </EmptyBox>
           </td>
         </tr>

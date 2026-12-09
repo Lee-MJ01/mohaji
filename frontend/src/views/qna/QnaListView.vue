@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { qnaApi } from '@/api/qna';
 import { useAuthStore } from '@/stores/auth';
 import { useListQuery } from '@/composables/useListQuery';
+import { requireLogin } from '@/utils/apiError';
 import { fmtShort } from '@/utils/format';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
@@ -59,13 +60,17 @@ const setStatus = (status) => apply({ status, page: 1 });
 const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
 const open = (id) => router.push(`/qna/${id}`);
 const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - i;
+function goWrite() {
+  if (!requireLogin('질문을 남기려면 로그인이 필요해요. 로그인 화면으로 이동할게요.', '/qna/new')) return;
+  router.push('/qna/new');
+}
 </script>
 
 <template>
   <main id="board" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">궁금한 건 물어보세요</span>QnA</h1></div>
-      <RouterLink v-if="auth.isLoggedIn" class="btn btn-coral" to="/qna/new">✎ 질문하기</RouterLink>
+      <button class="btn btn-coral" type="button" @click="goWrite">✎ 질문하기</button>
     </div>
     <CommunityTabs />
 
@@ -90,7 +95,7 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
       </form>
     </div>
 
-    <table class="board-table">
+    <table class="board-table qna-table">
       <thead><tr><th class="num">번호</th><th class="status">상태</th><th>제목</th><th class="writer">작성자</th><th class="date">작성일</th><th class="hit">조회</th></tr></thead>
       <tbody>
         <template v-if="loading && !res">
@@ -101,7 +106,7 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
           <td colspan="6">
             <EmptyBox em="❓" :title="query.word || query.status ? '검색 결과가 없어요' : '아직 질문이 없어요'"
                       :desc="query.word || query.status ? '다른 조건으로 찾아보세요.' : '궁금한 점을 첫 번째로 남겨 보세요.'">
-              <RouterLink v-if="auth.isLoggedIn" class="btn btn-coral" to="/qna/new">✎ 질문하기</RouterLink>
+              <button class="btn btn-coral" type="button" @click="goWrite">✎ 질문하기</button>
             </EmptyBox>
           </td>
         </tr>
@@ -123,10 +128,40 @@ const number = (i) => res.value.total - (res.value.page - 1) * res.value.size - 
         </template>
       </tbody>
     </table>
+
+    <!-- 모바일(≤640px) 카드형 목록 -->
+    <div class="qna-cards" aria-label="QnA 목록">
+      <template v-if="loading && !res">
+        <div v-for="n in 4" :key="n" class="skeleton qna-card" style="height:82px"></div>
+      </template>
+      <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
+      <EmptyBox v-else-if="!res?.items.length" em="❓" :title="query.word || query.status ? '검색 결과가 없어요' : '아직 질문이 없어요'"
+                :desc="query.word || query.status ? '다른 조건으로 찾아보세요.' : '궁금한 점을 첫 번째로 남겨 보세요.'">
+        <button class="btn btn-coral" type="button" @click="goWrite">✎ 질문하기</button>
+      </EmptyBox>
+      <RouterLink v-for="q in res?.items || []" v-else :key="q.qnaId" class="qna-card" :to="`/qna/${q.qnaId}`">
+        <div class="qna-card-top">
+          <span class="tag" :class="q.status === 'ANSWERED' ? 'forest' : 'coral'">{{ q.status === 'ANSWERED' ? '답변 완료' : '답변 대기' }}</span>
+          <span v-if="q.isSecret" aria-label="비밀 질문">🔒</span>
+          <span class="qna-card-meta">{{ q.userName }} · {{ fmtShort(q.createdAt) }} · 조회 {{ q.hit }}</span>
+        </div>
+        <b class="qna-card-title">{{ q.title }}<span v-if="q.answerCount" class="cmt"> [{{ q.answerCount }}]</span></b>
+      </RouterLink>
+    </div>
     <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
   </main>
 </template>
 
 <style scoped>
 .board-table .status { width: 1%; white-space: nowrap; text-align: center; }
+.qna-cards { display: none; gap: 10px; }
+.qna-card { display: grid; gap: 8px; padding: 14px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-sm); color: var(--ink); }
+.qna-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.qna-card-meta { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.qna-card-title { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.qna-card-title .cmt { color: var(--coral); font-weight: 800; }
+@media (max-width: 640px) {
+  .qna-table { display: none; }
+  .qna-cards { display: grid; }
+}
 </style>

@@ -19,6 +19,10 @@
         INSERT INTO comments (board_id, user_id, content) VALUES (#{boardId}, #{userId}, #{content})
     </insert>
 
+    <update id="update">
+        UPDATE comments SET content = #{content} WHERE comment_id = #{commentId}
+    </update>
+
     <delete id="delete" parameterType="int">
         DELETE FROM comments WHERE comment_id = #{commentId}
     </delete>

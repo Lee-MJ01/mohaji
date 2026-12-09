@@ -19,6 +19,7 @@
         <where>
             <if test="contentTypeId != null">AND h.content_type_id = #{contentTypeId}</if>
             <if test="sidoCode != null">AND h.sido_code = #{sidoCode}</if>
+            <if test="authorUserId != null and authorUserId != ''">AND h.user_id = #{authorUserId}</if>
         </where>
     </sql>
 

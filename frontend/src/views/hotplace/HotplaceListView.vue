@@ -1,8 +1,9 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { hotplacesApi } from '@/api/hotplaces';
 import { regionsApi } from '@/api/regions';
+import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useListQuery } from '@/composables/useListQuery';
 import { usePopIn } from '@/composables/usePopIn';
@@ -13,8 +14,10 @@ import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
 const toast = useToastStore();
-const { query, apply } = useListQuery({ contentTypeId: '', sidoCode: '', sort: 'latest', page: 1 });
+const { query, apply } = useListQuery({ contentTypeId: '', sidoCode: '', sort: 'latest', mine: '', page: 1 });
 const root = ref(null);
 usePopIn(root);
 
@@ -28,7 +31,9 @@ async function load() {
   try {
     res.value = await hotplacesApi.list({
       contentTypeId: q.contentTypeId || undefined, sidoCode: q.sidoCode || undefined,
-      sort: ['popular', 'views'].includes(q.sort) ? q.sort : 'latest', page: q.page, size: 12,
+      sort: ['popular', 'views'].includes(q.sort) ? q.sort : 'latest',
+      mine: q.mine === '1' ? true : undefined,
+      page: q.page, size: 12,
     });
   } catch (e) {
     error.value = e.message;
@@ -42,6 +47,10 @@ onMounted(() => {
 
 const place = (h) => [h.sidoName, fmtShort(h.visitDate)].filter(Boolean).join(' · ');
 const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
+function goWrite() {
+  if (!requireLogin('핫플을 올리려면 로그인이 필요해요. 로그인 화면으로 이동할게요.', '/hotplaces/new')) return;
+  router.push('/hotplaces/new');
+}
 
 // 좋아요 토글 (로그인 필요 : 401 이면 로그인 화면으로)
 async function like(h) {
@@ -60,11 +69,12 @@ async function like(h) {
   <main id="hot" ref="root" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스</h1></div>
-      <RouterLink class="btn btn-coral" to="/hotplaces/new">📷 내 핫플 붙이기</RouterLink>
+      <button class="btn btn-coral" type="button" @click="goWrite">📷 내 핫플 붙이기</button>
     </div>
     <div class="list-tools">
       <div class="stickers">
-        <button type="button" class="sticker" :class="{ on: !query.contentTypeId }" @click="apply({ contentTypeId: '', page: 1 })">전체</button>
+        <button type="button" class="sticker" :class="{ on: !query.contentTypeId && query.mine !== '1' }" @click="apply({ contentTypeId: '', mine: '', page: 1 })">전체</button>
+        <button v-if="auth.isLoggedIn" type="button" class="sticker" :class="{ on: query.mine === '1' }" @click="apply({ mine: query.mine === '1' ? '' : '1', page: 1 })">내 핫플만</button>
         <button v-for="t in CONTENT_TYPES" :key="t.id" type="button" class="sticker" :data-type="t.id"
                 :class="{ on: query.contentTypeId === String(t.id) }" @click="apply({ contentTypeId: String(t.id), page: 1 })">
           <span class="dot"></span>{{ t.name }}
@@ -84,8 +94,8 @@ async function like(h) {
     <div class="scrap">
       <template v-if="!res && !error"><div v-for="n in 4" :key="n" class="sk-card skeleton" style="margin-bottom:26px;height:240px"></div></template>
       <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
-      <EmptyBox v-else-if="!res.items.length" em="📷" title="아직 붙여 둔 사진이 없어요" desc="내가 다녀온 곳을 첫 번째로 붙여 보세요.">
-        <RouterLink class="btn btn-coral" to="/hotplaces/new">📷 내 핫플 붙이기</RouterLink>
+      <EmptyBox v-else-if="!res.items.length" em="📷" :title="query.mine === '1' ? '내가 올린 핫플이 아직 없어요' : '아직 붙여 둔 사진이 없어요'" desc="내가 다녀온 곳을 첫 번째로 붙여 보세요.">
+        <button class="btn btn-coral" type="button" @click="goWrite">📷 내 핫플 붙이기</button>
       </EmptyBox>
       <template v-else>
         <div v-for="h in res.items" :key="h.hotplaceId" class="sc" data-pop>
