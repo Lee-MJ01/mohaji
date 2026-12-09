@@ -22,7 +22,8 @@
         <include refid="where"/>
         <choose>
             <when test="sort == 'views'">ORDER BY b.engaged_hit DESC, b.hit DESC, b.board_id DESC</when>
-            <otherwise>ORDER BY b.board_id DESC</otherwise>
+            <!-- 최신순 = 작성일 내림차순 (같은 시각이면 번호 큰 글 먼저) -->
+            <otherwise>ORDER BY b.created_at DESC, b.board_id DESC</otherwise>
         </choose>
         LIMIT #{size} OFFSET #{offset}
     </select>
