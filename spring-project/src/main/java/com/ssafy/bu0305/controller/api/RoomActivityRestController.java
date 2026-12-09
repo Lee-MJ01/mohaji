@@ -90,7 +90,7 @@ public class RoomActivityRestController {
     @PostMapping("/wishes")
     @ResponseStatus(HttpStatus.CREATED)
     public RoomWish addWish(@LoginMember Member login, @PathVariable String id, @RequestBody WishRequest req) {
-        return boardService.addWish(id, login.getUserId(), req.attractionNo(), req.memo());
+        return boardService.addWish(id, login.getUserId(), req);
     }
 
     @PatchMapping("/wishes/{wishId}")

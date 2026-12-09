@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { attractionsApi } from '@/api/attractions';
 import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { usePlanPickerStore } from '@/stores/planPicker';
 import { useToastStore } from '@/stores/toast';
 import { areaText } from '@/utils/format';
@@ -18,6 +19,7 @@ import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
 const picker = usePlanPickerStore();
 const toast = useToastStore();
 
@@ -26,6 +28,11 @@ const error = ref(null);
 const tabsRef = ref(null);
 const no = computed(() => route.params.no);
 const hasPos = computed(() => !!(a.value?.latitude && a.value?.longitude));
+const bookmarked = computed(() => (a.value ? bookmarks.isBookmarked({ attractionNo: a.value.no }) : false));
+function openBookmark() {
+  if (!a.value) return;
+  bookmarks.openPicker({ targetType: 'ATTRACTION', attractionNo: a.value.no, title: a.value.title });
+}
 
 // 홈페이지 필드는 HTML 일 수 있어 DOMParser 로 링크·텍스트만 뽑는다 (HTML 직접 삽입 금지)
 const homepage = computed(() => {
@@ -73,6 +80,7 @@ async function load() {
 }
 // /attractions/1 → /attractions/2 처럼 같은 화면에서 번호만 바뀌어도 다시 불러온다
 watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate: true });
+watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: true });
 </script>
 
 <template>
@@ -109,6 +117,9 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="btn btn-coral" type="button" @click="picker.show(a.no)">🧳 여행 계획에 담기</button>
+            <button class="btn" :class="{ 'btn-yellow': bookmarked }" type="button" @click="openBookmark">
+              {{ bookmarked ? '🔖 찜 폴더에 담김' : '🔖 찜 폴더에 담기' }}
+            </button>
             <button class="btn" type="button" @click="tabsRef?.open('hot')">📷 근처 핫플</button>
           </div>
           <div class="detail-directions">

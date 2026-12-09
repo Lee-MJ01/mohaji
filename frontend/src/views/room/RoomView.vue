@@ -20,6 +20,7 @@ import WishBoard from '@/components/room/WishBoard.vue';
 import ProposalBoard from '@/components/room/ProposalBoard.vue';
 import TasteBoard from '@/components/room/TasteBoard.vue';
 import TaskList from '@/components/room/TaskList.vue';
+import ExpenseBoard from '@/components/room/ExpenseBoard.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -28,6 +29,7 @@ const toast = useToastStore();
 const auth = useAuthStore();
 const roomId = route.params.id;
 const proposalRevision = ref(0);
+const expenseRevision = ref(0);
 
 const loadError = ref('');
 const loading = ref(true);
@@ -57,6 +59,7 @@ async function reload() {
     await room.load(roomId);
     await room.loadPermissionState(roomId);
     proposalRevision.value++;
+    expenseRevision.value++;
     loadError.value = '';
   } catch (e) {
     const next = decideAfterReloadFailure(e.status);
@@ -87,6 +90,7 @@ const socket = useRoomSocket(roomId, {
     room.applyEvent(e);
     if (e.type === 'OWNER_CHANGED') room.loadPermissionState(roomId);
     if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET', 'BUDGET_SET'].includes(e.type)) proposalRevision.value++;
+    if (['EXPENSE_CHANGED', 'BUDGET_SET'].includes(e.type)) expenseRevision.value++;
     if (e.type === 'PROPOSAL_OP' && e.actor?.userId !== room.myId && tab.value === 'plans')
       toast.show((e.actor?.name || '멤버') + (e.payload?.op?.type === 'MOVE_ITEM' ? '님이 장소를 옮겼어요.' : '님이 계획안을 수정했어요.'));
     const f = flashOf(e, room.myId);
@@ -114,6 +118,7 @@ const TABS = [
   { id: 'taste', label: '취향' },
   { id: 'plans', label: '계획안' },
   { id: 'tasks', label: '할 일' },
+  { id: 'expenses', label: '정산' },
 ];
 const validTabs = new Set(TABS.map((t) => t.id));
 const tab = ref(validTabs.has(route.query.tab) ? route.query.tab : 'overview');
@@ -156,6 +161,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" @viewing="viewingProposal = $event" />
           <TaskList v-else-if="tab === 'tasks'" />
           <TasteBoard v-else-if="tab === 'taste'" />
+          <ExpenseBoard v-else-if="tab === 'expenses'" :revision="expenseRevision" />
         </section>
 
         <aside class="chat-col" :class="{ open: chatOpen }">

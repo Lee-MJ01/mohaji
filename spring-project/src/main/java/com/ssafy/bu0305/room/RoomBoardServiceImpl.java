@@ -20,6 +20,7 @@ import com.ssafy.bu0305.room.dto.RoomWish;
 import com.ssafy.bu0305.room.dto.TaskBatchResult;
 import com.ssafy.bu0305.room.dto.TaskRequest;
 import com.ssafy.bu0305.room.dto.TripRoom;
+import com.ssafy.bu0305.room.dto.WishRequest;
 import com.ssafy.bu0305.room.event.RoomEvent.Actor;
 import com.ssafy.bu0305.room.event.RoomEventPublisher;
 
@@ -39,20 +40,80 @@ public class RoomBoardServiceImpl implements RoomBoardService {
     private final AttractionMapper attractionMapper;
     private final RoomAccess access;
     private final RoomEventPublisher publisher;
+    /** 27_wishes_and_bookmarks.sql 적용 감지(적용된 뒤 true 로 캐시) */
+    private volatile boolean customWishReady = false;
 
     // ======================= 찜 =======================
 
     @Override
     public RoomWish addWish(String roomId, String userId, Integer attractionNo, String memo) {
+        return addWish(roomId, userId, new WishRequest(attractionNo, memo));
+    }
+
+    @Override
+    public RoomWish addWish(String roomId, String userId, WishRequest request) {
         TripRoom room = access.requireMember(roomId, userId, true); // 방 행을 잠가 100개 제한을 정확히 센다
         access.requirePlanning(room);
-        if (attractionNo == null) {
+        if (request == null) {
             throw ApiException.badRequest("찜할 장소를 골라 주세요.");
         }
-        String cleanMemo = memo == null || memo.isBlank() ? null : memo.trim();
+        String cleanMemo = request.memo() == null || request.memo().isBlank() ? null : request.memo().trim();
         if (cleanMemo != null && cleanMemo.length() > MAX_MEMO) {
             throw ApiException.badRequest("메모는 100자까지 쓸 수 있어요.");
         }
+
+        if (request.attractionNo() != null) {
+            return insertAttractionWish(roomId, userId, request.attractionNo(), cleanMemo);
+        }
+
+        String kakaoId = request.kakaoPlaceId() == null ? "" : request.kakaoPlaceId().trim();
+        if (kakaoId.isEmpty()) {
+            throw ApiException.badRequest("찜할 장소를 골라 주세요.");
+        }
+        if (kakaoId.length() > 30) {
+            throw ApiException.badRequest("장소 정보를 다시 확인해 주세요.");
+        }
+        String placeName = request.placeName() == null ? "" : request.placeName().trim();
+        if (placeName.isEmpty() || placeName.length() > 100) {
+            throw ApiException.badRequest("장소 이름은 1~100자로 입력해 주세요.");
+        }
+        String placeAddr = request.placeAddr() == null || request.placeAddr().isBlank()
+                ? null : request.placeAddr().trim();
+        if (placeAddr != null && placeAddr.length() > 200) {
+            placeAddr = placeAddr.substring(0, 200);
+        }
+        String placeKind = "HOTEL".equalsIgnoreCase(request.placeKind()) ? "HOTEL" : "PLACE";
+        if (mapper.countWishes(roomId) >= MAX_WISHES) {
+            throw ApiException.conflict("찜은 방마다 100개까지 담을 수 있어요.");
+        }
+        if (!hasCustomWishSchema()) {
+            throw ApiException.badRequest("카카오 장소 찜 기능을 쓰려면 최신 DB 업데이트(27번)가 필요해요.");
+        }
+
+        RoomWish wish = new RoomWish();
+        wish.setRoomId(roomId);
+        wish.setKakaoPlaceId(kakaoId);
+        wish.setTitle(placeName);
+        wish.setAddr1(placeAddr);
+        wish.setLatitude(request.placeLat());
+        wish.setLongitude(request.placeLng());
+        wish.setPlaceSido(request.placeSido());
+        wish.setPlaceGugun(request.placeGugun());
+        wish.setPlaceKind(placeKind);
+        wish.setAddedBy(userId);
+        wish.setMemo(cleanMemo);
+        try {
+            mapper.insertCustomWish(wish);
+        } catch (DuplicateKeyException e) {
+            throw ApiException.conflict("이미 찜한 장소예요.");
+        }
+        mapper.touchActivity(roomId);
+        RoomWish saved = findWishSmart(wish.getWishId(), userId);
+        publisher.publish("WISH_ADDED", roomId, actor(roomId, userId), Map.of("wish", forEvent(saved)));
+        return saved;
+    }
+
+    private RoomWish insertAttractionWish(String roomId, String userId, Integer attractionNo, String cleanMemo) {
         if (attractionMapper.selectByNo(attractionNo) == null) {
             throw ApiException.notFound("관광지를 찾을 수 없어요.");
         }
@@ -70,7 +131,7 @@ public class RoomBoardServiceImpl implements RoomBoardService {
             throw ApiException.conflict("이미 찜한 장소예요.");
         }
         mapper.touchActivity(roomId);
-        RoomWish saved = mapper.findWish(wish.getWishId(), userId);
+        RoomWish saved = findWishSmart(wish.getWishId(), userId);
         publisher.publish("WISH_ADDED", roomId, actor(roomId, userId), Map.of("wish", forEvent(saved)));
         return saved;
     }
@@ -85,7 +146,7 @@ public class RoomBoardServiceImpl implements RoomBoardService {
         }
         mapper.updateWishMemo(wishId, cleanMemo);
         mapper.touchActivity(roomId);
-        RoomWish saved = mapper.findWish(wishId, userId);
+        RoomWish saved = findWishSmart(wishId, userId);
         publisher.publish("WISH_UPDATED", roomId, actor(roomId, userId), Map.of("wish", forEvent(saved)));
         return saved;
     }
@@ -104,7 +165,7 @@ public class RoomBoardServiceImpl implements RoomBoardService {
         requirePlanningMember(roomId, userId);
         requireWishInRoom(roomId, wishId, userId);
         int changed = liked ? mapper.insertLike(wishId, userId) : mapper.deleteLike(wishId, userId);
-        RoomWish wish = mapper.findWish(wishId, userId);
+        RoomWish wish = findWishSmart(wishId, userId);
         if (changed > 0) { // 이미 그 상태면(멱등) 알릴 것이 없다
             mapper.touchActivity(roomId);
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -223,11 +284,26 @@ public class RoomBoardServiceImpl implements RoomBoardService {
 
     /** 다른 방의 찜이거나 없으면 방 접근 거절과 같은 403 (존재를 드러내지 않는다) */
     private RoomWish requireWishInRoom(String roomId, int wishId, String userId) {
-        RoomWish wish = mapper.findWish(wishId, userId);
+        RoomWish wish = findWishSmart(wishId, userId);
         if (wish == null || !roomId.equals(wish.getRoomId())) {
             throw ApiException.forbidden(RoomAccess.NOT_ALLOWED);
         }
         return wish;
+    }
+
+    private boolean hasCustomWishSchema() {
+        if (customWishReady) {
+            return true;
+        }
+        if (mapper.countCustomWishColumn() > 0) {
+            customWishReady = true;
+            return true;
+        }
+        return false;
+    }
+
+    private RoomWish findWishSmart(int wishId, String userId) {
+        return hasCustomWishSchema() ? mapper.findWishExtended(wishId, userId) : mapper.findWish(wishId, userId);
     }
 
     private RoomTask requireTaskInRoom(String roomId, int taskId) {
@@ -258,11 +334,15 @@ public class RoomBoardServiceImpl implements RoomBoardService {
         copy.setWishId(wish.getWishId());
         copy.setRoomId(wish.getRoomId());
         copy.setAttractionNo(wish.getAttractionNo());
+        copy.setKakaoPlaceId(wish.getKakaoPlaceId());
         copy.setTitle(wish.getTitle());
         copy.setAddr1(wish.getAddr1());
         copy.setFirstImage1(wish.getFirstImage1());
         copy.setLatitude(wish.getLatitude());
         copy.setLongitude(wish.getLongitude());
+        copy.setPlaceSido(wish.getPlaceSido());
+        copy.setPlaceGugun(wish.getPlaceGugun());
+        copy.setPlaceKind(wish.getPlaceKind());
         copy.setAddedBy(wish.getAddedBy());
         copy.setAddedByName(wish.getAddedByName());
         copy.setMemo(wish.getMemo());

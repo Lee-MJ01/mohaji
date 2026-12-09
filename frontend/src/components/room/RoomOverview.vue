@@ -90,7 +90,11 @@ async function decide(req, approve) {
       <button class="btn btn-sm" type="button" @click="emit('goto', 'dates')">날짜 맞추러 가기</button>
     </section>
 
-    <section class="card"><h3>예산</h3><BudgetBox /></section>
+    <section class="card">
+      <h3>예산·정산</h3>
+      <BudgetBox />
+      <button class="btn btn-sm" type="button" @click="emit('goto', 'expenses')">지출·정산 보기</button>
+    </section>
 
     <section class="card" :class="{ 'rm-flash': flashes.tasks }">
       <h3>남은 할 일</h3>

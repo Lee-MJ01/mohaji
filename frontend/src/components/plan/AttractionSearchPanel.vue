@@ -5,6 +5,7 @@ import { placesApi } from '@/api/places';
 import { regionsApi } from '@/api/regions';
 import { useDebounce } from '@/composables/useDebounce';
 import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES, typeName } from '@/utils/constants';
 
@@ -16,8 +17,33 @@ const props = defineProps({
   near: { type: Object, default: null },
 });
 const open = defineModel({ type: Boolean, default: false });
-const emit = defineEmits(['results', 'add', 'focus', 'places', 'add-place', 'focus-place']);
+const emit = defineEmits(['results', 'add', 'focus', 'places', 'add-place', 'focus-place', 'add-bookmark', 'focus-bookmark']);
 const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
+
+const mode = ref('search'); // search | bookmarks
+const bmFolderId = ref('ALL');
+const filteredBookmarks = computed(() => {
+  const q = keyword.value.toLowerCase();
+  return bookmarks.items.filter((it) => {
+    if (bmFolderId.value !== 'ALL' && String(it.folderId) !== String(bmFolderId.value)) return false;
+    if (q) {
+      const hay = `${it.title || ''} ${it.addr || ''} ${it.memo || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+});
+function openBookmarksTab() {
+  mode.value = 'bookmarks';
+  open.value = true;
+  filtersOpen.value = false;
+  bookmarks.load();
+}
+function openSearchTab() {
+  mode.value = 'search';
+  if (!last || !results.value || needsRefresh.value) search();
+}
 
 const resultsId = useId();
 const filtersId = useId();
@@ -92,7 +118,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { version += 1; });
 
-async function search() {
+function search() {
+  mode.value = 'search';
+  return runSearch();
+}
+async function runSearch() {
   searchLater.cancel();
   open.value = true;
   pendingSearch = viewScope.value && (!props.viewport || props.moving);
@@ -202,6 +232,7 @@ function showResults() {
 }
 function typeKeyword() {
   open.value = true;
+  if (mode.value === 'bookmarks') return;
   version += 1;
   searchLater();
 }
@@ -249,6 +280,10 @@ const kakaoLine = (p) => [p.category, p.addr, dist(p.distance)].filter(Boolean).
       <button class="search-icon" type="submit" aria-label="장소 검색">🔍</button>
       <input name="search-keyword" v-model="query" placeholder="가고 싶은 곳 검색" maxlength="50" aria-label="장소 이름"
              :aria-controls="resultsId" @focus="showResults" @click="showResults" @input="typeKeyword">
+      <button v-if="auth.isLoggedIn" class="search-filter-button" type="button"
+              :aria-pressed="open && mode === 'bookmarks'" aria-label="내 찜 폴더에서 불러오기" @click="openBookmarksTab">
+        🔖 내 찜
+      </button>
       <button class="search-filter-button" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId"
               :aria-label="hasFilters ? '필터 적용됨' : '필터'" @click="filtersOpen = !filtersOpen">
         필터 ⚙ <i v-if="hasFilters" class="filter-dot" aria-hidden="true"></i>
@@ -284,12 +319,42 @@ const kakaoLine = (p) => [p.category, p.addr, dist(p.distance)].filter(Boolean).
     <button v-if="!open && needsRefresh" class="btn btn-sm search-again" type="button" @click="search">이 지역에서 다시 찾기</button>
     <div v-show="open" :id="resultsId" class="search-results">
       <div class="search-results-head">
-        <button class="search-scope" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId" @click="filtersOpen = !filtersOpen">
+        <div v-if="auth.isLoggedIn" class="search-mode-tabs" role="tablist" aria-label="검색 출처">
+          <button type="button" role="tab" class="btn btn-sm" :class="{ 'btn-yellow': mode === 'search' }"
+                  :aria-selected="mode === 'search'" @click="openSearchTab">검색</button>
+          <button type="button" role="tab" class="btn btn-sm" :class="{ 'btn-yellow': mode === 'bookmarks' }"
+                  :aria-selected="mode === 'bookmarks'" @click="openBookmarksTab">🔖 내 찜 ({{ bookmarks.items.length }})</button>
+        </div>
+        <button v-if="mode === 'search'" class="search-scope" type="button" :aria-expanded="filtersOpen" :aria-controls="filtersId" @click="filtersOpen = !filtersOpen">
           범위 · {{ viewScope ? '📍 지금 지도에 보이는 곳' : sidos.find((s) => String(s.sidoCode) === scope)?.sidoName || '전국' }} ▾
         </button>
         <button class="search-close search-sheet-close" type="button" aria-label="아래 검색 결과 닫기" @click="closeResults">×</button>
       </div>
-      <div class="results">
+      <div v-if="mode === 'bookmarks'" class="results">
+        <div class="bm-pick-bar">
+          <select id="editor-bm-folder" name="editor-bm-folder" v-model="bmFolderId" class="select" aria-label="찜 폴더 선택">
+            <option value="ALL">전체 폴더 ({{ bookmarks.items.length }})</option>
+            <option v-for="f in bookmarks.folders" :key="f.folderId" :value="String(f.folderId)">{{ f.name }} ({{ f.itemCount ?? 0 }})</option>
+          </select>
+          <RouterLink class="linkish" to="/bookmarks" target="_blank" rel="noopener noreferrer">폴더 관리 ↗</RouterLink>
+        </div>
+        <p v-if="bookmarks.loading && !bookmarks.loaded" class="muted search-message" role="status">내 찜을 불러오는 중…</p>
+        <p v-else-if="!filteredBookmarks.length" class="muted search-message">담아 둔 찜 장소가 없어요.</p>
+        <div v-for="bm in filteredBookmarks" :key="bm.bookmarkId" class="result-item">
+          <button class="result-focus" type="button" @click="emit('focus-bookmark', bm)">
+            <img v-if="bm.image" :src="bm.image" alt="" loading="lazy" width="44" height="44"
+                 @error="$event.target.style.visibility = 'hidden'">
+            <span v-else class="noimg kind">{{ bm.targetType === 'HOTPLACE' ? '📷' : bm.placeKind === 'HOTEL' ? '🏨' : '🔖' }}</span>
+            <span>
+              <b>{{ bm.title }}</b>
+              <small>{{ [bm.folderName, bm.addr].filter(Boolean).join(' · ') }}</small>
+            </span>
+          </button>
+          <button class="btn btn-sm btn-yellow" type="button" :aria-label="`${bm.title} 일정에 담기`"
+                  @click="emit('add-bookmark', bm)">＋</button>
+        </div>
+      </div>
+      <div v-else class="results">
         <p v-if="broadView" class="muted search-message">지도를 넓게 보고 있어 관광지는 전국에서 찾아요.</p>
         <p v-if="loading || (viewScope && moving)" class="muted search-message" role="status">찾는 중…</p>
         <p v-if="error" class="muted search-message" role="status">{{ error }}</p>

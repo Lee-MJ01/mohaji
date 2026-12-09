@@ -605,11 +605,12 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `MY_DATES_UPDATED` | `{ userId, days }` | 내 가능한 날 저장 |
 | `TRIP_DATES_SET` | `{ tripStart, tripEnd }` (해제는 둘 다 `null`) | 여행 날짜 |
 | `BUDGET_SET` | `{ budgetPerPerson }` | 1인 예산 |
-| `WISH_ADDED` · `WISH_UPDATED` | `{ wish: RoomWish }` (`likedByMe` 는 항상 `false`, 받은 쪽이 자기 상태로 보정) | 찜 추가·메모 수정 |
+| `WISH_ADDED` · `WISH_UPDATED` | `{ wish: RoomWish }` (`likedByMe` 는 항상 `false`, 받은 쪽이 자기 상태로 보정; D8 카카오 장소는 `kakaoPlaceId`·`placeSido`·`placeGugun`·`placeKind` 포함) | 찜 추가·메모 수정 |
 | `WISH_REMOVED` | `{ wishId }` | 찜 빼기 |
 | `WISH_LIKED` | `{ wishId, likeCount, userId, liked }` | 👍 켜기·끄기 (바뀐 경우에만) |
 | `TASK_ADDED` · `TASK_UPDATED` | `{ task: RoomTask }` | 할 일 추가·수정 |
 | `TASK_REMOVED` | `{ taskId }` | 할 일 삭제 |
+| `EXPENSE_CHANGED` | `{ expenseId }` | 지출 기록 추가·수정·삭제 (화면이 정산 요약을 다시 받는다) |
 | `PERMISSION_REQUESTED` | `{ requestId, userId, userName, status, createdAt }` | 공동 방장 권한 요청 |
 | `PERMISSION_DECIDED` | `{ requestId, userId, userName, status }` | 권한 요청 승인·거절 |
 | `ROLE_CHANGED` | `{ userId, userName, role }` | 공동 방장 부여·해제 |
@@ -626,6 +627,46 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | POST | `/api/friends/requests/{userId}/accept` | 받은 요청 수락 |
 | DELETE | `/api/friends/requests/{userId}` | 받은 요청 거절 또는 보낸 요청 취소 |
 | DELETE | `/api/friends/{userId}` | 친구 끊기 |
+
+## 여행방 지출 기록·정산 (`/api/rooms/{id}/expenses`, F2, 전부 🔒 방 멤버)
+
+확정된 방에서도 기록·수정·삭제할 수 있다. 방당 최대 200건, 금액 1원~1억 원.
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET | `/api/rooms/{id}/expenses` | `{ totalAmount, count, perPersonAvg, budgetPerPerson, expenses, balances, transfers }` — 지출 목록, 멤버별 낸 돈·몫·차액, 최소 송금 N분의 1 정산 결과 |
+| POST | `/api/rooms/{id}/expenses` | `{ payerId?, title(1~80), category(LODGING\|FOOD\|TRANSPORT\|ACTIVITY\|ETC), amount, spentDate?, memo?(~150), participantIds?, shares? }` → 201 `RoomExpense`. `shares`가 있으면 직접 분배(합계 = `amount`), 없으면 `participantIds`(비우면 전체 멤버)로 N분의 1 자동 분배 |
+| PATCH | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 수정 → `RoomExpense` |
+| DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제 → `{ message }` |
+
+- `POST /api/rooms/{id}/wishes` (D8 확장): 기존 `{ attractionNo, memo? }` 외에 `{ kakaoPlaceId, placeName, placeAddr?, placeLat?, placeLng?, placeSido?, placeGugun?, placeKind?, memo? }`로 관광지 DB에 없는 카카오 장소도 직접 찜할 수 있다.
+
+## 개인 찜 폴더 (`/api/bookmarks`, F7·D8, 전부 🔒)
+
+회원당 폴더 최대 20개(기본 폴더 `기본 찜` 자동 생성·삭제 불가), 찜 장소 최대 200건.
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET | `/api/bookmarks/folders` | 내 찜 폴더 목록 `[{ folderId, name, isDefault, itemCount, createdAt }]` |
+| POST | `/api/bookmarks/folders` | `{ name(1~40) }` → 201 `BookmarkFolder` (중복 이름 409) |
+| PATCH | `/api/bookmarks/folders/{folderId}` | `{ name(1~40) }` → `BookmarkFolder` |
+| DELETE | `/api/bookmarks/folders/{folderId}` | 폴더와 담긴 찜 삭제 (기본 폴더는 400) |
+| GET | `/api/bookmarks?folderId=&targetType=` | 내 찜 목록 (`targetType`: `ATTRACTION\|HOTPLACE\|KAKAO`). 관광지·핫플·카카오 장소가 공통 형태(`title, addr, image, lat, lng, sidoCode, gugunCode, memo`)로 반환 |
+| POST | `/api/bookmarks` | `{ folderId?, targetType?, attractionNo?, hotplaceId?, kakaoPlaceId?, placeName?, placeAddr?, placeLat?, placeLng?, placeSido?, placeGugun?, placeKind?, memo? }` → 201 `BookmarkItem` (`folderId` 생략 시 기본 폴더, 같은 폴더 중복 409) |
+| PATCH | `/api/bookmarks/{bookmarkId}` | `{ folderId?, memo? }` 폴더 이동·메모 수정 → `BookmarkItem` |
+| DELETE | `/api/bookmarks/{bookmarkId}` | 찜 삭제 → `{ message }` |
+
+## 인앱 알림 센터 (`/api/notifications`, F8·D7, 전부 🔒)
+
+친구 요청·수락, 여행방 초대·권한 요청·결정·재촉, QnA 답변, 내 글 댓글이 발생할 때 DB에 저장되고, 헤더 배지가 페이지 이동 및 60초 주기로 안 읽은 개수를 조회한다.
+
+| Method | URL | 설명 |
+|---|---|---|
+| GET | `/api/notifications/unread-count` | `{ count }` 안 읽은 알림 개수 |
+| GET | `/api/notifications?unreadOnly=false&limit=30` | `{ items: [{ notificationId, type, title, body, link, actorId, read, createdAt }], unreadCount }` (최대 50건) |
+| PATCH | `/api/notifications/{id}/read` | 단건 읽음 처리 → `{ unreadCount }` |
+| POST | `/api/notifications/read-all` | 모두 읽음 처리 → `{ unreadCount: 0 }` |
+| DELETE | `/api/notifications/{id}` | 알림 1건 삭제 → `{ unreadCount }` |
 
 ## 입력 규칙
 

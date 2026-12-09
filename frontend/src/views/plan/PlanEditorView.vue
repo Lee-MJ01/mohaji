@@ -5,6 +5,7 @@ import L from 'leaflet';
 import { plansApi } from '@/api/plans';
 import { NO_VIEW } from '@/api/views';
 import { attractionsApi } from '@/api/attractions';
+import { hotplacesApi } from '@/api/hotplaces';
 import { feedsApi } from '@/api/feeds';
 import { routesApi } from '@/api/routes';
 import { placesApi } from '@/api/places';
@@ -1072,17 +1073,97 @@ async function addPlace(a) {
 
 // ---------------- 여행방 : 방 찜에서 담기 ----------------
 const addedNos = computed(() => new Set(allItems.value.map((it) => it.attractionNo).filter(Boolean)));
-/** 찜에는 지역 코드가 없어서 관광지를 받아 와 검색 ＋ 와 같은 규칙으로 담는다 */
+const addedKakaoIds = computed(() => new Set(allItems.value.map((it) => it.place?.kakaoId).filter(Boolean)));
+/** 찜(관광지 또는 카카오 장소)을 검색 ＋ 와 같은 규칙으로 담는다 */
 async function addWish(w) {
   try {
-    await addPlace(await attractionsApi.get(w.attractionNo));
+    if (w.attractionNo) {
+      await addPlace(await attractionsApi.get(w.attractionNo));
+      return;
+    }
+    if (w.kakaoPlaceId) {
+      await addCustomFromSaved({
+        kakaoId: w.kakaoPlaceId,
+        name: w.title,
+        addr: w.addr1,
+        lat: w.latitude,
+        lng: w.longitude,
+        sidoCode: w.placeSido,
+        gugunCode: w.placeGugun,
+        kind: w.placeKind || 'PLACE',
+      });
+    }
   } catch (e) {
     toast.show(e.message, 'err');
   }
 }
 async function focusWish(w) {
   try {
-    focusPlace(await attractionsApi.get(w.attractionNo));
+    if (w.attractionNo) {
+      focusPlace(await attractionsApi.get(w.attractionNo));
+    } else if (w.latitude && w.longitude) {
+      focusKakao({ lat: w.latitude, lng: w.longitude });
+    }
+  } catch (e) {
+    toast.show(e.message, 'err');
+  }
+}
+
+/** F7: 개인 찜 폴더(관광지·핫플·카카오 장소)에서 계획에 바로 담기 */
+async function addCustomFromSaved(p) {
+  let sidoCode = p.sidoCode;
+  let gugunCode = p.gugunCode ?? null;
+  let addr = p.addr || '';
+  if (!sidoCode && p.lat != null && p.lng != null) {
+    const rev = await placesApi.reverse(p.lat, p.lng);
+    sidoCode = rev.sidoCode;
+    gugunCode = rev.gugunCode ?? null;
+    if (!addr) addr = rev.addr || '';
+  }
+  if (!sidoCode || p.lat == null || p.lng == null) {
+    toast.show('위치 정보가 부족해 일정에 담을 수 없어요.', 'err');
+    return;
+  }
+  await addCustom({
+    name: p.name,
+    addr,
+    lat: Number(p.lat),
+    lng: Number(p.lng),
+    sidoCode: Number(sidoCode),
+    gugunCode: gugunCode != null ? Number(gugunCode) : null,
+    kakaoId: p.kakaoId || null,
+    kind: p.kind || 'PLACE',
+  }, p.kind || 'PLACE');
+}
+
+async function addBookmark(bm) {
+  try {
+    if (bm.targetType === 'ATTRACTION' && bm.attractionNo) {
+      await addPlace(await attractionsApi.get(bm.attractionNo));
+    } else {
+      await addCustomFromSaved({
+        kakaoId: bm.kakaoPlaceId || null,
+        name: bm.title,
+        addr: bm.addr,
+        lat: bm.lat,
+        lng: bm.lng,
+        sidoCode: bm.sidoCode,
+        gugunCode: bm.gugunCode,
+        kind: bm.placeKind || 'PLACE',
+      });
+    }
+  } catch (e) {
+    toast.show(e.message, 'err');
+  }
+}
+
+async function focusBookmark(bm) {
+  try {
+    if (bm.targetType === 'ATTRACTION' && bm.attractionNo) {
+      focusPlace(await attractionsApi.get(bm.attractionNo));
+    } else if (bm.lat && bm.lng) {
+      focusKakao({ lat: Number(bm.lat), lng: Number(bm.lng) });
+    }
   } catch (e) {
     toast.show(e.message, 'err');
   }
@@ -1237,6 +1318,23 @@ onMounted(async () => {
     }
   }
   selectDay(state.curDay < state.days.length ? state.curDay : 0);
+  const addHotId = Number(route.query.addHotplace);
+  if (addHotId && !props.roomSnapshot) {
+    try {
+      const h = await hotplacesApi.get(addHotId);
+      await addCustomFromSaved({
+        name: h.title,
+        addr: h.address,
+        lat: h.latitude,
+        lng: h.longitude,
+        sidoCode: h.sidoCode,
+        gugunCode: null,
+        kind: 'PLACE',
+      });
+    } catch (e) {
+      toast.show(e.message, 'err');
+    }
+  }
   if (!props.roomSnapshot) relocateAll(); // 예전에 좌표 없이 저장된 교통편 (카카오 검색 실패 등)
   routeLegs.refresh(autoLegs(), true);
   const framed = showRegion(activeBlock.value?.sidoCode ?? prefillSido, blockCenter.value);
@@ -1360,9 +1458,10 @@ async function startOver() {
         <SearchDock v-show="!sheetOpen" :peeking="!!peek && wideScreen">
           <AttractionSearchPanel v-model="searchOpen" :near="blockCenter" :viewport="viewport" :moving="mapMoving"
                                  @results="onResults" @add="addPlace" @focus="focusPlace"
-                                 @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao">
+                                 @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao"
+                                 @add-bookmark="addBookmark" @focus-bookmark="focusBookmark">
             <template v-if="roomSnapshot" #top>
-              <RoomWishStrip :wishes="wishes" :added-nos="addedNos" :day="state.curDay + 1" @add="addWish" @focus="focusWish" />
+              <RoomWishStrip :wishes="wishes" :added-nos="addedNos" :added-kakao-ids="addedKakaoIds" :day="state.curDay + 1" @add="addWish" @focus="focusWish" />
             </template>
           </AttractionSearchPanel>
           <template #peek>

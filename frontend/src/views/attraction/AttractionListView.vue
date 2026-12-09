@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { attractionsApi } from '@/api/attractions';
+import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { useListQuery } from '@/composables/useListQuery';
 import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { usePopIn } from '@/composables/usePopIn';
@@ -25,6 +27,8 @@ const SORTS = [
 ];
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
 // 검색 상태 = 주소 쿼리 (새로고침·뒤로가기·링크 공유 가능)
 const { query, apply } = useListQuery({ sidoCode: '', gugunCode: '', contentTypeId: '', keyword: '', sort: 'popular', nearLat: '', nearLng: '', page: 1 });
 
@@ -151,6 +155,7 @@ watch(query, () => {
   assistRef.value?.reset();
   form.value = { sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword };
   load();
+  if (auth.isLoggedIn) bookmarks.load();
 });
 onMounted(() => {
   map.whenReady(() => {
@@ -158,6 +163,7 @@ onMounted(() => {
     map.onMoveEnd(updateMapBounds);
   });
   load();
+  if (auth.isLoggedIn) bookmarks.load();
 });
 
 const search = () => { exitAiMode(); apply({ ...form.value, keyword: form.value.keyword.trim(), page: 1 }); };
@@ -192,10 +198,13 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
   <main id="list" ref="root" class="wrap">
     <div class="explore">
       <section>
-        <div class="page-head"><div>
-          <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
-          <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
-        </div></div>
+        <div class="page-head">
+          <div>
+            <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
+            <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
+          </div>
+          <RouterLink v-if="auth.isLoggedIn" class="btn btn-sm" to="/bookmarks">🔖 내 찜 폴더</RouterLink>
+        </div>
 
         <AiAssistPanel ref="assistRef" inline hide-results page="attractions"
                        title="원하는 여행 분위기를 말해 보세요" placeholder="무엇을 하고 싶어요?"

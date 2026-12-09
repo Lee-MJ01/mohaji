@@ -58,6 +58,7 @@ async function withdraw() {
         <div style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap">
           <template v-if="stats">
             <RouterLink class="tag" to="/plans">계획 {{ stats.plans }}</RouterLink>
+            <RouterLink class="tag" to="/bookmarks">🔖 내 찜 폴더</RouterLink>
             <RouterLink class="tag forest" :to="{ path: '/hotplaces', query: { mine: '1' } }">내 핫플 {{ stats.hotplaces }}</RouterLink>
             <RouterLink class="tag sky" :to="{ path: '/boards', query: { mine: '1' } }">내 글 {{ stats.boards }}</RouterLink>
             <RouterLink class="tag coral" to="/friends">친구</RouterLink>

@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { hotplacesApi } from '@/api/hotplaces';
 import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
+import { usePlanPickerStore } from '@/stores/planPicker';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError, requireLogin } from '@/utils/apiError';
@@ -18,6 +20,8 @@ import { usePopIn } from '@/composables/usePopIn';
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
+const picker = usePlanPickerStore();
 const confirm = useConfirmStore();
 const toast = useToastStore();
 
@@ -30,6 +34,11 @@ const nearError = ref('');
 const imgBroken = ref(false);
 const id = computed(() => Number(route.params.id));
 const mine = computed(() => auth.isLoggedIn && h.value && auth.user.userId === h.value.userId);
+const bookmarked = computed(() => (h.value ? bookmarks.isBookmarked({ hotplaceId: h.value.hotplaceId }) : false));
+function openBookmark() {
+  if (!h.value) return;
+  bookmarks.openPicker({ targetType: 'HOTPLACE', hotplaceId: h.value.hotplaceId, title: h.value.title });
+}
 const meta = computed(() => [
   `✍ ${h.value.userName}`, `📅 ${fmtDate(h.value.visitDate)} 다녀옴`, h.value.sidoName ? `📍 ${h.value.sidoName}` : null, h.value.address || null,
 ].filter(Boolean).join(' · '));
@@ -50,6 +59,7 @@ async function load() {
   }
 }
 watch(id, () => { if (route.name === 'hotplace-detail') load(); }, { immediate: true });
+watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: true });
 useEngagedView('hotplaces', id, computed(() => h.value?.hotplaceId === id.value));
 
 async function toggleLike() {
@@ -95,6 +105,10 @@ async function remove() {
           <p style="white-space:pre-wrap;margin:16px 0;line-height:1.8">{{ h.description || '' }}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="heart" :class="{ on: h.liked }" type="button" @click="toggleLike">♥ {{ h.likeCount }}</button>
+            <button class="btn btn-sm btn-coral" type="button" @click="picker.showHotplace(h)">🧳 여행 계획에 담기</button>
+            <button class="btn btn-sm" :class="{ 'btn-yellow': bookmarked }" type="button" @click="openBookmark">
+              {{ bookmarked ? '🔖 찜 폴더에 담김' : '🔖 찜 폴더에 담기' }}
+            </button>
             <span class="muted" title="조회수">👀 {{ (h.hit ?? 0).toLocaleString() }}</span>
             <span style="display:flex;gap:8px">
               <RouterLink v-if="mine" class="btn btn-sm" :to="`/hotplaces/${id}/edit`">수정</RouterLink>

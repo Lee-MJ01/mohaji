@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { hotplacesApi } from '@/api/hotplaces';
 import { regionsApi } from '@/api/regions';
 import { useAuthStore } from '@/stores/auth';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { useToastStore } from '@/stores/toast';
 import { useListQuery } from '@/composables/useListQuery';
 import { usePopIn } from '@/composables/usePopIn';
@@ -16,6 +17,7 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const bookmarks = useBookmarksStore();
 const toast = useToastStore();
 const { query, apply } = useListQuery({ contentTypeId: '', sidoCode: '', sort: 'latest', mine: '', page: 1 });
 const root = ref(null);
@@ -42,6 +44,7 @@ async function load() {
 watch(query, () => { if (route.name === 'hotplaces') load(); });
 onMounted(() => {
   load();
+  if (auth.isLoggedIn) bookmarks.load();
   regionsApi.sidos().then((s) => { sidos.value = s; }).catch((e) => toast.show(e.message, 'err'));
 });
 
@@ -105,7 +108,13 @@ async function like(h) {
           </RouterLink>
           <div class="cap">
             <div><b>{{ h.title }}</b><br><small>📍 {{ place(h) }} · 👀 {{ (h.hit ?? 0).toLocaleString() }}</small></div>
-            <button class="heart" :class="{ on: h.liked }" type="button" :aria-pressed="h.liked" aria-label="좋아요" @click="like(h)">♥ <span>{{ h.likeCount }}</span></button>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="btn btn-sm" :class="{ 'btn-yellow': bookmarks.isBookmarked({ hotplaceId: h.hotplaceId }) }"
+                      type="button" :aria-pressed="bookmarks.isBookmarked({ hotplaceId: h.hotplaceId })"
+                      aria-label="내 찜에 담기" title="내 찜에 담기"
+                      @click="bookmarks.quickToggle({ targetType: 'HOTPLACE', hotplaceId: h.hotplaceId, title: h.title })">🔖</button>
+              <button class="heart" :class="{ on: h.liked }" type="button" :aria-pressed="h.liked" aria-label="좋아요" @click="like(h)">♥ <span>{{ h.likeCount }}</span></button>
+            </div>
           </div>
         </div>
       </template>

@@ -20,6 +20,10 @@
 | 22 | `22_plan_likes_popular.sql` | 14~21번 이후 적용. 계획 좋아요·운영자 추천과 인기 지역 기록을 추가한다. (처음엔 21번이었으나 번호가 겹쳐 22번으로 바꿈) |
 | 23 | `23_room_manager.sql` | 여행방 공동 방장(MANAGER)·권한 요청 `room_permission_requests` |
 | 24 | `24_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE) |
+| 25 | `25_plan_checklist.sql` | 개인 계획 준비물 체크리스트 테이블 `plan_checklists` |
+| 26 | `26_room_expenses.sql` | 여행방 지출 기록·정산 테이블 `room_expenses`, `room_expense_shares` |
+| 27 | `27_wishes_and_bookmarks.sql` | 여행방 찜 카카오 장소 확장(`room_wishes`) + 개인 찜 폴더(`bookmark_folders`, `bookmarks`) |
+| 28 | `28_notifications.sql` | 인앱 알림 센터 테이블 `notifications` |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -208,6 +212,27 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
 |---|---|---|---|
 | `plan_checklists` | `item_id` INT AI PK, `plan_id` INT, `title` VARCHAR(60), `category` VARCHAR(20) NULL, `checked` TINYINT(1), `seq` INT, `created_at`, `updated_at` | INDEX `(plan_id, seq, item_id)`, FK `plan_id` → `plans` CASCADE | 개인 여행 계획의 준비물 체크리스트(계획당 최대 100개는 서비스가 검사). 계절·교통·동행 템플릿으로 한 번에 채우거나 직접 추가·체크·삭제한다 |
+
+### 여행방 지출 기록·정산 (26_room_expenses.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `room_expenses` | `expense_id` INT AI PK, `room_id` CHAR(36), `payer_id` VARCHAR(20) NULL, `payer_name` VARCHAR(30) NULL, `title` VARCHAR(80), `category` VARCHAR(20), `amount` INT, `spent_date` DATE NULL, `memo` VARCHAR(150) NULL, `created_by` VARCHAR(20) NULL, `created_at`, `updated_at` | INDEX `(room_id, spent_date, expense_id)`, FK `room_id` → `trip_rooms` CASCADE, FK `payer_id`·`created_by` → `members` SET NULL | 여행방 실제 지출 기록(방당 최대 200건은 서비스가 검사). 확정된 방에서도 기록·정산할 수 있다 |
+| `room_expense_shares` | `(expense_id, user_id)` PK, `share_amount` INT | INDEX `(user_id)`, FK `expense_id` → `room_expenses` CASCADE, FK `user_id` → `members` CASCADE | 지출 1건에 대한 멤버별 몫(기본 N분의 1 자동 분배, 합계는 `amount`와 일치) |
+
+### 여행방 카카오 장소 찜 확장·개인 찜 폴더 (27_wishes_and_bookmarks.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `room_wishes` (확장) | `attraction_no` INT NULL(변경), `+ kakao_place_id` VARCHAR(30) NULL, `place_name`(100), `place_addr`(200), `place_lat`, `place_lng`, `place_sido`, `place_gugun`, `place_kind`(10) | UNIQUE `(room_id, attraction_no)`, UNIQUE `(room_id, kakao_place_id)`, CHECK (관광지 또는 카카오 장소 필수) | 관광지 DB에 없는 카카오 장소(식당·카페·숙소)도 여행방 찜에 직접 저장한다 |
+| `bookmark_folders` | `folder_id` INT AI PK, `user_id` VARCHAR(20), `name` VARCHAR(40), `is_default` TINYINT(1), `created_at` | UNIQUE `(user_id, name)`, INDEX `(user_id, is_default DESC, folder_id)`, FK `user_id` → `members` CASCADE | 개인 찜 폴더(회원당 최대 20개, 기본 폴더 `기본 찜` 자동 생성·삭제 불가) |
+| `bookmarks` | `bookmark_id` INT AI PK, `folder_id` INT, `user_id` VARCHAR(20), `target_type` VARCHAR(12), `attraction_no` NULL, `hotplace_id` NULL, `kakao_place_id` NULL, `place_name`·`place_addr`·`place_lat`·`place_lng`·`place_sido`·`place_gugun`·`place_kind`, `memo`(100), `created_at` | UNIQUE `(folder_id, attraction_no)`·`(folder_id, hotplace_id)`·`(folder_id, kakao_place_id)`, INDEX `(user_id, folder_id, bookmark_id DESC)`, FK CASCADE | 개인 찜 장소(관광지·핫플·카카오 장소를 `room_wishes`와 같은 장소 표현으로 저장, 회원당 최대 200건) |
+
+### 인앱 알림 센터 (28_notifications.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `notifications` | `notification_id` BIGINT AI PK, `user_id` VARCHAR(20), `type` VARCHAR(30), `title` VARCHAR(100), `body` VARCHAR(250) NULL, `link` VARCHAR(200) NULL, `actor_id` VARCHAR(20) NULL, `is_read` TINYINT(1), `created_at` | INDEX `(user_id, is_read, notification_id DESC)`, INDEX `(user_id, notification_id DESC)`, FK `user_id` → `members` CASCADE | 친구 요청·방 초대·권한 요청·재촉·QnA 답변·내 글 댓글 알림. 실시간 푸시 없이 헤더 배지(페이지 이동·60초 주기)로 안 읽은 개수를 조회한다 |
 
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 

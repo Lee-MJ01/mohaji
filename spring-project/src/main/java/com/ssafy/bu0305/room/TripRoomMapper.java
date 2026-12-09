@@ -102,6 +102,12 @@ public interface TripRoomMapper {
     /** 찜 목록 (likedByMe는 userId 기준) */
     List<RoomWish> listWishes(@Param("roomId") String roomId, @Param("userId") String userId);
 
+    /** D8: 카카오 장소 확장 컬럼 포함 찜 목록 */
+    List<RoomWish> listWishesExtended(@Param("roomId") String roomId, @Param("userId") String userId);
+
+    /** 27_wishes_and_bookmarks.sql 적용 여부 확인 (0이면 기존 컬럼만 조회) */
+    int countCustomWishColumn();
+
     List<RoomTask> listTasks(@Param("roomId") String roomId);
 
     /** messageId 내림차순(최신 먼저). before가 있으면 그보다 오래된 것만 */
@@ -126,10 +132,15 @@ public interface TripRoomMapper {
 
     int insertWish(RoomWish wish);
 
+    int insertCustomWish(RoomWish wish);
+
     int updateWishMemo(@Param("wishId") int wishId, @Param("memo") String memo);
 
     /** 없으면 null. likedByMe 는 userId 기준 */
     RoomWish findWish(@Param("wishId") int wishId, @Param("userId") String userId);
+
+    /** D8: 카카오 장소 확장 컬럼 포함 단건 조회 */
+    RoomWish findWishExtended(@Param("wishId") int wishId, @Param("userId") String userId);
 
     int countWishes(@Param("roomId") String roomId);
 

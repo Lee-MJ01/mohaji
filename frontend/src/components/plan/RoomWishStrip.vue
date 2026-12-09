@@ -8,14 +8,19 @@ import { computed, ref } from 'vue';
 const props = defineProps({
   wishes: { type: Array, default: () => [] },
   addedNos: { type: Object, default: () => new Set() },
+  addedKakaoIds: { type: Object, default: () => new Set() },
   day: { type: Number, default: 1 },
 });
 const emit = defineEmits(['add', 'focus']);
 const open = ref(true);
+const isAdded = (w) => Boolean(
+  (w.attractionNo != null && props.addedNos.has(w.attractionNo))
+  || (w.kakaoPlaceId && props.addedKakaoIds.has(w.kakaoPlaceId)),
+);
 // 좋아요 많은 순 → 아직 안 담은 곳 먼저
 const sorted = computed(() => [...props.wishes].sort((a, b) =>
-  (props.addedNos.has(a.attractionNo) - props.addedNos.has(b.attractionNo)) || (b.likeCount - a.likeCount)));
-const left = computed(() => props.wishes.filter((w) => !props.addedNos.has(w.attractionNo)).length);
+  (Number(isAdded(a)) - Number(isAdded(b))) || (b.likeCount - a.likeCount)));
+const left = computed(() => props.wishes.filter((w) => !isAdded(w)).length);
 </script>
 
 <template>
@@ -27,13 +32,13 @@ const left = computed(() => props.wishes.filter((w) => !props.addedNos.has(w.att
     <template v-if="open">
       <p v-if="!wishes.length" class="muted ws-none">찜 탭에서 가고 싶은 곳을 찜하면 여기서 바로 담을 수 있어요.</p>
       <ul v-else class="ws-list">
-        <li v-for="w in sorted" :key="w.wishId" :class="{ added: addedNos.has(w.attractionNo) }">
+        <li v-for="w in sorted" :key="w.wishId" :class="{ added: isAdded(w) }">
           <button type="button" class="ws-name" :title="w.addr1 || w.title" @click="emit('focus', w)">
-            <img v-if="w.firstImage1" :src="w.firstImage1" alt="" loading="lazy"><span v-else class="ph">🏞️</span>
+            <img v-if="w.firstImage1" :src="w.firstImage1" alt="" loading="lazy"><span v-else class="ph">{{ w.kakaoPlaceId ? (w.placeKind === 'HOTEL' ? '🏨' : '📍') : '🏞️' }}</span>
             <span class="t">{{ w.title }}</span>
             <small v-if="w.likeCount" class="lk">👍{{ w.likeCount }}</small>
           </button>
-          <span v-if="addedNos.has(w.attractionNo)" class="ws-done" title="이미 담았어요">✓</span>
+          <span v-if="isAdded(w)" class="ws-done" title="이미 담았어요">✓</span>
           <button v-else type="button" class="btn btn-sm ws-add" :aria-label="`${w.title} Day ${day} 에 담기`" @click="emit('add', w)">＋</button>
         </li>
       </ul>

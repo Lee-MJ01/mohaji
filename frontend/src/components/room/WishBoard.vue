@@ -17,7 +17,8 @@ const { flashes } = inject('roomFlash', { flashes: {} });
 
 const roomId = computed(() => room.snapshot.room.roomId);
 const wishes = computed(() => room.snapshot.wishes);
-const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo)));
+const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo).filter((n) => n != null)));
+const wishedKakao = computed(() => new Set(wishes.value.map((w) => w.kakaoPlaceId).filter(Boolean)));
 
 // ---------- 장소 검색 (지역·유형 필터 + 카카오 장소 검색) ----------
 const sidos = ref([]);
@@ -32,6 +33,7 @@ const brokenImages = ref(new Set());
 const searched = ref(false);
 const searching = ref(false);
 const addingNo = ref(null);
+const addingKakaoId = ref(null);
 const editingMemoId = ref(null);
 const memoDraft = ref('');
 const savingMemo = ref(false);
@@ -92,6 +94,31 @@ async function add(a) {
     toast.show(e.message, 'err');
   } finally {
     addingNo.value = null;
+  }
+}
+
+/** D8: 관광지 DB 에 없는 카카오 장소(식당·카페·숙소)도 바로 여행방 찜에 담기 */
+async function addKakao(p) {
+  const kid = p?.kakaoId;
+  if (!kid || addingKakaoId.value != null) return;
+  addingKakaoId.value = kid;
+  try {
+    const wish = await roomsApi.addWish(roomId.value, {
+      kakaoPlaceId: kid,
+      placeName: p.name,
+      placeAddr: p.addr || null,
+      placeLat: p.lat ?? null,
+      placeLng: p.lng ?? null,
+      placeSido: p.sidoCode ?? null,
+      placeGugun: p.gugunCode ?? null,
+      placeKind: p.kind || 'PLACE',
+    });
+    room.applyEvent({ type: 'WISH_ADDED', roomId: roomId.value, payload: { wish: { ...wish, likedByMe: false } } });
+    toast.show('카카오 장소를 찜에 담았어요 · 아래 카드에서 메모를 남길 수 있어요', 'ok');
+  } catch (e) {
+    toast.show(e.message, 'err');
+  } finally {
+    addingKakaoId.value = null;
   }
 }
 
@@ -194,7 +221,7 @@ async function remove(w) {
         </li>
       </ul>
       <div v-if="kakaoLoading || kakaoPlaces.length" class="kakao-box">
-        <p class="kakao-head"><b>숙소·식당 등 (카카오)</b> <small class="muted">카카오 장소는 근처 관광지를 찾거나 계획안 편집기에서 바로 담을 수 있어요</small></p>
+        <p class="kakao-head"><b>숙소·식당 등 (카카오)</b> <small class="muted">식당·카페·숙소도 바로 찜에 담을 수 있어요</small></p>
         <p v-if="kakaoLoading" class="muted">카카오 장소를 찾는 중…</p>
         <ul v-else class="results">
           <li v-for="(p, idx) in kakaoPlaces.slice(0, 6)" :key="p.kakaoId || idx">
@@ -204,6 +231,11 @@ async function remove(w) {
               <span class="muted">{{ [p.category, p.addr].filter(Boolean).join(' · ') }}</span>
             </div>
             <div class="kakao-btns">
+              <button v-if="p.kakaoId && wishedKakao.has(p.kakaoId)" class="btn btn-sm" type="button" disabled>담았어요</button>
+              <button v-else-if="p.kakaoId" class="btn btn-sm btn-yellow" type="button"
+                      :disabled="addingKakaoId === p.kakaoId" @click="addKakao(p)">
+                {{ addingKakaoId === p.kakaoId ? '담는 중…' : '찜' }}
+              </button>
               <button class="btn btn-sm" type="button" @click="searchNearbyAttraction(p)">근처 관광지</button>
               <a v-if="p.lat && p.lng" class="btn btn-sm btn-ghost"
                  :href="`https://map.kakao.com/link/map/${encodeURIComponent(p.name)},${p.lat},${p.lng}`"
@@ -226,10 +258,19 @@ async function remove(w) {
             <img v-if="w.firstImage1 && !brokenImages.has(w.firstImage1)" :src="w.firstImage1" alt=""
                  loading="lazy" width="84" height="84" @error="brokenImages.add(w.firstImage1)">
             <span v-else-if="w.firstImage1" class="noimg" style="font-size:11px">사진 준비 중</span>
-            <span v-else aria-hidden="true">🏞️</span>
+            <span v-else aria-hidden="true">{{ w.kakaoPlaceId ? (w.placeKind === 'HOTEL' ? '🏨' : '📍') : '🏞️' }}</span>
           </div>
           <div class="body">
-            <b class="ttl"><RouterLink :to="`/attractions/${w.attractionNo}`">{{ w.title }}</RouterLink></b>
+            <b class="ttl">
+              <RouterLink v-if="w.attractionNo" :to="`/attractions/${w.attractionNo}`">{{ w.title }}</RouterLink>
+              <template v-else>
+                <a v-if="w.latitude && w.longitude"
+                   :href="`https://map.kakao.com/link/map/${encodeURIComponent(w.title)},${w.latitude},${w.longitude}`"
+                   target="_blank" rel="noopener noreferrer">{{ w.title }} ↗</a>
+                <span v-else>{{ w.title }}</span>
+                <span class="kakao-tag">카카오</span>
+              </template>
+            </b>
             <span class="muted addr">{{ w.addr1 }}</span>
             <form v-if="editingMemoId === w.wishId" class="memo-row" @submit.prevent="saveMemo(w)">
               <input :name="'wish-memo-' + w.wishId" v-model="memoDraft" class="input" maxlength="100" placeholder="메모 입력 (비우면 삭제)" aria-label="찜 메모">
@@ -267,7 +308,8 @@ async function remove(w) {
 .wish-filters .select { width: auto; min-width: 120px; height: 36px; font-size: 13.5px; }
 .kakao-box { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
 .kakao-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
-.kakao-btns { display: inline-flex; gap: 4px; flex: none; }
+.kakao-btns { display: inline-flex; gap: 4px; flex: none; flex-wrap: wrap; }
+.kakao-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--mustard-s); border: 1px solid var(--line); vertical-align: middle; }
 .act-right { display: inline-flex; gap: 4px; align-items: center; }
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .results li { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; }

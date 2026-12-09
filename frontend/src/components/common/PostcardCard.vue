@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { usePlanPickerStore } from '@/stores/planPicker';
+import { useBookmarksStore } from '@/stores/bookmarks';
 import { areaText } from '@/utils/format';
 import { typeName } from '@/utils/constants';
 
@@ -14,13 +15,20 @@ const props = defineProps({
 const emit = defineEmits(['hover']);
 
 const picker = usePlanPickerStore();
+const bookmarks = useBookmarksStore();
 const broken = ref(false);
+const bookmarked = computed(() => bookmarks.isBookmarked({ attractionNo: props.a.no }));
 </script>
 
 <template>
   <RouterLink class="pc" :class="{ 'is-active': active }" :to="`/attractions/${a.no}`" :data-no="a.no" data-pop
               @mouseover="emit('hover', a.no, true)" @mouseout="emit('hover', a.no, false)">
     <span class="tag" :data-type="a.contentTypeId">{{ typeName(a.contentTypeId) }}</span>
+    <button v-if="addable" class="bm-btn" :class="{ on: bookmarked }" type="button"
+            :title="bookmarked ? '내 찜에서 빼기' : '내 찜에 담기'"
+            :aria-label="bookmarked ? '내 찜에서 빼기' : '내 찜에 담기'"
+            :aria-pressed="bookmarked"
+            @click.prevent.stop="bookmarks.quickToggle({ targetType: 'ATTRACTION', attractionNo: a.no, title: a.title })">🔖</button>
     <button v-if="addable" class="add" type="button" title="여행 계획에 담기" aria-label="여행 계획에 담기"
             @click.prevent.stop="picker.show(a.no)">＋</button>
     <div class="ph">
