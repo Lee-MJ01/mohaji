@@ -206,6 +206,10 @@
         VALUES (#{roomId}, #{attractionNo}, #{addedBy,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR})
     </insert>
 
+    <update id="updateWishMemo">
+        UPDATE room_wishes SET memo = #{memo,jdbcType=VARCHAR} WHERE wish_id = #{wishId}
+    </update>
+
     <select id="findWish" resultType="com.ssafy.bu0305.room.dto.RoomWish">
         SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
                w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,

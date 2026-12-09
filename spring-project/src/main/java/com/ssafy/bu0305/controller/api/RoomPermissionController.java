@@ -62,10 +62,15 @@ public class RoomPermissionController {
     }
 
     @PostMapping("/nudges")
-    public Map<String, String> nudge(@LoginMember Member login, @PathVariable String id,
+    public Map<String, Object> nudge(@LoginMember Member login, @PathVariable String id,
             @RequestBody(required = false) NudgeRequest req) {
         permissionService.nudge(id, login.getUserId(), req == null ? null : req.topic());
-        return Map.of("message", "방장님께 살짝 재촉했어요!");
+        return Map.of("message", "방장님께 살짝 재촉했어요!", "cooldownSeconds", 1800L);
+    }
+
+    @GetMapping("/nudges/cooldown")
+    public Map<String, Long> nudgeCooldowns(@LoginMember Member login, @PathVariable String id) {
+        return permissionService.nudgeCooldowns(id, login.getUserId());
     }
 
 }

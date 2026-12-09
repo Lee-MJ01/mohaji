@@ -222,11 +222,13 @@ class RoomPermissionServiceTest {
         service.nudge("r1", "u_ed", "DATES");
         verify(chat).system("r1", "🔔 서연님이 여행 날짜를 정해 달라고 재촉했어요 ⏰");
 
-        // 같은 topic 29분 뒤 → 429
+        // 같은 topic 29분 뒤 → 429 (남은 분 안내 포함) + 남은 쿨다운 초 조회
         now.set(now.get().plusSeconds(29 * 60));
+        Map<String, Long> cd = service.nudgeCooldowns("r1", "u_ed");
+        assertEquals(60L, cd.get("DATES"));
         ApiException tooSoon = assertThrows(ApiException.class, () -> service.nudge("r1", "u_ed", "DATES"));
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, tooSoon.getStatus());
-        assertEquals("조금 전에 재촉했어요. 잠시 뒤에 다시 눌러 주세요.", tooSoon.getMessage());
+        assertEquals("조금 전에 재촉했어요. 약 1분 뒤에 다시 눌러 주세요.", tooSoon.getMessage());
 
         // 다른 topic 은 허용
         service.nudge("r1", "u_ed", "BUDGET");

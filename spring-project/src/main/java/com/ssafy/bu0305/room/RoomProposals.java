@@ -49,6 +49,11 @@ public class RoomProposals {
         int plan = planId(id, proposal);
         var row = db.queryForMap("SELECT day_count,version FROM room_proposals WHERE proposal_id=?", proposal);
         var detail = plans.getRoomPlan(plan,owner(room));
+        // 계획안 자체 예산이 비어 있으면 방 1인 예산을 그대로 반영해 보여 준다
+        if ((detail.getPlan().getBudget() == null || detail.getPlan().getBudget() <= 0)
+                && room.getBudgetPerPerson() != null && room.getBudgetPerPerson() > 0) {
+            detail.getPlan().setBudget(room.getBudgetPerPerson());
+        }
         var doc = new ProposalDocument(detail, ((Number)row.get("day_count")).intValue(),json);
         var snapshot = new java.util.LinkedHashMap<>(doc.snapshot(((Number)row.get("version")).longValue(), proposal));
         snapshot.put("startDate",detail.getPlan().getStartDate());
@@ -127,6 +132,9 @@ public class RoomProposals {
         request.setTitle(title);
         request.setStartDate(start);
         request.setEndDate(end);
+        if (room.getBudgetPerPerson() != null && room.getBudgetPerPerson() > 0) {
+            request.setBudget(room.getBudgetPerPerson());
+        }
         Member owner = new Member();
         owner.setUserId(room.getOwnerId());
         String source = "MANUAL";
@@ -136,9 +144,14 @@ public class RoomProposals {
             if (!detail.isMine()) throw ApiException.forbidden("내 계획만 가져올 수 있어요.");
             long days = ChronoUnit.DAYS.between(detail.getPlan().getStartDate(),detail.getPlan().getEndDate()) + 1;
             if (days > 10) throw ApiException.badRequest("여행방 계획안은 10일까지예요.");
-            plan = plans.copyFor(owner,original,title);
+            String copyTitle = (title == null || title.isBlank()) ? stripCopySuffix(detail.getPlan().getTitle()) : title;
+            plan = plans.copyFor(owner,original,copyTitle);
             end = start.plusDays(days-1);
-            db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",start,end,plan);
+            if (room.getBudgetPerPerson() != null && room.getBudgetPerPerson() > 0) {
+                db.update("UPDATE plans SET start_date=?,end_date=?,budget=? WHERE plan_id=?",start,end,room.getBudgetPerPerson(),plan);
+            } else {
+                db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",start,end,plan);
+            }
             source = "COPY";
         } else if (aiDraft != null) {
             PlanRequest draft = DraftPlanConverter.toRequest(aiDraft, aiDraft.undated() ? start : null);
@@ -147,6 +160,9 @@ public class RoomProposals {
             end = start.plusDays(days-1);
             draft.setStartDate(start);
             draft.setEndDate(end);
+            if (room.getBudgetPerPerson() != null && room.getBudgetPerPerson() > 0) {
+                draft.setBudget(room.getBudgetPerPerson());
+            }
             plan = plans.create(owner,draft);
             source = "AI";
         } else {
@@ -179,17 +195,27 @@ public class RoomProposals {
         changed(id, me);
     }
 
+    public void unvote(String id, Member me) {
+        access.requirePlanning(access.requireMember(id, me.getUserId(), true));
+        db.update("DELETE FROM room_votes WHERE room_id=? AND user_id=?", id, me.getUserId());
+        changed(id, me);
+    }
+
     public void confirm(String id, Member me, int proposal) {
         access.requirePlanning(access.requireOwner(id, me.getUserId(), true));
-        planId(id, proposal);
+        int pid = planId(id, proposal);
+        String proposalTitle = db.queryForList("SELECT title FROM plans WHERE plan_id=?", String.class, pid)
+                .stream().findFirst().orElse("계획안");
         db.update("UPDATE trip_rooms SET status='CONFIRMED',confirmed_proposal_id=? WHERE room_id=?", proposal, id);
         changed(id, me);
+        chat.system(id, "🎉 '" + proposalTitle + "' 계획안으로 확정됐어요! 이제 각자 내 계획으로 가져갈 수 있어요.");
     }
 
     public void reopen(String id, Member me) {
         access.requireOwner(id, me.getUserId(), true);
         db.update("UPDATE trip_rooms SET status='PLANNING',confirmed_proposal_id=NULL WHERE room_id=?", id);
         changed(id, me);
+        chat.system(id, "계획안 확정을 풀었어요. 다시 함께 편집하고 투표할 수 있어요.");
     }
 
     public int take(String id, Member me) {
@@ -199,9 +225,21 @@ public class RoomProposals {
         var existing = db.queryForList("SELECT plan_id FROM room_takeaways WHERE room_id=? AND user_id=?",
                 Integer.class, id, me.getUserId());
         if (!existing.isEmpty()) return existing.getFirst();
-        int copy = plans.copyFor(me, planId(id, room.getConfirmedProposalId()), null);
+        int srcPlanId = planId(id, room.getConfirmedProposalId());
+        String srcTitle = db.queryForList("SELECT title FROM plans WHERE plan_id=?", String.class, srcPlanId)
+                .stream().findFirst().map(RoomProposals::stripCopySuffix).orElse(null);
+        int copy = plans.copyFor(me, srcPlanId, srcTitle);
         db.update("INSERT INTO room_takeaways(room_id,user_id,plan_id) VALUES(?,?,?)", id, me.getUserId(), copy);
         return copy;
+    }
+
+    static String stripCopySuffix(String title) {
+        if (title == null) return null;
+        String clean = title.trim();
+        while (clean.endsWith(" (복사)")) {
+            clean = clean.substring(0, clean.length() - " (복사)".length()).trim();
+        }
+        return clean.isEmpty() ? title.trim() : clean;
     }
 
     private void changed(String id, Member me) {

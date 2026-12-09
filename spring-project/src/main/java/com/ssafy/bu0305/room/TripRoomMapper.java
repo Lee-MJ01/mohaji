@@ -47,6 +47,9 @@ public interface TripRoomMapper {
     @org.apache.ibatis.annotations.Update("UPDATE plans p JOIN room_proposals rp ON rp.plan_id=p.plan_id SET p.start_date=COALESCE(#{start}, DATE(p.created_at)), p.end_date=DATE_ADD(COALESCE(#{start},DATE(p.created_at)), INTERVAL (rp.day_count - 1) DAY) WHERE rp.room_id=#{roomId}")
     int alignProposalDates(@Param("roomId") String roomId,@Param("start") LocalDate start);
 
+    @org.apache.ibatis.annotations.Update("UPDATE plans p JOIN room_proposals rp ON rp.plan_id=p.plan_id SET p.budget=COALESCE(#{budget}, 0) WHERE rp.room_id=#{roomId}")
+    int alignProposalBudgets(@Param("roomId") String roomId, @Param("budget") Integer budget);
+
     int updateOwner(@Param("roomId") String roomId, @Param("ownerId") String ownerId);
 
     /** 대화·변경이 있을 때 호출 (새 소식 표시용) */
@@ -122,6 +125,8 @@ public interface TripRoomMapper {
     // ---------- 찜 ----------
 
     int insertWish(RoomWish wish);
+
+    int updateWishMemo(@Param("wishId") int wishId, @Param("memo") String memo);
 
     /** 없으면 null. likedByMe 는 userId 기준 */
     RoomWish findWish(@Param("wishId") int wishId, @Param("userId") String userId);

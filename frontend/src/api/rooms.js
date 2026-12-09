@@ -36,6 +36,7 @@ export const roomsApi = {
 
   // 찜
   addWish: (id, attractionNo, memo) => http.post(`${base(id)}/wishes`, { attractionNo, memo }).then(data),
+  updateWish: (id, wishId, memo) => http.patch(`${base(id)}/wishes/${wishId}`, { memo }).then(data),
   removeWish: (id, wishId) => http.delete(`${base(id)}/wishes/${wishId}`).then(data),
   like: (id, wishId) => http.put(`${base(id)}/wishes/${wishId}/like`).then(data),
   unlike: (id, wishId) => http.delete(`${base(id)}/wishes/${wishId}/like`).then(data),
@@ -53,6 +54,7 @@ export const roomsApi = {
   rejectPermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/reject`).then(data),
   revokeManager: (id, userId) => http.delete(`${base(id)}/managers/${encodeURIComponent(userId)}`).then(data),
   nudge: (id, topic) => http.post(`${base(id)}/nudges`, { topic }).then(data),
+  nudgeCooldowns: (id) => http.get(`${base(id)}/nudges/cooldown`).then(data),
 
   // 우리 성향·궁합
 };

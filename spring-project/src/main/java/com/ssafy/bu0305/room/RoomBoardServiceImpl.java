@@ -70,6 +70,21 @@ public class RoomBoardServiceImpl implements RoomBoardService {
     }
 
     @Override
+    public RoomWish updateWishMemo(String roomId, String userId, int wishId, String memo) {
+        requirePlanningMember(roomId, userId);
+        requireWishInRoom(roomId, wishId, userId);
+        String cleanMemo = memo == null || memo.isBlank() ? null : memo.trim();
+        if (cleanMemo != null && cleanMemo.length() > MAX_MEMO) {
+            throw ApiException.badRequest("메모는 100자까지 쓸 수 있어요.");
+        }
+        mapper.updateWishMemo(wishId, cleanMemo);
+        mapper.touchActivity(roomId);
+        RoomWish saved = mapper.findWish(wishId, userId);
+        publisher.publish("WISH_UPDATED", roomId, actor(roomId, userId), Map.of("wish", forEvent(saved)));
+        return saved;
+    }
+
+    @Override
     public void removeWish(String roomId, String userId, int wishId) {
         requirePlanningMember(roomId, userId);
         requireWishInRoom(roomId, wishId, userId);

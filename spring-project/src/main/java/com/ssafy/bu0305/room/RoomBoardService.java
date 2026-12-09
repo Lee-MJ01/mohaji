@@ -9,6 +9,8 @@ public interface RoomBoardService {
 
     RoomWish addWish(String roomId, String userId, Integer attractionNo, String memo);
 
+    RoomWish updateWishMemo(String roomId, String userId, int wishId, String memo);
+
     void removeWish(String roomId, String userId, int wishId);
 
     /** 멱등. liked=true 면 👍을 누르고 false 면 거둔다 */

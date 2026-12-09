@@ -9,6 +9,7 @@ import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
+import { avatarColor, avatarLabel } from '@/utils/avatar';
 import { inviteUrl } from '@/utils/room';
 import { invitableFriends } from '@/utils/friends';
 
@@ -249,7 +250,7 @@ async function leave() {
 
     <ul class="faces" aria-label="함께하는 사람">
       <li v-for="m in snap.members" :key="m.userId" :title="m.online ? '지금 보고 있어요' : '지금은 자리에 없어요'">
-        <span class="avatar" :class="{ on: m.online }">{{ m.userName?.[0] }}</span>
+        <span class="avatar" :class="{ on: m.online }" :style="{ background: avatarColor(m.userId || m.userName) }">{{ avatarLabel(m.userName) }}</span>
         <span class="nm">
           {{ m.userName }}
           <span v-if="m.role === 'OWNER'" class="role-badge owner" title="방장">👑 방장</span>
@@ -321,6 +322,6 @@ async function leave() {
 .nm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .role-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); background: var(--mustard-s); }
 .role-badge.manager { background: var(--forest-s); }
-.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; font-size: 12px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
 .avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--forest); border: 2px solid var(--white); }
 </style>

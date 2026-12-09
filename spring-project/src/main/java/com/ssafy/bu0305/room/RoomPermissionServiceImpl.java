@@ -204,6 +204,20 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         return req;
     }
 
+    @Override
+    public Map<String, Long> nudgeCooldowns(String roomId, String userId) {
+        access.requireMember(roomId, userId);
+        Instant now = clock.instant();
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (String topic : List.of("DATES", "BUDGET", "CONFIRM", "TASTE")) {
+            Instant until = nudgeUntil.get(roomId + "|" + userId + "|" + topic);
+            if (until != null && until.isAfter(now)) {
+                out.put(topic, Math.max(1L, Duration.between(now, until).toSeconds()));
+            }
+        }
+        return out;
+    }
+
     private void enforceNudgeCooldown(String roomId, String userId, String topic) {
         Instant now = clock.instant();
         if (nudgeUntil.size() >= MAX_NUDGE_ENTRIES) {
@@ -211,16 +225,18 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
         }
         String key = roomId + "|" + userId + "|" + topic;
         Instant until = now.plus(NUDGE_COOLDOWN);
-        boolean[] allowed = { false };
+        Instant[] blockedUntil = { null };
         nudgeUntil.compute(key, (k, existing) -> {
             if (existing != null && existing.isAfter(now)) {
+                blockedUntil[0] = existing;
                 return existing;
             }
-            allowed[0] = true;
             return until;
         });
-        if (!allowed[0]) {
-            throw ApiException.tooManyRequests("조금 전에 재촉했어요. 잠시 뒤에 다시 눌러 주세요.");
+        if (blockedUntil[0] != null) {
+            long remainSec = Math.max(1L, Duration.between(now, blockedUntil[0]).toSeconds());
+            long remainMin = (remainSec + 59L) / 60L;
+            throw ApiException.tooManyRequests("조금 전에 재촉했어요. 약 " + remainMin + "분 뒤에 다시 눌러 주세요.");
         }
     }
 

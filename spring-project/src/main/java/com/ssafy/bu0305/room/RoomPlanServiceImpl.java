@@ -138,6 +138,7 @@ public class RoomPlanServiceImpl implements RoomPlanService {
         change.setRoomId(roomId);
         change.setBudgetPerPerson(budgetPerPerson);
         mapper.updateRoom(change, false, false, true);
+        mapper.alignProposalBudgets(roomId, budgetPerPerson);
         mapper.touchActivity(roomId);
 
         Map<String, Object> payload = new LinkedHashMap<>();

@@ -91,6 +91,12 @@ public class RoomActivityRestController {
         return boardService.addWish(id, login.getUserId(), req.attractionNo(), req.memo());
     }
 
+    @PatchMapping("/wishes/{wishId}")
+    public RoomWish updateWish(@LoginMember Member login, @PathVariable String id, @PathVariable int wishId,
+            @RequestBody WishRequest req) {
+        return boardService.updateWishMemo(id, login.getUserId(), wishId, req == null ? null : req.memo());
+    }
+
     @DeleteMapping("/wishes/{wishId}")
     public Map<String, String> removeWish(@LoginMember Member login, @PathVariable String id,
             @PathVariable int wishId) {

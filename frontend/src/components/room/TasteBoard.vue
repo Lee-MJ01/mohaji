@@ -9,6 +9,7 @@ import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { barPercent } from '@/utils/taste';
+import { avatarColor, avatarLabel } from '@/utils/avatar';
 
 const room = useRoomStore();
 const toast = useToastStore();
@@ -35,7 +36,7 @@ const axisLabel = (a) => {
   const body = axisText(a);
   return body && body !== head ? `${head} · ${body}` : head;
 };
-const initial = (name) => name?.[0] || '?';
+const initial = (name) => avatarLabel(name);
 
 async function load(sidoPromise = null) {
   error.value = '';
@@ -110,7 +111,7 @@ onMounted(() => {
 
       <ul class="people">
         <li v-for="m in summary.members" :key="m.userId" :class="{ wait: !m.done }">
-          <span class="avatar">{{ initial(m.userName) }}</span>
+          <span class="avatar" :style="m.done ? { background: avatarColor(m.userId || m.userName) } : {}">{{ initial(m.userName) }}</span>
           <span><b>{{ m.userName }}</b><small>{{ m.done ? m.typeName : '아직 안 했어요' }}</small></span>
         </li>
       </ul>
@@ -126,7 +127,7 @@ onMounted(() => {
             <div class="track">
               <span class="mean" :style="{ left: `${barPercent(a.mean)}%` }" title="평균"></span>
               <span v-for="(m, i) in done" :key="m.userId" class="dot"
-                    :style="{ left: `${barPercent(m.scores[a.key])}%`, top: `${50 + (i % 3 - 1) * 9}%` }"
+                    :style="{ left: `${barPercent(m.scores[a.key])}%`, top: `${50 + (i % 3 - 1) * 9}%`, background: avatarColor(m.userId || m.userName) }"
                     :title="`${m.userName} : ${m.scores[a.key]}`">{{ initial(m.userName) }}</span>
             </div>
           </div>
@@ -192,7 +193,7 @@ onMounted(() => {
 .people li > span:last-child { display: grid; font-size: 14px; }
 .people small { color: var(--muted); font-size: 12px; }
 .people li.wait .avatar { background: var(--white); }
-.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 700; font-size: 13px; }
+.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 800; font-size: 11.5px; color: var(--ink); letter-spacing: -0.02em; }
 .axes { display: grid; gap: 18px; }
 .axis-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); gap: 8px; }
 .state { color: var(--ink); font-weight: 700; font-size: 13px; }
@@ -200,7 +201,7 @@ onMounted(() => {
 .state.agree { color: var(--forest); }
 .track { position: relative; height: 12px; margin: 10px 0 6px; border: var(--bd); border-radius: 999px; background: linear-gradient(90deg, var(--sky-s), var(--white) 50%, var(--coral-s)); }
 .mean { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--ink); transform: translateX(-50%); border-radius: 2px; }
-.dot { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; border: var(--bd); border-radius: 50%; background: var(--mustard); font-size: 11px; font-weight: 700; transform: translate(-50%, -50%); }
+.dot { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; border: var(--bd); border-radius: 50%; background: var(--mustard); font-size: 10px; font-weight: 800; color: var(--ink); transform: translate(-50%, -50%); }
 .tips ul { margin: 8px 0 0; padding-left: 4px; list-style: none; display: grid; gap: 6px; }
 .recs { display: grid; gap: 10px; }
 .recs-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }

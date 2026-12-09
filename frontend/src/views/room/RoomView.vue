@@ -86,7 +86,7 @@ const socket = useRoomSocket(roomId, {
   onEvent: (e) => {
     room.applyEvent(e);
     if (e.type === 'OWNER_CHANGED') room.loadPermissionState(roomId);
-    if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET'].includes(e.type)) proposalRevision.value++;
+    if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET', 'BUDGET_SET'].includes(e.type)) proposalRevision.value++;
     if (e.type === 'PROPOSAL_OP' && e.actor?.userId !== room.myId && tab.value === 'plans')
       toast.show((e.actor?.name || '멤버') + (e.payload?.op?.type === 'MOVE_ITEM' ? '님이 장소를 옮겼어요.' : '님이 계획안을 수정했어요.'));
     const f = flashOf(e, room.myId);
