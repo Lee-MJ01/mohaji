@@ -101,6 +101,34 @@
         WHERE a.no = #{no}
     </select>
 
+    <select id="selectByNos" resultType="Attraction">
+        SELECT a.no, a.content_id, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
+               a.first_image1, a.addr1, a.latitude, a.longitude,
+               s.sido_name, g.gugun_name, c.content_type_name
+        <include refid="fromJoin"/>
+        WHERE a.no IN
+        <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <select id="selectNearbyByTypes" resultType="Attraction">
+        SELECT <include refid="listColumns"/>
+        <include refid="fromJoin"/>
+        WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+          <if test="sidoCode != null">AND a.area_code = #{sidoCode}</if>
+          <if test="contentTypeIds != null and !contentTypeIds.isEmpty()">
+            AND a.content_type_id IN
+            <foreach collection="contentTypeIds" item="t" open="(" separator="," close=")">#{t}</foreach>
+          </if>
+          AND a.latitude BETWEEN #{lat} - #{delta} AND #{lat} + #{delta}
+          AND a.longitude BETWEEN #{lng} - #{delta} AND #{lng} + #{delta}
+          <if test="excludeNos != null and !excludeNos.isEmpty()">
+            AND a.no NOT IN
+            <foreach collection="excludeNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+          </if>
+        ORDER BY POW(a.latitude - #{lat}, 2) + POW((a.longitude - #{lng}) * 0.81, 2), a.no
+        LIMIT #{limit}
+    </select>
+
     <select id="selectRandom" resultType="Attraction">
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>

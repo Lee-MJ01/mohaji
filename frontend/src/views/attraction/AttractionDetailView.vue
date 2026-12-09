@@ -24,6 +24,7 @@ const picker = usePlanPickerStore();
 const toast = useToastStore();
 
 const a = ref(null);
+const hours = ref(null);
 const error = ref(null);
 const tabsRef = ref(null);
 const no = computed(() => route.params.no);
@@ -46,9 +47,20 @@ const homepage = computed(() => {
   return { href, text: `${host} ↗` };
 });
 const fullAddress = computed(() => [a.value?.addr1, a.value?.addr2].filter(Boolean).join(' ').trim());
-const info = computed(() => [
-  ['📍', fullAddress.value, true], ['☎', a.value.tel, false],
-].filter(([, v]) => v));
+const info = computed(() => {
+  const rows = [
+    ['📍', fullAddress.value, true],
+    ['☎', a.value.tel, false],
+  ];
+  if (hours.value?.available) {
+    if (hours.value.openHours) rows.push(['🕒', hours.value.openHours, false]);
+    if (hours.value.restDate) rows.push(['🗓', `휴무: ${hours.value.restDate}`, false]);
+    if (hours.value.breakTime && !(hours.value.openHours || '').includes(hours.value.breakTime)) {
+      rows.push(['☕', `브레이크타임: ${hours.value.breakTime}`, false]);
+    }
+  }
+  return rows.filter(([, v]) => v);
+});
 
 async function copyAddress() {
   if (!fullAddress.value) return;
@@ -69,11 +81,16 @@ function goBack() {
 }
 
 async function load() {
+  const targetNo = no.value;
   a.value = null;
+  hours.value = null;
   error.value = null;
   try {
-    a.value = await attractionsApi.get(no.value);
+    a.value = await attractionsApi.get(targetNo);
     document.title = `${a.value.title} · EnjoyTrip`;
+    Promise.resolve(attractionsApi.hours?.(targetNo))
+      .then((h) => { if (no.value === targetNo && h?.available) hours.value = h; })
+      .catch(() => { /* 영업시간 미제공·오류는 조용히 생략 */ });
   } catch (e) {
     error.value = { title: e.status === 404 ? '관광지를 찾을 수 없어요' : '정보를 불러오지 못했어요', desc: e.message };
   }

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { plansApi } from '@/api/plans';
+import { attractionsApi } from '@/api/attractions';
 import { useEngagedView } from '@/composables/useEngagedView';
 import { feedsApi } from '@/api/feeds';
 import { useConfirmStore } from '@/stores/confirm';
@@ -16,6 +17,7 @@ import { PLACE_KINDS, RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysF
 import { planCopyPath, resumePlanCopy } from '@/utils/planCopy';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, routeSummary } from '@/utils/route';
 import { buildSchedule, fmtClock } from '@/utils/schedule';
+import { checkHoursWarning } from '@/utils/hours';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitLine, transitStaleReason, transitsByBlock } from '@/utils/transit';
 import { isPlanCachedOffline } from '@/utils/pwa';
@@ -36,6 +38,7 @@ const error = ref(null);
 const sheetOpen = ref(false);
 const curDay = ref(0);
 const weather = ref({}); // dayIndex -> { text, title }
+const hoursByNo = ref({}); // attractionNo -> AttractionHours (F4·D6)
 const mapEl = ref(null);
 const listEl = ref(null);
 const map = useLeafletMap(mapEl);
@@ -129,6 +132,7 @@ const blockTime = (blk) => {
 };
 
 const dayIso = (d) => addDays(String(plan.value.startDate).slice(0, 10), d);
+const stopHoursWarn = (it, d) => checkHoursWarning(it?.attractionNo ? hoursByNo.value[it.attractionNo] : null, dayIso(d), schedule.value.items[it.uid]);
 const staleText = (t, prev, blk, d) => ({ region: '⚠ 블록 순서가 바뀌었어요', date: '⚠ 교통편 날짜가 이 날과 맞지 않아요' })[transitStaleReason(t, prev, blk, dayIso(d))];
 
 const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ');
@@ -223,10 +227,21 @@ async function loadWeather() {
   } catch { /* 키가 없거나 실패하면 조용히 생략 */ }
 }
 
+async function loadHours() {
+  if (!online.value || typeof attractionsApi.hoursBatch !== 'function') return;
+  const nos = [...new Set((res.value?.items || []).map((it) => Number(it.attractionNo)).filter((n) => n > 0))];
+  if (!nos.length) return;
+  try {
+    const data = await attractionsApi.hoursBatch(nos);
+    hoursByNo.value = data?.items || {};
+  } catch { /* 키 없음·실패 시 조용히 생략 */ }
+}
+
 async function load() {
   const version = ++loadVersion;
   res.value = null;
   error.value = null;
+  hoursByNo.value = {};
   try {
     const detail = await plansApi.get(id.value);
     if (version !== loadVersion || !isCurrentPlan(detail.plan.planId)) return;
@@ -236,6 +251,7 @@ async function load() {
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
+    loadHours();
     routeLegs.refresh(legs.value.filter((l) => !l.choice), true);
   } catch (e) {
     if (version !== loadVersion || route.name !== 'plan-view') return;
@@ -420,6 +436,12 @@ async function remove() {
                     <b v-if="isCustom(it)"><a v-if="kakaoPlaceUrl(it)" :href="kakaoPlaceUrl(it)" target="_blank" rel="noopener noreferrer">{{ it.title }}</a><template v-else>{{ it.title }}</template><em class="custom-badge">직접</em></b>
                     <b v-else><RouterLink :to="`/attractions/${it.attractionNo}`">{{ it.title }}</RouterLink></b>
                     <small>{{ stopTime(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+                    <small v-if="stopHoursWarn(it, d).closedWarning" class="hours-warn" :title="stopHoursWarn(it, d).restDate || '휴무일 안내'">
+                      ⚠ {{ stopHoursWarn(it, d).closedWarning }}<template v-if="stopHoursWarn(it, d).restDate"> ({{ stopHoursWarn(it, d).restDate }})</template>
+                    </small>
+                    <small v-if="stopHoursWarn(it, d).breakWarning" class="hours-warn break" :title="stopHoursWarn(it, d).openHours || '브레이크타임 안내'">
+                      ⏰ {{ stopHoursWarn(it, d).breakWarning }}
+                    </small>
                   </div>
                   <span></span>
                   <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>

@@ -18,6 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['add', 'close']);
 
 const detail = ref(null);
+const hours = ref(null);
 const loading = ref(true);
 const failed = ref(false);
 const expanded = ref(false);
@@ -26,12 +27,18 @@ let seq = 0;
 async function load() {
   const my = ++seq;
   detail.value = null;
+  hours.value = null;
   failed.value = false;
   loading.value = true;
   expanded.value = false;
   try {
     const res = await attractionsApi.get(props.attraction.no);
-    if (my === seq) detail.value = res;
+    if (my === seq) {
+      detail.value = res;
+      Promise.resolve(attractionsApi.hours?.(props.attraction.no))
+        .then((h) => { if (my === seq && h?.available) hours.value = h; })
+        .catch(() => { /* 조용히 생략 */ });
+    }
   } catch {
     if (my === seq) failed.value = true;
   } finally {
@@ -79,6 +86,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </p>
       <template v-else-if="detail">
         <PhotoGallery :key="detail.no" :attraction="detail" />
+        <div v-if="hours?.available" class="pp-hours">
+          <small v-if="hours.openHours">🕒 {{ hours.openHours }}</small>
+          <small v-if="hours.restDate">🗓 휴무 · {{ hours.restDate }}</small>
+          <small v-if="hours.breakTime && !(hours.openHours || '').includes(hours.breakTime)">☕ 브레이크타임 · {{ hours.breakTime }}</small>
+        </div>
         <div v-if="overview" class="pp-overview">
           <p :class="{ clamp: longText && !expanded }">{{ overview }}</p>
           <button v-if="longText" class="linkish" type="button" @click="expanded = !expanded">{{ expanded ? '접기' : '더 보기' }}</button>
@@ -110,6 +122,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .pp-body > * { min-width: 0; max-width: 100%; }
 .pp-body :deep(img) { max-width: 100%; }
 .pp-error { font-size: 13px; }
+.pp-hours { display: grid; gap: 4px; padding: 8px 10px; background: var(--white); border: 1px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--ink); }
 .pp-overview p { font-size: 13.5px; line-height: 1.6; white-space: pre-line; }
 .pp-overview p.clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px dashed var(--line); }

@@ -234,6 +234,12 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 |---|---|---|---|
 | `notifications` | `notification_id` BIGINT AI PK, `user_id` VARCHAR(20), `type` VARCHAR(30), `title` VARCHAR(100), `body` VARCHAR(250) NULL, `link` VARCHAR(200) NULL, `actor_id` VARCHAR(20) NULL, `is_read` TINYINT(1), `created_at` | INDEX `(user_id, is_read, notification_id DESC)`, INDEX `(user_id, notification_id DESC)`, FK `user_id` → `members` CASCADE | 친구 요청·방 초대·권한 요청·재촉·QnA 답변·내 글 댓글 알림. 실시간 푸시 없이 헤더 배지(페이지 이동·60초 주기)로 안 읽은 개수를 조회한다 |
 
+### 관광지 영업시간·휴무일 캐시 (29_attraction_hours.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `attraction_hours` | `attraction_no` INT PK, `content_id` INT NULL, `open_hours` VARCHAR(300) NULL, `rest_date` VARCHAR(200) NULL, `break_time` VARCHAR(120) NULL, `closed_days` VARCHAR(30) NULL, `fetched_at` DATETIME, `status` VARCHAR(16) (`OK`\|`EMPTY`) | INDEX `(fetched_at)`, FK `attraction_no` → `attractions(no)` CASCADE | 한국관광공사 `detailIntro2`에서 조회한 영업·이용시간, 휴무일 안내, 브레이크타임(`HH:mm~HH:mm`), 정기 휴무 요일 CSV(`MON,TUE` 등)를 캐시한다 (`OK` 30일·`EMPTY` 7일). API 키·권한이 없으면 경고 없이 생략한다 |
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의

@@ -4,6 +4,7 @@ import { dayColor } from '@/utils/constants';
 import { fmtMinutes } from '@/utils/route';
 import { fmtClock, fmtHm } from '@/utils/schedule';
 import { transitLine } from '@/utils/transit';
+import { checkHoursWarning } from '@/utils/hours';
 
 /**
  * 시간표 보기 (혼합 방식) : 순서는 목록이 기준이고, 시각은 buildSchedule 이 계산한 값을 세로 시간축에 그린다.
@@ -24,6 +25,8 @@ const props = defineProps({
   labels: { type: Array, default: () => [] },
   dayStarts: { type: Array, default: () => [] },
   defaultStart: { type: String, default: '09:00' },
+  dates: { type: Array, default: () => [] },
+  hoursByNo: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['update', 'day-start', 'select']);
 
@@ -147,6 +150,12 @@ const previewTime = (seg) => {
   if (drag.kind === 'move') return `${fmtClock(seg.s.arrive + drag.delta)} 도착 고정`;
   return `체류 ${fmtHm(Math.max(0, seg.s.stay + drag.delta))}`;
 };
+const placeHoursWarn = (seg, d) => {
+  const no = seg?.it?.attractionNo;
+  if (!no) return null;
+  const w = checkHoursWarning(props.hoursByNo?.[no], props.dates?.[d] || '', seg.s);
+  return w.hasWarning ? w : null;
+};
 const height = computed(() => (range.value.hi - range.value.lo) * PX + 24);
 
 // 반반 모드·모바일에서 Day 열이 패널 폭을 넘을 때 가로 스크롤 가능함을 알린다
@@ -230,7 +239,9 @@ watch(() => props.days.length, () => nextTick(updateScrollHint));
                         @pointerdown.stop @click.stop="emit('update', seg.it.uid, { visitTime: null })">🔒</button>
               </div>
               <small>{{ previewTime(seg) || `${fmtClock(seg.s.arrive)}–${fmtClock(seg.s.arrive + seg.s.stay)} · ${seg.s.night ? '숙박' : fmtMinutes(seg.s.stay)}` }}
-                <template v-if="seg.s.late"> · ⚠ {{ fmtMinutes(seg.s.late) }} 늦음</template></small>
+                <template v-if="seg.s.late"> · ⚠ {{ fmtMinutes(seg.s.late) }} 늦음</template>
+                <template v-if="placeHoursWarn(seg, d)?.closedWarning"> · ⚠ 휴무 주의</template>
+                <template v-else-if="placeHoursWarn(seg, d)?.breakWarning"> · ⏰ 브레이크타임</template></small>
               <span class="tl-grip" title="끌어서 체류 시간" @pointerdown="startDrag($event, seg, 'stay')"></span>
             </div>
             <div v-else-if="seg.kind === 'home'" class="tl-box home" :style="boxStyle(seg, d)"

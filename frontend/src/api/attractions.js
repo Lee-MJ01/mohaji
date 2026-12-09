@@ -6,4 +6,6 @@ export const attractionsApi = {
   random: (size) => http.get('/attractions/random', { params: { size } }).then((r) => r.data),
   photos: (no) => http.get(`/attractions/${no}/photos`).then((r) => r.data),
   nearby: (no, params) => http.get(`/attractions/${no}/nearby`, { params }).then((r) => r.data),
+  hours: (no) => http.get(`/attractions/${no}/hours`).then((r) => r.data),
+  hoursBatch: (nos) => http.get('/attractions/hours', { params: { nos: nos.join(',') } }).then((r) => r.data),
 };

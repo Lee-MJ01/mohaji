@@ -316,6 +316,26 @@ const parkingByUid = reactive({});
 function onParkingLoaded({ uid, live, items }) {
   parkingByUid[uid] = { live, items };
 }
+/** 불러온 관광지별 영업시간·휴무일·브레이크타임 캐시 (F4·D6 : 실패·미지원이면 조용히 생략) */
+const hoursByNo = reactive({});
+const fetchedHoursNos = new Set();
+async function loadMissingHours() {
+  if (typeof attractionsApi.hoursBatch !== 'function') return;
+  const missing = [...new Set(allItems.value.map((it) => Number(it.attractionNo)).filter((n) => n > 0 && !fetchedHoursNos.has(n)))];
+  if (!missing.length) return;
+  missing.forEach((n) => fetchedHoursNos.add(n));
+  try {
+    const res = await attractionsApi.hoursBatch(missing);
+    const mapData = res?.items || {};
+    Object.entries(mapData).forEach(([k, v]) => {
+      if (v) hoursByNo[Number(k)] = v;
+    });
+  } catch { /* 키 없음·일시 오류는 경고 없이 조용히 넘어간다 */ }
+}
+const scheduleHoursFetch = useDebounce(loadMissingHours, 200);
+watch(() => allItems.value.map((it) => it.attractionNo || 0).filter(Boolean).sort((a, b) => a - b).join(','), () => {
+  scheduleHoursFetch();
+});
 const carStopUids = computed(() => {
   const uids = [];
   state.days.forEach((blocks, d) => blocks.forEach((blk, b) => {
@@ -1352,6 +1372,7 @@ onBeforeUnmount(() => {
   searchMap = null;
   window.removeEventListener('beforeunload', beforeUnload);
   autoSave.cancel();
+  scheduleHoursFetch.cancel();
 });
 
 // ---------------- 비로그인 임시 보관 ----------------
@@ -1427,6 +1448,7 @@ async function startOver() {
         <div ref="dayListEl" class="day-list" :class="{ tl: viewMode === 'timeline' }">
           <PlanTimeline v-if="viewMode === 'timeline'" :days="aug" :schedule="schedule" :links="augLinks" :transits="state.transits"
                         :labels="aug.map((_, d) => dayLabel(d))" :day-starts="state.dayStarts" :default-start="state.dayStart"
+                        :dates="state.startDate ? state.days.map((_, d) => addDays(state.startDate, d)) : []" :hours-by-no="hoursByNo"
                         @update="setItem" @day-start="setDayStart" @select="selectItem" />
           <PlanDayColumn v-for="(blocks, d) in state.days" v-show="viewMode === 'list'" :key="d" :d="d" :blocks="blocks" :links="links[d]" :label="dayLabel(d)" :date="addDays(state.startDate, d)"
                          :default-mode="state.defaultMode" :active-uid="state.activeUid"
@@ -1434,6 +1456,7 @@ async function startOver() {
                          :day-start="state.dayStarts[d] || ''" :default-start="state.dayStart" :transits="state.transits"
                          :access-by-block="accessByBlock" :schedule="schedule"
                          :origin="originRow?.d === d ? originRow : null" :ret="returnRow?.d === d ? returnRow : null"
+                         :hours-by-no="hoursByNo"
                          @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @update="setItem"
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
                          @choose="chooseRoute" @return-choose="chooseReturnRoute" @preview="previewRoute"

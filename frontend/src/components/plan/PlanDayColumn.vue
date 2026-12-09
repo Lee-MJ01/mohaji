@@ -39,6 +39,8 @@ const props = defineProps({
   origin: { type: Object, default: null },
   /** 이 Day 에 돌아오면 { name, addr, time, leg(같은 지역) | block·link(다른 지역 — 연결 카드) } */
   ret: { type: Object, default: null },
+  /** 관광지 번호 → 영업시간·휴무일 캐시 (F4·D6) */
+  hoursByNo: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose', 'parking-loaded', 'focus-parking']);
 
@@ -101,6 +103,7 @@ useSortable(listEl, {
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
                    :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null" :date="date"
                    :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
+                   :hours-by-no="hoursByNo"
                    @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @update="(...a) => emit('update', ...a)"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"

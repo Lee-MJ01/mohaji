@@ -12,6 +12,7 @@ import { isCarArrival } from '@/utils/parking';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
 import { fmtClock, fmtHm, parseHm, stayOf } from '@/utils/schedule';
+import { checkHoursWarning } from '@/utils/hours';
 
 // 지역 블록 한 칸 : (앞 블록과 지역이 다르면) 연결 카드 + 블록 머리(지역·이동 수단·순서 최적화) + 장소 목록(사이사이 구간 칩)
 const props = defineProps({
@@ -41,6 +42,8 @@ const props = defineProps({
   sched: { type: Object, default: () => ({}) },
   /** 귀가 가짜 블록 (plan.withEndpoints) : 연결 카드와 도착 줄만 */
   endpoint: { type: Boolean, default: false },
+  /** 관광지 번호 → 영업시간·휴무일·브레이크타임 캐시 (F4·D6) */
+  hoursByNo: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
 
@@ -163,6 +166,8 @@ const isCarStop = (it, i) => isCarArrival(it, i, {
   defaultMode: props.defaultMode,
 });
 const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(i));
+const hoursInfo = (it) => (it?.attractionNo ? props.hoursByNo?.[it.attractionNo] || null : null);
+const hoursWarn = (it) => checkHoursWarning(hoursInfo(it), props.date, props.times[it.uid]);
 </script>
 
 <template>
@@ -241,6 +246,12 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
           <div>
             <b>{{ it.title }}<em v-if="isCustom(it)" class="custom-badge" title="관광지가 아닌 직접 고른 위치">직접</em></b>
             <small :class="{ warn: times[it.uid]?.late }">{{ timeText(it) }}{{ it.cost ? ' · ' + won(it.cost) : '' }}</small>
+            <small v-if="hoursWarn(it).closedWarning" class="hours-warn" :title="hoursWarn(it).restDate || '휴무일 안내'">
+              ⚠ {{ hoursWarn(it).closedWarning }}<template v-if="hoursWarn(it).restDate"> ({{ hoursWarn(it).restDate }})</template>
+            </small>
+            <small v-if="hoursWarn(it).breakWarning" class="hours-warn break" :title="hoursWarn(it).openHours || '브레이크타임 안내'">
+              ⏰ {{ hoursWarn(it).breakWarning }}
+            </small>
           </div>
           <div class="stop-acts">
             <button class="more" :class="{ on: openUid === it.uid }" type="button" :aria-expanded="openUid === it.uid"
@@ -267,6 +278,11 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
             <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
             <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <div v-if="hoursInfo(it)?.available" class="stop-hours">
+              <small v-if="hoursInfo(it).openHours">🕒 {{ hoursInfo(it).openHours }}</small>
+              <small v-if="hoursInfo(it).restDate">🗓 휴무 · {{ hoursInfo(it).restDate }}</small>
+              <small v-if="hoursInfo(it).breakTime && !(hoursInfo(it).openHours || '').includes(hoursInfo(it).breakTime)">☕ 브레이크타임 · {{ hoursInfo(it).breakTime }}</small>
+            </div>
             <div class="stop-directions">
               <ExternalMapLinks :to="it" :from="i > 0 ? block.items[i - 1] : null" :mode="legs[it.uid]?.res?.mode || block.mode || defaultMode" label="🧭 길찾기" compact />
             </div>

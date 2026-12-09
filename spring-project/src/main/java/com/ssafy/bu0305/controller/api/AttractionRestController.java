@@ -1,6 +1,8 @@
 package com.ssafy.bu0305.controller.api;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -11,9 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.AttractionHours;
 import com.ssafy.bu0305.model.dto.Photo;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
+import com.ssafy.bu0305.model.service.AttractionHoursService;
 import com.ssafy.bu0305.model.service.AttractionService;
 import com.ssafy.bu0305.model.service.PhotoService;
 import com.ssafy.bu0305.model.service.PopularRegionService;
@@ -28,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 public class AttractionRestController {
 
     private final AttractionService attractionService;
+    private final AttractionHoursService attractionHoursService;
     private final PhotoService photoService;
     private final PopularRegionService popularRegionService;
 
@@ -79,5 +84,25 @@ public class AttractionRestController {
             @RequestParam(defaultValue = "6") int size) {
         return "hotplace".equals(type) ? attractionService.nearbyHotplaces(no, size)
                 : attractionService.nearbyAttractions(no, size);
+    }
+
+    /** 영업시간·휴무일·브레이크타임 단건 조회 (F4·D6 : 키·정보 없으면 available=false 로 조용히 반환) */
+    @GetMapping("/{no:\\d+}/hours")
+    public AttractionHours hours(@PathVariable int no) {
+        return attractionHoursService.getHours(no);
+    }
+
+    /** 영업시간·휴무일·브레이크타임 일괄 조회 (계획 편집기·보기용) */
+    @GetMapping("/hours")
+    public Map<String, Object> hoursBatch(@RequestParam(required = false) String nos) {
+        if (nos == null || nos.isBlank()) {
+            return Map.of("items", Map.of());
+        }
+        List<Integer> parsed = Arrays.stream(nos.split(","))
+                .map(String::trim)
+                .filter(s -> s.matches("\\d{1,9}"))
+                .map(Integer::parseInt)
+                .toList();
+        return Map.of("items", attractionHoursService.getHoursBatch(parsed));
     }
 }

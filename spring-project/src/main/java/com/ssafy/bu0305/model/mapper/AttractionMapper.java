@@ -20,6 +20,15 @@ public interface AttractionMapper {
     /** 상세 */
     Attraction selectByNo(int no);
 
+    /** 여러 번호의 관광지를 한 번에 조회 (좌표 보강·영업시간 조회용) */
+    List<Attraction> selectByNos(@Param("nos") List<Integer> nos);
+
+    /** 위경도 박스(±delta) 안의 같은 유형 관광지를 가까운 순으로 (AI 초안 1클릭 장소 교체 후보) */
+    List<Attraction> selectNearbyByTypes(@Param("sidoCode") Integer sidoCode,
+            @Param("contentTypeIds") List<Integer> contentTypeIds,
+            @Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
+            @Param("excludeNos") List<Integer> excludeNos, @Param("limit") int limit);
+
     /** 메인 화면 추천 (이미지가 있는 관광지 중 무작위) */
     List<Attraction> selectRandom(@Param("size") int size);
 
