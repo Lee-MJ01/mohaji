@@ -28,7 +28,7 @@ async function load() {
   error.value = null;
   try {
     q.value = await qnaApi.get(id.value);
-    document.title = `${q.value.title} · EnjoyTrip`;
+    document.title = `${q.value.title} · 뭐하지`;
   } catch (e) {
     if (e.status === 403) {
       // 비밀 질문 : 안내 후 목록으로

@@ -54,7 +54,7 @@ async function nativeShare() {
   if (!(await confirmIfPrivate('공유'))) return;
   try {
     await navigator.share({
-      title: `${props.plan.title} · EnjoyTrip`,
+      title: `${props.plan.title} · 뭐하지`,
       text: shareSummary(),
       url: shareUrl(),
     });

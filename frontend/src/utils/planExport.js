@@ -52,10 +52,10 @@ export function buildPlanIcs({ plan, days, schedule, url = '' }) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//EnjoyTrip//Trip Plan//KO',
+    'PRODID:-//Mohaji//Trip Plan//KO',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcsText(plan.title || 'EnjoyTrip 여행 계획')}`,
+    `X-WR-CALNAME:${escapeIcsText(plan.title || '뭐하지 여행 계획')}`,
     'X-WR-TIMEZONE:Asia/Seoul',
   ];
 
@@ -189,7 +189,7 @@ export async function renderPlanCardPng({ plan, days, schedule, spent = 0 }) {
 
   ctx.fillStyle = '#2b2118';
   ctx.font = '700 18px Pretendard, "Malgun Gothic", sans-serif';
-  ctx.fillText('EnjoyTrip 여행 일정표', PAD + 28, 68);
+  ctx.fillText('뭐하지 여행 일정표', PAD + 28, 68);
 
   ctx.font = '800 32px Pretendard, "Malgun Gothic", sans-serif';
   ctx.fillText(clipText(ctx, plan.title || '나의 여행 계획', W - PAD * 2 - 56), PAD + 28, 112);
@@ -267,7 +267,7 @@ export async function renderPlanCardPng({ plan, days, schedule, spent = 0 }) {
   // 푸터
   ctx.fillStyle = '#7c6f63';
   ctx.font = '600 15px Pretendard, "Malgun Gothic", sans-serif';
-  ctx.fillText('EnjoyTrip에서 만든 여행 일정표', PAD, H - 22);
+  ctx.fillText('뭐하지에서 만든 여행 일정표', PAD, H - 22);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {

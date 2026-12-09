@@ -32,7 +32,7 @@ async function logout() {
 <template>
   <div class="adm">
     <aside class="adm-side">
-      <RouterLink to="/" class="adm-brand"><span>관리실</span><b>EnjoyTrip 관리</b></RouterLink>
+      <RouterLink to="/" class="adm-brand"><span>관리실</span><b>뭐하지 관리</b></RouterLink>
       <nav class="adm-menu" aria-label="관리자 메뉴">
         <RouterLink v-for="m in MENU" :key="m.key" :to="m.to" :class="{ active: on(m) }">{{ m.label }}</RouterLink>
       </nav>

@@ -246,7 +246,7 @@ async function load() {
     const detail = await plansApi.get(id.value);
     if (version !== loadVersion || !isCurrentPlan(detail.plan.planId)) return;
     res.value = detail;
-    document.title = `${plan.value.title} · EnjoyTrip`;
+    document.title = `${plan.value.title} · 뭐하지`;
     offlineCached.value = detail.mine ? await isPlanCachedOffline(detail.plan.planId) : false;
     await nextTick();
     map.whenReady(drawMap);

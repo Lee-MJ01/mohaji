@@ -47,7 +47,7 @@ async function load() {
   h.value = null; error.value = null; near.value = null; nearError.value = ''; imgBroken.value = false;
   try {
     h.value = await hotplacesApi.get(id.value);
-    document.title = `${h.value.title} · EnjoyTrip`;
+    document.title = `${h.value.title} · 뭐하지`;
   } catch (e) {
     error.value = { title: e.status === 404 ? '핫플레이스를 찾을 수 없어요' : '불러오지 못했어요', desc: e.message };
     return;

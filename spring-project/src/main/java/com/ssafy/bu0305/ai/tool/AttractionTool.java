@@ -41,7 +41,7 @@ public class AttractionTool {
         this(attractionService, regionService, Clock.system(ZoneId.of("Asia/Seoul")));
     }
 
-    @Tool(name = "searchAttractions", description = "지역·키워드·유형으로 EnjoyTrip DB 의 관광지를 최대 5곳 찾는다. 결과에 번호(no)와 위도·경도가 있어 날씨·충전소·주변 장소 조회의 입력으로 쓴다.")
+    @Tool(name = "searchAttractions", description = "지역·키워드·유형으로 '뭐하지' DB 의 관광지를 최대 5곳 찾는다. 결과에 번호(no)와 위도·경도가 있어 날씨·충전소·주변 장소 조회의 입력으로 쓴다.")
     public List<AttractionInfo> searchAttractions(
             @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주", required = false) String region,
             @ToolParam(description = "관광지 이름 키워드. 예: 해운대, 경복궁", required = false) String keyword,

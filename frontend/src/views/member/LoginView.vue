@@ -55,7 +55,7 @@ async function submit() {
   <main class="wrap auth-page">
     <div class="auth-card">
       <h1>다시 만나서 <span class="mark">반가워요</span></h1>
-      <p class="desc">EnjoyTrip 계정으로 로그인해 주세요.</p>
+      <p class="desc">뭐하지 계정으로 로그인해 주세요.</p>
       <p v-if="redirectNotice" class="desc">{{ redirectNotice }}</p>
       <form class="auth-form" novalidate @submit.prevent="submit">
         <div class="field">

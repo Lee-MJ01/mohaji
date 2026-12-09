@@ -50,7 +50,7 @@ async function logout() {
 <template>
   <header class="wrap site-header">
     <div class="bar">
-      <RouterLink class="logo" to="/" aria-label="EnjoyTrip 홈"><span>Enjoy</span>Trip</RouterLink>
+      <RouterLink class="logo" to="/" aria-label="뭐하지 홈"><img class="logo-mark" :src="'/icons/logo-mark.svg'" alt="" width="34" height="33">뭐하지</RouterLink>
       <nav class="menu" aria-label="주 메뉴">
         <RouterLink :to="auth.isLoggedIn ? '/plans' : '/plans/new'" :class="{ active: active('plans') }">여행 계획</RouterLink>
         <RouterLink v-if="auth.isLoggedIn" to="/rooms" :class="{ active: active('rooms') }">여행방</RouterLink>

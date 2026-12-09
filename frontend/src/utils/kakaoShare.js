@@ -57,7 +57,7 @@ export async function sharePlanKakao(jsKey, { title, description, url, imageUrl 
     kakao.Share.sendDefault({
       objectType: 'feed',
       content: {
-        title: title || 'EnjoyTrip 여행 계획',
+        title: title || '뭐하지 여행 계획',
         description: description || '함께 여행 일정을 확인해 보세요.',
         imageUrl,
         link,
@@ -67,7 +67,7 @@ export async function sharePlanKakao(jsKey, { title, description, url, imageUrl 
   } else {
     kakao.Share.sendDefault({
       objectType: 'text',
-      text: [title || 'EnjoyTrip 여행 계획', description].filter(Boolean).join('\n'),
+      text: [title || '뭐하지 여행 계획', description].filter(Boolean).join('\n'),
       link,
       buttonTitle: '일정 보기',
     });

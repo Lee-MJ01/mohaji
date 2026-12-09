@@ -17,7 +17,7 @@ async function load() {
   error.value = null;
   try {
     n.value = await noticesApi.get(id.value);
-    document.title = `${n.value.title} · EnjoyTrip`;
+    document.title = `${n.value.title} · 뭐하지`;
   } catch (e) {
     error.value = { title: e.status === 404 ? '공지를 찾을 수 없어요' : '공지를 불러오지 못했어요', desc: e.message };
   }

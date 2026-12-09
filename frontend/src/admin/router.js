@@ -54,7 +54,7 @@ const router = createRouter({
 
 router.beforeEach(adminGuard);
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · EnjoyTrip 관리` : 'EnjoyTrip 관리';
+  document.title = to.meta.title ? `${to.meta.title} · 뭐하지 관리` : '뭐하지 관리';
 });
 
 export default router;

@@ -1,12 +1,12 @@
 /*
- * EnjoyTrip 오프라인 열람용 서비스 워커 (F9 · D5).
+ * 뭐하지 오프라인 열람용 서비스 워커 (F9 · D5).
  * 원칙:
  * 1) 내 계획 보기 화면(/plans/{id})과 그 API 응답(GET /api/plans/{id} 중 mine=true, GET /api/plans/{id}/checklist)만 캐시한다.
  * 2) 로그인 응답(/api/auth/**) 및 그 밖의 API(/api/**)는 절대 캐시하지 않는다.
  * 3) 로그아웃 메시지(CLEAR_PLAN_CACHE)를 받으면 캐시된 내 계획 API 응답을 모두 비운다.
  */
 
-const SHELL_CACHE = 'enjoytrip-shell-v1';
+const SHELL_CACHE = 'enjoytrip-shell-v2'; // v2: 뭐하지 로고·아이콘으로 바뀜
 const PLAN_API_CACHE = 'enjoytrip-plan-api-v1';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, PLAN_API_CACHE]);
 

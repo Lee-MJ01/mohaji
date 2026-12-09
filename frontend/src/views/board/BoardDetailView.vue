@@ -27,7 +27,7 @@ async function load() {
   error.value = null;
   try {
     b.value = await boardsApi.get(id.value);
-    document.title = `${b.value.title} · EnjoyTrip`;
+    document.title = `${b.value.title} · 뭐하지`;
   } catch (e) {
     error.value = { title: e.status === 404 ? '글을 찾을 수 없어요' : '글을 불러오지 못했어요', desc: e.message };
   }

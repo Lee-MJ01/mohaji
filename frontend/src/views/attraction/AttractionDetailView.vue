@@ -87,7 +87,7 @@ async function load() {
   error.value = null;
   try {
     a.value = await attractionsApi.get(targetNo);
-    document.title = `${a.value.title} · EnjoyTrip`;
+    document.title = `${a.value.title} · 뭐하지`;
     Promise.resolve(attractionsApi.hours?.(targetNo))
       .then((h) => { if (no.value === targetNo && h?.available) hours.value = h; })
       .catch(() => { /* 영업시간 미제공·오류는 조용히 생략 */ });

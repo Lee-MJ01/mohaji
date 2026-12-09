@@ -207,7 +207,7 @@ describe('F9 PWA 매니페스트 · 서비스 워커 캐시 규칙', () => {
   it('manifest.webmanifest와 아이콘, sw.js가 존재하고 로그인·기타 API를 캐시하지 않는다', () => {
     const pubDir = path.resolve(process.cwd(), 'public');
     const manifest = JSON.parse(fs.readFileSync(path.join(pubDir, 'manifest.webmanifest'), 'utf8'));
-    expect(manifest.short_name).toBe('EnjoyTrip');
+    expect(manifest.short_name).toBe('뭐하지');
     expect(manifest.display).toBe('standalone');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
     expect(fs.existsSync(path.join(pubDir, 'icons', 'icon-192.png'))).toBe(true);

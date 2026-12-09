@@ -1,11 +1,11 @@
 {
-  "name": "EnjoyTrip — 여행 계획 도우미",
-  "short_name": "EnjoyTrip",
+  "name": "뭐하지 — 여행 계획 도우미",
+  "short_name": "뭐하지",
   "description": "여행 일정 짜기부터 오프라인 내 계획 보기까지 함께하는 여행 도우미",
   "start_url": "/plans",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fbf7ee",
+  "background_color": "#fff8ee",
   "theme_color": "#ffc93c",
   "lang": "ko",
   "icons": [
