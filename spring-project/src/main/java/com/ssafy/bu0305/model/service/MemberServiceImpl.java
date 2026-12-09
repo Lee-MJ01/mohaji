@@ -100,7 +100,7 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
-    public void modify(Member member) {
+    public void modify(Member member, String currentPw) {
         trim(member);
         validateProfile(member);
 
@@ -116,6 +116,10 @@ public class MemberServiceImpl implements MemberService {
 
         // 비밀번호는 입력했을 때만 변경
         if (member.getUserPw() != null && !member.getUserPw().isEmpty()) {
+            // 새 비밀번호를 정하려면 현재 비밀번호를 먼저 확인한다 (401 은 로그인 만료로 보이므로 400)
+            if (currentPw == null || !PasswordUtil.matches(currentPw, memberMapper.selectPasswordHash(member.getUserId()))) {
+                throw ApiException.badRequest("현재 비밀번호가 맞지 않아요.");
+            }
             validatePassword(member.getUserPw());
             member.setUserPw(PasswordUtil.hash(member.getUserPw()));
         } else {

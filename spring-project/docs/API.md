@@ -69,7 +69,7 @@
 | POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode? }` | 201 (중복 409) |
 | GET 🔒 | `/api/members/me` | | `Member` |
 | GET 🔒 | `/api/members/me/stats` | | `{ plans, hotplaces, boards }` (마이페이지 태그) |
-| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw? }` | `Member` |
+| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw?, currentPw? }` — `userPw`(새 비밀번호)를 보내면 `currentPw`(현재 비밀번호)가 필수. 없거나 틀리면 400 `{ message: "현재 비밀번호가 맞지 않아요." }` | `Member` |
 | DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 세션 만료) |
 | POST | `/api/auth/login` · `/api/auth/logout` | `{ userId, userPw }` | `Member` (틀리면 401) |
 | GET | `/api/auth/me` | | 로그인 회원 (비로그인 401) |
