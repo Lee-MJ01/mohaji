@@ -19,6 +19,7 @@
 | 21 | `21_return_leg.sql` | 마지막 장소 → 귀가지 구간 이동 방법 컬럼 (`plans.return_leg_mode`·`return_leg_choice`) |
 | 22 | `22_plan_likes_popular.sql` | 14~21번 이후 적용. 계획 좋아요·운영자 추천과 인기 지역 기록을 추가한다. (처음엔 21번이었으나 번호가 겹쳐 22번으로 바꿈) |
 | 23 | `23_room_manager.sql` | 여행방 공동 방장(MANAGER)·권한 요청 `room_permission_requests` |
+| 24 | `24_route_cache.sql` | 길찾기 구간 경로 저장 `route_cache` (한 번 받은 경로를 계속 같은 경로선으로) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -210,3 +211,9 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 - `attractions.first_image1` 은 VARCHAR(100) 이라 관리자 등록 시 사진 주소는 100자까지 (업로드 경로는 짧아서 안전).
 - 뉴스 링크는 길어서 UNIQUE 를 걸 수 없어 `link_hash = SHA-256(link)` 로 중복을 막는다 (`INSERT IGNORE`).
 - 업로드 사진은 DB 가 아니라 `${UPLOAD_DIR:./uploads}` 폴더에 저장하고 DB 에는 `/uploads/...` 웹 경로만 둔다 (`uploads/` 는 `.gitignore`).
+
+### 길찾기 구간 경로 저장 (24_route_cache.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `route_cache` | `cache_key` VARCHAR(100) PK, `body` MEDIUMTEXT, `created_at` | PK `cache_key` | 카카오가 준 구간 경로(`RouteLeg` JSON : 수단·시간·거리·요금·경로선). 키는 `수단:출발 위도,경도>도착 위도,경도`(소수 5자리). 한 번 받은 경로는 서버를 다시 켜도 그대로 써서 편집·계획 보기·홈 예시 계획이 같은 경로선을 보여 준다. 실패·추정값·"경로 없음"은 저장하지 않는다 |

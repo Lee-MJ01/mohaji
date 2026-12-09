@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.model.mapper.RouteCacheMapper">
+
+    <select id="find" resultType="java.lang.String">
+        SELECT body FROM route_cache WHERE cache_key = #{cacheKey}
+    </select>
+
+    <!-- 동시에 같은 구간을 받으면 먼저 저장된 것을 그대로 둔다 -->
+    <insert id="insert">
+        INSERT IGNORE INTO route_cache (cache_key, body) VALUES (#{cacheKey}, #{body})
+    </insert>
+</mapper>

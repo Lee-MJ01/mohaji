@@ -91,6 +91,9 @@ cd enjoytrip
 | 20 | `19_friends.sql` | ssafy | **친구** : `friendships` (요청·수락, 한 쌍 한 줄). 친구는 여행방에 링크 없이 바로 넣을 수 있음 |
 | 21 | `20_taste.sql` | ssafy | **여행 취향** : `user_tastes` (밸런스 게임 답과 6개 축 점수) |
 | 22 | `21_return_leg.sql` | ssafy | **귀가 구간 이동 방법** : `plans.return_leg_mode`·`return_leg_choice` (마지막 장소 → 같은 지역 귀가지) |
+| 23 | `22_plan_likes_popular.sql` | ssafy | **계획 좋아요·운영자 추천·인기 지역** : `plan_likes`, `region_interest_logs`, `plans.like_count`·`featured` |
+| 24 | `23_room_manager.sql` | ssafy | **여행방 공동 방장** : `trip_room_members.role` 에 MANAGER, `room_permission_requests` |
+| 25 | `24_route_cache.sql` | ssafy | **길찾기 경로 저장** : `route_cache` (한 번 받은 경로를 계속 같은 경로선으로, 다시 실행해도 됨) |
 
 **방법 A — MySQL Workbench (가장 쉬움)** : root 로 접속 → *File → Run SQL Script…* → 위 순서대로 파일을 하나씩 선택 → *Default Character Set* 을 `utf8mb4` 로 두고 *Run*. (Workbench 에서는 모두 root 로 실행해도 됩니다.)
 
@@ -100,7 +103,7 @@ cd enjoytrip
 $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
 cd spring-project\src\main\resources\sql
 cmd /c "mysql -uroot -p --default-character-set=utf8mb4 < 00_create_user.sql"
-foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends","20_taste","21_return_leg") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
+foreach ($f in "01_schema","02_dump","03_enjoytrip","04_features","05_sample_data","06_qna","07_view_count","08_admin","09_ai_chat","10_plan_regions","11_plan_transits","12_leg_choice","13_trip_room","14_plan_uid","15_room_proposals","16_day_plan","17_custom_places","18_plan_endpoints","19_friends","20_taste","21_return_leg","22_plan_likes_popular","23_room_manager","24_route_cache") { cmd /c "mysql -ussafy -pssafy --default-character-set=utf8mb4 < $f.sql"; if ($LASTEXITCODE) { "실패: $f"; break } }
 cd ..\..\..\..\..
 ```
 

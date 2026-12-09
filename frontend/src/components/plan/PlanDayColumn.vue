@@ -4,7 +4,7 @@ import { useSortable } from '@/composables/useSortable';
 import { useAuthStore } from '@/stores/auth';
 import { dayColor } from '@/utils/constants';
 import { dayItems, dayKm, modeOf } from '@/utils/plan';
-import { fmtMinutes, routeSummary } from '@/utils/route';
+import { fmtMinutes, routeStepLines, routeSummary } from '@/utils/route';
 import { fmtClock } from '@/utils/schedule';
 import RegionBlock from './RegionBlock.vue';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
@@ -47,9 +47,10 @@ const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 const retLeg = computed(() => {
   const v = props.ret?.leg;
   if (!v) return '';
-  const how = v.res.chosen ? routeSummary(v.res) : '';
+  const how = v.res.chosen && !retSteps.value.length ? routeSummary(v.res) : ''; // 단계는 아래 줄에 하나씩
   return `${modeOf(v.res.mode).em}${how ? ` ${how}` : ''} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km`;
 });
+const retSteps = computed(() => (props.ret?.leg?.res.chosen ? routeStepLines(props.ret.leg.res) : []));
 /** 귀가 구간 "이동 방법" 패널 펼침 */
 const retOpen = ref(false);
 function chooseReturn(choice) {
@@ -121,7 +122,10 @@ useSortable(listEl, {
                 :style="{ '--c': dayColor(d) }" :aria-expanded="retOpen"
                 :title="(ret.leg.res.chosen ? '직접 고른 경로예요' : '자동 : 가장 빠른 경로예요') + ' · 눌러서 돌아가는 방법을 보고 고를 수 있어요'"
                 @click="retOpen = !retOpen">
-          <span>{{ retLeg }}</span>
+          <span class="leg-text">
+            <span>{{ retLeg }}</span>
+            <span v-for="(line, k) in retSteps" :key="k" class="leg-step">{{ line }}</span>
+          </span>
           <small>{{ retOpen ? '▴' : '이동 방법 ▾' }}</small>
         </button>
         <RouteOptionsPanel v-if="retLeg && retOpen" :leg="ret.leg.leg" :from-name="ret.leg.leg.from.title" :to-name="ret.name"

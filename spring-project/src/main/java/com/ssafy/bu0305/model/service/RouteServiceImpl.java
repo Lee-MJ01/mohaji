@@ -49,11 +49,13 @@ public class RouteServiceImpl implements RouteService {
 
     private final KakaoRouteClient kakao;
     private final RouteProperties props;
+    /** 한 번 받은 경로는 DB 에 두고 계속 같은 경로선을 보여 준다 (카카오를 다시 묻지 않음) */
+    private final RouteStore store;
 
     /** 경로 후보 캐시 (구간·수단별 하루) */
     private final TtlCache<String, List<RouteOption>> optionCache = new TtlCache<>(Duration.ofHours(24), 2000);
 
-    /** 구간 결과 캐시 (좌표 소수 5자리 ≈ 1m + 수단, 하루) — 실패는 캐시하지 않는다 */
+    /** 구간 결과 캐시 (좌표 소수 5자리 ≈ 1m + 수단, 하루) — 실패는 캐시하지 않는다. 그 뒤에 DB(store) */
     private final TtlCache<String, RouteLeg> cache = new TtlCache<>(Duration.ofHours(24), 5000);
 
     @Override
@@ -91,10 +93,17 @@ public class RouteServiceImpl implements RouteService {
     private RouteLeg cached(String mode, Point from, Point to) {
         String key = mode + ":" + k(from) + ">" + k(to);
         RouteLeg hit = cache.get(key, () -> {
+            RouteLeg saved = store.find(key).orElse(null);
+            if (saved != null) {
+                return saved;
+            }
             try {
                 KAKAO_SLOTS.acquire();
                 try {
                     RouteLeg r = kakao.route(mode, from, to, props.kakaoKey());
+                    if (r != null) {
+                        store.save(key, r);
+                    }
                     return r != null ? r : NONE;
                 } finally {
                     KAKAO_SLOTS.release();

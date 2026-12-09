@@ -104,6 +104,19 @@ export function routeSummary(r) {
   return r?.label && r.label !== '추정' ? r.label : '';
 }
 
+const STEP_EM = { SUBWAY: '🚇', BUS: '🚌', WALKING: '🚶' };
+/**
+ * 고른 경로의 단계를 한 줄씩 : ["🚶 걷기 4분", "🚇 3호선 · 경복궁 ~ 안국 · 2정거장", ...]
+ * 한 줄로 이어 쓰면 읽기 어려워 단계마다 줄을 나눈다 (화면은 줄 사이를 ↓ 로 잇는다). 단계가 없으면 []
+ */
+export function routeStepLines(r) {
+  return (r?.steps || []).filter((st) => st.type !== 'WALKING' || st.minutes > 0).map((st) => {
+    if (st.type === 'WALKING') return `🚶 걷기 ${fmtMinutes(st.minutes)}`;
+    const span = st.from && st.to ? `${st.from} ~ ${st.to}` : st.from || st.to || '';
+    return [`${STEP_EM[st.type] || '🚏'} ${st.name || '노선'}`, span, st.stops ? `${st.stops}정거장` : ''].filter(Boolean).join(' · ');
+  });
+}
+
 /**
  * 구간 목록.
  * - 블록 안 이웃 장소 사이 : { kind: 'inner', toUid = 도착 장소 uid } (구간 칩을 그 장소 위에 그린다)

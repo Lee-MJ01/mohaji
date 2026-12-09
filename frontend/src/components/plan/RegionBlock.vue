@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useSortable } from '@/composables/useSortable';
 import { dayColor } from '@/utils/constants';
 import { MODES, PLACE_KINDS, blockKey, dayKm, isCustom, kakaoPlaceUrl, modeOf } from '@/utils/plan';
-import { fmtMinutes, routeSummary } from '@/utils/route';
+import { fmtMinutes, routeStepLines, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
 import StopParking from './StopParking.vue';
 import { isCarArrival } from '@/utils/parking';
@@ -125,11 +125,15 @@ const total = computed(() => {
 const legText = (v) => {
   const m = modeOf(v.res.mode);
   const fare = v.res.fare ? ` · ${won(v.res.fare)}` : '';
+  // 단계가 있는 고른 경로(대중교통)는 아래 줄(legSteps)에 하나씩 나눠 쓰고 첫 줄엔 시간·거리·요금만
+  if (legSteps(v).length) return `${m.em} ${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km${fare}`;
   const how = v.res.chosen ? routeSummary(v.res) : '';
   // 고른 대중교통 경로는 요약에 이미 🚇·🚌 가 있어 수단 이모지를 다시 붙이지 않는다
   const head = how ? `${how.startsWith('🚇') || how.startsWith('🚌') ? how : `${m.em} ${how}`} ·` : m.em;
   return `${head} ${v.res.estimated ? '약 ' : ''}${fmtMinutes(v.res.minutes)} · ${(v.res.meters / 1000).toFixed(1)}km${fare}`;
 };
+/** 고른 경로의 단계 줄 (걷기 · 지하철 · 버스 …) */
+const legSteps = (v) => (v.res.chosen ? routeStepLines(v.res) : []);
 const legTitle = (v) => (v.res.chosen ? '직접 고른 경로예요' : v.res.estimated ? '직선거리로 추정한 값이에요' : '자동 : 가장 빠른 경로예요')
   + ' · 눌러서 이동 방법을 보고 고를 수 있어요';
 
@@ -221,7 +225,10 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
       <template v-for="(it, i) in block.items" :key="it.uid">
         <button v-if="legs[it.uid]" type="button" class="leg" :class="{ est: legs[it.uid].res.estimated, chosen: legs[it.uid].res.chosen, open: isOpen('inner', i) }"
                 :title="legTitle(legs[it.uid])" :aria-expanded="isOpen('inner', i)" @click.stop="togglePanel('inner', i)">
-          <span>{{ legText(legs[it.uid]) }}</span>
+          <span class="leg-text">
+            <span>{{ legText(legs[it.uid]) }}</span>
+            <span v-for="(line, k) in legSteps(legs[it.uid])" :key="k" class="leg-step">{{ line }}</span>
+          </span>
           <small>{{ isOpen('inner', i) ? '▴' : '이동 방법 ▾' }}</small>
         </button>
         <RouteOptionsPanel v-if="legs[it.uid] && isOpen('inner', i)" :leg="legs[it.uid].leg"

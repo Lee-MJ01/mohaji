@@ -39,7 +39,7 @@ class RouteServiceImplTest {
     private final KakaoRouteClient kakao = mock(KakaoRouteClient.class);
 
     private RouteServiceImpl service(String key) {
-        return new RouteServiceImpl(kakao, new RouteProperties(key));
+        return new RouteServiceImpl(kakao, new RouteProperties(key), RouteStore.NONE);
     }
 
     private LegsRequest legs(LegRequest... l) {
@@ -72,6 +72,48 @@ class RouteServiceImplTest {
         assertEquals(21, r.legs().get(0).minutes());
         assertFalse(r.legs().get(0).estimated());
         verify(kakao, times(1)).route(eq("CAR"), any(), any(), eq("k"));
+    }
+
+    /** 메모리에 보관하는 store (서버를 다시 켠 것처럼 service 를 새로 만들어도 남는다) */
+    private static final class MapStore implements RouteStore {
+        final java.util.Map<String, RouteLeg> saved = new java.util.HashMap<>();
+
+        @Override
+        public java.util.Optional<RouteLeg> find(String key) {
+            return java.util.Optional.ofNullable(saved.get(key));
+        }
+
+        @Override
+        public void save(String key, RouteLeg leg) {
+            saved.put(key, leg);
+        }
+    }
+
+    @Test
+    void 받은_경로는_저장하고_서버를_다시_켜도_카카오를_다시_부르지_않는다() {
+        when(kakao.route(eq("CAR"), any(), any(), eq("k"))).thenReturn(live("CAR", 21));
+        MapStore store = new MapStore();
+
+        new RouteServiceImpl(kakao, new RouteProperties("k"), store).legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR")));
+        RouteLeg again = new RouteServiceImpl(kakao, new RouteProperties("k"), store)
+                .legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR"))).legs().get(0);
+
+        assertEquals(1, store.saved.size());
+        assertEquals(21, again.minutes());
+        assertFalse(again.estimated());
+        verify(kakao, times(1)).route(eq("CAR"), any(), any(), eq("k"));
+    }
+
+    @Test
+    void 실패나_경로_없음은_저장하지_않는다() {
+        when(kakao.route(eq("CAR"), any(), any(), any())).thenThrow(new ExternalApiException("x"));
+        when(kakao.route(eq("TRANSIT"), any(), any(), any())).thenReturn(null);
+        MapStore store = new MapStore();
+        RouteServiceImpl s = new RouteServiceImpl(kakao, new RouteProperties("k"), store);
+
+        s.legs(legs(new LegRequest(CITY_HALL, GANGNAM, "CAR"), new LegRequest(CITY_HALL, GANGNAM, "TRANSIT")));
+
+        assertTrue(store.saved.isEmpty());
     }
 
     @Test

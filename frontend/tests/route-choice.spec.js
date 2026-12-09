@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlanBody, newBlock } from '@/utils/plan';
-import { buildLegs, effectiveLeg, ftKey, parseChoice, routeSummary, toChoice } from '@/utils/route';
+import { buildLegs, effectiveLeg, ftKey, parseChoice, routeStepLines, routeSummary, toChoice } from '@/utils/route';
 
 const A = { uid: 1, latitude: 37.5796, longitude: 126.9770, title: '경복궁', areaCode: 1 };
 const B = { uid: 2, latitude: 37.5701, longitude: 126.9996, title: '광장시장', areaCode: 1 };
@@ -30,6 +30,15 @@ describe('이동 방법 고르기', () => {
     const leg = { choice: toChoice(opt, { from: A, to: B }) };
     expect(effectiveLeg(leg, { get: () => ({ minutes: 20 }) })).toMatchObject({ minutes: 33, fare: 1650, chosen: true, estimated: false });
     expect(effectiveLeg({ choice: null }, { get: () => ({ minutes: 20 }) }).minutes).toBe(20);
+  });
+
+  it('단계 줄 : 걷기·탈것을 한 줄씩 (0분 걷기는 빼고, 정류장·정거장 수가 있으면 붙인다)', () => {
+    expect(routeStepLines({ steps: [
+      { type: 'WALKING', minutes: 3 }, { type: 'SUBWAY', name: '3호선', from: '경복궁', to: '종로3가', stops: 2 },
+      { type: 'WALKING', minutes: 0 }, { type: 'BUS', name: '7212' },
+    ] })).toEqual(['🚶 걷기 3분', '🚇 3호선 · 경복궁 ~ 종로3가 · 2정거장', '🚌 7212']);
+    expect(routeStepLines({ label: '추천' })).toEqual([]);
+    expect(routeStepLines(null)).toEqual([]);
   });
 
   it('요약 : 탄 것만 이어서, 자동차·도보는 라벨', () => {
