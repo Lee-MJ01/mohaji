@@ -97,6 +97,31 @@ class ItineraryPolishTest {
     }
 
     @Test
+    void alt_otherDayPlaceAndCrossAlt_areNotUsed() {
+        // 1일차 1번의 대안이 2일차 장소(2), 실내 장소(3)끼리 서로를 대안으로 말한 경우 모두 일정 밖 장소로 바뀌거나 비워진다
+        CandidatePool p = pool(c(1, 12, 35.0, 129), c(2, 12, 35.01, 129), c(3, 14, 35.02, 129),
+                c(4, 14, 35.03, 129), c(11, 14, 35.05, 129));
+        ItineraryDraft.Day d1 = new ItineraryDraft.Day(1, D, null, List.of(item(1, 1, "10:00", 2), item(2, 3, "12:00", 4)));
+        ItineraryDraft.Day d2 = new ItineraryDraft.Day(2, D, null, List.of(item(1, 2, "10:00", null), item(2, 4, "12:00", 3)));
+        List<ItineraryDraft.Day> out = IndoorAltPicker.repick(List.of(d1, d2), p);
+        assertThat(out.get(0).items().get(0).indoorAlt().attractionNo()).isEqualTo(11); // 일정에 없는 곳으로
+        assertThat(out.get(0).items().get(1).indoorAlt()).isNull(); // 4 는 일정에 있다
+        assertThat(out.get(1).items().get(1).indoorAlt()).isNull(); // 3 도 일정에 있다
+    }
+
+    @Test
+    void alt_indoorOverusedSameMuseum_isCappedToMaxUse() {
+        // 시장(38) 등 실내 항목 5곳에 모두 같은 박물관(10)이 대안으로 붙어도 최대 2번까지만 남는다
+        CandidatePool p = pool(c(1, 38, 35.0, 129), c(2, 38, 35.01, 129), c(3, 38, 35.02, 129),
+                c(4, 38, 35.03, 129), c(5, 38, 35.04, 129), c(10, 14, 35.05, 129));
+        ItineraryDraft.Day d1 = plain(item(1, 1, "09:00", 10), item(2, 2, "11:00", 10),
+                item(3, 3, "13:00", 10), item(4, 4, "15:00", 10), item(5, 5, "17:00", 10));
+        ItineraryDraft.Day out = IndoorAltPicker.repick(List.of(d1), p).get(0);
+        long on10 = out.items().stream().filter(i -> i.indoorAlt() != null && i.indoorAlt().attractionNo() == 10).count();
+        assertThat(on10).isLessThanOrEqualTo(IndoorAltPicker.MAX_USE);
+    }
+
+    @Test
     void alt_goodAlt_isKept_andWeatherDaysUntouched() {
         CandidatePool p = pool(c(1, 12, 35.0, 129), c(10, 14, 35.05, 129), c(11, 14, 35.01, 129));
         ItineraryDraft.Day keep = IndoorAltPicker.repick(List.of(plain(item(1, 1, "10:00", 10))), p).get(0);
