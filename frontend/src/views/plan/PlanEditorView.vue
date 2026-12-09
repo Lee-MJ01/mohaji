@@ -917,7 +917,7 @@ function goDay(d) {
   const frame = side.getBoundingClientRect();
   const inset = parseFloat(getComputedStyle(dayTabsEl.value).top) || 0;
   side.scrollTop += rect.top - frame.top - tabs.height - inset;
-  if (viewMode.value === 'timeline') side.scrollLeft += rect.left - frame.left - 52; // 왼쪽 시간 눈금 너비
+  if (viewMode.value === 'timeline') side.scrollLeft += rect.left - frame.left - 50; // 왼쪽 시간 눈금 너비
 }
 function scrollToStop(uid) {
   if (viewMode.value !== 'list') return;

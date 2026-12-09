@@ -309,16 +309,18 @@ main { min-height: calc(100vh - 260px); }
 
 /* ---------- 14. 관광지 상세 ---------- */
 .detail-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 28px; }
-.gallery { position: relative; }
+.gallery { position: relative; min-width: 0; max-width: 100%; }
+.detail-top > *, .widgets > * { min-width: 0; }
 .gallery .main { border: var(--bd); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--sh-lg); aspect-ratio: 4 / 3; background: var(--paper); }
 .gallery .main img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
-.gallery .thumbs { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; padding: 4px; }
+.gallery .thumbs { display: flex; max-width: 100%; gap: 10px; margin-top: 14px; overflow-x: auto; padding: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .gallery .thumbs button { flex: none; width: 76px; height: 76px; border: var(--bd); border-radius: 12px; overflow: hidden; padding: 0; cursor: pointer; opacity: .6; transition: opacity var(--t-fast), transform var(--t) var(--spring); background: none; }
 .gallery .thumbs button.on, .gallery .thumbs button:hover { opacity: 1; transform: rotate(-3deg); }
 .gallery .thumbs img { width: 100%; height: 100%; object-fit: cover; }
 .gallery .src { position: absolute; right: 12px; top: 12px; }
 .info-list { display: grid; gap: 10px; margin: 18px 0; }
-.info-list div { display: grid; grid-template-columns: 26px 1fr; gap: 8px; font-size: 14.5px; }
+.info-list div { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; font-size: 14.5px; }
+.info-list div > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .overview { line-height: 1.9; white-space: pre-line; }
 .widgets { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; margin-top: 28px; }
 .weather-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; text-align: center; }
@@ -328,10 +330,11 @@ main { min-height: calc(100vh - 260px); }
 .weather-row .pop { color: var(--sky); font-weight: 700; font-size: 12px; }
 .sun-arc svg { width: 100%; height: 90px; display: block; }
 .sun-arc .times { display: flex; justify-content: space-between; font-weight: 800; color: var(--ink); }
-.tabs { display: flex; gap: 6px; border-bottom: var(--bd); margin: 34px 0 18px; overflow-x: auto; }
-.tabs button { flex: none; border: var(--bd); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--paper); padding: 8px 16px; font-weight: 700; cursor: pointer; margin-bottom: -2px; }
+.tabs { display: flex; gap: 6px; border-bottom: var(--bd); margin: 34px 0 18px; overflow-x: auto; overflow-y: hidden; max-width: 100%; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.tabs button { flex: none; white-space: nowrap; border: var(--bd); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--paper); padding: 8px 16px; font-weight: 700; cursor: pointer; margin-bottom: -2px; }
 .tabs button.on { background: var(--mustard); }
-.news-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+.news-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+.news-item > div { min-width: 0; overflow-wrap: anywhere; }
 .news-item b { color: var(--ink); }
 .news-item small { color: var(--muted); }
 
@@ -393,22 +396,29 @@ main { min-height: calc(100vh - 260px); }
 .stop-detail .place-addr { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .stop-detail .place-addr a { color: var(--ink); }
 /* 시간표 보기 (PlanTimeline) : 왼쪽 시각 축 + Day 칸을 가로로, 칸은 시각 위치에 */
-.day-list.tl { padding-top: 0; }
+.day-list.tl { padding: 0 4px 12px; }
 .planner.wide .day-list.tl { display: block; overflow: auto; }
-.timeline { display: flex; align-items: flex-start; min-width: max-content; position: relative; user-select: none; }
+.tl-root { min-width: max-content; }
+.tl-scroll-hint { position: sticky; left: 4px; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; margin: 6px 0 4px; border: 1px dashed var(--line); border-radius: 10px; background: var(--paper); color: var(--muted); font-size: 11.5px; }
+.tl-scroll-hint span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-scroll-btn { flex: none; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--white); color: var(--ink); font-size: 11px; line-height: 1; padding: 3px 6px; cursor: pointer; }
+.tl-scroll-btn:disabled { opacity: .35; cursor: default; }
+.timeline { display: flex; align-items: flex-start; min-width: 100%; width: max-content; position: relative; user-select: none; }
 .timeline.dragging { cursor: grabbing; }
-.tl-axis { position: sticky; left: 0; z-index: 3; width: 52px; flex: none; margin-top: 64px; background: var(--white); }
+.tl-axis { position: sticky; left: 0; z-index: 3; width: 50px; flex: none; margin-top: 86px; background: var(--white); }
 .tl-axis span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tl-axis span.midnight { color: var(--coral); font-weight: 800; }
-.tl-col { width: 230px; flex: none; border-left: 1px dashed var(--line); }
-.tl-head { position: sticky; top: 0; z-index: 2; height: 64px; padding: 8px 8px 0; background: var(--paper); border-bottom: 1px dashed var(--line); display: grid; gap: 2px; align-content: start; }
-.tl-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-.tl-head b i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--ink); background: var(--c); }
-.tl-head small { color: var(--muted); font-size: 11px; }
-.tl-start { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
-.tl-start input { height: 24px; border: 1.5px solid var(--line); border-radius: 6px; padding: 0 4px; font-size: 12px; background: var(--white); }
+.tl-col { flex: 1 0 170px; min-width: 170px; border-left: 1px dashed var(--line); }
+.tl-head { position: sticky; top: 0; z-index: 2; height: 74px; padding: 8px 6px 6px; overflow: hidden; box-sizing: border-box; background: var(--paper); border-bottom: 1px dashed var(--line); display: grid; gap: 5px; align-content: start; }
+.tl-head-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.tl-head-row b { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; white-space: nowrap; }
+.tl-head-row b i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--ink); background: var(--c); flex: none; }
+.tl-head-row small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-start { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 11.5px; color: var(--muted); }
+.tl-start input { height: 24px; min-width: 0; max-width: 112px; border: 1.5px solid var(--line); border-radius: 6px; padding: 0 3px; font-size: 11px; background: var(--white); }
+.tl-start button { flex: none; font-size: 11px; white-space: nowrap; }
 .tl-start.own { color: var(--ink); } .tl-start.own input { border-color: var(--ink); font-weight: 700; }
-.tl-body { position: relative; margin: 0 6px; }
+.tl-body { position: relative; margin: 12px 6px 0; }
 .tl-line { position: absolute; left: -6px; right: -6px; border-top: 1px solid #efe4d2; }
 .tl-line.midnight { border-top: 2px dashed var(--coral); }
 .tl-empty { position: absolute; top: 40px; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); }
@@ -636,7 +646,11 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .planner-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 18px; border-top: var(--bd); background: var(--mustard-s); font-size: 13px; }
 .planner-foot b { font-family: var(--disp); font-weight: 400; font-size: 18px; color: var(--ink); }
 /* 읽기 화면과 달리 편집기는 패널 하나가 세로로 움직인다 */
-.plan-editor .planner-side { --day-tabs-height: 54px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
+.plan-editor .planner-side { scrollbar-width: thin; scrollbar-color: var(--muted) var(--paper); --day-tabs-height: 54px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
+.plan-editor .planner-side::-webkit-scrollbar { width: 8px; height: 8px; }
+.plan-editor .planner-side::-webkit-scrollbar-track { background: var(--paper); }
+.plan-editor .planner-side::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 999px; border: 2px solid var(--paper); }
+.plan-editor .planner-head { position: sticky; left: 0; }
 .plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; min-height: var(--day-tabs-height); flex: none; }
 .plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: wrap; }
 .plan-editor .day-list { flex: 1 0 auto; overflow: visible; }
@@ -790,12 +804,17 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .memos, .tickets { grid-template-columns: 1fr; }
   .explore { grid-template-columns: 1fr; }
   .explore-map { position: relative; top: 0; height: 360px; order: -1; }
-  .detail-top, .widgets { grid-template-columns: 1fr; }
+  .detail-top, .widgets { grid-template-columns: minmax(0, 1fr); }
   .profile { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
   /* 플래너 : 지도 전체 + 하단 시트 */
   .planner { display: block; position: relative; height: calc(100vh - var(--header-h) - 30px); }
   .planner-map { position: absolute; inset: 0; }
+  /* Leaflet 내부 컨트롤(z 1000)만 지도 컨테이너 안에 가두어 하단 시트·저장 줄(z 700) 위로 올라오지 않게 한다 (검색·AI 서랍은 시트 위에 유지) */
+  .planner-map > .map { isolation: isolate; z-index: 0; }
+  /* 저작권 표시는 지우지 않고 시트 바로 위 왼쪽(보이는 지도 영역)으로 옮긴다 */
+  .planner-map .leaflet-bottom.leaflet-right { right: auto; left: 6px; bottom: calc(46% + 4px); }
+  .planner-map .leaflet-control-attribution { border-radius: 6px; }
   .planner-side { position: absolute; left: 0; right: 0; bottom: 0; z-index: 700; height: 46%; border-right: 0; border-top: var(--bd); border-radius: 20px 20px 0 0; transition: height var(--t) var(--ease); }
   .planner-side.expanded { height: 88%; }
   .sheet-handle { display: block; width: 54px; height: 6px; border-radius: 3px; background: var(--ink); margin: 8px auto 0; cursor: pointer; border: 0; flex: none; }
@@ -816,6 +835,7 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   .ticket { grid-template-columns: 96px 1fr; }
   .weather-row { grid-template-columns: repeat(3, 1fr); }
   .panel { padding: 18px; }
+  .tabs button { padding: 8px 12px; font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -849,14 +869,14 @@ a.stop-link { color: inherit; }
 /* ---------- 21. AI 도우미 : 지난 대화 + 대화 창 ---------- */
 #ai .label { display: block; margin-bottom: 8px; }
 #ai .btn:disabled { opacity: .6; cursor: not-allowed; transform: none; box-shadow: var(--sh-sm); }
-#ai .ai-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 40px; }
-#ai .ai-side { background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 10px; }
-#ai .ai-new { width: 100%; }
-#ai .ai-conv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-#ai .ai-conv { display: flex; align-items: center; border: 1.5px solid transparent; border-radius: 10px; }
+#ai .ai-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 40px; }
+#ai .ai-side { background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; box-sizing: border-box; overflow: hidden; }
+#ai .ai-new { width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; }
+#ai .ai-conv-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; max-width: 100%; }
+#ai .ai-conv { display: flex; align-items: center; min-width: 0; max-width: 100%; border: 1.5px solid transparent; border-radius: 10px; }
 #ai .ai-conv.on { background: var(--mustard-s); border-color: var(--ink); }
-#ai .ai-conv-title { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 10px; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ai .ai-conv-del { background: none; border: 0; cursor: pointer; padding: 6px 8px; }
+#ai .ai-conv-title { flex: 1 1 0; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 10px; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ai .ai-conv-del { flex: none; width: 34px; background: none; border: 0; cursor: pointer; padding: 6px 8px; text-align: center; }
 #ai .ai-side-note { font-size: 14px; }
 #ai .ai-main { background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: 6px 6px 0 var(--ink); padding: 18px; display: grid; gap: 14px; min-width: 0; }
 #ai .ai-log { display: grid; gap: 14px; align-content: start; min-height: 320px; max-height: 70vh; overflow-y: auto; padding-right: 4px; }

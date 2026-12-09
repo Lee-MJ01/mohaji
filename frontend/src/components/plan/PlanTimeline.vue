@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { dayColor } from '@/utils/constants';
 import { fmtMinutes } from '@/utils/route';
 import { fmtClock, fmtHm } from '@/utils/schedule';
@@ -148,50 +148,105 @@ const previewTime = (seg) => {
   return `체류 ${fmtHm(Math.max(0, seg.s.stay + drag.delta))}`;
 };
 const height = computed(() => (range.value.hi - range.value.lo) * PX + 24);
+
+// 반반 모드·모바일에서 Day 열이 패널 폭을 넘을 때 가로 스크롤 가능함을 알린다
+const rootEl = ref(null);
+const scrollHint = reactive({ overflow: false, left: false, right: false, width: 0 });
+let scroller = null;
+let resizeObserver = null;
+
+function updateScrollHint() {
+  if (!scroller) return;
+  const { scrollWidth, clientWidth, scrollLeft } = scroller;
+  scrollHint.overflow = scrollWidth > clientWidth + 2;
+  scrollHint.left = scrollLeft > 2;
+  scrollHint.right = scrollLeft + clientWidth < scrollWidth - 2;
+  scrollHint.width = clientWidth;
+}
+
+function nudge(dir) {
+  if (!scroller) return;
+  const delta = dir * 170;
+  if (typeof scroller.scrollBy === 'function') scroller.scrollBy({ left: delta, behavior: 'smooth' });
+  else scroller.scrollLeft += delta;
+  updateScrollHint();
+}
+
+onMounted(() => {
+  scroller = rootEl.value?.closest('.planner-side') || rootEl.value?.parentElement || null;
+  if (!scroller) return;
+  scroller.addEventListener('scroll', updateScrollHint, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(updateScrollHint);
+    resizeObserver.observe(scroller);
+    if (rootEl.value) resizeObserver.observe(rootEl.value);
+  }
+  updateScrollHint();
+  nextTick(updateScrollHint);
+});
+onBeforeUnmount(() => {
+  scroller?.removeEventListener('scroll', updateScrollHint);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  scroller = null;
+});
+watch(() => props.days.length, () => nextTick(updateScrollHint));
 </script>
 
 <template>
-  <div class="timeline" :class="{ dragging: !!drag.key }">
-    <div class="tl-axis" :style="{ height: `${height}px` }" aria-hidden="true">
-      <span v-for="m in hours" :key="m" :style="{ top: `${y(m)}px` }" :class="{ midnight: m % 1440 === 0 && m > 0 }">{{ fmtClock(m) }}</span>
+  <div ref="rootEl" class="tl-root">
+    <div v-if="scrollHint.overflow" class="tl-scroll-hint"
+         :style="scrollHint.width ? { width: `${Math.max(180, scrollHint.width - 12)}px` } : undefined" role="note">
+      <button type="button" class="tl-scroll-btn" :disabled="!scrollHint.left" aria-label="이전 날짜 보기" @click="nudge(-1)">◀</button>
+      <span>좌우로 넘겨 다른 날도 볼 수 있어요</span>
+      <button type="button" class="tl-scroll-btn" :disabled="!scrollHint.right" aria-label="다음 날짜 보기" @click="nudge(1)">▶</button>
     </div>
-    <div v-for="(segs, d) in cols" :key="d" class="tl-col" :data-day-block="d" :style="{ '--c': dayColor(d) }">
-      <div class="tl-head">
-        <b><i></i>Day {{ d + 1 }}</b> <small>{{ labels[d] }}</small>
-        <label class="tl-start" :class="{ own: !!dayStarts[d] }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
-          🏨 <input :name="'timeline-start-' + d" type="time" :value="dayStarts[d] || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
-          <button v-if="dayStarts[d]" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본</button>
-        </label>
+    <div class="timeline" :class="{ dragging: !!drag.key }">
+      <div class="tl-axis" :style="{ height: `${height}px` }" aria-hidden="true">
+        <span v-for="m in hours" :key="m" :style="{ top: `${y(m)}px` }" :class="{ midnight: m % 1440 === 0 && m > 0 }">{{ fmtClock(m) }}</span>
       </div>
-      <div class="tl-body" :style="{ height: `${height}px` }">
-        <i v-for="m in hours" :key="m" class="tl-line" :class="{ midnight: m % 1440 === 0 && m > 0 }" :style="{ top: `${y(m)}px` }"></i>
-        <p v-if="!segs.length" class="tl-empty">목록에서 장소를 담으면 시간표에 보여요</p>
-        <template v-for="seg in segs" :key="seg.key">
-          <div v-if="seg.kind === 'place'" class="tl-box place" :class="{ late: seg.s.late, fixed: seg.s.fixed, night: seg.s.night, grabbing: drag.key === seg.key }"
-               :style="boxStyle(seg, d)" :title="`${seg.it.title} · 끌어서 도착 시각 고정, 아래 끝을 끌어 체류 시간`"
-               @pointerdown="startDrag($event, seg, 'move')">
-            <div class="tl-row">
-              <b>{{ seg.it.title }}</b>
-              <button v-if="seg.s.fixed" type="button" class="tl-icon" title="도착 고정 풀기" aria-label="도착 고정 풀기"
-                      @pointerdown.stop @click.stop="emit('update', seg.it.uid, { visitTime: null })">🔒</button>
+      <div v-for="(segs, d) in cols" :key="d" class="tl-col" :data-day-block="d" :style="{ '--c': dayColor(d) }">
+        <div class="tl-head">
+          <div class="tl-head-row">
+            <b><i></i>Day {{ d + 1 }}</b>
+            <small>{{ labels[d] }}</small>
+          </div>
+          <label class="tl-start" :class="{ own: !!dayStarts[d] }" title="이 날 숙소 등에서 떠나는 시각 · 비우면 계획의 하루 시작">
+            <span aria-hidden="true">🏨</span>
+            <input :name="'timeline-start-' + d" type="time" :value="dayStarts[d] || defaultStart" aria-label="이 날 출발 시각" @change="emit('day-start', d, $event.target.value)">
+            <button v-if="dayStarts[d]" type="button" class="linkish" title="계획의 하루 시작으로" @click="emit('day-start', d, '')">기본</button>
+          </label>
+        </div>
+        <div class="tl-body" :style="{ height: `${height}px` }">
+          <i v-for="m in hours" :key="m" class="tl-line" :class="{ midnight: m % 1440 === 0 && m > 0 }" :style="{ top: `${y(m)}px` }"></i>
+          <p v-if="!segs.length" class="tl-empty">목록에서 장소를 담으면 시간표에 보여요</p>
+          <template v-for="seg in segs" :key="seg.key">
+            <div v-if="seg.kind === 'place'" class="tl-box place" :class="{ late: seg.s.late, fixed: seg.s.fixed, night: seg.s.night, grabbing: drag.key === seg.key }"
+                 :style="boxStyle(seg, d)" :title="`${seg.it.title} · 끌어서 도착 시각 고정, 아래 끝을 끌어 체류 시간`"
+                 @pointerdown="startDrag($event, seg, 'move')">
+              <div class="tl-row">
+                <b>{{ seg.it.title }}</b>
+                <button v-if="seg.s.fixed" type="button" class="tl-icon" title="도착 고정 풀기" aria-label="도착 고정 풀기"
+                        @pointerdown.stop @click.stop="emit('update', seg.it.uid, { visitTime: null })">🔒</button>
+              </div>
+              <small>{{ previewTime(seg) || `${fmtClock(seg.s.arrive)}–${fmtClock(seg.s.arrive + seg.s.stay)} · ${seg.s.night ? '숙박' : fmtMinutes(seg.s.stay)}` }}
+                <template v-if="seg.s.late"> · ⚠ {{ fmtMinutes(seg.s.late) }} 늦음</template></small>
+              <span class="tl-grip" title="끌어서 체류 시간" @pointerdown="startDrag($event, seg, 'stay')"></span>
             </div>
-            <small>{{ previewTime(seg) || `${fmtClock(seg.s.arrive)}–${fmtClock(seg.s.arrive + seg.s.stay)} · ${seg.s.night ? '숙박' : fmtMinutes(seg.s.stay)}` }}
-              <template v-if="seg.s.late"> · ⚠ {{ fmtMinutes(seg.s.late) }} 늦음</template></small>
-            <span class="tl-grip" title="끌어서 체류 시간" @pointerdown="startDrag($event, seg, 'stay')"></span>
-          </div>
-          <div v-else-if="seg.kind === 'home'" class="tl-box home" :style="boxStyle(seg, d)"
-               :title="`${seg.it.endpoint === 'ORIGIN' ? '출발지' : '귀가지'} · ${seg.it.title} (목록 머리의 🏠 에서 바꿔요)`">
-            <div class="tl-row"><b>🏠 {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '귀가' }} · {{ seg.it.title }}</b></div>
-            <small>{{ fmtClock(seg.at) }} {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '도착' }}</small>
-          </div>
-          <div v-else-if="seg.kind === 'transit'" class="tl-box transit" :class="{ ghost: seg.ghost, est: seg.est }" :style="boxStyle(seg, d)">
-            <b>{{ seg.label }}</b>
-            <small>{{ fmtClock(seg.start) }}–{{ fmtClock(seg.end) }}{{ seg.est ? ' · 추정' : '' }}</small>
-          </div>
-          <div v-else class="tl-gap" :class="seg.kind" :style="boxStyle(seg, d)" :title="seg.label">
-            <small v-if="(seg.end - seg.start) * 1.1 >= 14">{{ seg.label }}</small>
-          </div>
-        </template>
+            <div v-else-if="seg.kind === 'home'" class="tl-box home" :style="boxStyle(seg, d)"
+                 :title="`${seg.it.endpoint === 'ORIGIN' ? '출발지' : '귀가지'} · ${seg.it.title} (목록 머리의 🏠 에서 바꿔요)`">
+              <div class="tl-row"><b>🏠 {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '귀가' }} · {{ seg.it.title }}</b></div>
+              <small>{{ fmtClock(seg.at) }} {{ seg.it.endpoint === 'ORIGIN' ? '출발' : '도착' }}</small>
+            </div>
+            <div v-else-if="seg.kind === 'transit'" class="tl-box transit" :class="{ ghost: seg.ghost, est: seg.est }" :style="boxStyle(seg, d)">
+              <b>{{ seg.label }}</b>
+              <small>{{ fmtClock(seg.start) }}–{{ fmtClock(seg.end) }}{{ seg.est ? ' · 추정' : '' }}</small>
+            </div>
+            <div v-else class="tl-gap" :class="seg.kind" :style="boxStyle(seg, d)" :title="seg.label">
+              <small v-if="(seg.end - seg.start) * 1.1 >= 14">{{ seg.label }}</small>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
   </div>
