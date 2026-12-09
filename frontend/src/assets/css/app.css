@@ -393,7 +393,11 @@ main { min-height: calc(100vh - 260px); }
 .stop-detail label input { width: 100%; }
 .stop-detail input { height: 32px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font-size: 13px; min-width: 0; }
 .stop-detail input.memo { grid-column: 1 / -1; }
+.stop-detail .stop-hours { grid-column: 1 / -1; display: grid; gap: 3px; padding: 6px 8px; background: var(--paper); border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; color: var(--ink); }
 .stop-detail .stop-directions { grid-column: 1 / -1; padding-top: 2px; }
+/* 영업시간·휴무일·브레이크타임 경고 (F4·D6) */
+.hours-warn { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: var(--coral); line-height: 1.35; }
+.hours-warn.break { color: #9a5b00; }
 /* 직접 고른 위치 (카카오 검색·지도 찍기) */
 .stop-kind { width: 44px; height: 44px; border-radius: 10px; border: 1.5px dashed var(--ink); display: grid; place-items: center; font-size: 22px; background: var(--paper); }
 .custom-badge { margin-left: 6px; font-style: normal; font-size: 10.5px; font-weight: 700; border: 1px dashed var(--ink); border-radius: 999px; padding: 0 6px; vertical-align: 2px; color: var(--muted); }

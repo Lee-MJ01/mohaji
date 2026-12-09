@@ -27,6 +27,11 @@ public class DbDraftStore implements DraftStore {
     }
 
     @Override
+    public void update(ItineraryDraft draft) {
+        mapper.updateDraft(draft.draftId(), json.writeValueAsString(draft));
+    }
+
+    @Override
     public Optional<ItineraryDraft> find(String draftId) {
         Map<String, Object> row = mapper.findDraft(draftId);
         if (row == null) {

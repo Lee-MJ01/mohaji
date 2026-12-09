@@ -294,7 +294,7 @@ async function send() {
             <div v-if="t.role === 'user'" class="ai-msg user"><p>{{ t.text }}</p></div>
             <div v-else class="ai-msg bot">
               <StepPanel :steps="t.steps" :running="t.running" />
-              <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" />
+              <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" @update:draft="t.draft = $event" />
               <p v-if="t.text" class="ai-answer-text">{{ t.text }}</p>
               <p v-else-if="t.running && !t.steps.length" class="muted">생각하고 있어요…</p>
             </div>

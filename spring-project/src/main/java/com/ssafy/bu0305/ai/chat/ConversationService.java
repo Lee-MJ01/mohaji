@@ -3,6 +3,7 @@ package com.ssafy.bu0305.ai.chat;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.ssafy.bu0305.ai.dto.DraftAlternative;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.model.dto.Member;
 
@@ -38,4 +39,11 @@ public interface ConversationService {
 
     /** 초안을 내 여행 계획으로 저장하고 planId 를 돌려준다 (접근 검사는 getDraft 와 같다. 경로·교통 API 는 부르지 않는다) */
     int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate);
+
+    /** 초안의 특정 장소와 근처 같은 종류 교체 후보 2~3곳을 돌려준다 (LLM 호출 없음) */
+    List<DraftAlternative> getDraftAlternatives(Member login, HttpSession session, String draftId, int dayNo, int seq);
+
+    /** 초안의 특정 장소를 새 관광지로 1클릭 교체하고 저장한 뒤 갱신된 초안을 돌려준다 (LLM 호출 없음) */
+    ItineraryDraft swapDraftItem(Member login, HttpSession session, String draftId, int dayNo, int seq,
+            int attractionNo);
 }

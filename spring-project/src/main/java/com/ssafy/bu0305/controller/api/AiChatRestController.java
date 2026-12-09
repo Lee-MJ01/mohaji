@@ -9,10 +9,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -22,6 +24,8 @@ import com.ssafy.bu0305.ai.chat.AiConversation;
 import com.ssafy.bu0305.ai.chat.ConversationDetail;
 import com.ssafy.bu0305.ai.chat.ConversationService;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
+import com.ssafy.bu0305.ai.dto.DraftAlternative;
+import com.ssafy.bu0305.ai.dto.DraftSwapRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.ai.room.RoomBriefingService;
 import com.ssafy.bu0305.auth.LoginMember;
@@ -75,6 +79,22 @@ public class AiChatRestController {
     public ItineraryDraft draft(@PathVariable String id, @LoginMember(required = false) Member login,
             HttpSession session) {
         return conversationService.getDraft(login, session, id);
+    }
+
+    /** 초안의 한 장소에 대해 근처 같은 종류 교체 후보 2~3곳을 내려 준다 (LLM 호출 없음) */
+    @GetMapping("/drafts/{id}/alternatives")
+    public Map<String, Object> alternatives(@PathVariable String id,
+            @RequestParam int dayNo, @RequestParam int seq,
+            @LoginMember(required = false) Member login, HttpSession session) {
+        List<DraftAlternative> items = conversationService.getDraftAlternatives(login, session, id, dayNo, seq);
+        return Map.of("items", items);
+    }
+
+    /** 초안의 한 장소를 고른 후보로 1클릭 교체한다 (LLM 호출 없음, DB·세션 갱신) */
+    @PatchMapping("/drafts/{id}/items")
+    public ItineraryDraft swapItem(@PathVariable String id, @Valid @RequestBody DraftSwapRequest req,
+            @LoginMember(required = false) Member login, HttpSession session) {
+        return conversationService.swapDraftItem(login, session, id, req.dayNo(), req.seq(), req.attractionNo());
     }
 
     /** 초안을 내 여행 계획으로 저장한다 (로그인 필수, 경로·교통 API 호출 없음) */

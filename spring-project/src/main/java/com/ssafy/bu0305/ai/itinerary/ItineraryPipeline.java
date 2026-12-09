@@ -120,11 +120,25 @@ public class ItineraryPipeline {
         List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(v.days(), routed.pool());
         Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), routed.pool(), finalDays);
 
+        java.util.Map<Integer, CandidatePool.Candidate> byNo = new java.util.HashMap<>();
+        if (routed.pool() != null && routed.pool().attractions() != null) {
+            for (CandidatePool.Candidate c : routed.pool().attractions()) {
+                byNo.put(c.attractionNo(), c);
+            }
+        }
         List<ItineraryDraft.Day> filled = new ArrayList<>();
         for (ItineraryDraft.Day d : finalDays) {
             LocalDate date = req.undated() ? null : d.date();
             ItineraryDraft.Weather w = date == null || pool.weather() == null ? null : pool.weather().get(date);
-            filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, d.items()));
+            List<ItineraryDraft.Item> withCoords = new ArrayList<>(d.items().size());
+            for (ItineraryDraft.Item it : d.items()) {
+                CandidatePool.Candidate c = byNo.get(it.attractionNo());
+                Double lat = it.lat() != null ? it.lat() : (c != null ? c.lat() : null);
+                Double lng = it.lng() != null ? it.lng() : (c != null ? c.lng() : null);
+                withCoords.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
+                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng));
+            }
+            filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, withCoords));
         }
         // 날짜 미정 초안은 저장할 때 일차 수로 기간을 정하므로, 후보가 부족해도 일차는 남긴다.
         while (req.undated() && filled.size() < dayCount) {

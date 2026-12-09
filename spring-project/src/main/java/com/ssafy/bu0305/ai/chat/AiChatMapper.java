@@ -32,6 +32,8 @@ public interface AiChatMapper {
     int insertDraft(@Param("draftId") String draftId, @Param("conversationId") String conversationId,
             @Param("bodyJson") String bodyJson);
 
+    int updateDraft(@Param("draftId") String draftId, @Param("bodyJson") String bodyJson);
+
     /** conversationId, body 키를 가진 Map (없으면 null) */
     Map<String, Object> findDraft(@Param("draftId") String draftId);
 

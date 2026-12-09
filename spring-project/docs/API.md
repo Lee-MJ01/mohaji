@@ -55,6 +55,8 @@
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
 | GET | `/api/attractions/{no}/nearby?type=attraction\|hotplace&size=6` | 반경 5km 근처 관광지 / 핫플 (`distanceKm` 포함, 거리순) |
+| GET | `/api/attractions/{no}/hours` | F4·D6 영업시간·휴무일·브레이크타임 → `{ attractionNo, openHours, restDate, breakTime, closedDays: ["MON", …], available }`. 관광공사 `detailIntro2` DB 캐시(`attraction_hours`) 우선, 키·권한 없거나 실패하면 경고 없이 `available:false` 반환 |
+| GET | `/api/attractions/hours?nos=1,2,3` | F4·D6 계획 편집기·보기용 일괄 조회(최대 50건) → `{ items: { [no]: AttractionHours } }` (정보가 있는 항목만 포함) |
 | GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`) |
 | GET | `/api/sun?lat=&lng=&date=2026-12-22` | F113 일출·일몰 계산 → `{ sunrise:"07:44", sunset:"17:18", dayLengthMinutes:573 }` (date 생략 시 오늘) |
 
@@ -350,7 +352,9 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | GET 🔒 | `/api/ai/conversations` | 내 대화 목록 `[{ conversationId, userId, title, createdAt, updatedAt }]` (최근 수정 순). `title` 은 첫 사용자 메시지 앞 30자 |
 | GET 🔒 | `/api/ai/conversations/{id}` | `{ conversation, messages: [{ messageId, conversationId, role(USER\|ASSISTANT), content, draftId, createdAt }], drafts: [ItineraryDraft] }` |
 | DELETE 🔒 | `/api/ai/conversations/{id}` | `{ message: "대화를 지웠어요." }`. 메시지·초안도 함께 삭제 |
-| GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 |
+| GET | `/api/ai/drafts/{id}` | `ItineraryDraft`. 로그인이면 내 대화의 초안, 비로그인이면 세션의 초안 (좌표가 비어 있으면 서버가 보강) |
+| GET | `/api/ai/drafts/{id}/alternatives?dayNo=&seq=` | F3 초안 장소 1클릭 교체 후보 → `{ items: [{ attractionNo, name, contentType, addr, image, lat, lng, distanceKm }] }` (LLM 호출 없이 근처 같은 종류 최대 3곳, 현재 초안에 이미 있는 장소 제외) |
+| PATCH | `/api/ai/drafts/{id}/items` | F3 `{ dayNo, seq, attractionNo }` → 갱신된 `ItineraryDraft` (LLM 호출 없이 해당 항목을 교체하고 DB·세션 초안을 갱신. 이미 일정에 있는 장소면 409) |
 | POST 🔒 | `/api/ai/drafts/{id}/plan` | 선택 본문 `{ "startDate": "YYYY-MM-DD" }` → **201** `{ planId, message: "여행 계획으로 저장했어요." }`. 초안을 비공개 여행 계획으로 저장한다. 지역 블록은 서버가 자동으로 묶고, 경로·교통 API 는 부르지 않는다. 날짜 미정 초안에 시작일이 없거나 과거일 때, 날짜 형식이 틀릴 때, 담긴 장소가 없을 때 400. 남의 초안은 403 |
 
 대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
@@ -369,7 +373,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
 `ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated`
-- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name } }`
+- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name }, lat, lng }`
 - `undated=true`이면 `startDate`, `endDate`, 각 일차의 `date`와 `weather`가 모두 `null`이다. `days`의 길이는 요청 기간(당일은 1일)이다. 기존 초안에 `undated`가 없으면 `false`로 읽는다.
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
