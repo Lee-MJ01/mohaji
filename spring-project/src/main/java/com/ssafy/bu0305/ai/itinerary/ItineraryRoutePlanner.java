@@ -47,6 +47,12 @@ class ItineraryRoutePlanner {
     }
 
     Routed plan(List<ItineraryDraft.Day> days, NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues) {
+        return plan(days, req, pool, issues, Set.of());
+    }
+
+    /** removed: 사용자가 AI 수정으로 뺀 장소 번호. 오후 보충·가까운 식당 고르기에서 다시 뽑지 않는다. */
+    Routed plan(List<ItineraryDraft.Day> days, NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
+            Set<Integer> removed) {
         ItineraryTheme theme = ItineraryTheme.from(req.style());
         List<ItineraryDraft.Day> ordered = DayRouteOrderer.order(theme.limit(days, pool, req.places()), pool);
         Map<Integer, Candidate> byNo = new HashMap<>();
@@ -54,6 +60,11 @@ class ItineraryRoutePlanner {
         Set<Integer> reserved = ordered.stream().flatMap(d -> d.items().stream())
                 .map(ItineraryDraft.Item::attractionNo).collect(Collectors.toSet());
         Set<Integer> used = new HashSet<>();
+        // 뺀 장소는 보충·식당 교체에서 쓰지 않는 것으로 취급한다 (LLM 결과에 들어 있는 장소는 제외 대상이 아님)
+        Set<Integer> blocked = new HashSet<>(removed == null ? Set.<Integer>of() : removed);
+        blocked.removeAll(reserved);
+        // 사용자가 요청 장소로 다시 적은 이름은 막지 않는다
+        blocked.removeIf(no -> byNo.get(no) != null && ItineraryTheme.requested(req.places(), byNo.get(no).name()));
         List<Candidate> candidates = new ArrayList<>(pool.attractions());
         List<ItineraryDraft.Day> result = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -71,14 +82,14 @@ class ItineraryRoutePlanner {
                 boolean meal = original.contentTypeId() == RESTAURANT;
                 Candidate place = original;
                 if (meal && previous != null && !ItineraryTheme.requested(req.places(), item.name())) {
-                    place = nearbyMeal(previous, original, req.region(), reserved, used, issues);
+                    place = nearbyMeal(previous, original, req.region(), reserved, used, blocked, issues);
                 }
                 int hint = minutes(item.time(), available);
                 boolean isDinner = meal && (hadMeal || hint >= 16 * 60);
                 // 오후에 저녁까지 빈 시간이 길면 근처 테마 장소를 하나 보태거나 저녁 시각을 앞당긴다
                 if (isDinner && previous != null && available >= AFTERNOON_START
                         && DINNER - (available + travelMinutes(previous, place)) >= LONG_GAP_MIN) {
-                    Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, issues);
+                    Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, blocked, issues);
                     if (filler != null) {
                         int fillerStart = available + travelMinutes(previous, filler);
                         int fillerEnd = fillerStart + FILLER_STAY_MIN;
@@ -92,7 +103,7 @@ class ItineraryRoutePlanner {
                                     theme.active() ? "오후에 들르기 좋은 근처 테마 장소예요" : "오후에 들르기 좋은 근처 장소예요",
                                     null));
                             if (!ItineraryTheme.requested(req.places(), item.name())) {
-                                place = nearbyMeal(previous, original, req.region(), reserved, used, issues);
+                                place = nearbyMeal(previous, original, req.region(), reserved, used, blocked, issues);
                             }
                         }
                     }
@@ -132,10 +143,11 @@ class ItineraryRoutePlanner {
     }
 
     private Candidate nearbyAfternoonFiller(Candidate previous, ItineraryTheme theme, List<Candidate> candidates,
-            Set<Integer> reserved, Set<Integer> used, List<JudgedIssue> issues) {
+            Set<Integer> reserved, Set<Integer> used, Set<Integer> blocked, List<JudgedIssue> issues) {
         return candidates.stream()
                 .filter(c -> c.contentTypeId() != RESTAURANT && c.contentTypeId() != LODGING)
                 .filter(c -> !reserved.contains(c.attractionNo()) && !used.contains(c.attractionNo()))
+                .filter(c -> !blocked.contains(c.attractionNo()))
                 .filter(c -> !avoid(c, issues))
                 .filter(c -> !theme.active() || theme.matches(c))
                 .filter(c -> distance(previous, c) <= FILLER_MAX_KM)
@@ -144,10 +156,11 @@ class ItineraryRoutePlanner {
     }
 
     private Candidate nearbyMeal(Candidate previous, Candidate original, RegionScope scope, Set<Integer> reserved,
-            Set<Integer> used, List<JudgedIssue> issues) {
+            Set<Integer> used, Set<Integer> blocked, List<JudgedIssue> issues) {
         try {
             return mapper.selectNearbyRestaurants(scope.sidoCode(), scope.gugunCode(), previous.lat(), previous.lng(), 0.12, 20)
-                    .stream().filter(a -> !reserved.contains(a.getNo()) && !used.contains(a.getNo()))
+                    .stream().filter(a -> !reserved.contains(a.getNo()) && !used.contains(a.getNo())
+                            && !blocked.contains(a.getNo()))
                     .filter(CandidateCollector::hasPosition).map(CandidateCollector::toCandidate)
                     .filter(c -> !avoid(c, issues))
                     .min(Comparator.comparingDouble(c -> distance(previous, c)))

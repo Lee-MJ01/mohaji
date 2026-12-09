@@ -134,4 +134,54 @@ class ItineraryRoutePlannerTest {
         assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 2, 3);
         assertThat(items.get(2).time()).isEqualTo("17:00");
     }
+
+    @Test
+    void removedSpot_isNotPickedAsAfternoonFiller_evenIfClosest() {
+        Candidate lunch = spot(1, "점심 식당", 39, 35.000);
+        Candidate afternoon = spot(2, "해운대해수욕장", 12, 35.002);
+        Candidate dinner = spot(3, "저녁 식당", 39, 35.004);
+        Candidate removed = spot(10, "송정해변 전망대", 12, 35.003);
+        when(mapper.selectNearbyRestaurants(6, null, 35.002, 129.0, .12, 20)).thenReturn(List.of());
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(lunch, "12:00", 60), item(afternoon, "13:05", 150), item(dinner, "18:00", 60)));
+
+        var routed = planner.plan(List.of(day), request("바다 위주"), pool(lunch, afternoon, dinner, removed),
+                List.of(), java.util.Set.of(10));
+
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::attractionNo)
+                .containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void emptyRemovedSet_keepsExistingBehavior() {
+        Candidate lunch = spot(1, "점심 식당", 39, 35.000);
+        Candidate afternoon = spot(2, "해운대해수욕장", 12, 35.002);
+        Candidate dinner = spot(3, "저녁 식당", 39, 35.004);
+        Candidate nearbySea = spot(10, "송정해변 전망대", 12, 35.003);
+        when(mapper.selectNearbyRestaurants(6, null, 35.003, 129.0, .12, 20)).thenReturn(List.of());
+        when(mapper.selectNearbyRestaurants(6, null, 35.002, 129.0, .12, 20)).thenReturn(List.of());
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(lunch, "12:00", 60), item(afternoon, "13:05", 150), item(dinner, "18:00", 60)));
+
+        var routed = planner.plan(List.of(day), request("바다 위주"), pool(lunch, afternoon, dinner, nearbySea),
+                List.of(), java.util.Set.of());
+
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::attractionNo)
+                .containsExactly(1, 2, 10, 3);
+    }
+
+    @Test
+    void removedNos_isBaseMinusNewResult() {
+        Candidate a = spot(1, "가", 12, 35.0);
+        Candidate b = spot(2, "나", 12, 35.0);
+        Candidate c = spot(3, "다", 12, 35.0);
+        ItineraryDraft base = new ItineraryDraft("d1", "c1", "제목", new ItineraryDraft.Region(6, null, "부산"), DAY, DAY, 2,
+                List.of(), "AI", List.of(new ItineraryDraft.Day(1, DAY, null,
+                        List.of(item(a, "10:00", 60), item(b, "12:00", 60), item(c, "14:00", 60)))),
+                List.of(), List.of(), java.time.LocalDateTime.now(), false);
+        var newDays = List.of(new ItineraryDraft.Day(1, DAY, null, List.of(item(a, "10:00", 60), item(c, "14:00", 60))));
+
+        assertThat(ItineraryPipeline.removedNosOf(base, newDays)).containsExactly(2);
+        assertThat(ItineraryPipeline.removedNosOf(null, newDays)).isEmpty();
+    }
 }

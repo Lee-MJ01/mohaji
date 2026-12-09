@@ -91,7 +91,7 @@ public class ItineraryPipeline {
             days = simpleComposer.compose(req, pool);
             own.add("간단 모드로 만들었어요");
         }
-        Routed routed = routePlanner.plan(days, req, pool, judged);
+        Routed routed = routePlanner.plan(days, req, pool, judged, removedNosOf(base, days));
         Validation v = validator.validate(routed.days(), judged, routed.pool(), req.region());
 
         if (v.overLimitDay() != null && !simple) {
@@ -99,7 +99,7 @@ public class ItineraryPipeline {
             String reason = n + "일차 이동이 " + km(v, n, routed.pool()) + "km로 길어요";
             try {
                 ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
-                routed = routePlanner.plan(retried.days(), req, pool, judged);
+                routed = routePlanner.plan(retried.days(), req, pool, judged, removedNosOf(base, retried.days()));
                 v = validator.validate(routed.days(), judged, routed.pool(), req.region());
                 missing = retried.missing(); // 다시 짠 결과가 기준이다
             } catch (AiStepException e) {
@@ -166,6 +166,16 @@ public class ItineraryPipeline {
         }
         return base.days().stream().flatMap(d -> d.items().stream()).map(ItineraryDraft.Item::attractionNo).distinct()
                 .toList();
+    }
+
+    /** AI 수정 때 사용자가 뺀 장소 번호 = 기존 초안 장소 − 새 결과 장소. 기존 초안이 없으면 빈 집합 */
+    static Set<Integer> removedNosOf(ItineraryDraft base, List<ItineraryDraft.Day> newDays) {
+        Set<Integer> removed = new java.util.HashSet<>(baseNosOf(base));
+        if (newDays != null) {
+            newDays.stream().flatMap(d -> d.items().stream()).map(ItineraryDraft.Item::attractionNo)
+                    .forEach(removed::remove);
+        }
+        return removed;
     }
 
     private long km(Validation v, int dayNo, CandidatePool pool) {
