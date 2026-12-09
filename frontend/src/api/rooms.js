@@ -43,6 +43,7 @@ export const roomsApi = {
 
   // 할 일 (고칠 때는 값이 있는 것만, 담당자 비우기는 clearAssignee: true)
   addTask: (id, title, assigneeId) => http.post(`${base(id)}/tasks`, { title, assigneeId }).then(data),
+  addTasksBatch: (id, titles) => http.post(`${base(id)}/tasks/batch`, { titles }).then(data),
   updateTask: (id, taskId, body) => http.patch(`${base(id)}/tasks/${taskId}`, body).then(data),
   removeTask: (id, taskId) => http.delete(`${base(id)}/tasks/${taskId}`).then(data),
 

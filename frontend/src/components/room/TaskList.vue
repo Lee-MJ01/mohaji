@@ -4,6 +4,7 @@ import { computed, inject, ref } from 'vue';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
+import ChecklistTemplatePicker from '@/components/common/ChecklistTemplatePicker.vue';
 
 const MAX = 60;
 const room = useRoomStore();
@@ -18,6 +19,10 @@ const doneCount = computed(() => tasks.value.filter((t) => t.done).length);
 const title = ref('');
 const assignee = ref('');
 const adding = ref(false);
+const showTemplate = ref(false);
+const batchAdding = ref(false);
+const existingTitles = computed(() => tasks.value.map((t) => t.title));
+const tripStart = computed(() => room.snapshot?.room?.tripStart || room.snapshot?.room?.dateWindowStart || '');
 const canAdd = computed(() => title.value.trim().length > 0 && title.value.length <= MAX && !adding.value);
 
 async function add() {
@@ -59,6 +64,29 @@ async function remove(t) {
     toast.show(e.message, 'err');
   }
 }
+
+async function applyTemplate(selected) {
+  if (!selected.length || batchAdding.value) return;
+  batchAdding.value = true;
+  try {
+    const res = await roomsApi.addTasksBatch(roomId.value, selected.map((it) => it.title));
+    const added = res?.added || [];
+    added.forEach((task) => {
+      room.applyEvent({ type: 'TASK_ADDED', roomId: roomId.value, payload: { task } });
+    });
+    const skipped = res?.skippedCount || 0;
+    if (added.length) {
+      toast.show(skipped ? `할 일 ${added.length}개를 한 번에 넣었어요 (이미 있는 ${skipped}개 제외)` : `할 일 ${added.length}개를 한 번에 넣었어요.`, 'ok');
+    } else {
+      toast.show('고른 항목이 이미 모두 들어 있어요.', 'ok');
+    }
+    showTemplate.value = false;
+  } catch (e) {
+    toast.show(e.message || '템플릿 할 일을 넣지 못했어요.', 'err');
+  } finally {
+    batchAdding.value = false;
+  }
+}
 </script>
 
 <template>
@@ -75,7 +103,20 @@ async function remove(t) {
     <div class="sum">
       <span>{{ doneCount }} / {{ tasks.length }}개 끝냈어요</span>
       <span v-if="flashes.tasks" class="rm-who">{{ flashes.tasks }}</span>
+      <button type="button" class="btn btn-sm tpl-toggle" @click="showTemplate = !showTemplate">
+        {{ showTemplate ? '템플릿 닫기' : '🧳 준비물 템플릿으로 채우기' }}
+      </button>
     </div>
+
+    <ChecklistTemplatePicker
+      v-if="showTemplate"
+      :existing-titles="existingTitles"
+      :start-date="tripStart"
+      :busy="batchAdding"
+      submit-label="할 일에 넣기"
+      @apply="applyTemplate"
+      @close="showTemplate = false"
+    />
     <p v-if="!tasks.length" class="muted">아직 할 일이 없어요. 숙소·교통·예약처럼 나눌 일을 적어 보세요.</p>
 
     <ul class="list">
@@ -100,7 +141,8 @@ async function remove(t) {
 .add { display: flex; gap: 8px; flex-wrap: wrap; }
 .add .input { flex: 1 1 220px; }
 .add .select { width: 150px; }
-.sum { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+.sum { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; flex-wrap: wrap; }
+.tpl-toggle { margin-left: auto; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .list li { display: flex; align-items: center; gap: 10px; background: var(--white); border: var(--bd); border-radius: var(--r); padding: 8px 12px; flex-wrap: wrap; }
 .chk { width: 20px; height: 20px; accent-color: var(--coral); flex: none; }

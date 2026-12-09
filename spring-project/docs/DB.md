@@ -203,6 +203,12 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | `trip_room_members` | `role ENUM('OWNER','MANAGER','EDITOR')` (변경) | 기본값 `EDITOR` | 공동 방장(`MANAGER`) 추가 — 날짜 범위·여행 날짜·1인 예산 변경 가능. 방 이름·확정·방장 넘기기·내보내기·방 삭제·초대 링크 재발급은 방장(`OWNER`)만 유지 |
 | `room_permission_requests` | `request_id` BIGINT AI PK, `room_id` CHAR(36), `user_id` VARCHAR(20), `status` ENUM(PENDING/APPROVED/REJECTED), `created_at`, `decided_at` NULL | INDEX `(room_id, status)`, FK `room_id` → `trip_rooms` CASCADE, FK `user_id` → `members` CASCADE | 일반 멤버(EDITOR)가 방장에게 공동 방장 권한을 요청한 기록. 방장 넘기기 시 이전 방장은 `EDITOR`, 새 방장(기존 `MANAGER` 포함)은 `OWNER`로 바뀐다 |
 
+### 개인 계획 준비물 체크리스트 (25_plan_checklist.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `plan_checklists` | `item_id` INT AI PK, `plan_id` INT, `title` VARCHAR(60), `category` VARCHAR(20) NULL, `checked` TINYINT(1), `seq` INT, `created_at`, `updated_at` | INDEX `(plan_id, seq, item_id)`, FK `plan_id` → `plans` CASCADE | 개인 여행 계획의 준비물 체크리스트(계획당 최대 100개는 서비스가 검사). 계절·교통·동행 템플릿으로 한 번에 채우거나 직접 추가·체크·삭제한다 |
+
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 
 ## 주의

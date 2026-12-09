@@ -1,7 +1,12 @@
 package com.ssafy.bu0305.room;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -12,6 +17,7 @@ import com.ssafy.bu0305.model.mapper.AttractionMapper;
 import com.ssafy.bu0305.room.dto.RoomMember;
 import com.ssafy.bu0305.room.dto.RoomTask;
 import com.ssafy.bu0305.room.dto.RoomWish;
+import com.ssafy.bu0305.room.dto.TaskBatchResult;
 import com.ssafy.bu0305.room.dto.TaskRequest;
 import com.ssafy.bu0305.room.dto.TripRoom;
 import com.ssafy.bu0305.room.event.RoomEvent.Actor;
@@ -133,6 +139,54 @@ public class RoomBoardServiceImpl implements RoomBoardService {
         RoomTask saved = mapper.findTask(task.getTaskId());
         publisher.publish("TASK_ADDED", roomId, actor(roomId, userId), Map.of("task", saved));
         return saved;
+    }
+
+    @Override
+    public TaskBatchResult addTasksBatch(String roomId, String userId, List<String> titles) {
+        access.requireMember(roomId, userId, true);
+        if (titles == null || titles.isEmpty()) {
+            throw ApiException.badRequest("추가할 할 일을 골라 주세요.");
+        }
+        List<RoomTask> existing = mapper.listTasks(roomId);
+        Set<String> seen = new HashSet<>();
+        for (RoomTask t : existing) {
+            if (t.getTitle() != null) {
+                seen.add(t.getTitle().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        List<String> toInsert = new ArrayList<>();
+        int skipped = 0;
+        for (String raw : titles) {
+            if (raw == null || raw.isBlank()) {
+                skipped++;
+                continue;
+            }
+            String clean = cleanTitle(raw);
+            if (!seen.add(clean.toLowerCase(Locale.ROOT))) {
+                skipped++;
+                continue;
+            }
+            toInsert.add(clean);
+        }
+        if (existing.size() + toInsert.size() > MAX_TASKS) {
+            throw ApiException.conflict("할 일은 방마다 100개까지 만들 수 있어요.");
+        }
+        List<RoomTask> added = new ArrayList<>();
+        Actor actor = actor(roomId, userId);
+        for (String clean : toInsert) {
+            RoomTask task = new RoomTask();
+            task.setRoomId(roomId);
+            task.setTitle(clean);
+            task.setCreatedBy(userId);
+            mapper.insertTask(task);
+            RoomTask saved = mapper.findTask(task.getTaskId());
+            added.add(saved);
+            publisher.publish("TASK_ADDED", roomId, actor, Map.of("task", saved));
+        }
+        if (!added.isEmpty()) {
+            mapper.touchActivity(roomId);
+        }
+        return new TaskBatchResult(added, skipped);
     }
 
     @Override

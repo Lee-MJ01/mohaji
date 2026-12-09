@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.room.dto.RoomTask;
 import com.ssafy.bu0305.room.dto.RoomWish;
+import com.ssafy.bu0305.room.dto.TaskBatchResult;
 import com.ssafy.bu0305.room.dto.TaskRequest;
 import com.ssafy.bu0305.room.event.RoomEvent;
 
@@ -304,5 +305,15 @@ class RoomBoardServiceImplTest {
         assertEquals(HttpStatus.CONFLICT, fail(() -> board.removeWish(roomId, "rb_a", w.getWishId())).getStatus());
         assertEquals(HttpStatus.CONFLICT, fail(() -> board.like(roomId, "rb_a", w.getWishId(), true)).getStatus());
         board.addTask(roomId, "rb_a", "확정 뒤 할 일", null);
+    }
+
+    @Test
+    void addTasksBatch_skipsDuplicatesAndPublishesAdded() {
+        board.addTask(roomId, "rb_owner", "신분증 챙기기", null);
+        TaskBatchResult res = board.addTasksBatch(roomId, "rb_a", List.of(" 신분증 챙기기 ", "보조배터리", "보조배터리", "  ", "핫팩"));
+        assertEquals(2, res.added().size());
+        assertEquals(3, res.skippedCount());
+        assertEquals(3, mapper.listTasks(roomId).size());
+        assertEquals(3, events("TASK_ADDED").size());
     }
 }
