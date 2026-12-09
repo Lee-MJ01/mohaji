@@ -7,6 +7,7 @@ import { MODES, PLACE_KINDS, blockKey, dayKm, isCustom, kakaoPlaceUrl, modeOf } 
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import RouteOptionsPanel from './RouteOptionsPanel.vue';
 import StopParking from './StopParking.vue';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 import { isCarArrival } from '@/utils/parking';
 import { needsCoords, transitLine, transitStaleReason } from '@/utils/transit';
 import { won } from '@/utils/format';
@@ -266,6 +267,9 @@ const stopStay = (it, i) => props.times[it.uid]?.stay ?? stayOf(it, isLastOfDay(
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
             <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
             <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
+            <div class="stop-directions">
+              <ExternalMapLinks :to="it" :from="i > 0 ? block.items[i - 1] : null" :mode="legs[it.uid]?.res?.mode || block.mode || defaultMode" label="🧭 길찾기" compact />
+            </div>
             <button class="detail-close" type="button" title="접기 (Esc)" @click.stop="openUid = null">▴ 접기</button>
           </div>
         </div>

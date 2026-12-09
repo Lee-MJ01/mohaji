@@ -6,6 +6,7 @@ import { MODES, modeOf } from '@/utils/plan';
 import { estimateMinutes, fmtMinutes, toChoice } from '@/utils/route';
 import { won } from '@/utils/format';
 import { barSegments } from '@/utils/routeSteps';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 
 // 구간 칩을 눌러 여는 "이동 방법" : 수단 탭(시간 비교) → 경로 후보 카드(단계·환승·요금) → 고르기 / 자동
 // 마우스를 올린 후보는 preview(path) 로 알려 지도에 진하게 그린다
@@ -88,6 +89,9 @@ const meta = (o) => [
   `${(o.meters / 1000).toFixed(1)}km`,
 ].filter(Boolean).join(' · ');
 
+const extFrom = computed(() => (props.leg?.from ? { ...props.leg.from, title: props.fromName || props.leg.from.title || '출발' } : null));
+const extTo = computed(() => (props.leg?.to ? { ...props.leg.to, title: props.toName || props.leg.to.title || '도착' } : null));
+
 function pick(o) { emit('choose', toChoice(o, props.leg)); }
 
 // 좁은 화면에서는 아래에서 올라오는 시트 : 사이드 시트 안에 있으면 지도 위로 못 올라가서 body 로 옮긴다
@@ -146,6 +150,7 @@ onBeforeUnmount(() => mq?.removeEventListener?.('change', onMq));
       <button type="button" class="btn btn-sm" :class="{ 'btn-yellow': !leg.choice }" @click="emit('auto')">
         {{ leg.choice ? '자동으로 돌리기 (가장 빠른 경로)' : '✔ 자동 (가장 빠른 경로)' }}
       </button>
+      <ExternalMapLinks v-if="extTo" :to="extTo" :from="extFrom" :mode="mode" label="외부 길찾기" compact />
     </div>
   </div>
   </Teleport>

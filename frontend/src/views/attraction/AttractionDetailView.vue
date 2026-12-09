@@ -13,6 +13,7 @@ import SunWidget from '@/components/attraction/SunWidget.vue';
 import NearbyTabs from '@/components/attraction/NearbyTabs.vue';
 import MiniMap from '@/components/attraction/MiniMap.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -41,17 +42,6 @@ const fullAddress = computed(() => [a.value?.addr1, a.value?.addr2].filter(Boole
 const info = computed(() => [
   ['📍', fullAddress.value, true], ['☎', a.value.tel, false],
 ].filter(([, v]) => v));
-
-const kakaoMapUrl = computed(() => {
-  if (!a.value) return '';
-  if (hasPos.value) return `https://map.kakao.com/link/map/${encodeURIComponent(a.value.title)},${a.value.latitude},${a.value.longitude}`;
-  return `https://map.kakao.com/?q=${encodeURIComponent(fullAddress.value || a.value.title)}`;
-});
-const naverMapUrl = computed(() => {
-  if (!a.value) return '';
-  const q = [a.value.sidoName, a.value.title].filter(Boolean).join(' ');
-  return `https://map.naver.com/p/search/${encodeURIComponent(q)}`;
-});
 
 async function copyAddress() {
   if (!fullAddress.value) return;
@@ -117,11 +107,12 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
               </span>
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="btn btn-coral" type="button" @click="picker.show(a.no)">🧳 여행 계획에 담기</button>
             <button class="btn" type="button" @click="tabsRef?.open('hot')">📷 근처 핫플</button>
-            <a class="btn btn-sm" :href="kakaoMapUrl" target="_blank" rel="noopener noreferrer">🗺 카카오맵 ↗</a>
-            <a class="btn btn-sm" :href="naverMapUrl" target="_blank" rel="noopener noreferrer">🗺 네이버지도 ↗</a>
+          </div>
+          <div class="detail-directions">
+            <ExternalMapLinks :to="a" label="🧭 길찾기" />
           </div>
           <MiniMap v-if="hasPos" :key="a.no" :lat="a.latitude" :lng="a.longitude" :type="a.contentTypeId" />
         </div>
@@ -147,4 +138,5 @@ watch(no, () => { if (route.name === 'attraction-detail') load(); }, { immediate
 .detail-back { margin-bottom: 10px; }
 .info-val { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .copy-addr { height: 26px; padding: 0 8px; font-size: 12px; }
+.detail-directions { margin-top: 10px; }
 </style>
