@@ -29,6 +29,16 @@ export const useAuthStore = defineStore('auth', {
         await authApi.logout();
       } finally {
         this.user = null;
+        try {
+          const [{ useBookmarksStore }, { useNotificationsStore }] = await Promise.all([
+            import('@/stores/bookmarks'),
+            import('@/stores/notifications'),
+          ]);
+          useBookmarksStore().reset();
+          useNotificationsStore().reset();
+        } catch {
+          // 무시
+        }
         await clearOfflinePlanCache();
       }
     },

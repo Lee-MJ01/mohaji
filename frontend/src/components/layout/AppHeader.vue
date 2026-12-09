@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
+import NotificationBell from '@/components/layout/NotificationBell.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -69,6 +70,7 @@ async function logout() {
         </template>
         <template v-else>
           <span class="hello"><b>{{ auth.user.userName }}</b> 님</span>
+          <NotificationBell />
           <RouterLink class="btn btn-sm" to="/members/mypage">내 정보</RouterLink>
           <a class="btn btn-sm btn-coral user-desktop-only" href="#" @click.prevent="logout">로그아웃</a>
         </template>
@@ -84,6 +86,7 @@ async function logout() {
         <small class="drawer-label">더보기</small>
         <RouterLink v-for="m in MORE_ITEMS" :key="m.to" :to="m.to">{{ m.label }}</RouterLink>
         <template v-if="auth.isLoggedIn">
+          <RouterLink to="/bookmarks">🔖 내 찜 폴더</RouterLink>
           <RouterLink to="/friends">친구</RouterLink>
           <RouterLink to="/members/mypage">내 정보</RouterLink>
           <a href="#" @click.prevent="logout">로그아웃</a>

@@ -2,6 +2,7 @@ package com.ssafy.bu0305.model.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchField;
 import com.ssafy.bu0305.model.mapper.BoardMapper;
 import com.ssafy.bu0305.model.mapper.CommentMapper;
+import com.ssafy.bu0305.notification.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,6 +28,12 @@ public class BoardServiceImpl implements BoardService {
 
     private final BoardMapper boardMapper;
     private final CommentMapper commentMapper;
+    private NotificationService notifications;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     @Override
     public PageResponse<Board> list(BoardSearch cond) {
@@ -106,7 +114,8 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional
     public Comment addComment(Member login, int boardId, Comment comment) {
-        if (boardMapper.selectById(boardId) == null) {
+        Board board = boardMapper.selectById(boardId);
+        if (board == null) {
             throw ApiException.notFound("게시글을 찾을 수 없어요.");
         }
         String content = comment.getContent() == null ? "" : comment.getContent().trim();
@@ -117,6 +126,12 @@ public class BoardServiceImpl implements BoardService {
         comment.setBoardId(boardId);
         comment.setUserId(login.getUserId());
         commentMapper.insert(comment);
+        if (notifications != null) {
+            String writerName = login.getUserName() != null ? login.getUserName() : login.getUserId();
+            notifications.notify(board.getUserId(), "BOARD_COMMENT", "내 글에 댓글이 달렸어요",
+                    writerName + "님이 '" + board.getTitle() + "' 글에 댓글을 남겼어요.",
+                    "/boards/" + boardId, login.getUserId());
+        }
         return commentMapper.selectById(comment.getCommentId());
     }
 

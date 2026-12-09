@@ -11,12 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.friend.FriendService;
+import com.ssafy.bu0305.notification.NotificationService;
 import com.ssafy.bu0305.room.dto.JoinPreview;
 import com.ssafy.bu0305.room.dto.MemberInfo;
 import com.ssafy.bu0305.room.dto.RoomAvailability;
@@ -49,6 +51,14 @@ public class RoomServiceImpl implements RoomService {
     private final RoomChatService chat;
     private final RoomPresence presence;
     private final FriendService friends;
+    private NotificationService notifications;
+    /** 27_wishes_and_bookmarks.sql 적용 감지 */
+    private volatile boolean customWishReady = false;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     // ======================= 방 =======================
 
@@ -187,6 +197,11 @@ public class RoomServiceImpl implements RoomService {
         MemberInfo info = MemberInfo.of(saved, false);
         publisher.publish("MEMBER_JOINED", roomId, inviter, info);
         chat.system(roomId, inviter.name() + "님이 " + saved.getUserName() + "님을 초대했어요");
+        if (notifications != null) {
+            notifications.notify(target, "ROOM_INVITE", "여행방에 초대됐어요",
+                    inviter.name() + "님이 '" + room.getTitle() + "' 여행방에 초대했어요.",
+                    "/rooms/" + roomId, userId);
+        }
         return info;
     }
 
@@ -336,8 +351,15 @@ public class RoomServiceImpl implements RoomService {
         Collections.reverse(recent);
 
         return new RoomSnapshot(room, new RoomSnapshot.Me(userId, myRole), room.getInviteToken(), members,
-                availability, mapper.listWishes(roomId, userId), mapper.listTasks(roomId), recent, hasMore,
+                availability, listWishesSmart(roomId, userId), mapper.listTasks(roomId), recent, hasMore,
                 presence.viewing(roomId));
+    }
+
+    private List<com.ssafy.bu0305.room.dto.RoomWish> listWishesSmart(String roomId, String userId) {
+        if (!customWishReady && mapper.countCustomWishColumn() > 0) {
+            customWishReady = true;
+        }
+        return customWishReady ? mapper.listWishesExtended(roomId, userId) : mapper.listWishes(roomId, userId);
     }
 
     private Actor actor(String roomId, String userId) {

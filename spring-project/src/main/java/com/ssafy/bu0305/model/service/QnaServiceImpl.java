@@ -2,6 +2,7 @@ package com.ssafy.bu0305.model.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.ssafy.bu0305.model.dto.QnaForm;
 import com.ssafy.bu0305.model.dto.QnaQuestion;
 import com.ssafy.bu0305.model.dto.QnaSearch;
 import com.ssafy.bu0305.model.mapper.QnaMapper;
+import com.ssafy.bu0305.notification.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,6 +29,12 @@ public class QnaServiceImpl implements QnaService {
     static final String SECRET_TITLE = "비밀 질문이에요";
 
     private final QnaMapper qnaMapper;
+    private NotificationService notifications;
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     @Override
     public PageResponse<QnaQuestion> list(QnaSearch cond, Member login) {
@@ -136,12 +144,17 @@ public class QnaServiceImpl implements QnaService {
     @Override
     @Transactional
     public int addAnswer(Member login, int qnaId, QnaAnswerForm form) {
-        find(qnaId);
+        QnaQuestion q = find(qnaId);
         QnaAnswer a = new QnaAnswer();
         a.setQnaId(qnaId);
         a.setUserId(login.getUserId());
         a.setContent(form.content().trim());
         qnaMapper.insertAnswer(a);
+        if (notifications != null && q != null) {
+            notifications.notify(q.getUserId(), "QNA_ANSWER", "질문에 답변이 달렸어요",
+                    "'" + q.getTitle() + "' 질문에 답변이 등록됐어요.",
+                    "/qna/" + qnaId, login.getUserId());
+        }
         return a.getAnswerId();
     }
 
