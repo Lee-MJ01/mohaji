@@ -33,6 +33,7 @@
 | GET | `/api/regions/sidos/{sidoCode}/guguns` | `[{ sidoCode, gugunCode, gugunName }]` |
 | GET | `/api/regions/popular?days=30&limit=6` | `[{ sidoCode, name, rank, score, total, counts: { plan, ai, search, view }, sample }]` |
 | GET | `/api/content-types` | `[{ contentTypeId, contentTypeName }]` |
+| GET | `/api/config/public` | `{ kakaoJsKey }` — 브라우저 공개 설정(환경 변수 `KAKAO_JS_KEY`가 없으면 `null`, 비밀 REST 키 제외) |
 
 인기 지역의 `days`는 7~90일, `limit`은 3~12개 범위로 보정한다. `total`은 기록 건수에 아래 가중치를 곱한 합이다. 합계 내림차순이며, 같으면 시도 코드가 작은 곳이 먼저다. `score`는 1위의 합계를 100으로 놓고 반올림한 값이다. 응답은 5분간 캐시한다.
 
@@ -129,6 +130,11 @@
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
 | POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것 · 관리자) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
 | POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
+| GET | `/api/plans/{id}/checklist` | 소유자 | 개인 계획 준비물 체크리스트 목록 `[PlanChecklistItem]` (여행방 계획안 제외) |
+| POST | `/api/plans/{id}/checklist` | 소유자 | `{ title(1~60), category? }` → 201 `PlanChecklistItem` (계획당 최대 100개) |
+| POST | `/api/plans/{id}/checklist/batch` | 소유자 | `{ items: [{ title, category? }] }` → 201 `{ added: [PlanChecklistItem], skippedCount }` (중복·빈 항목 제외 후 한 번에 추가) |
+| PATCH | `/api/plans/{id}/checklist/{itemId}` | 소유자 | `{ title?, checked? }` → `PlanChecklistItem` |
+| DELETE | `/api/plans/{id}/checklist/{itemId}` | 소유자 | `{ message }` |
 
 `Plan`에 `likeCount`, `featured`, `featuredNote`를 포함한다. 로그인한 사용자의 개인 계획 상세에는 `plan.likedByMe`도 포함한다. 좋아요·추천·예시 목록은 여행방 계획안을 제외한다. 삭제된 계획과 여행방 계획안에는 좋아요 요청 시 404를 반환한다. 복사본은 좋아요 0개와 추천 해제 상태로 시작한다.
 
@@ -511,6 +517,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | PUT | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 (이미 눌렀으면 그대로, 이벤트 없음) | 멤버 |
 | DELETE | `/api/rooms/{id}/wishes/{wishId}/like` | → `RoomWish` 👍 취소 | 멤버 |
 | POST | `/api/rooms/{id}/tasks` | `{ title, assigneeId? }` → 201 `RoomTask` | 멤버 |
+| POST | `/api/rooms/{id}/tasks/batch` | `{ titles: [string] }` → 201 `{ added: [RoomTask], skippedCount }` (중복·빈 항목 제외 후 한 번에 추가, `TASK_ADDED` 이벤트 발행) | 멤버 |
 | PATCH | `/api/rooms/{id}/tasks/{taskId}` | `{ title?, assigneeId?, clearAssignee?, done? }` → `RoomTask` (보낸 값만 바꿈, 담당자를 비우려면 `clearAssignee:true`) | 멤버 |
 | DELETE | `/api/rooms/{id}/tasks/{taskId}` | → `{ message }` | 멤버 |
 

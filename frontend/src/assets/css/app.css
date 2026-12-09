@@ -390,6 +390,7 @@ main { min-height: calc(100vh - 260px); }
 .stop-detail label input { width: 100%; }
 .stop-detail input { height: 32px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font-size: 13px; min-width: 0; }
 .stop-detail input.memo { grid-column: 1 / -1; }
+.stop-detail .stop-directions { grid-column: 1 / -1; padding-top: 2px; }
 /* 직접 고른 위치 (카카오 검색·지도 찍기) */
 .stop-kind { width: 44px; height: 44px; border-radius: 10px; border: 1.5px dashed var(--ink); display: grid; place-items: center; font-size: 22px; background: var(--paper); }
 .custom-badge { margin-left: 6px; font-style: normal; font-size: 10.5px; font-weight: 700; border: 1px dashed var(--ink); border-radius: 999px; padding: 0 6px; vertical-align: 2px; color: var(--muted); }
@@ -583,7 +584,7 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .rp-steps { color: var(--text); line-height: 1.5; }
 .rp-msg { font-size: 12px; margin: 0; }
 .rp-more, .linkish { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; font-size: 12px; justify-self: start; }
-.rp-foot { display: flex; justify-content: flex-end; }
+.rp-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 760px) {
   /* 아래에서 올라오는 시트 (body 로 옮겨 그린다) : 지도·사이드 시트 위로 */
   .route-panel.sheet { position: fixed; left: 8px; right: 8px; bottom: 8px; margin: 0; max-height: 70vh; overflow: auto; z-index: var(--z-modal); box-shadow: var(--sh-lg); }
@@ -980,4 +981,17 @@ a.stop-link { color: inherit; }
 }
 @media (max-width: 640px) {
   .ai-assist-input-row { flex-direction: column; align-items: stretch; }
+}
+
+/* ---------- F1 인쇄 / PDF 저장 전용 스타일 ---------- */
+@media print {
+  header.site-header, footer.site-footer, .site-header, .site-footer,
+  .no-print, .planner-map, .day-tabs, .sheet-handle, .toast-host { display: none !important; }
+  body { background: #fff !important; color: #111 !important; }
+  #plan-view.wrap { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+  #plan-view .planner { display: block !important; height: auto !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; }
+  #plan-view .planner-side { position: static !important; width: 100% !important; max-height: none !important; height: auto !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; }
+  #plan-view .day-list { overflow: visible !important; max-height: none !important; padding: 0 !important; }
+  #plan-view .day-block, #plan-view .stop, #plan-view .plan-checklist { break-inside: avoid; page-break-inside: avoid; }
+  #plan-view .stop img { width: 36px; height: 36px; }
 }

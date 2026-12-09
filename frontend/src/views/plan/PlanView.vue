@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { plansApi } from '@/api/plans';
 import { useEngagedView } from '@/composables/useEngagedView';
@@ -18,7 +18,11 @@ import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, routeSumma
 import { buildSchedule, fmtClock } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitLine, transitStaleReason, transitsByBlock } from '@/utils/transit';
+import { isPlanCachedOffline } from '@/utils/pwa';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
+import PlanExportMenu from '@/components/plan/PlanExportMenu.vue';
+import PlanChecklistPanel from '@/components/plan/PlanChecklistPanel.vue';
 
 // 계획 보기 (읽기 전용) : Day 목록 + 지도, 소유자에게만 수정·삭제, 공유 링크 복사
 const route = useRoute();
@@ -38,7 +42,21 @@ const map = useLeafletMap(mapEl);
 const id = computed(() => Number(route.params.id));
 const liking = ref(false);
 const copying = ref(false);
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+const offlineCached = ref(false);
 let loadVersion = 0;
+
+function syncOnline() {
+  online.value = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+}
+onMounted(() => {
+  window.addEventListener('online', syncOnline);
+  window.addEventListener('offline', syncOnline);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('online', syncOnline);
+  window.removeEventListener('offline', syncOnline);
+});
 
 const plan = computed(() => res.value.plan);
 const planLabel = computed(() => res.value.mine ? '내 여행'
@@ -214,6 +232,7 @@ async function load() {
     if (version !== loadVersion || !isCurrentPlan(detail.plan.planId)) return;
     res.value = detail;
     document.title = `${plan.value.title} · EnjoyTrip`;
+    offlineCached.value = detail.mine ? await isPlanCachedOffline(detail.plan.planId) : false;
     await nextTick();
     map.whenReady(drawMap);
     loadWeather();
@@ -221,9 +240,9 @@ async function load() {
   } catch (e) {
     if (version !== loadVersion || route.name !== 'plan-view') return;
     error.value = {
-      em: e.status === 403 ? '🔒' : '🧭',
-      title: e.status === 403 ? '비공개 계획이에요' : e.status === 404 ? '계획을 찾을 수 없어요' : '계획을 불러오지 못했어요',
-      desc: e.status === 403 ? '글쓴이가 공개로 바꾸면 볼 수 있어요.' : e.message,
+      em: e.status === 403 ? '🔒' : !online.value ? '📡' : '🧭',
+      title: e.status === 403 ? '비공개 계획이에요' : !online.value ? '오프라인이라 이 계획을 열 수 없어요' : e.status === 404 ? '계획을 찾을 수 없어요' : '계획을 불러오지 못했어요',
+      desc: e.status === 403 ? '글쓴이가 공개로 바꾸면 볼 수 있어요.' : !online.value ? '인터넷이 연결된 상태에서 한 번 열어 둔 내 계획만 오프라인에서 볼 수 있어요.' : e.message,
     };
   }
 }
@@ -295,22 +314,6 @@ function selectDay(d) {
 }
 function toggleSheet() { sheetOpen.value = !sheetOpen.value; map.invalidate(); }
 
-async function share() {
-  if (!plan.value.isPublic) {
-    const ok = await confirm.ask({
-      title: '비공개 계획이에요',
-      message: '지금은 비공개 상태라 링크를 보내도 다른 사람은 열 수 없어요. 공개하려면 수정 화면에서 공개를 켜 주세요. 그래도 링크를 복사할까요?',
-      okText: '그래도 복사',
-    });
-    if (!ok) return;
-  }
-  try {
-    await navigator.clipboard.writeText(location.href);
-    toast.show(plan.value.isPublic ? '링크를 복사했어요' : '링크를 복사했어요 (비공개 계획이라 본인만 열 수 있어요)', 'ok');
-  } catch {
-    toast.show('링크를 복사하지 못했어요. 주소창의 주소를 직접 복사해 주세요.', 'err');
-  }
-}
 async function remove() {
   const ok = await confirm.ask({ title: '계획을 삭제할까요?', message: '담아 둔 장소도 함께 사라지고 되돌릴 수 없어요.', okText: '삭제', danger: true });
   if (!ok) return;
@@ -331,6 +334,9 @@ async function remove() {
     </EmptyBox>
 
     <template v-if="res">
+      <div v-if="!online" class="offline-banner no-print" role="status">
+        📡 지금 오프라인 상태예요. 이 기기에 저장해 둔 내 여행 일정을 보고 있어요.
+      </div>
       <div class="page-head">
         <div>
           <h1 class="title"><span class="hand">{{ planLabel }}</span>{{ plan.title }}</h1>
@@ -340,13 +346,11 @@ async function remove() {
             <span v-if="res.mine"> · ❤️ {{ (plan.likeCount ?? 0).toLocaleString() }}</span>
           </p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" type="button" :title="plan.isPublic ? '공유 링크 복사' : '비공개 계획이에요 (공개로 바꿔야 다른 사람이 볼 수 있어요)'" @click="share">
-            {{ plan.isPublic ? '🔗 공유 링크 복사' : '🔒 링크 복사 (비공개)' }}
-          </button>
+        <div class="plan-head-acts no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+          <PlanExportMenu :plan="plan" :days="days" :schedule="schedule" :spent="spent" :total-items="res.items.length" />
           <template v-if="res.mine">
-            <RouterLink class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
-            <button class="btn btn-danger" type="button" @click="remove">삭제</button>
+            <RouterLink v-if="online" class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
+            <button v-if="online" class="btn btn-danger" type="button" @click="remove">삭제</button>
           </template>
           <template v-else>
             <button class="btn" type="button" :aria-pressed="Boolean(plan.likedByMe)" :disabled="liking" @click="toggleLike">
@@ -365,6 +369,7 @@ async function remove() {
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <span v-if="plan.isPublic" class="tag forest">공개</span><span v-else class="tag plain">비공개</span>
             <span class="tag sky">{{ n }}일</span>
+            <span v-if="res.mine && offlineCached" class="tag plain no-print" title="오프라인에서도 이 일정을 다시 열 수 있어요">📡 오프라인 보기 가능</span>
           </div>
           <div style="font-size:13px">경비 <b>{{ won(spent) }}</b> / 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b>
             <small v-if="transitFare" class="muted"> (도시 간 교통비 {{ won(transitFare) }} 포함)</small></div>
@@ -404,6 +409,7 @@ async function remove() {
               <template v-for="(it, i) in blk.items" :key="it.itemId">
                 <div v-if="i > 0 && legRes.inner[it.uid]" class="leg readonly-leg" :class="{ est: legRes.inner[it.uid].estimated }">
                   <span>{{ legLine(legRes.inner[it.uid]) }}</span>
+                  <ExternalMapLinks class="no-print" :to="it" :from="blk.items[i - 1]" :mode="legRes.inner[it.uid].mode" label="" compact />
                 </div>
                 <div class="stop" :style="{ '--c': dayColor(d), cursor: 'default' }">
                   <span class="n">{{ startOf(blocks, b) + i }}</span>
@@ -417,6 +423,9 @@ async function remove() {
                   </div>
                   <span></span>
                   <div v-if="it.memo" class="stop-detail" style="grid-template-columns:1fr"><span class="muted" style="font-size:13px">📝 {{ it.memo }}</span></div>
+                  <div class="stop-ext-row no-print">
+                    <ExternalMapLinks :to="it" :from="i > 0 ? blk.items[i - 1] : null" :mode="legRes.inner[it.uid]?.mode || blk.mode || plan.defaultMode" label="🧭 길찾기" compact />
+                  </div>
                 </div>
               </template>
             </div>
@@ -440,11 +449,24 @@ async function remove() {
           <small v-if="routeLegs.live.value === false" class="muted">길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small>
         </div>
       </aside>
-      <section class="planner-map"><div ref="mapEl" class="map"></div></section>
+      <section class="planner-map no-print"><div ref="mapEl" class="map"></div></section>
     </div>
+
+    <PlanChecklistPanel
+      v-if="res && res.mine"
+      :plan-id="plan.planId"
+      :start-date="String(plan.startDate || '').slice(0, 10)"
+      :default-mode="plan.defaultMode || 'TRANSIT'"
+      :offline="!online"
+    />
   </main>
 </template>
 
 <style scoped>
-.readonly-leg { cursor: default; justify-content: flex-start; pointer-events: none; }
+.readonly-leg { cursor: default; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.stop-ext-row { grid-column: 1 / -1; padding-top: 4px; border-top: 1px dashed var(--line); }
+.offline-banner {
+  margin-bottom: 12px; padding: 10px 14px; border: var(--bd); border-radius: var(--r);
+  background: var(--yellow); font-size: 13.5px; font-weight: 700;
+}
 </style>
