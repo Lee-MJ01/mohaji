@@ -12,6 +12,7 @@ import { useConfirmStore } from '@/stores/confirm';
 import { avatarColor, avatarLabel } from '@/utils/avatar';
 import { inviteUrl } from '@/utils/room';
 import { invitableFriends } from '@/utils/friends';
+import { useKeepInViewport } from '@/composables/useKeepInViewport';
 
 defineProps({ offline: { type: Boolean, default: false } });
 const emit = defineEmits(['gone']); // 내가 나갔거나 방을 지웠을 때 → 화면 쪽에서 목록으로 이동
@@ -102,6 +103,8 @@ async function addFriend(f) {
 
 // ---------- 방장 메뉴 ----------
 const menuOpen = ref(false);
+const menuPanel = ref(null);
+useKeepInViewport(menuPanel, menuOpen, { top: 84 });
 // 메뉴가 열려 있는 동안 Esc 로 닫는다 (포커스 위치와 상관없이)
 function onMenuKey(e) { if (e.key === 'Escape') menuOpen.value = false; }
 watch(menuOpen, (open) => {
@@ -235,7 +238,7 @@ async function leave() {
           >방 관리 ▾</button>
           <template v-if="menuOpen">
             <div class="menu-back" @click="menuOpen = false"></div>
-            <div class="menu-panel" role="menu" @keydown.esc="menuOpen = false">
+            <div ref="menuPanel" class="menu-panel" role="menu" @keydown.esc="menuOpen = false">
               <button role="menuitem" type="button" @click="resetInvite">초대 링크 새로 만들기</button>
               <button role="menuitem" type="button" :disabled="!managers.length" @click="openPick('demote')">공동 방장 해제</button>
               <button role="menuitem" type="button" :disabled="!others.length" @click="openPick('kick')">멤버 내보내기</button>

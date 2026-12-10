@@ -4,6 +4,7 @@ import { configApi } from '@/api/config';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { fmtDate } from '@/utils/format';
+import { useKeepInViewport } from '@/composables/useKeepInViewport';
 import { sharePlanKakao } from '@/utils/kakaoShare';
 import { downloadPlanIcs, downloadPlanImage } from '@/utils/planExport';
 
@@ -20,6 +21,8 @@ const confirm = useConfirmStore();
 const toast = useToastStore();
 
 const open = ref(false);
+const menuEl = ref(null);
+useKeepInViewport(menuEl, open, { top: 84 });
 const kakaoJsKey = ref(null);
 const busy = ref('');
 const wrapEl = ref(null);
@@ -140,7 +143,7 @@ onBeforeUnmount(() => {
             @click="open = !open">
       {{ plan.isPublic ? '📤 공유·내보내기 ▾' : '🔒 공유·내보내기 ▾' }}
     </button>
-    <div v-if="open" class="export-menu" role="menu" aria-label="일정 공유 및 내보내기">
+    <div v-if="open" ref="menuEl" class="export-menu" role="menu" aria-label="일정 공유 및 내보내기">
       <button v-if="kakaoJsKey" type="button" role="menuitem" :disabled="busy === 'kakao'" @click="kakaoShare">
         💬 카카오톡으로 공유
       </button>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { mount } from '@vue/test-utils';
-import { clampToViewport, fitsInViewport } from '@/utils/clampToViewport';
+import { clampToViewport, fitsInViewport, keepInViewport, placeNear } from '@/utils/clampToViewport';
 import { useDraggable } from '@/composables/useDraggable';
 
 describe('clampToViewport', () => {
@@ -95,5 +95,55 @@ describe('useDraggable', () => {
     await nextTick();
     expect(api().pos.value).toEqual({ x: 392, y: 192 });
     wrapper.unmount();
+  });
+});
+
+describe('placeNear (코치마크 자리 고르기)', () => {
+  const vp = { vw: 1200, vh: 800, margin: 12, top: 84, bottom: 20 };
+  const size = { w: 260, h: 150 };
+
+  it('오른쪽에 자리가 있으면 오른쪽', () => {
+    const p = placeNear({ left: 100, right: 440, top: 100, bottom: 140 }, size, vp);
+    expect(p.side).toBe('right');
+    expect(p.x).toBe(452);
+  });
+  it('오른쪽이 모자라면 왼쪽', () => {
+    const p = placeNear({ left: 800, right: 1150, top: 100, bottom: 140 }, size, vp);
+    expect(p.side).toBe('left');
+    expect(p.x).toBe(800 - 260 - 12);
+  });
+  it('대상이 화면 맨 아래에 있어도 말풍선이 화면 아래로 나가지 않는다 (작업 표시줄에 가려지던 문제)', () => {
+    const p = placeNear({ left: 100, right: 440, top: 760, bottom: 790 }, size, vp);
+    expect(p.y + size.h).toBeLessThanOrEqual(800 - 20);
+    expect(p.y).toBeGreaterThanOrEqual(84);
+  });
+  it('말풍선이 아주 커도 왼쪽·위 여백 안쪽에 머문다', () => {
+    const p = placeNear({ left: 0, right: 1200, top: 0, bottom: 800 }, { w: 1500, h: 1500 }, vp);
+    expect(p.x).toBe(12);
+    expect(p.y).toBe(84);
+  });
+  it('가로로 꽉 찬 대상이면 아래 자리를 쓴다', () => {
+    const p = placeNear({ left: 12, right: 1188, top: 100, bottom: 140 }, size, vp);
+    expect(p.side).toBe('bottom');
+    expect(p.y).toBe(152);
+  });
+});
+
+describe('keepInViewport (펼쳐지는 메뉴가 화면 밖으로 나갔을 때)', () => {
+  beforeEach(() => { window.innerWidth = 1000; window.innerHeight = 700; });
+  const make = (rect) => {
+    const el = document.createElement('div');
+    el.getBoundingClientRect = () => ({ left: rect.x, top: rect.y, right: rect.x + rect.w, bottom: rect.y + rect.h, width: rect.w, height: rect.h });
+    return el;
+  };
+  it('화면 안이면 건드리지 않는다', () => {
+    const el = make({ x: 100, y: 100, w: 200, h: 200 });
+    expect(keepInViewport(el)).toEqual({ dx: 0, dy: 0 });
+    expect(el.style.translate).toBe('');
+  });
+  it('오른쪽·아래로 나가면 안쪽으로 민다', () => {
+    const el = make({ x: 900, y: 600, w: 200, h: 200 });
+    expect(keepInViewport(el, { margin: 8 })).toEqual({ dx: -108, dy: -108 });
+    expect(el.style.translate).toBe('-108px -108px');
   });
 });

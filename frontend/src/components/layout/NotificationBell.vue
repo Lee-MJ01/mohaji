@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useKeepInViewport } from '@/composables/useKeepInViewport';
 
 const POLL_MS = 60_000;
 
@@ -13,6 +14,8 @@ const auth = useAuthStore();
 const store = useNotificationsStore();
 
 const open = ref(false);
+const panelEl = ref(null);
+useKeepInViewport(panelEl, open, { top: 84 });
 const rootEl = ref(null);
 let timer = null;
 
@@ -129,7 +132,7 @@ async function openItem(n) {
       <span v-if="store.unreadCount > 0" class="notif-badge">{{ badgeText }}</span>
     </button>
 
-    <div v-if="open" class="notif-panel" role="dialog" aria-label="알림 목록">
+    <div v-if="open" ref="panelEl" class="notif-panel" role="dialog" aria-label="알림 목록">
       <div class="notif-head">
         <b>알림 <span v-if="store.unreadCount > 0" class="muted">({{ store.unreadCount }})</span></b>
         <div class="notif-head-acts">

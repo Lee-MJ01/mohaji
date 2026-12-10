@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { guideSeen, markGuideSeen } from '@/utils/guestPlan';
+import { clampToViewport, placeNear } from '@/utils/clampToViewport';
 
 // 처음 편집 화면에 온 사람에게 3단계 말풍선 안내. 끝내거나 닫으면 다시 안 보여요 (이 기기에 기억)
 const STEPS = [
@@ -14,17 +15,24 @@ const step = ref(0);
 const pos = ref(null); // { left, top } (좁은 화면은 { top } 만 — 좌우는 CSS), 없으면 CSS 기본
 const bubble = ref(null);
 
+const MARGIN = 12;
+const TOP = 84; // 머리 줄(헤더) 아래
+const BOTTOM = 20; // 작업 표시줄에 가리지 않게 여유
+
 /** 화면에 보이는 첫 대상 (쉼표로 여러 개면 앞에서부터 — 좁은 화면에서 목록이 아래로 밀려 있으면 시트를 가리킨다) */
-function targetRect(selectors) {
+function targetEl(selectors) {
   for (const sel of selectors.split(',')) {
-    const r = document.querySelector(sel.trim())?.getBoundingClientRect();
-    if (r && r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.top < window.innerHeight) return r;
+    const el = document.querySelector(sel.trim());
+    const r = el?.getBoundingClientRect();
+    if (r && r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.top < window.innerHeight) return el;
   }
   return null;
 }
+function targetRect(selectors) {
+  return targetEl(selectors)?.getBoundingClientRect() || null;
+}
 
 function place() {
-  pos.value = null;
   if (!show.value || typeof window === 'undefined') return;
   const r = targetRect(STEPS[step.value].target);
   const w = bubble.value?.offsetWidth || 260;
@@ -32,22 +40,35 @@ function place() {
   const vh = window.innerHeight;
   if (window.innerWidth <= 760) {
     // 좁은 화면 : 가리키는 것을 덮지 않게 그 아래, 자리가 없으면 위 (머리 줄 64px 아래로)
+    pos.value = null;
     if (!r) return;
     if (vh - r.bottom - 12 >= h + 10) pos.value = { top: `${r.bottom + 10}px` };
     else if (r.top - 64 >= h + 10) pos.value = { top: `${r.top - h - 10}px` };
     return;
   }
-  // 대상이 없거나 접혀서 안 보이면 화면 위 가운데
+  const opts = { margin: MARGIN, top: TOP, bottom: BOTTOM };
+  // 대상이 없거나 접혀서 안 보이면 화면 가운데
   if (!r) {
-    pos.value = { left: `${Math.max(12, (window.innerWidth - w) / 2)}px`, top: '80px' };
+    pos.value = toPos(clampToViewport({ x: (window.innerWidth - w) / 2, y: (vh - h) / 3, w, h }, opts));
     return;
   }
-  const left = Math.min(Math.max(12, r.right + 12), window.innerWidth - w - 12);
-  let top = Math.min(Math.max(80, r.top + 24), vh - 180);
+  let { x, y } = placeNear(r, { w, h }, opts);
   // 지도 오른쪽 위 도구(경로·충전소·찍기)와 겹치면 그 아래로
   const tools = document.querySelector('.map-tools')?.getBoundingClientRect();
-  if (tools && tools.width && left + w > tools.left && left < tools.right && top < tools.bottom) top = tools.bottom + 10;
-  pos.value = { left: `${left}px`, top: `${top}px` };
+  if (tools && tools.width && x + w > tools.left && x < tools.right && y < tools.bottom) y = tools.bottom + 10;
+  pos.value = toPos(clampToViewport({ x, y, w, h }, opts));
+}
+const toPos = (c) => ({ left: `${c.x}px`, top: `${c.y}px` });
+
+let ro = null;
+function watchTarget() {
+  ro?.disconnect();
+  ro = null;
+  if (typeof ResizeObserver === 'undefined') return;
+  ro = new ResizeObserver(() => place());
+  const el = targetEl(STEPS[step.value].target);
+  if (el) ro.observe(el);
+  if (bubble.value) ro.observe(bubble.value);
 }
 
 function finish() {
@@ -57,11 +78,21 @@ function finish() {
 function next() {
   if (step.value >= STEPS.length - 1) { finish(); return; }
   step.value += 1;
-  nextTick(place);
+  nextTick(() => { place(); watchTarget(); });
 }
 
-onMounted(() => { if (show.value) { nextTick(place); setTimeout(place, 600); window.addEventListener('resize', place); } });
-onBeforeUnmount(() => window.removeEventListener('resize', place));
+onMounted(() => {
+  if (!show.value) return;
+  nextTick(() => { place(); watchTarget(); });
+  setTimeout(() => { place(); watchTarget(); }, 600);
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', place, true); // 어느 칸이 스크롤돼도 대상 위치를 따라간다
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', place);
+  window.removeEventListener('scroll', place, true);
+  ro?.disconnect();
+});
 </script>
 
 <template>
