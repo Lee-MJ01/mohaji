@@ -51,6 +51,9 @@
 | Method | URL | 설명 |
 |---|---|---|
 | GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&sort=popular\|name\|distance&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `sort=popular`(인기순·사진 우선) / `name`(가나다순) / `distance`(거리순, `nearLat`·`nearLng` 기준). `keyword`가 있으면 이름 완전·앞부분 일치를 먼저 정렬 |
+| GET | `/api/attractions/map-points?minLat=&maxLat=&minLng=&maxLng=&contentTypeId=&keyword=` | 지도 범위 안의 장소를 가볍게 → `{ items: [{ no, title, lat, lng, contentTypeId, image }], truncated, tooWide }`. 범위 4개 값은 필수(없거나 뒤집히면 400). 위·경도 폭이 각각 3도를 넘으면 조회하지 않고 `tooWide:true` + 빈 목록. 범위 안에 500곳을 넘으면 사진 있음 → 여행 계획에 많이 담긴 순 상위 500곳만 주고 `truncated:true`. 지역 조건은 쓰지 않고 `contentTypeId`·`keyword`만 적용 |
+| GET | `/api/attractions/review-summary?nos=1,2,3` | 여러 장소의 후기 요약(최대 100곳, 지도 팝업·목록 카드용) → `{ "장소번호": { count, avg } }`. 후기(장소를 태그한 글)가 있는 장소만 담김, `avg` 는 별점 남긴 글이 없으면 `null`(소수 첫째 자리) |
+| GET | `/api/attractions/{no}/reviews?page=1&size=5` | 장소 후기 → `{ count, ratedCount, avgRating, distribution: { "1".."5" }, items: [{ boardId, title, excerpt(100자), rating, writerName, createdAt, commentCount, hit }], page, size, totalPages }`. 이 장소를 태그한 게시글을 최신순으로(size ≤ 20), `avgRating` 은 별점 남긴 글만. 없는 장소는 404 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |
@@ -85,10 +88,10 @@
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&mine=true&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순, `mine=true` 는 로그인 사용자의 글만 조회) |
-| GET | `/api/boards/{id}` | 공개 | 상세 + 조회수 (규칙은 아래 "조회수" 절) |
-| POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000) }` → 201 `{ id }` |
-| PUT · DELETE | `/api/boards/{id}` | 작성자 | 타인이면 403 (관리자 삭제는 `/api/admin/boards/{id}`) |
+| GET | `/api/boards?field=TITLE\|CONTENT\|WRITER&keyword=&sort=latest\|views&mine=true&attractionNo=&page=&size=` | 공개 | 목록 (검색 대상은 enum 화이트리스트, `views` = 많이 본 순, `mine=true` 는 로그인 사용자의 글만 조회, `attractionNo` 는 그 장소를 태그한 후기 글만). 항목에 `rating`(별점)·`placeCount`(태그 수) 포함 |
+| GET | `/api/boards/{id}` | 공개 | 상세 + 조회수 (규칙은 아래 "조회수" 절). 장소 후기면 `places: [{ no, title, image }]` 와 `rating` 포함 |
+| POST | `/api/boards` | 🔒 | `{ title(1~100), content(1~5000), attractionNos?: [번호](최대 5, 실제 있는 관광지), rating?: 1~5 }` → 201 `{ id }`. 장소 태그가 없으면 `rating` 은 버린다. 6곳 이상·없는 장소·범위 밖 별점은 400 |
+| PUT · DELETE | `/api/boards/{id}` | 작성자 | 타인이면 403 (관리자 삭제는 `/api/admin/boards/{id}`). PUT 은 `attractionNos` 를 보내면 태그를 통째로 바꾸고 별점도 함께 바꾼다(빈 배열 = 태그 모두 제거), 안 보내면(`null`) 태그·별점을 그대로 둔다 |
 | GET · POST | `/api/boards/{id}/comments` | 조회 공개 · 등록 🔒 | `{ content(1~500) }` → 201 `Comment` |
 | PUT · DELETE | `/api/comments/{commentId}` | 작성자 | 댓글 수정(`{ content(1~500) }` → `Comment`) · 삭제 |
 

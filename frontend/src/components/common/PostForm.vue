@@ -16,7 +16,6 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
 });
 const emit = defineEmits(['submit']);
-defineExpose({ done });
 
 const confirm = useConfirmStore();
 const toast = useToastStore();
@@ -36,6 +35,8 @@ watch(() => props.initial, (v) => {
 const touch = () => { dirty.value = true; titleError.value = ''; };
 /** 저장·등록에 성공해 화면을 떠나기 직전에 호출 → 이탈 확인을 건너뛴다 */
 function done() { finished.value = true; }
+// touch : 슬롯(장소 태그 등)에서 값이 바뀌었을 때 "수정함" 으로 표시해 이탈 확인이 뜨게 한다
+defineExpose({ done, touch });
 
 onBeforeRouteLeave(async () => {
   if (!dirty.value || finished.value) return true;
@@ -65,6 +66,7 @@ function submit() {
         <textarea id="f-content" v-model="form.content" class="textarea" :maxlength="maxContent" style="min-height:320px" @input="touch"></textarea>
         <div class="counter">{{ form.content.length }} / {{ maxContent }}</div>
       </div>
+      <slot name="extra" />
       <label v-if="pinnable" class="switch"><input v-model="form.pinned" type="checkbox" @change="touch"> 목록 맨 위에 고정</label>
       <div class="form-actions">
         <RouterLink class="btn btn-ghost" :to="cancelTo">취소</RouterLink>

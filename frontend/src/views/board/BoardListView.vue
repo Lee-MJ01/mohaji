@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { boardsApi } from '@/api/community';
+import { attractionsApi } from '@/api/attractions';
 import { useAuthStore } from '@/stores/auth';
 import { useListQuery } from '@/composables/useListQuery';
 import { requireLogin } from '@/utils/apiError';
@@ -15,12 +16,19 @@ const FIELDS = ['TITLE', 'CONTENT', 'WRITER'];
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', sort: 'latest', mine: '', page: 1 });
+const { query, apply } = useListQuery({ field: 'TITLE', keyword: '', sort: 'latest', mine: '', attractionNo: '', page: 1 });
 
 const res = ref(null);
 const error = ref('');
 const fieldInput = ref(query.value.field);
 const keywordInput = ref(query.value.keyword);
+const placeName = ref(''); // 장소 후기만 볼 때 그 장소 이름
+
+async function loadPlaceName() {
+  placeName.value = '';
+  if (!query.value.attractionNo) return;
+  try { placeName.value = (await attractionsApi.get(query.value.attractionNo)).title; } catch { /* 이름은 없어도 된다 */ }
+}
 
 async function load() {
   error.value = '';
@@ -30,6 +38,7 @@ async function load() {
       field: FIELDS.includes(q.field) ? q.field : 'TITLE', keyword: q.keyword || undefined,
       sort: q.sort === 'views' ? 'views' : 'latest',
       mine: q.mine === '1' ? true : undefined,
+      attractionNo: /^\d+$/.test(q.attractionNo) ? Number(q.attractionNo) : undefined,
       page: q.page, size: SIZE,
     });
   } catch (e) {
@@ -41,8 +50,9 @@ watch(query, () => {
   fieldInput.value = query.value.field;
   keywordInput.value = query.value.keyword;
   load();
+  loadPlaceName();
 });
-onMounted(load);
+onMounted(() => { load(); loadPlaceName(); });
 
 const search = () => apply({ field: fieldInput.value, keyword: keywordInput.value.trim(), page: 1 });
 const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
@@ -60,6 +70,10 @@ function goWrite() {
       <button class="btn btn-coral" type="button" @click="goWrite">✎ 글쓰기</button>
     </div>
     <CommunityTabs />
+    <p v-if="query.attractionNo" class="place-filter" role="status">
+      📍 <b>{{ placeName || '이 장소' }}</b>을(를) 태그한 후기만 보고 있어요
+      <button type="button" class="linkish" @click="apply({ attractionNo: '', page: 1 })">전체 글 보기</button>
+    </p>
     <div class="list-tools">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="muted">전체 <b style="color:var(--ink)">{{ (res?.total ?? 0).toLocaleString() }}</b>개</span>
@@ -92,7 +106,7 @@ function goWrite() {
         <template v-else>
           <tr v-for="(b, i) in res.items" :key="b.boardId" @click="router.push(`/boards/${b.boardId}`)">
             <td class="num">{{ number(i) }}</td>
-            <td class="ttl"><RouterLink :to="`/boards/${b.boardId}`" @click.stop>{{ b.title }}</RouterLink><span v-if="b.commentCount" class="cmt">[{{ b.commentCount }}]</span></td>
+            <td class="ttl"><RouterLink :to="`/boards/${b.boardId}`" @click.stop>{{ b.title }}</RouterLink><span v-if="b.commentCount" class="cmt">[{{ b.commentCount }}]</span><span v-if="b.rating" class="rate" :aria-label="`별점 ${b.rating}점`">★{{ b.rating }}</span><span v-else-if="b.placeCount" class="rate" aria-label="장소 후기">📍</span></td>
             <td class="writer">{{ b.userName }}</td>
             <td class="date">{{ fmtShort(b.createdAt) }}</td>
             <td class="hit">{{ b.hit }}</td>
@@ -103,3 +117,8 @@ function goWrite() {
     <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
   </main>
 </template>
+
+<style scoped>
+.place-filter { margin: 0 0 12px; padding: 8px 12px; background: var(--mustard-s); border: var(--bd); border-radius: 12px; font-size: 13.5px; }
+.rate { margin-left: 6px; font-size: 12.5px; font-weight: 700; color: #e08a00; }
+</style>

@@ -6,7 +6,9 @@ import { NO_VIEW } from '@/api/views';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
+import { attractionsApi } from '@/api/attractions';
 import PostForm from '@/components/common/PostForm.vue';
+import PlaceTagField from '@/components/board/PlaceTagField.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,9 +19,22 @@ const id = computed(() => (route.params.id ? Number(route.params.id) : null));
 const initial = ref(null);
 const busy = ref(false);
 const form = ref(null);
+// 장소 후기 : 태그한 장소 [{ no, title }] 와 선택 별점
+const places = ref([]);
+const rating = ref(null);
+
+/** 장소 상세의 "후기 쓰기"에서 ?place=번호 로 넘어오면 그 장소를 미리 붙여 둔다 */
+async function preloadPlace() {
+  const no = Number(route.query.place);
+  if (!Number.isInteger(no) || no <= 0) return;
+  try {
+    const a = await attractionsApi.get(no);
+    if (!places.value.some((p) => p.no === a.no)) places.value = [...places.value, { no: a.no, title: a.title }];
+  } catch { /* 장소를 못 찾으면 그냥 빈 태그로 쓴다 */ }
+}
 
 onMounted(async () => {
-  if (!id.value) return;
+  if (!id.value) { preloadPlace(); return; }
   try {
     const b = await boardsApi.get(id.value, NO_VIEW);
     if (b.userId !== auth.user?.userId) {
@@ -28,13 +43,16 @@ onMounted(async () => {
       return;
     }
     initial.value = { title: b.title, content: b.content };
+    places.value = (b.places || []).map((p) => ({ no: p.no, title: p.title }));
+    rating.value = places.value.length ? (b.rating ?? null) : null;
   } catch (e) {
     handleApiError(e);
   }
 });
 
-async function submit(body) {
+async function submit(base) {
   busy.value = true;
+  const body = { ...base, attractionNos: places.value.map((p) => p.no), rating: places.value.length ? rating.value : null };
   try {
     let target;
     if (id.value) { await boardsApi.update(id.value, body); target = id.value; toast.show('수정했어요', 'ok'); }
@@ -50,5 +68,9 @@ async function submit(body) {
 
 <template>
   <PostForm ref="form" hand="이야기 들려주세요" :heading="id ? '글 수정' : '글쓰기'" :submit-text="id ? '저장하기' : '등록하기'"
-            :cancel-to="id ? `/boards/${id}` : '/boards'" :initial="initial" :busy="busy" @submit="submit" />
+            :cancel-to="id ? `/boards/${id}` : '/boards'" :initial="initial" :busy="busy" @submit="submit">
+    <template #extra>
+      <PlaceTagField v-model:places="places" v-model:rating="rating" @change="form?.touch()" />
+    </template>
+  </PostForm>
 </template>

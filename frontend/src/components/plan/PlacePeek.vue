@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { attractionsApi } from '@/api/attractions';
 import { areaText } from '@/utils/format';
 import { typeName } from '@/utils/constants';
+import { loadReviewSummary, reviewLabel } from '@/utils/reviewSummary';
 import PhotoGallery from '@/components/attraction/PhotoGallery.vue';
 import WeatherWidget from '@/components/attraction/WeatherWidget.vue';
 import SunWidget from '@/components/attraction/SunWidget.vue';
@@ -22,15 +23,18 @@ const hours = ref(null);
 const loading = ref(true);
 const failed = ref(false);
 const expanded = ref(false);
+const review = ref(null); // { count, avg } 장소 후기 요약
 let seq = 0;
 
 async function load() {
   const my = ++seq;
   detail.value = null;
   hours.value = null;
+  review.value = null;
   failed.value = false;
   loading.value = true;
   expanded.value = false;
+  loadReviewSummary([props.attraction.no]).then((m) => { if (my === seq) review.value = m[props.attraction.no] || null; });
   try {
     const res = await attractionsApi.get(props.attraction.no);
     if (my === seq) {
@@ -57,6 +61,9 @@ const overview = computed(() => {
 });
 const longText = computed(() => overview.value.length > 110 || overview.value.includes('\n'));
 
+/** 후기는 편집 중인 계획을 떠나지 않게 새 탭의 장소 상세(후기 칸)로 연다 */
+const openReviews = () => window.open(`/attractions/${props.attraction.no}#reviews`, '_blank', 'noopener');
+
 const onKey = (e) => { if (e.key === 'Escape') emit('close'); };
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
@@ -70,6 +77,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="tag" :data-type="a.contentTypeId">{{ typeName(a.contentTypeId) }}</span>
         <h3>{{ a.title }}</h3>
         <p class="muted">{{ address }}</p>
+        <a v-if="review" class="pp-review" :href="`/attractions/${attraction.no}#reviews`" @click.prevent="openReviews">{{ reviewLabel(review) }}</a>
       </div>
       <button class="pp-close" type="button" aria-label="닫기" @click="emit('close')">×</button>
     </header>
@@ -116,6 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .pp-title { flex: 1; min-width: 0; }
 .pp-title h3 { font-size: 17px; line-height: 1.3; margin: 6px 0 2px; word-break: keep-all; }
 .pp-title p { font-size: 12.5px; }
+.pp-review { display: inline-block; margin-top: 4px; font-size: 12.5px; font-weight: 700; color: #b86e00; text-decoration: underline; }
 .pp-close { flex: none; width: 32px; height: 32px; border: var(--bd); border-radius: 50%; background: var(--white); font-size: 20px; line-height: 1; cursor: pointer; }
 /* 칸 폭을 패널 폭에 묶는다 : 기본(auto) 이면 사진·날씨 위젯의 최소 폭만큼 넓어져 오른쪽이 잘리고 가로 스크롤이 생긴다 */
 .pp-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }

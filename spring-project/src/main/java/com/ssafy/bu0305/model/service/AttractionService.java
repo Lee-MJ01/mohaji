@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Hotplace;
+import com.ssafy.bu0305.model.dto.MapPointsResult;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 
@@ -11,6 +12,9 @@ import com.ssafy.bu0305.model.dto.SearchCondition;
 public interface AttractionService {
 
     PageResponse<Attraction> search(SearchCondition cond);
+
+    /** 지도 범위 안의 장소 점 (최대 500개, 범위가 너무 넓으면 조회하지 않는다) */
+    MapPointsResult mapPoints(SearchCondition cond);
 
     Attraction getAttraction(int no);
 

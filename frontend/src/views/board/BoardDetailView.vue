@@ -10,6 +10,7 @@ import { handleApiError } from '@/utils/apiError';
 import { fmtDate } from '@/utils/format';
 import CommentList from '@/components/board/CommentList.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import StarRating from '@/components/common/StarRating.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -62,6 +63,10 @@ async function remove() {
           <div class="article-meta">
             <span>✍ {{ b.userName }}</span><span>🕑 {{ fmtDate(b.createdAt) }} {{ String(b.createdAt).slice(11, 16) }}</span><span>👀 {{ b.hit }}</span>
           </div>
+          <div v-if="b.places?.length" class="article-places">
+            <RouterLink v-for="p in b.places" :key="p.no" class="place-chip" :to="`/attractions/${p.no}`">📍 {{ p.title }}</RouterLink>
+            <span v-if="b.rating" class="place-rating"><StarRating :model-value="b.rating" readonly label="별점" /> <b>{{ b.rating }}점</b></span>
+          </div>
         </div>
         <div class="article-body">{{ b.content }}</div>
         <div class="article-foot">
@@ -76,3 +81,10 @@ async function remove() {
     </template>
   </main>
 </template>
+
+<style scoped>
+.article-places { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.place-chip { display: inline-flex; align-items: center; padding: 4px 12px; background: var(--mustard-s); border: var(--bd); border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: none; }
+.place-chip:hover { background: var(--mustard); }
+.place-rating { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+</style>

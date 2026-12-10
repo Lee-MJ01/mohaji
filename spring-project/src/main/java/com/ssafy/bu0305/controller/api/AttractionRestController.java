@@ -14,12 +14,16 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.AttractionHours;
+import com.ssafy.bu0305.model.dto.MapPointsResult;
+import com.ssafy.bu0305.model.dto.PlaceReviews;
+import com.ssafy.bu0305.model.dto.ReviewSummary;
 import com.ssafy.bu0305.model.dto.Photo;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.service.AttractionHoursService;
 import com.ssafy.bu0305.model.service.AttractionService;
 import com.ssafy.bu0305.model.service.PhotoService;
+import com.ssafy.bu0305.model.service.PlaceReviewService;
 import com.ssafy.bu0305.model.service.PopularRegionService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +39,7 @@ public class AttractionRestController {
     private final AttractionHoursService attractionHoursService;
     private final PhotoService photoService;
     private final PopularRegionService popularRegionService;
+    private final PlaceReviewService placeReviewService;
 
     /** 지역(시도·구군) / 콘텐츠 유형 / 키워드 검색 + 페이징 */
     @GetMapping
@@ -54,6 +59,33 @@ public class AttractionRestController {
             }
         }
         return result;
+    }
+
+    /** 지도 범위 안의 장소 점 (가벼운 응답, 최대 500개) : 범위가 너무 넓으면 tooWide, 더 있으면 truncated */
+    @GetMapping("/map-points")
+    public MapPointsResult mapPoints(@ModelAttribute SearchCondition cond) {
+        return attractionService.mapPoints(cond);
+    }
+
+    /** 여러 장소의 후기 요약 (지도 팝업·목록 카드 일괄용) → { 장소번호: { count, avg } }, 후기 있는 장소만, 최대 100곳 */
+    @GetMapping("/review-summary")
+    public Map<Integer, ReviewSummary> reviewSummary(@RequestParam(required = false) String nos) {
+        if (nos == null || nos.isBlank()) {
+            return Map.of();
+        }
+        List<Integer> parsed = Arrays.stream(nos.split(","))
+                .map(String::trim)
+                .filter(s -> s.matches("\\d{1,9}"))
+                .map(Integer::parseInt)
+                .toList();
+        return placeReviewService.summary(parsed);
+    }
+
+    /** 장소 후기 : 이 장소를 태그한 게시글 목록 + 평균 별점·별점 분포 */
+    @GetMapping("/{no:\\d+}/reviews")
+    public PlaceReviews reviews(@PathVariable int no, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "5") int size) {
+        return placeReviewService.reviews(no, page, size);
     }
 
     /** 메인 추천 */

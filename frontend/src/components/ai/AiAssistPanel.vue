@@ -36,6 +36,11 @@ const message = ref('');
 const aiUsed = ref(true);
 const items = ref([]);
 const broken = reactive({});
+// 인라인(챗봇) 모드의 대화 : 최근 몇 턴만 보인다
+const MAX_BUBBLES = 8;
+const turns = ref([]); // [{ id, role: 'user' | 'bot', text }]
+const logEl = ref(null);
+let turnSeq = 0;
 
 let controller = null;
 let inFlightKey = '';
@@ -55,6 +60,19 @@ function cleanReason(item) {
   }
   return raw;
 }
+
+function pushTurn(role, text) {
+  if (!props.inline) return;
+  turns.value = [...turns.value, { id: ++turnSeq, role, text }].slice(-MAX_BUBBLES);
+}
+
+function scrollLogDown() {
+  nextTick(() => {
+    const el = logEl.value;
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+}
+watch([turns, () => loading.value], scrollLogDown, { deep: true });
 
 function buildBody(q) {
   const ctx = props.context || {};
@@ -109,6 +127,8 @@ async function ask(rawText) {
   if (loading.value && inFlightKey === key) return;
   if (!loading.value && searched.value && !error.value && lastSuccessKey === key) return;
 
+  pushTurn('user', q);
+  if (props.inline) query.value = '';
   if (controller) controller.abort();
   const current = new AbortController();
   controller = current;
@@ -124,10 +144,14 @@ async function ask(rawText) {
     aiUsed.value = res?.ai !== false;
     searched.value = true;
     lastSuccessKey = key;
+    pushTurn('bot', items.value.length
+      ? `말씀하신 '${q}'에 맞는 곳 ${items.value.length}곳을 찾았어요. 지도와 목록에 보여 드릴게요!`
+      : `'${q}'에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.`);
     emit('results', items.value, { query: q, message: message.value, ai: aiUsed.value });
   } catch (e) {
     if (controller !== current || current.signal.aborted) return;
     error.value = e?.message || '추천을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+    pushTurn('bot', `앗, ${error.value}`);
   } finally {
     if (controller === current) {
       controller = null;
@@ -155,6 +179,7 @@ function closeDrawer() {
 
 function reset() {
   cancelPending();
+  turns.value = [];
   searched.value = false;
   error.value = '';
   message.value = '';
@@ -184,28 +209,46 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
 </script>
 
 <template>
-  <!-- 인라인 모드 (/attractions 목록 위) -->
-  <section v-if="inline" class="ai-assist-inline" aria-label="AI 장소 추천">
-    <form class="ai-assist-form" @submit.prevent="ask()">
-      <label :for="inputId" class="ai-assist-label">{{ title }}</label>
-      <div class="ai-assist-input-row">
-        <input :id="inputId" ref="inputEl" v-model="query" name="ai-recommend-query" class="input"
-               type="text" maxlength="200" :placeholder="placeholder">
-        <button class="btn btn-coral" type="submit" :disabled="loading">{{ submitLabel }}</button>
+  <!-- 인라인 모드 (/attractions 목록 위) : 작은 대화창 -->
+  <section v-if="inline" class="ai-assist-inline ai-chat" aria-label="AI 장소 추천">
+    <header class="aic-head">
+      <img class="aic-logo" :src="'/icons/logo-mark.svg'" alt="" width="22" height="21">
+      <b>{{ title }}</b>
+      <button v-if="turns.length" type="button" class="linkish aic-new" @click="reset">새로 묻기</button>
+    </header>
+    <div ref="logEl" class="aic-log" role="log" aria-live="polite" aria-label="대화">
+      <div class="aic-row bot">
+        <span class="aic-avatar" aria-hidden="true">✨</span>
+        <p class="aic-bubble">어떤 여행을 하고 싶어요? 분위기나 하고 싶은 걸 편하게 말해 주세요 😊</p>
       </div>
+      <div v-if="chips.length" class="aic-row bot">
+        <span class="aic-avatar ghost" aria-hidden="true"></span>
+        <div class="aic-bubble aic-suggest">
+          <span class="aic-suggest-lbl">이렇게 물어봐도 돼요</span>
+          <div class="ai-assist-chips">
+            <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
+                    :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
+          </div>
+        </div>
+      </div>
+      <div v-for="t in turns" :key="t.id" class="aic-row" :class="t.role">
+        <span v-if="t.role === 'bot'" class="aic-avatar" aria-hidden="true">✨</span>
+        <p class="aic-bubble">{{ t.text }}</p>
+      </div>
+      <div v-if="loading" class="aic-row bot">
+        <span class="aic-avatar" aria-hidden="true">✨</span>
+        <p class="aic-bubble typing" role="status" aria-label="AI가 고르는 중이에요"><i></i><i></i><i></i></p>
+        <button type="button" class="linkish aic-cancel" @click="cancelPending">취소</button>
+      </div>
+    </div>
+    <form class="aic-form" @submit.prevent="ask()">
+      <label :for="inputId" class="sr-only">{{ title }}</label>
+      <input :id="inputId" ref="inputEl" v-model="query" name="ai-recommend-query" class="aic-input"
+             type="text" maxlength="200" :placeholder="placeholder" autocomplete="off">
+      <button class="aic-send" type="submit" :disabled="loading || !query.trim()" aria-label="보내기">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V6M12 6l-6 6M12 6l6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </form>
-    <div v-if="chips.length" class="ai-assist-chips">
-      <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
-              :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
-    </div>
-    <div v-if="loading" class="ai-assist-status" role="status">
-      <span>AI가 고르는 중이에요… 🔎</span>
-      <button type="button" class="linkish" @click="cancelPending">취소</button>
-    </div>
-    <p v-else-if="error" class="ai-assist-error" role="alert">{{ error }}</p>
-    <p v-else-if="searched && !items.length" class="muted ai-assist-empty" role="status">
-      조건에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.
-    </p>
     <template v-if="!hideResults && !loading && searched && items.length">
       <p v-if="!aiUsed" class="ai-assist-fallback">{{ message || '지금은 AI 대신 조건에 맞는 곳을 골랐어요.' }}</p>
       <p v-else-if="message" class="ai-assist-msg">{{ message }}</p>

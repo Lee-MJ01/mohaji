@@ -6,6 +6,9 @@
     <sql id="where">
         <where>
             <if test="authorUserId != null and authorUserId != ''">AND b.user_id = #{authorUserId}</if>
+            <if test="attractionNo != null">
+                AND EXISTS (SELECT 1 FROM board_places bp WHERE bp.board_id = b.board_id AND bp.attraction_no = #{attractionNo})
+            </if>
             <if test="keyword != null and keyword != ''">
                 <choose>
                     <when test="field.name() == 'CONTENT'">AND b.content LIKE CONCAT('%', #{keyword}, '%')</when>
@@ -17,8 +20,9 @@
     </sql>
 
     <select id="selectList" parameterType="BoardSearch" resultType="Board">
-        SELECT b.board_id, b.user_id, m.user_name, b.title, b.hit, b.engaged_hit, b.created_at,
-               (SELECT COUNT(*) FROM comments c WHERE c.board_id = b.board_id) AS comment_count
+        SELECT b.board_id, b.user_id, m.user_name, b.title, b.rating, b.hit, b.engaged_hit, b.created_at,
+               (SELECT COUNT(*) FROM comments c WHERE c.board_id = b.board_id) AS comment_count,
+               (SELECT COUNT(*) FROM board_places bp WHERE bp.board_id = b.board_id) AS place_count
         FROM boards b JOIN members m ON m.user_id = b.user_id
         <include refid="where"/>
         <choose>
@@ -35,18 +39,21 @@
     </select>
 
     <select id="selectById" parameterType="int" resultType="Board">
-        SELECT b.board_id, b.user_id, m.user_name, b.title, b.content, b.hit, b.engaged_hit, b.created_at, b.updated_at,
+        SELECT b.board_id, b.user_id, m.user_name, b.title, b.content, b.rating, b.hit, b.engaged_hit, b.created_at, b.updated_at,
                (SELECT COUNT(*) FROM comments c WHERE c.board_id = b.board_id) AS comment_count
         FROM boards b JOIN members m ON m.user_id = b.user_id
         WHERE b.board_id = #{boardId}
     </select>
 
     <insert id="insert" parameterType="Board" useGeneratedKeys="true" keyProperty="boardId">
-        INSERT INTO boards (user_id, title, content) VALUES (#{userId}, #{title}, #{content})
+        INSERT INTO boards (user_id, title, content, rating) VALUES (#{userId}, #{title}, #{content}, #{rating,jdbcType=TINYINT})
     </insert>
 
     <update id="update" parameterType="Board">
-        UPDATE boards SET title = #{title}, content = #{content} WHERE board_id = #{boardId}
+        UPDATE boards SET title = #{title}, content = #{content}
+        <!-- 장소 태그를 함께 보낸 수정일 때만 별점도 바꾼다 -->
+        <if test="attractionNos != null">, rating = #{rating,jdbcType=TINYINT}</if>
+        WHERE board_id = #{boardId}
     </update>
 
     <delete id="delete" parameterType="int">

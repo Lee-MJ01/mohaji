@@ -9,6 +9,9 @@ import L from 'leaflet';
 export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {}) {
   let map = null;
   let layer = null;
+  /** 작은 원형 점 전용 레이어와 캔버스 렌더러 (처음 점을 찍을 때 만든다) */
+  let pointLayer = null;
+  let pointRenderer = null;
   const readyCallbacks = [];
   /** 지도가 숨겨져(크기 0) 있을 때 미뤄 둔 맞추기 — 보이고 invalidate 할 때 다시 맞춘다 */
   let pendingFit = null;
@@ -94,6 +97,29 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
       }, 250);
     },
     onMoveEnd(cb) { if (map) map.on('moveend', cb); },
+    /**
+     * 작은 원형 "지도 점" 수백 개를 한 번에 찍는다 (캔버스로 그려 가볍다). 큰 핀 레이어(clear)와 따로 관리한다.
+     * points : [{ lat, lng, ... }] · colorOf(p) : 채움 색 · skip(p) : true 면 그리지 않음 · tooltipOf(p) : 이름 · onClick(p, circle)
+     */
+    setPoints(points, { colorOf, skip, tooltipOf, onClick, radius = 6 } = {}) {
+      if (!map) return;
+      if (!pointLayer) {
+        pointRenderer = L.canvas({ padding: 0.5 });
+        pointLayer = L.layerGroup().addTo(map);
+      }
+      pointLayer.clearLayers();
+      points.forEach((p) => {
+        if (skip?.(p) || p.lat == null || p.lng == null) return;
+        const c = L.circleMarker([p.lat, p.lng], {
+          renderer: pointRenderer, radius, weight: 1.5, color: '#2b2118',
+          fillColor: colorOf ? colorOf(p) : '#ff6f59', fillOpacity: 0.9,
+        });
+        if (tooltipOf) c.bindTooltip(tooltipOf(p), { direction: 'top', offset: [0, -4] });
+        if (onClick) c.on('click', () => onClick(p, c));
+        c.addTo(pointLayer);
+      });
+    },
+    clearPoints() { if (pointLayer) pointLayer.clearLayers(); },
   };
 }
 
