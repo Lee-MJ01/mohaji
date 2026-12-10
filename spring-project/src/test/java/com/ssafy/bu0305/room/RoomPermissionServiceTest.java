@@ -181,9 +181,9 @@ class RoomPermissionServiceTest {
         req.setStatus("PENDING");
         when(mapper.findPermissionRequest(20L)).thenReturn(req);
 
-        // 비방장이 승인 시도 → 403
+        // 일반 멤버가 승인 시도 → 403 (공동 방장은 방장과 같은 권한이라 승인할 수 있다)
         assertEquals(HttpStatus.FORBIDDEN,
-                assertThrows(ApiException.class, () -> service.approveRequest("r1", "u_mgr", 20L)).getStatus());
+                assertThrows(ApiException.class, () -> service.approveRequest("r1", "u_ed", 20L)).getStatus());
 
         Map<String, Object> approved = service.approveRequest("r1", "u_owner", 20L);
         assertEquals("MANAGER", approved.get("role"));
@@ -210,6 +210,70 @@ class RoomPermissionServiceTest {
         Map<String, Object> revoked = service.revokeManager("r1", "u_owner", "u_mgr");
         assertEquals("EDITOR", revoked.get("role"));
         verify(mapper).updateRole("r1", "u_mgr", "EDITOR");
+    }
+
+    @Test
+    void managerCanApproveRejectAndList() {
+        RoomPermissionRequest req = new RoomPermissionRequest();
+        req.setRequestId(30L);
+        req.setRoomId("r1");
+        req.setUserId("u_ed");
+        req.setUserName("서연");
+        req.setStatus("PENDING");
+        when(mapper.findPermissionRequest(30L)).thenReturn(req);
+
+        service.listPendingRequests("r1", "u_mgr");
+        service.rejectRequest("r1", "u_mgr", 30L);
+        verify(mapper).decidePermissionRequest(30L, "REJECTED");
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ApiException.class, () -> service.listPendingRequests("r1", "u_ed")).getStatus());
+        // 공동 방장 해제는 방장만
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ApiException.class, () -> service.revokeManager("r1", "u_mgr", "u_mgr")).getStatus());
+    }
+
+    @Test
+    void appointManager_ownerPromotesEditor_andAutoApprovesPendingRequest() {
+        RoomPermissionRequest pending = new RoomPermissionRequest();
+        pending.setRequestId(40L);
+        pending.setRoomId("r1");
+        pending.setUserId("u_ed");
+        pending.setStatus("PENDING");
+        when(mapper.findPendingPermissionRequest("r1", "u_ed")).thenReturn(pending);
+
+        Map<String, Object> res = service.appointManager("r1", "u_owner", "u_ed");
+        assertEquals("MANAGER", res.get("role"));
+        verify(mapper).updateRole("r1", "u_ed", "MANAGER");
+        verify(mapper).decidePermissionRequest(40L, "APPROVED");
+        verify(publisher).publish(eq("ROLE_CHANGED"), eq("r1"), any(), any());
+        verify(publisher).publish(eq("PERMISSION_DECIDED"), eq("r1"), any(), any());
+        verify(chat).system("r1", "✅ 서연님이 공동 방장이 됐어요.");
+    }
+
+    @Test
+    void appointManager_withoutPending_managerMayAppoint_noDecision() {
+        service.appointManager("r1", "u_mgr", "u_ed");
+        verify(mapper).updateRole("r1", "u_ed", "MANAGER");
+        verify(mapper, never()).decidePermissionRequest(org.mockito.ArgumentMatchers.anyLong(), any());
+    }
+
+    @Test
+    void appointManager_rejectsInvalidTargets() {
+        // 권한 없는 사람
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ApiException.class, () -> service.appointManager("r1", "u_ed", "u_ed")).getStatus());
+        // 이미 공동 방장 → 409
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ApiException.class, () -> service.appointManager("r1", "u_owner", "u_mgr")).getStatus());
+        // 자기 자신·방장 → 400
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.appointManager("r1", "u_mgr", "u_mgr")).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.appointManager("r1", "u_mgr", "u_owner")).getStatus());
+        // 방 멤버가 아님 → 404
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ApiException.class, () -> service.appointManager("r1", "u_owner", "u_out")).getStatus());
+        verify(mapper, never()).updateRole(any(), any(), eq("MANAGER"));
     }
 
     @Test

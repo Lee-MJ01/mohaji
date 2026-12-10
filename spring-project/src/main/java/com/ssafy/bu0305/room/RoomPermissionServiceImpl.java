@@ -87,7 +87,7 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
     @Override
     @Transactional(readOnly = true)
     public List<RoomPermissionRequest> listPendingRequests(String roomId, String userId) {
-        access.requireOwner(roomId, userId);
+        access.requireManager(roomId, userId);
         return mapper.listPendingPermissionRequests(roomId);
     }
 
@@ -100,7 +100,7 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
 
     @Override
     public Map<String, Object> approveRequest(String roomId, String userId, long requestId) {
-        TripRoom room = access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireManager(roomId, userId, true);
         RoomPermissionRequest req = requirePendingRequest(roomId, requestId);
         RoomMember target = mapper.findMember(roomId, req.getUserId());
         if (target == null) {
@@ -142,8 +142,59 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
     }
 
     @Override
+    public Map<String, Object> appointManager(String roomId, String userId, String targetUserId) {
+        TripRoom room = access.requireManager(roomId, userId, true);
+        if (targetUserId == null || targetUserId.isBlank() || targetUserId.equals(userId)
+                || targetUserId.equals(room.getOwnerId())) {
+            throw ApiException.badRequest("방장이 아닌 다른 멤버를 골라 주세요.");
+        }
+        RoomMember target = mapper.findMember(roomId, targetUserId);
+        if (target == null) {
+            throw ApiException.notFound("멤버를 찾을 수 없어요.");
+        }
+        if ("OWNER".equals(target.getRole())) {
+            throw ApiException.badRequest("방장이 아닌 다른 멤버를 골라 주세요.");
+        }
+        if ("MANAGER".equals(target.getRole())) {
+            throw ApiException.conflict("이미 공동 방장이에요.");
+        }
+        mapper.updateRole(roomId, targetUserId, "MANAGER");
+        // 대기 중인 권한 요청이 있으면 함께 승인 처리
+        RoomPermissionRequest pending = mapper.findPendingPermissionRequest(roomId, targetUserId);
+        Actor actor = actor(roomId, userId);
+        if (pending != null) {
+            mapper.decidePermissionRequest(pending.getRequestId(), "APPROVED");
+            Map<String, Object> decided = new LinkedHashMap<>();
+            decided.put("requestId", pending.getRequestId());
+            decided.put("userId", target.getUserId());
+            decided.put("userName", target.getUserName());
+            decided.put("status", "APPROVED");
+            publisher.publish("PERMISSION_DECIDED", roomId, actor, decided);
+        }
+        mapper.touchActivity(roomId);
+
+        Map<String, Object> rolePayload = new LinkedHashMap<>();
+        rolePayload.put("userId", target.getUserId());
+        rolePayload.put("userName", target.getUserName());
+        rolePayload.put("role", "MANAGER");
+        publisher.publish("ROLE_CHANGED", roomId, actor, rolePayload);
+
+        chat.system(roomId, "✅ " + target.getUserName() + "님이 공동 방장이 됐어요.");
+        if (notifications != null) {
+            notifications.notify(target.getUserId(), "ROOM_PERMISSION_DECIDED", "공동 방장이 됐어요",
+                    "'" + room.getTitle() + "' 방의 공동 방장으로 지정됐어요. 이제 방장과 같은 일을 할 수 있어요.",
+                    "/rooms/" + roomId, userId);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("message", "공동 방장으로 지정했어요.");
+        result.put("userId", target.getUserId());
+        result.put("role", "MANAGER");
+        return result;
+    }
+
+    @Override
     public Map<String, Object> rejectRequest(String roomId, String userId, long requestId) {
-        TripRoom room = access.requireOwner(roomId, userId, true);
+        TripRoom room = access.requireManager(roomId, userId, true);
         RoomPermissionRequest req = requirePendingRequest(roomId, requestId);
         mapper.decidePermissionRequest(requestId, "REJECTED");
         mapper.touchActivity(roomId);
@@ -243,9 +294,23 @@ public class RoomPermissionServiceImpl implements RoomPermissionService {
             case "BUDGET" -> "1인 예산을 정해 달라고";
             default -> "계획안 확정을";
         };
-        notifications.notify(room.getOwnerId(), "ROOM_NUDGE", "여행방 재촉 알림",
-                "'" + roomTitle + "'에서 " + senderName + "님이 " + topicText + " 재촉했어요.",
-                "/rooms/" + roomId + "?tab=" + tab, senderId);
+        // 방장과 공동 방장 모두에게 알린다 (보낸 사람 제외)
+        java.util.Set<String> targets = new java.util.LinkedHashSet<>();
+        targets.add(room.getOwnerId());
+        List<RoomMember> members = mapper.listMembers(roomId);
+        if (members != null) {
+            for (RoomMember m : members) {
+                if ("MANAGER".equals(m.getRole())) {
+                    targets.add(m.getUserId());
+                }
+            }
+        }
+        targets.remove(senderId);
+        for (String target : targets) {
+            notifications.notify(target, "ROOM_NUDGE", "여행방 재촉 알림",
+                    "'" + roomTitle + "'에서 " + senderName + "님이 " + topicText + " 재촉했어요.",
+                    "/rooms/" + roomId + "?tab=" + tab, senderId);
+        }
     }
 
     private RoomPermissionRequest requirePendingRequest(String roomId, long requestId) {

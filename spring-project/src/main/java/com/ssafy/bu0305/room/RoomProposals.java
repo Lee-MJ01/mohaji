@@ -94,7 +94,7 @@ public class RoomProposals {
         return ack;
     }
 
-    public record Board(String status, Integer confirmedProposalId, boolean owner, List<Map<String,Object>> proposals) {}
+    public record Board(String status, Integer confirmedProposalId, boolean owner, boolean canManage, List<Map<String,Object>> proposals) {}
 
     @Transactional(readOnly = true)
     public Board board(String id, Member me) {
@@ -110,7 +110,10 @@ public class RoomProposals {
             LEFT JOIN members u ON u.user_id=rp.created_by
             WHERE rp.room_id=? ORDER BY rp.proposal_id
             """, me.getUserId(), id);
-        return new Board(room.getStatus(), room.getConfirmedProposalId(), me.getUserId().equals(room.getOwnerId()), rows);
+        var mine = roomMapper.findMember(id, me.getUserId());
+        boolean owner = me.getUserId().equals(room.getOwnerId());
+        boolean canManage = owner || (mine != null && ("OWNER".equals(mine.getRole()) || "MANAGER".equals(mine.getRole())));
+        return new Board(room.getStatus(), room.getConfirmedProposalId(), owner, canManage, rows);
     }
 
     public int create(String id, Member me, String title) {
@@ -202,7 +205,7 @@ public class RoomProposals {
     }
 
     public void confirm(String id, Member me, int proposal) {
-        access.requirePlanning(access.requireOwner(id, me.getUserId(), true));
+        access.requirePlanning(access.requireManager(id, me.getUserId(), true));
         int pid = planId(id, proposal);
         String proposalTitle = db.queryForList("SELECT title FROM plans WHERE plan_id=?", String.class, pid)
                 .stream().findFirst().orElse("계획안");
@@ -212,7 +215,7 @@ public class RoomProposals {
     }
 
     public void reopen(String id, Member me) {
-        access.requireOwner(id, me.getUserId(), true);
+        access.requireManager(id, me.getUserId(), true);
         db.update("UPDATE trip_rooms SET status='PLANNING',confirmed_proposal_id=NULL WHERE room_id=?", id);
         changed(id, me);
         chat.system(id, "계획안 확정을 풀었어요. 다시 함께 편집하고 투표할 수 있어요.");

@@ -103,7 +103,7 @@ public class RoomServiceImpl implements RoomService {
     @Transactional
     public void rename(String roomId, String userId, String title) {
         String clean = cleanTitle(title);
-        access.requireOwner(roomId, userId, true);
+        access.requireManager(roomId, userId, true);
         TripRoom change = new TripRoom();
         change.setRoomId(roomId);
         change.setTitle(clean);
@@ -125,7 +125,7 @@ public class RoomServiceImpl implements RoomService {
     @Override
     @Transactional
     public String resetInviteToken(String roomId, String userId) {
-        access.requireOwner(roomId, userId, true);
+        access.requireManager(roomId, userId, true);
         String token = newToken();
         mapper.updateInviteToken(roomId, token);
         mapper.touchActivity(roomId);
@@ -225,11 +225,16 @@ public class RoomServiceImpl implements RoomService {
             return;
         }
 
-        if (!requesterId.equals(room.getOwnerId())) {
-            throw ApiException.forbidden(RoomAccess.OWNER_ONLY);
-        }
-        if (mapper.findMember(roomId, targetId) == null) {
+        // 일반 멤버는 방장·공동 방장이 내보낼 수 있고, 방장·공동 방장을 내보내는 건 방장만 할 수 있다
+        access.requireManager(roomId, requesterId, true);
+        RoomMember targetMember = mapper.findMember(roomId, targetId);
+        if (targetMember == null) {
             throw ApiException.notFound("멤버를 찾을 수 없어요.");
+        }
+        boolean targetIsStaff = targetId.equals(room.getOwnerId()) || "OWNER".equals(targetMember.getRole())
+                || "MANAGER".equals(targetMember.getRole());
+        if (targetIsStaff && !requesterId.equals(room.getOwnerId())) {
+            throw ApiException.forbidden(RoomAccess.OWNER_ONLY);
         }
         leave(room, targetId, "MEMBER_KICKED", "님을 내보냈어요", requesterId);
     }
