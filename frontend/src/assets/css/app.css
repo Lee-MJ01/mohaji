@@ -982,10 +982,17 @@ a.stop-link { color: inherit; }
 .ai-assist-loading { display: grid; gap: 10px; }
 
 .ai-assist-fab { position: absolute; right: 58px; bottom: 22px; z-index: 660; border-radius: 999px; box-shadow: var(--sh); white-space: nowrap; }
-.ai-assist-drawer { position: fixed; top: calc(var(--header-h) + 12px); right: 14px; bottom: 14px; width: 380px; max-width: calc(100vw - 28px); z-index: 1100; background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-lg); display: flex; flex-direction: column; overflow: hidden; }
-.ai-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--mustard-s); border-bottom: var(--bd); }
+/* 떠 있는 카드형 패널 : 오른쪽 위에 놓이고 머리를 잡아 끌어 옮긴다 (위치는 useDraggable 이 style 로 덮어씀) */
+.ai-assist-drawer { position: fixed; top: calc(var(--header-h) + 16px); right: 18px; width: 360px; max-width: calc(100vw - 28px); max-height: min(70vh, 640px); z-index: 1100; background: var(--white); border: 1px solid rgb(43 33 24 / 25%); border-radius: var(--r-lg); box-shadow: 0 10px 32px rgb(43 33 24 / 26%); display: flex; flex-direction: column; overflow: hidden; }
+.ai-assist-drawer.dragging { box-shadow: 0 16px 40px rgb(43 33 24 / 34%); }
+.ai-assist-drawer.collapsed { max-height: none; }
+.ai-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 14px; background: var(--mustard-s); border-bottom: 1px solid rgb(43 33 24 / 18%); cursor: grab; touch-action: none; user-select: none; }
+.ai-assist-drawer.dragging .ai-drawer-head { cursor: grabbing; }
+.ai-assist-drawer.collapsed .ai-drawer-head { border-bottom: 0; }
 .ai-drawer-head h2 { margin: 0; font-family: var(--disp); font-weight: 400; font-size: 19px; }
-.ai-drawer-close { border: 0; background: none; font-size: 24px; line-height: 1; padding: 2px 6px; cursor: pointer; color: var(--ink); }
+.ai-drawer-btns { display: inline-flex; gap: 2px; }
+.ai-drawer-close { border: 0; background: none; font-size: 22px; line-height: 1; padding: 2px 8px; cursor: pointer; color: var(--ink); border-radius: 8px; }
+.ai-drawer-close:hover { background: rgb(43 33 24 / 8%); }
 .ai-drawer-controls { flex: none; padding: 12px 14px; display: grid; gap: 10px; border-bottom: 1px dashed var(--line); background: var(--paper); }
 .ai-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; display: grid; align-content: start; gap: 10px; }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
 import { aiApi } from '@/api/ai';
+import { useDraggable } from '@/composables/useDraggable';
 
 const props = defineProps({
   page: { type: String, required: true },
@@ -23,6 +24,10 @@ const emit = defineEmits(['results', 'action', 'focus', 'close', 'select-day']);
 const inputId = `${useId()}-ai-query`;
 const inputEl = ref(null);
 const open = ref(false);
+// 서랍형 : 머리를 잡고 끌어 옮기고, 접으면 제목 줄만 남는다 (위치는 기억)
+const panelEl = ref(null);
+const collapsed = ref(false);
+const drag = useDraggable(panelEl, { storageKey: 'mohaji.aiPanelPos', top: 84 });
 const query = ref('');
 const loading = ref(false);
 const error = ref('');
@@ -235,14 +240,19 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
       {{ triggerLabel }}
     </button>
 
-    <aside v-if="open" class="ai-assist-drawer" role="dialog" aria-modal="false" :aria-label="title"
+    <aside v-if="open" ref="panelEl" class="ai-assist-drawer" :class="{ collapsed, dragging: drag.dragging.value }"
+           :style="drag.style.value" role="dialog" aria-modal="false" :aria-label="title"
            @keydown.escape.stop="closeDrawer">
-      <header class="ai-drawer-head">
+      <header class="ai-drawer-head" title="끌어서 옮길 수 있어요" @pointerdown="drag.onPointerDown">
         <h2>{{ title }}</h2>
-        <button type="button" class="ai-drawer-close" aria-label="추천 패널 닫기" @click="closeDrawer">×</button>
+        <span class="ai-drawer-btns">
+          <button type="button" class="ai-drawer-close" :aria-label="collapsed ? '추천 패널 펼치기' : '추천 패널 접기'"
+                  :aria-expanded="!collapsed" @click="collapsed = !collapsed">{{ collapsed ? '＋' : '–' }}</button>
+          <button type="button" class="ai-drawer-close" aria-label="추천 패널 닫기" @click="closeDrawer">×</button>
+        </span>
       </header>
 
-      <div class="ai-drawer-controls">
+      <div v-show="!collapsed" class="ai-drawer-controls">
         <div v-if="days.length" class="ai-day-pick" role="group" aria-label="담을 날 선택">
           <span class="ai-day-lbl">담을 날</span>
           <button v-for="(dLabel, idx) in days" :key="dLabel" type="button" class="sticker ai-day-btn"
@@ -263,7 +273,7 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
         </form>
       </div>
 
-      <div class="ai-drawer-body">
+      <div v-show="!collapsed" class="ai-drawer-body">
         <div v-if="loading" class="ai-assist-loading" role="status">
           <div class="ai-assist-status">
             <span>AI가 고르는 중이에요… 🔎</span>
