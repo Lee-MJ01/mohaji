@@ -13,6 +13,7 @@ import WeatherWidget from '@/components/attraction/WeatherWidget.vue';
 import SunWidget from '@/components/attraction/SunWidget.vue';
 import NearbyTabs from '@/components/attraction/NearbyTabs.vue';
 import MiniMap from '@/components/attraction/MiniMap.vue';
+import PlaceReviews from '@/components/attraction/PlaceReviews.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 
@@ -156,6 +157,8 @@ watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: t
           <div class="panel"><p class="muted">위치 정보가 없어 일출·일몰을 볼 수 없어요.</p></div>
         </template>
       </div>
+
+      <PlaceReviews :key="`r${a.no}`" :attraction="a" />
 
       <NearbyTabs ref="tabsRef" :key="a.no" :attraction="a" />
     </template>

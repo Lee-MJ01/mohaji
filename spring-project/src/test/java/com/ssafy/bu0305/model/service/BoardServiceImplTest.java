@@ -19,6 +19,7 @@ import com.ssafy.bu0305.model.dto.Board;
 import com.ssafy.bu0305.model.dto.Comment;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.mapper.BoardMapper;
+import com.ssafy.bu0305.model.mapper.BoardPlaceMapper;
 import com.ssafy.bu0305.model.mapper.CommentMapper;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,6 +29,8 @@ class BoardServiceImplTest {
     BoardMapper boardMapper;
     @Mock
     CommentMapper commentMapper;
+    @Mock
+    BoardPlaceMapper boardPlaceMapper;
     @InjectMocks
     BoardServiceImpl service;
 
@@ -187,5 +190,108 @@ class BoardServiceImplTest {
         when(boardMapper.count(cond)).thenReturn(0);
         service.list(cond, member("ssafy", "USER"));
         assertEquals("ssafy", cond.getAuthorUserId());
+    }
+
+    // ---------- 장소 태그·별점 (장소 후기) ----------
+
+    private Board review(java.util.List<Integer> nos, Integer rating) {
+        Board b = edit();
+        b.setAttractionNos(nos);
+        b.setRating(rating);
+        return b;
+    }
+
+    /** 실제 DB 는 글 번호를 채워 주므로 목에서도 42번을 채운다 */
+    private void insertAssignsId() {
+        when(boardMapper.insert(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> {
+            ((Board) inv.getArgument(0)).setBoardId(42);
+            return 1;
+        });
+    }
+
+    @Test
+    void 장소를_태그하고_별점을_남기면_글과_함께_저장된다() {
+        insertAssignsId();
+        when(boardPlaceMapper.countExisting(java.util.List.of(10, 20))).thenReturn(2);
+        Board b = review(java.util.Arrays.asList(10, 20, 10), 4); // 중복은 한 번만
+
+        service.write(member("ssafy", "USER"), b);
+
+        verify(boardMapper).insert(b);
+        assertEquals(4, b.getRating());
+        verify(boardPlaceMapper).insertAll(42, java.util.List.of(10, 20));
+    }
+
+    @Test
+    void 장소는_최대_5곳까지_6곳이면_400() {
+        Board b = review(java.util.List.of(1, 2, 3, 4, 5, 6), null);
+
+        ApiException e = assertThrows(ApiException.class, () -> service.write(member("ssafy", "USER"), b));
+
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        verify(boardMapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 별점은_1에서_5점만_허용한다() {
+        when(boardPlaceMapper.countExisting(java.util.List.of(10))).thenReturn(1);
+
+        for (int bad : new int[] {0, 6, -1}) {
+            ApiException e = assertThrows(ApiException.class,
+                    () -> service.write(member("ssafy", "USER"), review(java.util.List.of(10), bad)));
+            assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        }
+        verify(boardMapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 없는_장소가_있으면_400() {
+        when(boardPlaceMapper.countExisting(java.util.List.of(10, 99999))).thenReturn(1);
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.write(member("ssafy", "USER"), review(java.util.List.of(10, 99999), 5)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+    }
+
+    @Test
+    void 장소_태그가_없는_글의_별점은_버린다() {
+        insertAssignsId();
+        Board none = review(java.util.List.of(), 5);
+        Board omitted = review(null, 3);
+
+        service.write(member("ssafy", "USER"), none);
+        service.write(member("ssafy", "USER"), omitted);
+
+        assertEquals(null, none.getRating());
+        assertEquals(null, omitted.getRating());
+        verify(boardPlaceMapper, never()).insertAll(anyInt(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 수정할_때_태그를_보내면_통째로_바꾸고_안_보내면_그대로_둔다() {
+        when(boardMapper.selectById(1)).thenReturn(board(1, "ssafy"));
+        when(boardPlaceMapper.countExisting(java.util.List.of(7))).thenReturn(1);
+        Member owner = member("ssafy", "USER");
+
+        service.modify(owner, 1, review(java.util.List.of(7), 2));
+        verify(boardPlaceMapper).deleteByBoard(1);
+        verify(boardPlaceMapper).insertAll(1, java.util.List.of(7));
+
+        org.mockito.Mockito.clearInvocations(boardPlaceMapper);
+        service.modify(owner, 1, edit()); // attractionNos == null
+        verify(boardPlaceMapper, never()).deleteByBoard(anyInt());
+        verify(boardPlaceMapper, never()).insertAll(anyInt(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 타인의_글_태그는_바꿀_수_없다() {
+        when(boardMapper.selectById(1)).thenReturn(board(1, "ssafy"));
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.modify(member("traveler1", "USER"), 1, review(java.util.List.of(7), 5)));
+
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        verify(boardPlaceMapper, never()).deleteByBoard(anyInt());
     }
 }

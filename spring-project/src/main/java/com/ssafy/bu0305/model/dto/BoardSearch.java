@@ -13,6 +13,8 @@ public class BoardSearch {
     private Boolean mine;
     /** 서비스가 채우는 작성자 필터 (요청 파라미터로 직접 쓰지 않는다) */
     private String authorUserId;
+    /** 이 장소를 태그한 글만 (장소 후기 더 보기) */
+    private Integer attractionNo;
     private int page = 1;
     private int size = 10;
 

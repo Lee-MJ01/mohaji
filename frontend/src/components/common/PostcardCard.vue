@@ -4,6 +4,7 @@ import { usePlanPickerStore } from '@/stores/planPicker';
 import { useBookmarksStore } from '@/stores/bookmarks';
 import { areaText } from '@/utils/format';
 import { typeName } from '@/utils/constants';
+import { reviewLabel } from '@/utils/reviewSummary';
 
 // 관광지 엽서 카드 (.pc) — 목록·메인·근처 관광지 공통. addable 이면 ＋(계획에 담기) 버튼
 const props = defineProps({
@@ -11,6 +12,8 @@ const props = defineProps({
   addable: { type: Boolean, default: false },
   active: { type: Boolean, default: false },
   reason: { type: String, default: '' },
+  /** 장소 후기 요약 { count, avg } (없으면 표시 안 함) */
+  review: { type: Object, default: null },
 });
 const emit = defineEmits(['hover']);
 
@@ -40,8 +43,13 @@ const bookmarked = computed(() => bookmarks.isBookmarked({ attractionNo: props.a
       <div>
         <b>{{ a.title }}</b>
         <small>📍 {{ areaText(a) || a.addr1 || '' }}</small>
+        <small v-if="review?.count" class="pc-review">{{ reviewLabel(review) }}</small>
         <p v-if="reason" class="pc-reason">{{ reason }}</p>
       </div>
     </div>
   </RouterLink>
 </template>
+
+<style scoped>
+.pc .bd .pc-review { display: block; margin-top: 2px; color: #b86e00; font-weight: 700; }
+</style>

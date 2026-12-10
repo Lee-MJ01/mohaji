@@ -27,6 +27,7 @@
 | 29 | `29_attraction_hours.sql` | 관광지 영업시간·휴무일 캐시 `attraction_hours` (관광공사 소개정보) |
 | 30 | `30_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE, 순서 무관) |
 | 33 | `33_attraction_geo_idx.sql` | 관광지 지도 범위 조회용 `attractions(latitude, longitude)` 인덱스 (있으면 건너뜀) |
+| 34 | `34_board_places.sql` | 게시글 장소 후기 : `boards.rating`(별점 1~5, NULL 가능) + 글↔관광지 태그 `board_places` (있으면 건너뜀) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -242,6 +243,13 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
 |---|---|---|---|
 | `attraction_hours` | `attraction_no` INT PK, `content_id` INT NULL, `open_hours` VARCHAR(300) NULL, `rest_date` VARCHAR(200) NULL, `break_time` VARCHAR(120) NULL, `closed_days` VARCHAR(30) NULL, `fetched_at` DATETIME, `status` VARCHAR(16) (`OK`\|`EMPTY`) | INDEX `(fetched_at)`, FK `attraction_no` → `attractions(no)` CASCADE | 한국관광공사 `detailIntro2`에서 조회한 영업·이용시간, 휴무일 안내, 브레이크타임(`HH:mm~HH:mm`), 정기 휴무 요일 CSV(`MON,TUE` 등)를 캐시한다 (`OK` 30일·`EMPTY` 7일). API 키·권한이 없으면 경고 없이 생략한다 |
+
+### 장소 후기 (34_board_places.sql)
+
+| 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
+|---|---|---|---|
+| `boards` (컬럼 추가) | `rating` TINYINT NULL | — | 별점 1~5. 장소를 태그한 글에서만 의미가 있고(서비스가 태그 없는 글의 별점은 버린다) 안 남기면 NULL |
+| `board_places` | `board_id` INT, `attraction_no` INT | PK `(board_id, attraction_no)`, INDEX `(attraction_no)`, FK `board_id` → `boards` CASCADE, FK `attraction_no` → `attractions(no)` CASCADE | 글에 태그한 관광지(글 하나에 최대 5곳은 서비스에서 지킨다). 장소 상세의 "다녀온 사람들 후기"·평균 별점은 이 표를 `boards` 와 조인해 집계한다 |
 
 탈퇴 정책 : 회원이 탈퇴하면 게시글·댓글·계획·핫플·좋아요는 CASCADE 로 함께 지워진다. `MemberServiceImpl.withdraw`가 관련 계획의 좋아요 수를 다시 계산하고, 경로를 미리 조회한 핫플 사진 파일도 정리한다. 공지는 관리자 계정이 탈퇴하지 않으므로 RESTRICT.
 

@@ -14,6 +14,7 @@ import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchField;
 import com.ssafy.bu0305.model.mapper.BoardMapper;
+import com.ssafy.bu0305.model.mapper.BoardPlaceMapper;
 import com.ssafy.bu0305.model.mapper.CommentMapper;
 import com.ssafy.bu0305.notification.NotificationService;
 
@@ -25,9 +26,12 @@ import lombok.RequiredArgsConstructor;
 public class BoardServiceImpl implements BoardService {
 
     private static final int MAX_SIZE = 50;
+    /** 글 하나에 태그할 수 있는 장소 수 */
+    static final int MAX_PLACES = 5;
 
     private final BoardMapper boardMapper;
     private final CommentMapper commentMapper;
+    private final BoardPlaceMapper boardPlaceMapper;
     private NotificationService notifications;
 
     @Autowired(required = false)
@@ -70,6 +74,7 @@ public class BoardServiceImpl implements BoardService {
         if (board == null) {
             throw ApiException.notFound("게시글을 찾을 수 없어요.");
         }
+        board.setPlaces(boardPlaceMapper.selectByBoard(boardId));
         return board;
     }
 
@@ -77,8 +82,15 @@ public class BoardServiceImpl implements BoardService {
     @Transactional
     public int write(Member login, Board board) {
         validate(board);
+        List<Integer> nos = normalizePlaces(board);
+        if (nos == null || nos.isEmpty()) {
+            board.setRating(null); // 장소 태그 없는 새 글에는 별점을 두지 않는다
+        }
         board.setUserId(login.getUserId());
         boardMapper.insert(board);
+        if (nos != null && !nos.isEmpty()) {
+            boardPlaceMapper.insertAll(board.getBoardId(), nos);
+        }
         return board.getBoardId();
     }
 
@@ -87,8 +99,15 @@ public class BoardServiceImpl implements BoardService {
     public void modify(Member login, int boardId, Board board) {
         getOwned(boardId, login);
         validate(board);
+        List<Integer> nos = normalizePlaces(board); // null 이면 태그·별점은 그대로 둔다
         board.setBoardId(boardId);
         boardMapper.update(board);
+        if (nos != null) {
+            boardPlaceMapper.deleteByBoard(boardId);
+            if (!nos.isEmpty()) {
+                boardPlaceMapper.insertAll(boardId, nos);
+            }
+        }
     }
 
     @Override
@@ -189,6 +208,41 @@ public class BoardServiceImpl implements BoardService {
             throw ApiException.forbidden("작성자만 할 수 있어요.");
         }
         return b;
+    }
+
+    /**
+     * 장소 태그(최대 5곳, 중복 제거, 실제 있는 관광지)와 별점(1~5, 태그가 있을 때만)을 확인하고 다듬는다.
+     * attractionNos 가 null 이면 태그를 건드리지 않는다는 뜻이라 null 을 돌려준다.
+     */
+    private List<Integer> normalizePlaces(Board board) {
+        List<Integer> raw = board.getAttractionNos();
+        if (raw == null) {
+            if (board.getRating() != null) {
+                checkRating(board.getRating());
+            }
+            return null;
+        }
+        List<Integer> nos = raw.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (nos.size() > MAX_PLACES) {
+            throw ApiException.badRequest("장소는 " + MAX_PLACES + "곳까지 태그할 수 있어요.");
+        }
+        if (!nos.isEmpty() && boardPlaceMapper.countExisting(nos) != nos.size()) {
+            throw ApiException.badRequest("찾을 수 없는 장소가 있어요. 다시 골라 주세요.");
+        }
+        if (board.getRating() != null) {
+            checkRating(board.getRating());
+        }
+        if (nos.isEmpty()) {
+            board.setRating(null); // 장소를 태그하지 않은 글의 별점은 의미가 없다
+        }
+        board.setAttractionNos(nos);
+        return nos;
+    }
+
+    private static void checkRating(int rating) {
+        if (rating < 1 || rating > 5) {
+            throw ApiException.badRequest("별점은 1~5점으로 남겨 주세요.");
+        }
     }
 
     private void validate(Board board) {

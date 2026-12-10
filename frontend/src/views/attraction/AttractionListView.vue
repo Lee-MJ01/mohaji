@@ -9,7 +9,8 @@ import { useLeafletMap } from '@/composables/useLeafletMap';
 import { useDebounce } from '@/composables/useDebounce';
 import { usePopIn } from '@/composables/usePopIn';
 import { pinIcon, typeColor } from '@/utils/mapIcons';
-import { buildPlacePopup } from '@/utils/placePopup';
+import { buildPlacePopup, fillReviewLine } from '@/utils/placePopup';
+import { loadReviewSummary } from '@/utils/reviewSummary';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES } from '@/utils/constants';
 import { pickToAttraction } from '@/utils/planContext';
@@ -44,6 +45,7 @@ const activeNo = ref(null);
 const mapBounds = ref(null);
 const mapOpen = ref(false);
 const aiMode = ref(null); // { query, message, ai, items: [{ attraction, reason }] }
+const reviews = ref({}); // 장소번호 -> { count, avg } 후기 요약 (목록 카드용)
 const pointsNotice = ref(''); // 지도 점 안내: '' | 'wide'(너무 넓게 봄) | 'truncated'(500곳만 보임)
 
 // 필터 폼은 "검색" 을 눌러야 주소에 반영
@@ -97,6 +99,12 @@ function openPointPopup(p, circle) {
     { text: '자세히 보기 →', href: `/attractions/${p.no}`, onClick: go },
   );
   circle.bindPopup(node, { minWidth: 190 }).openPopup();
+  fillPopupReview(node, p.no);
+}
+
+/** 팝업이 열리면 그 장소의 후기 요약(★평균 · 후기 N개)을 한 줄로 채운다 */
+function fillPopupReview(node, no) {
+  loadReviewSummary([no]).then((m) => fillReviewLine(node, m[no]));
 }
 
 function updateMapBounds() {
@@ -133,6 +141,7 @@ function onAiResults(items, meta = {}) {
   aiMode.value = { query: meta.query || '', message: meta.message || '', ai: meta.ai !== false, items: mapped };
   map.clearPoints();
   pointsNotice.value = '';
+  loadReviewSummary(mapped.map((x) => x.attraction.no)).then((m) => { reviews.value = { ...reviews.value, ...m }; });
   map.whenReady(() => renderMarkers(mapped.map((x) => x.attraction)));
 }
 
@@ -155,6 +164,7 @@ function renderMarkers(items) {
     const m = map.addMarker([a.latitude, a.longitude], pinIcon(a.contentTypeId), {
       popup,
       handlers: {
+        popupopen: () => fillPopupReview(popup, a.no),
         mouseover: () => highlight(a.no, true),
         mouseout: () => highlight(a.no, false),
         click: () => {
@@ -193,6 +203,7 @@ async function load() {
   }
   try {
     res.value = await attractionsApi.list(params);
+    loadReviewSummary(res.value.items.map((x) => x.no)).then((m) => { reviews.value = m; });
     await nextTick();
     map.whenReady(() => renderMarkers(res.value.items));
   } catch (e) {
@@ -290,7 +301,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
           </div>
           <div class="pc-grid">
             <PostcardCard v-for="it in aiMode.items" :key="it.attraction.no" :a="it.attraction" :reason="it.reason"
-                          addable :active="activeNo === it.attraction.no" @hover="highlight" />
+                          addable :review="reviews[it.attraction.no]" :active="activeNo === it.attraction.no" @hover="highlight" />
           </div>
         </template>
 
@@ -319,7 +330,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
             <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
             <EmptyBox v-else-if="res && !res.items.length" title="조건에 맞는 장소가 없어요" desc="지역이나 테마를 바꿔 보세요." />
             <template v-else-if="res">
-              <PostcardCard v-for="a in res.items" :key="a.no" :a="a" addable :active="activeNo === a.no" @hover="highlight" />
+              <PostcardCard v-for="a in res.items" :key="a.no" :a="a" addable :review="reviews[a.no]" :active="activeNo === a.no" @hover="highlight" />
             </template>
           </div>
           <PagerNav v-if="res" :page="res.page" :total-pages="res.totalPages" @move="move" />
