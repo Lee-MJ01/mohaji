@@ -129,4 +129,53 @@ describe('AiAssistPanel', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
+  it('인라인은 챗봇처럼 첫 인사 → 내 말풍선 → 입력 중 점 → 봇 답 말풍선 순서로 보여 준다', async () => {
+    let resolve;
+    aiApi.recommend.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const wrapper = mount(AiAssistPanel, {
+      props: { page: 'attractions', inline: true, hideResults: true, chips: ['야경 명소'], title: '여행 이야기' },
+    });
+    expect(wrapper.text()).toContain('어떤 여행을 하고 싶어요?');
+    expect(wrapper.text()).toContain('이렇게 물어봐도 돼요');
+    expect(wrapper.get('.aic-send').attributes('disabled')).toBeDefined();
+
+    await wrapper.get('.aic-input').setValue('바다 보이는 카페');
+    await wrapper.get('.aic-form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.get('.aic-row.user .aic-bubble').text()).toBe('바다 보이는 카페');
+    expect(wrapper.find('.aic-bubble.typing').exists()).toBe(true);
+    expect(wrapper.get('.aic-input').element.value).toBe('');
+
+    resolve({ message: '', ai: true, items: [samplePick, { ...samplePick, attractionNo: 2 }] });
+    await flushPromises();
+
+    expect(wrapper.find('.aic-bubble.typing').exists()).toBe(false);
+    const bots = wrapper.findAll('.aic-row.bot .aic-bubble');
+    expect(bots.at(-1).text()).toBe("말씀하신 '바다 보이는 카페'에 맞는 곳 2곳을 찾았어요. 지도와 목록에 보여 드릴게요!");
+    expect(wrapper.emitted('results')).toHaveLength(1);
+
+    // 새로 묻기 → 대화가 비워진다
+    await wrapper.get('.aic-new').trigger('click');
+    expect(wrapper.find('.aic-row.user').exists()).toBe(false);
+  });
+
+  it('인라인 대화창은 오류와 결과 없음도 봇 말풍선으로 알려 주고 최근 4턴만 남긴다', async () => {
+    aiApi.recommend.mockRejectedValueOnce(new Error('잠시 후 다시 시도해 주세요.'));
+    const wrapper = mount(AiAssistPanel, { props: { page: 'attractions', inline: true, hideResults: true } });
+    await wrapper.get('.aic-input').setValue('질문 0');
+    await wrapper.get('.aic-form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.findAll('.aic-row.bot .aic-bubble').at(-1).text()).toBe('앗, 잠시 후 다시 시도해 주세요.');
+
+    aiApi.recommend.mockResolvedValue({ message: '', items: [], ai: true });
+    for (let i = 1; i <= 5; i += 1) {
+      await wrapper.get('.aic-input').setValue(`질문 ${i}`);
+      await wrapper.get('.aic-form').trigger('submit');
+      await flushPromises();
+    }
+    expect(wrapper.findAll('.aic-row.user')).toHaveLength(4);
+    expect(wrapper.text()).not.toContain('질문 0');
+    expect(wrapper.findAll('.aic-row.bot .aic-bubble').at(-1).text()).toContain('못 찾았어요');
+  });
 });
