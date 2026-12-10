@@ -286,20 +286,26 @@ main { min-height: calc(100vh - 260px); }
 /* ---------- 12. 지도 ---------- */
 .map-frame { position: relative; border: var(--bd); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--sh); background: var(--sky-s); min-height: 320px; }
 .map-frame > .map { position: absolute; inset: 0; }
-.leaflet-container { font-family: var(--font); }
-.leaflet-tile-pane { filter: saturate(.7) sepia(.12); }      /* 지도 타일을 크림 톤으로 */
-.leaflet-popup-content-wrapper { border: var(--bd); border-radius: var(--r) !important; box-shadow: var(--sh-sm) !important; }
+/* 지도 안 요소는 담백하게: 둥근 모서리 · 얇은 테두리 · 부드러운 그림자 */
+.leaflet-container { font-family: var(--font); background: #e9eef0; }
+.leaflet-tile-pane { filter: saturate(.72) contrast(.94) brightness(1.04); }   /* 기본 지도 색을 눌러 담백하게 */
+.leaflet-popup-content-wrapper { border: 1px solid rgb(43 33 24 / 14%); border-radius: 14px !important; box-shadow: 0 6px 20px rgb(43 33 24 / 18%) !important; }
+.leaflet-popup-tip { box-shadow: 0 6px 20px rgb(43 33 24 / 14%) !important; }
 .leaflet-popup-content { margin: 12px 14px; font-size: 13.5px; }
 .leaflet-popup-content b { color: var(--ink); }
-.leaflet-bar { border: var(--bd) !important; border-radius: 10px !important; box-shadow: var(--sh-sm) !important; }
+.leaflet-tooltip { border: 1px solid rgb(43 33 24 / 14%); border-radius: 8px; box-shadow: 0 3px 10px rgb(43 33 24 / 16%); font-family: var(--font); font-size: 12.5px; color: var(--ink); padding: 4px 8px; }
+.leaflet-bar { border: 1px solid rgb(43 33 24 / 16%) !important; border-radius: 12px !important; box-shadow: 0 3px 10px rgb(43 33 24 / 14%) !important; overflow: hidden; }
+.leaflet-bar a { color: var(--ink); }
+.leaflet-control-attribution { background: rgb(255 255 255 / 78%) !important; border-radius: 8px 0 0 0; font-size: 10.5px; color: var(--muted); }
+.leaflet-control-attribution a { color: var(--muted); }
 /* 유형 핀 : <div class="pin" data-type="12"></div> */
-.pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c, var(--coral)); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); transition: transform var(--t) var(--spring); }
+.pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c, var(--coral)); border: 2px solid #fff; box-shadow: 0 2px 6px rgb(43 33 24 / 40%); transition: transform var(--t) var(--spring); }
 .pin.is-active { transform: rotate(-45deg) scale(1.35); }
 /* 번호 핀 (여행 계획) : <div class="pin-num" style="--c:var(--day1)">1</div> */
-.pin-num { width: 30px; height: 30px; border-radius: 50%; background: var(--c, var(--coral)); color: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); display: grid; place-items: center; font-family: var(--disp); font-size: 15px; animation: popIn .4s var(--spring) both; }
+.pin-num { width: 30px; height: 30px; border-radius: 50%; background: var(--c, var(--coral)); color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgb(43 33 24 / 40%); display: grid; place-items: center; font-family: var(--disp); font-size: 15px; animation: popIn .4s var(--spring) both; }
 .pin-num.custom { border-style: dashed; } /* 직접 고른 위치 */
 /* 충전소 핀 */
-.pin-ev { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--ink); display: grid; place-items: center; font-size: 13px; background: #95d5b2; }
+.pin-ev { width: 24px; height: 24px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 2px 6px rgb(43 33 24 / 35%); display: grid; place-items: center; font-size: 13px; background: #95d5b2; }
 .pin-ev.use { background: var(--mustard); } .pin-ev.off { background: #ccc; }
 .map-legend { position: absolute; z-index: 500; left: 12px; bottom: 12px; background: var(--white); border: var(--bd); border-radius: 12px; padding: 8px 12px; font-size: 12.5px; display: flex; gap: 10px; box-shadow: var(--sh-sm); flex-wrap: wrap; }
 
@@ -600,8 +606,8 @@ button.leg small { color: var(--muted); white-space: nowrap; }
   /* 아래에서 올라오는 시트 (body 로 옮겨 그린다) : 지도·사이드 시트 위로 */
   .route-panel.sheet { position: fixed; left: 8px; right: 8px; bottom: 8px; margin: 0; max-height: 70vh; overflow: auto; z-index: var(--z-modal); box-shadow: var(--sh-lg); }
 }
-.pin-station { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #fffdf5; border: 2px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
-.pin-home { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fffdf5; border: 2.5px solid var(--c, var(--ink)); box-shadow: var(--sh-sm); font-size: 16px; }
+.pin-station { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #fffdf5; border: 2px solid var(--c, var(--ink)); box-shadow: 0 2px 6px rgb(43 33 24 / 30%); font-size: 16px; }
+.pin-home { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fffdf5; border: 2.5px solid var(--c, var(--ink)); box-shadow: 0 2px 6px rgb(43 33 24 / 30%); font-size: 16px; }
 .pin-parking { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: #eef6ff; border: 2px solid #2563eb; box-shadow: var(--sh-sm); font-size: 15px; }
 .pin-parking.is-active { background: #2563eb; color: #fff; transform: scale(1.15); box-shadow: 0 3px 10px rgb(37 99 235 / 35%); }
 /* 출발지·귀가지 (3-2) */

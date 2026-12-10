@@ -15,8 +15,10 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
 
   onMounted(() => {
     map = L.map(elRef.value, { scrollWheelZoom: true, zoomControl: true }).setView(center, zoom);
+    // OpenStreetMap 타일. CARTO Voyager 는 2026 현재 API 키가 없으면 "API KEY REQUIRED" 워터마크 타일만 줘서 쓰지 않는다.
+    // 대신 .leaflet-tile-pane 필터(app.css)로 색을 눌러 담백하게 보이게 한다
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19,
     }).addTo(map);
     layer = L.layerGroup().addTo(map);
     readyCallbacks.splice(0).forEach((cb) => cb());
@@ -66,7 +68,7 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
     },
     /** 동선. 기본은 점선 — 실제 도로 경로선은 { dashArray: null } 로 실선 */
     addRoute(points, color, opts = {}) {
-      if (layer && points.length > 1) L.polyline(points, { color, weight: 4, dashArray: '2 8', ...opts }).addTo(layer);
+      if (layer && points.length > 1) L.polyline(points, { color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: '2 8', ...opts }).addTo(layer);
     },
     /**
      * 점들이 다 보이게 맞춘다. 먼저 크기를 다시 잰다 — 숨겨져 있다 막 보인 지도는 크기 0 으로 남아 있어
