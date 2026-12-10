@@ -128,4 +128,28 @@ describe('계획안 탭 (ProposalBoard)', () => {
     expect(wrapper.text()).toContain('확정 풀기');
     expect(wrapper.text()).not.toContain('＋ 만들기');
   });
+
+  it('공동 방장(canManage=true)에게도 확정 버튼이 보이고 확정 재촉 바는 숨긴다', async () => {
+    http.get.mockImplementation((url) => {
+      if (url === '/plans/me') return Promise.resolve({ data: [] });
+      return Promise.resolve({
+        data: {
+          status: 'PLANNING',
+          confirmedProposalId: null,
+          owner: false,
+          canManage: true,
+          proposals: [
+            { proposalId: 2, title: '여수 밤바다', dayCount: 2, version: 1, createdByName: '지수', estimatedCost: 120000, votes: 1, myVote: 0 },
+          ],
+        },
+      });
+    });
+    const wrapper = mount(ProposalBoard, {
+      props: { roomId: 'r1', revision: 0, budget: 300000 },
+      global: { plugins: [setupPinia('MANAGER')] },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('button').some((b) => b.text() === '확정')).toBe(true);
+    expect(wrapper.text()).not.toContain('확정 재촉하기');
+  });
 });

@@ -248,7 +248,7 @@ const tripText = computed(() => (r.value.tripStart
           내 가능한 날 고르기
         </button>
         <button class="mode" :class="{ on: mode === 'trip' }" type="button" role="radio" :aria-checked="mode === 'trip'" @click="mode = 'trip'">
-          여행 날짜 정하기
+          {{ r.tripStart ? '날짜 확정됨 ✓ (다시 정하기)' : '여행 날짜 정하기' }}
         </button>
       </div>
       <p class="guide">
@@ -300,7 +300,7 @@ const tripText = computed(() => (r.value.tripStart
           <h3>여행 날짜</h3>
           <span v-if="flashes.trip" class="rm-who">{{ flashes.trip }}</span>
         </div>
-        <p v-if="r.tripStart" class="line"><b class="big">{{ tripText }}</b>
+        <p v-if="r.tripStart" class="line"><span class="tag forest">날짜 확정됨 ✓</span> <b class="big">{{ tripText }}</b>
           <button v-if="room.isManager" class="btn btn-sm" type="button" @click="clearTrip">다시 정하기</button>
         </p>
         <div v-else class="line">
@@ -309,7 +309,13 @@ const tripText = computed(() => (r.value.tripStart
         </div>
         <p v-if="best.length" class="line best">
           많이 되는 날
-          <span v-for="d in best" :key="d.day" class="chip">{{ shortDay(d.day) }} · {{ d.count }}명</span>
+          <span v-for="d in best" :key="d.day" class="chip">
+            {{ shortDay(d.day) }} · {{ d.count }}명
+            <button
+              v-if="room.isManager && !r.tripStart && r.status === 'PLANNING'" class="pick-day" type="button"
+              :aria-label="`${shortDay(d.day)}로 여행 날짜 확정`" @click="commitTrip(d.day, d.day)"
+            >이 날로 확정</button>
+          </span>
         </p>
       </section>
       <span v-if="flashes.dates" class="rm-who dates-who">{{ flashes.dates }}</span>
@@ -358,4 +364,6 @@ const tripText = computed(() => (r.value.tripStart
 .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--forest-s); border: 1.5px solid var(--ink); font-weight: 700; font-size: 13px; }
 .best { gap: 6px; }
 .dates-who { justify-self: start; }
+.pick-day { margin-left: 6px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--mustard); font-weight: 700; font-size: 12px; cursor: pointer; }
+.pick-day:hover { background: var(--mustard-s); }
 </style>

@@ -70,6 +70,7 @@ export const roomsApi = {
   myPermissionRequest: (id) => http.get(`${base(id)}/permission-requests/me`).then(data),
   approvePermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/approve`).then(data),
   rejectPermission: (id, rid) => http.post(`${base(id)}/permission-requests/${rid}/reject`).then(data),
+  appointManager: (id, userId) => http.post(`${base(id)}/managers/${encodeURIComponent(userId)}`).then(data),
   revokeManager: (id, userId) => http.delete(`${base(id)}/managers/${encodeURIComponent(userId)}`).then(data),
   nudge: (id, topic) => http.post(`${base(id)}/nudges`, { topic }).then(data),
   nudgeCooldowns: (id) => http.get(`${base(id)}/nudges/cooldown`).then(data),

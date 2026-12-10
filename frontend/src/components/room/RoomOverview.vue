@@ -62,7 +62,7 @@ async function decide(req, approve) {
 
 <template>
   <div class="ov">
-    <section v-if="room.isOwner && room.permissionRequests.length" class="card wide perm-box" aria-label="대기 중인 권한 요청">
+    <section v-if="room.isManager && room.permissionRequests.length" class="card wide perm-box" aria-label="대기 중인 권한 요청">
       <h3>권한 요청</h3>
       <ul class="perm-list">
         <li v-for="req in room.permissionRequests" :key="req.requestId" class="perm-row">

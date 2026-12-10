@@ -26,7 +26,15 @@ const snap = computed(() => room.snapshot);
 const roomId = computed(() => snap.value.room.roomId);
 const others = computed(() => snap.value.members.filter((m) => m.userId !== room.myId));
 const managers = computed(() => snap.value.members.filter((m) => m.role === 'MANAGER'));
-const pickList = computed(() => (pick.value === 'demote' ? managers.value : others.value));
+const editors = computed(() => snap.value.members.filter((m) => m.role === 'EDITOR'));
+// 공동 방장은 일반 멤버만 내보낼 수 있고, 방장은 모두 내보낼 수 있다
+const kickable = computed(() => (room.isOwner ? others.value : editors.value));
+const pickList = computed(() => {
+  if (pick.value === 'demote') return managers.value;
+  if (pick.value === 'appoint') return editors.value;
+  if (pick.value === 'kick') return kickable.value;
+  return others.value;
+});
 
 // ---------- 방 이름 바꾸기 ----------
 const editing = ref(false);
@@ -34,7 +42,7 @@ const draft = ref('');
 const titleInput = ref(null);
 
 async function startEdit() {
-  if (!room.isOwner) return;
+  if (!room.isManager) return;
   draft.value = snap.value.room.title;
   editing.value = true;
   await nextTick();
@@ -112,7 +120,7 @@ watch(menuOpen, (open) => {
   else document.removeEventListener('keydown', onMenuKey);
 });
 onBeforeUnmount(() => document.removeEventListener('keydown', onMenuKey));
-const pick = ref(null); // 'kick' | 'owner' | 'demote' : 멤버를 고르는 창
+const pick = ref(null); // 'kick' | 'owner' | 'demote' | 'appoint' : 멤버를 고르는 창
 
 async function resetInvite() {
   menuOpen.value = false;
@@ -145,6 +153,12 @@ async function choose(member) {
       message: '내보내면 이 방을 더는 볼 수 없어요. 그 사람이 정한 가능한 날과 👍도 지워져요.',
       okText: '내보내기', danger: true,
     })
+    : kind === 'appoint'
+      ? await confirm.ask({
+        title: `${member.userName}님을 공동 방장으로 지정할까요?`,
+        message: '공동 방장은 방장처럼 계획안 확정, 방 이름·초대 링크 관리, 일반 멤버 내보내기를 할 수 있어요. 방 삭제와 방장 넘기기는 방장만 해요.',
+        okText: '지정하기',
+      })
     : kind === 'demote'
       ? await confirm.ask({
         title: `${member.userName}님의 공동 방장 권한을 해제할까요?`,
@@ -162,6 +176,11 @@ async function choose(member) {
       await roomsApi.removeMember(roomId.value, member.userId);
       room.applyEvent({ type: 'MEMBER_KICKED', roomId: roomId.value, payload: { userId: member.userId } });
       toast.show(`${member.userName}님을 내보냈어요`, 'ok');
+    } else if (kind === 'appoint') {
+      await roomsApi.appointManager(roomId.value, member.userId);
+      room.applyEvent({ type: 'ROLE_CHANGED', roomId: roomId.value, payload: { userId: member.userId, role: 'MANAGER' } });
+      room.applyEvent({ type: 'PERMISSION_DECIDED', roomId: roomId.value, payload: { userId: member.userId, status: 'APPROVED' } });
+      toast.show(`${member.userName}님을 공동 방장으로 지정했어요`, 'ok');
     } else if (kind === 'demote') {
       await roomsApi.revokeManager(roomId.value, member.userId);
       room.applyEvent({ type: 'ROLE_CHANGED', roomId: roomId.value, payload: { userId: member.userId, role: 'EDITOR' } });
@@ -218,8 +237,8 @@ async function leave() {
           v-if="editing" ref="titleInput" v-model="draft" class="input title-input" maxlength="40" aria-label="방 이름"
           @keydown.enter.prevent="saveTitle" @keydown.esc="editing = false" @blur="saveTitle"
         >
-        <h1 v-else class="title" :class="{ editable: room.isOwner }" :title="room.isOwner ? '눌러서 이름 바꾸기' : ''" @click="startEdit">
-          {{ snap.room.title }}<span v-if="room.isOwner" class="pen" aria-hidden="true">✎</span>
+        <h1 v-else class="title" :class="{ editable: room.isManager }" :title="room.isManager ? '눌러서 이름 바꾸기' : ''" @click="startEdit">
+          {{ snap.room.title }}<span v-if="room.isManager" class="pen" aria-hidden="true">✎</span>
         </h1>
         <span class="tag" :class="snap.room.status === 'CONFIRMED' ? 'forest' : 'plain'">
           {{ snap.room.status === 'CONFIRMED' ? '확정' : '계획 중' }}
@@ -231,7 +250,7 @@ async function leave() {
       <div class="rh-actions">
         <button class="btn btn-sm btn-yellow" type="button" @click="copyLink">🔗 링크 복사</button>
         <button class="btn btn-sm" type="button" @click="openInvite">👥 친구 초대</button>
-        <div v-if="room.isOwner" class="menu-wrap">
+        <div v-if="room.isManager" class="menu-wrap">
           <button
             class="btn btn-sm" type="button" aria-haspopup="menu" :aria-expanded="menuOpen"
             @click="menuOpen = !menuOpen"
@@ -240,10 +259,12 @@ async function leave() {
             <div class="menu-back" @click="menuOpen = false"></div>
             <div ref="menuPanel" class="menu-panel" role="menu" @keydown.esc="menuOpen = false">
               <button role="menuitem" type="button" @click="resetInvite">초대 링크 새로 만들기</button>
-              <button role="menuitem" type="button" :disabled="!managers.length" @click="openPick('demote')">공동 방장 해제</button>
-              <button role="menuitem" type="button" :disabled="!others.length" @click="openPick('kick')">멤버 내보내기</button>
-              <button role="menuitem" type="button" :disabled="!others.length" @click="openPick('owner')">방장 넘기기</button>
-              <button role="menuitem" type="button" class="danger" @click="removeRoom">방 삭제</button>
+              <button role="menuitem" type="button" :disabled="!editors.length" @click="openPick('appoint')">공동 방장 지정</button>
+              <button v-if="room.isOwner" role="menuitem" type="button" :disabled="!managers.length" @click="openPick('demote')">공동 방장 해제</button>
+              <button role="menuitem" type="button" :disabled="!kickable.length" @click="openPick('kick')">멤버 내보내기</button>
+              <button v-if="room.isOwner" role="menuitem" type="button" :disabled="!others.length" @click="openPick('owner')">방장 넘기기</button>
+              <button v-if="room.isOwner" role="menuitem" type="button" class="danger" @click="removeRoom">방 삭제</button>
+              <button v-else role="menuitem" type="button" class="danger" @click="menuOpen = false; leave()">방 나가기</button>
             </div>
           </template>
         </div>
@@ -281,11 +302,11 @@ async function leave() {
       </div>
     </div>
 
-    <!-- 멤버 고르기 창 (내보내기·방장 넘기기·공동 방장 해제) -->
+    <!-- 멤버 고르기 창 (내보내기·방장 넘기기·공동 방장 지정·해제) -->
     <div v-if="pick" class="modal-backdrop" @click.self="pick = null" @keydown.esc="pick = null">
       <div class="modal" role="dialog" aria-modal="true">
         <h3>
-          {{ pick === 'kick' ? '누구를 내보낼까요?' : pick === 'demote' ? '누구의 공동 방장 권한을 해제할까요?' : '누구에게 방장을 넘길까요?' }}
+          {{ pick === 'kick' ? '누구를 내보낼까요?' : pick === 'demote' ? '누구의 공동 방장 권한을 해제할까요?' : pick === 'appoint' ? '누구를 공동 방장으로 지정할까요?' : '누구에게 방장을 넘길까요?' }}
         </h3>
         <p>한 사람을 골라 주세요.</p>
         <div class="list-pick">

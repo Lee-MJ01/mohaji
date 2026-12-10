@@ -162,11 +162,11 @@ class RoomServiceImplTest {
     // ---------- 이름·삭제·초대 ----------
 
     @Test
-    void rename_ownerOnly_andEventAndSystemMessage() {
+    void rename_managerOnly_andEventAndSystemMessage() {
         String roomId = newRoom();
         service.join(token(roomId), "rs_a");
         ApiException e = fail(() -> service.rename(roomId, "rs_a", "바꾼 이름"));
-        assertEquals("방장만 할 수 있어요.", e.getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", e.getMessage());
 
         service.rename(roomId, "rs_owner", "부산 여행");
         assertEquals("부산 여행", mapper.findRoom(roomId).getTitle());
@@ -185,11 +185,11 @@ class RoomServiceImplTest {
     }
 
     @Test
-    void resetInviteToken_ownerOnly_invalidatesOld() {
+    void resetInviteToken_managerOnly_invalidatesOld() {
         String roomId = newRoom();
         String old = token(roomId);
         service.join(old, "rs_a");
-        assertEquals("방장만 할 수 있어요.", fail(() -> service.resetInviteToken(roomId, "rs_a")).getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", fail(() -> service.resetInviteToken(roomId, "rs_a")).getMessage());
         String fresh = service.resetInviteToken(roomId, "rs_owner");
         assertNotEquals(old, fresh);
         assertEquals(fresh, token(roomId));
@@ -304,7 +304,30 @@ class RoomServiceImplTest {
         service.join(token(roomId), "rs_b");
         ApiException e = fail(() -> service.removeMember(roomId, "rs_a", "rs_b"));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
-        assertEquals("방장만 할 수 있어요.", e.getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", e.getMessage());
+    }
+
+    @Test
+    void coManager_canRenameResetAndKickEditor_butNotOwnerOrOtherManager() {
+        String roomId = newRoom();
+        service.join(token(roomId), "rs_a");
+        service.join(token(roomId), "rs_b");
+        service.join(token(roomId), "rs_c");
+        mapper.updateRole(roomId, "rs_a", "MANAGER");
+        mapper.updateRole(roomId, "rs_b", "MANAGER");
+
+        service.rename(roomId, "rs_a", "공동 방장이 바꿈");
+        assertEquals("공동 방장이 바꿈", mapper.findRoom(roomId).getTitle());
+        service.resetInviteToken(roomId, "rs_a");
+
+        assertEquals("방장만 할 수 있어요.", fail(() -> service.removeMember(roomId, "rs_a", "rs_owner")).getMessage());
+        assertEquals("방장만 할 수 있어요.", fail(() -> service.removeMember(roomId, "rs_a", "rs_b")).getMessage());
+        service.removeMember(roomId, "rs_a", "rs_c");
+        assertNull(mapper.findMember(roomId, "rs_c"));
+
+        // 삭제·방장 넘기기는 방장만
+        assertEquals("방장만 할 수 있어요.", fail(() -> service.delete(roomId, "rs_a")).getMessage());
+        assertEquals("방장만 할 수 있어요.", fail(() -> service.transferOwner(roomId, "rs_a", "rs_b")).getMessage());
     }
 
     @Test
@@ -349,7 +372,7 @@ class RoomServiceImplTest {
         assertTrue(eventTypes().contains("OWNER_CHANGED"));
         assertTrue(systemTexts(roomId).contains("방장이 에이님으로 바뀌었어요"));
         // 이제 예전 방장은 방장 전용 동작 불가, 나갈 수 있다
-        assertEquals("방장만 할 수 있어요.", fail(() -> service.rename(roomId, "rs_owner", "x")).getMessage());
+        assertEquals("방장이나 공동 방장만 할 수 있어요.", fail(() -> service.rename(roomId, "rs_owner", "x")).getMessage());
         service.removeMember(roomId, "rs_owner", "rs_owner");
     }
 

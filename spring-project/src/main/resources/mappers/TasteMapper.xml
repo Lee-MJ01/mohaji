@@ -46,4 +46,23 @@
         ORDER BY a.no
         LIMIT #{limit}
     </select>
+
+    <select id="sidoNames" resultType="map">
+        SELECT sido_code AS code, sido_name AS name FROM sidos ORDER BY sido_code
+    </select>
+
+    <!-- 시도마다 area_code 인덱스로 perSido 개씩 (UNION ALL 한 번) -->
+    <select id="candidatesNationwide" resultType="com.ssafy.bu0305.model.dto.Attraction">
+        <foreach collection="sidoCodes" item="code" separator=" UNION ALL ">
+            (SELECT a.no, a.title, a.content_type_id AS contentTypeId, a.area_code AS areaCode, a.si_gun_gu_code AS siGunGuCode,
+                    a.first_image1 AS firstImage1, a.addr1, a.latitude, a.longitude
+             FROM attractions a
+             WHERE a.area_code = #{code}
+               AND a.content_type_id IN (12, 14, 28, 38, 39)
+               AND a.first_image1 IS NOT NULL AND a.first_image1 &lt;&gt; ''
+               AND NOT EXISTS (SELECT 1 FROM room_wishes w WHERE w.room_id = #{roomId} AND w.attraction_no = a.no)
+             ORDER BY a.no
+             LIMIT #{perSido})
+        </foreach>
+    </select>
 </mapper>

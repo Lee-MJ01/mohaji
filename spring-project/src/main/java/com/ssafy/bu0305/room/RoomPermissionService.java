@@ -16,6 +16,9 @@ public interface RoomPermissionService {
 
     Map<String, Object> approveRequest(String roomId, String userId, long requestId);
 
+    /** 방장·공동 방장이 요청 없이 같은 방 편집자를 공동 방장으로 직접 지정 */
+    Map<String, Object> appointManager(String roomId, String userId, String targetUserId);
+
     Map<String, Object> rejectRequest(String roomId, String userId, long requestId);
 
     Map<String, Object> revokeManager(String roomId, String userId, String targetUserId);

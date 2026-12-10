@@ -167,4 +167,18 @@ describe('방 스토어', () => {
     expect(store.isOwner).toBe(false);
     expect(store.isManager).toBe(true);
   });
+
+  it('공동 방장도 권한 요청 PERMISSION_REQUESTED 를 받는다', () => {
+    store.snapshot.me.role = 'MANAGER';
+    expect(store.isManager).toBe(true);
+    store.applyEvent(ev('PERMISSION_REQUESTED', { requestId: 12, userId: 'u2', userName: '지영', status: 'PENDING' }));
+    expect(store.permissionRequests).toHaveLength(1);
+  });
+
+  it('직접 지정으로 ROLE_CHANGED(MANAGER) 가 오면 해당 멤버 역할이 바뀌고 대기 요청이 사라진다', () => {
+    store.applyEvent(ev('PERMISSION_REQUESTED', { requestId: 13, userId: 'u2', userName: '지영', status: 'PENDING' }));
+    store.applyEvent(ev('ROLE_CHANGED', { userId: 'u2', role: 'MANAGER' }));
+    expect(store.snapshot.members.find((m) => m.userId === 'u2').role).toBe('MANAGER');
+    expect(store.permissionRequests).toHaveLength(0);
+  });
 });

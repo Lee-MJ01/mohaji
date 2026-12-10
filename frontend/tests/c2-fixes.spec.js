@@ -166,8 +166,8 @@ describe('B13 확정 후 한눈에 카드', () => {
   });
 });
 
-describe('B16 여행방 취향 탭 문구·시도 자동 선택', () => {
-  it('갈려요·반반 중복 없이 표시되고 찜 지역 시도가 자동 선택된다', async () => {
+describe('B16 여행방 취향 탭 문구·전국 기본 선택', () => {
+  it('갈려요·반반 중복 없이 표시되고 기본 지역은 전국이다', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     useRoomStore().snapshot = {
@@ -201,6 +201,7 @@ describe('B16 여행방 취향 탭 문구·시도 자동 선택', () => {
     await flushPromises();
     const states = w.findAll('.axis-head .state').map((el) => el.text());
     expect(states).toEqual(['갈려요 · 여유 vs 빡빡', '반반']);
-    expect(w.find('select[aria-label="시도"]').element.value).toBe('6');
+    // 전국 추천으로 바뀌어 찜 지역(6)이 아니라 '전국'이 기본이다
+    expect(w.find('select[aria-label="시도"]').element.value).toBe('ALL');
   });
 });

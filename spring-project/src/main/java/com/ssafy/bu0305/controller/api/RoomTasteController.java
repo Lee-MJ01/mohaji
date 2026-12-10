@@ -25,10 +25,11 @@ public class RoomTasteController {
         return service.summary(id, login.getUserId());
     }
 
-    /** sidoCode 가 없으면 방 찜이 가장 많은 시도 */
+    /** sidoCode=ALL 또는 scope=all 이면 전국, sidoCode 가 없으면 방 찜이 가장 많은 시도 */
     @GetMapping("/recommendations")
     public RoomTasteService.Recommendations recommend(@LoginMember Member login, @PathVariable String id,
-            @RequestParam(required = false) Integer sidoCode, @RequestParam(required = false) Integer gugunCode) {
-        return service.recommend(id, login.getUserId(), sidoCode, gugunCode);
+            @RequestParam(required = false) String sidoCode, @RequestParam(required = false) String scope,
+            @RequestParam(required = false) Integer gugunCode) {
+        return service.recommend(id, login.getUserId(), sidoCode, scope, gugunCode);
     }
 }

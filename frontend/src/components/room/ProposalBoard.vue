@@ -28,6 +28,8 @@ const busy = ref(false);
 const base = () => `/rooms/${props.roomId}`;
 let generation = 0;
 
+// 방장·공동 방장은 확정·확정 풀기를 할 수 있다 (옛 응답은 owner 로 대신 판단)
+const canManage = computed(() => board.value?.canManage ?? !!board.value?.owner);
 const planning = computed(() => board.value?.status === 'PLANNING');
 const memberCount = computed(() => room.snapshot?.members?.length || 1);
 const wishes = computed(() => room.snapshot?.wishes || []);
@@ -91,7 +93,7 @@ async function removeProposal(p) {
   if (ok) act('delete', '/proposals/' + p.proposalId);
 }
 async function confirmProposal(p) {
-  const ok = await confirm.ask({ title: `'${p.title}' 안으로 확정할까요?`, message: '확정하면 계획안 편집과 투표가 멈춰요. 방장은 언제든 확정을 풀 수 있어요.', okText: '확정' });
+  const ok = await confirm.ask({ title: `'${p.title}' 안으로 확정할까요?`, message: '확정하면 계획안 편집과 투표가 멈춰요. 방장이나 공동 방장은 언제든 확정을 풀 수 있어요.', okText: '확정' });
   if (ok) act('post', '/confirm', { proposalId: p.proposalId });
 }
 const toggle = (p) => { selected.value = selected.value === p.proposalId ? null : p.proposalId; };
@@ -130,7 +132,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
         <div class="pb-actions">
           <button v-if="confirmed" type="button" class="btn btn-sm" @click="toggle(confirmed)">🗺️ 일정·지도 보기</button>
           <button type="button" class="btn btn-sm btn-coral" :disabled="busy" @click="act('post', '/takeaway')">내 계획으로 가져가기</button>
-          <button v-if="board.owner" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="act('delete', '/confirm')">확정 풀기</button>
+          <button v-if="canManage" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="act('delete', '/confirm')">확정 풀기</button>
         </div>
       </div>
 
@@ -186,15 +188,15 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
                 :title="p.myVote ? '다시 누르면 투표를 취소해요' : '이 계획안에 투표해요'"
                 @click="p.myVote ? act('delete', '/vote') : act('put', '/vote', { proposalId: p.proposalId })"
               >{{ p.myVote ? '✓ 투표 취소' : '👍 투표' }}</button>
-              <button v-if="board.owner" type="button" class="btn btn-sm btn-forest" :disabled="busy" @click="confirmProposal(p)">확정</button>
+              <button v-if="canManage" type="button" class="btn btn-sm btn-forest" :disabled="busy" @click="confirmProposal(p)">확정</button>
               <button type="button" class="btn btn-sm pb-del" :disabled="busy" :aria-label="`${p.title} 삭제`" title="계획안 삭제" @click="removeProposal(p)">🗑</button>
             </template>
           </div>
         </article>
       </div>
-      <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다시 누르면 투표 취소 · 다른 안에 투표하면 표가 옮겨가요{{ board.owner ? ' · 방장이 확정하면 편집이 멈춰요' : '' }}</p>
+      <p v-if="planning && board.proposals.length" class="pb-hint muted">한 사람이 한 표 · 다시 누르면 투표 취소 · 다른 안에 투표하면 표가 옮겨가요{{ canManage ? ' · 확정하면 편집이 멈춰요' : '' }}</p>
       <MemberActionBar
-        v-if="planning && !board.owner && board.proposals.length" class="pb-nudge"
+        v-if="planning && !canManage && board.proposals.length" class="pb-nudge"
         topic="CONFIRM" nudge-label="🔔 확정 재촉하기" :show-request="false"
       />
     </template>

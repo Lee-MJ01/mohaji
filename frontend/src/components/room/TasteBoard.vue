@@ -3,7 +3,7 @@
  * 여행방 "취향" 탭 : 멤버들의 밸런스 게임 결과를 합쳐 같은 편·갈리는 축·조언을 보여 주고,
  * 합친 취향에 맞는 여행지를 추천한다 (누르면 방 찜에 담김).
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { regionsApi } from '@/api/regions';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
@@ -19,12 +19,26 @@ const summary = ref(null);
 const error = ref('');
 const sidos = ref([]);
 const guguns = ref([]);
-const sido = ref('');
+const ALL = 'ALL'; // 전국
+const sido = ref(ALL);
 const gugun = ref('');
 const recs = ref(null);
 const recError = ref('');
 const loadingRecs = ref(false);
 const adding = ref(0);
+const phase = ref(0); // AI 추천 단계 애니메이션 (0~2)
+const isAll = computed(() => sido.value === ALL);
+// 결과가 너무 빨리 나와도 AI 가 일하는 모습을 보여 주려고 최소 이만큼은 단계 애니메이션을 보여 준다
+const MIN_ANIM_MS = 1800;
+const STEP_MS = 650;
+const phaseTexts = computed(() => [
+  '멤버들의 취향을 모으는 중이에요',
+  isAll.value ? '전국 5만 곳과 맞춰 보는 중이에요' : '이 지역의 장소와 맞춰 보는 중이에요',
+  '추천하는 이유를 쓰는 중이에요',
+]);
+let phaseTimer = null;
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+onBeforeUnmount(() => clearInterval(phaseTimer));
 
 const me = computed(() => summary.value?.members.find((m) => m.userId === room.myId));
 const done = computed(() => summary.value?.members.filter((m) => m.done) || []);
@@ -48,32 +62,37 @@ async function load(sidoPromise = null) {
     ]);
     if (list) sidos.value = list;
     summary.value = sum;
-    if (!sido.value && summary.value.defaultSido) sido.value = String(summary.value.defaultSido);
-    if (sido.value && done.value.length) loadRecs();
   } catch (e) {
     error.value = e.message;
   }
 }
 
 async function loadRecs() {
-  if (!sido.value) { recs.value = null; return; }
+  if (!sido.value || loadingRecs.value) return;
   loadingRecs.value = true;
   recError.value = '';
+  recs.value = null;
+  phase.value = 0;
+  clearInterval(phaseTimer);
+  phaseTimer = setInterval(() => { if (phase.value < 2) phase.value += 1; }, STEP_MS);
   try {
-    recs.value = await roomsApi.tasteRecommendations(roomId.value, sido.value, gugun.value);
+    const [res] = await Promise.all([
+      roomsApi.tasteRecommendations(roomId.value, sido.value, gugun.value),
+      wait(MIN_ANIM_MS),
+    ]);
+    recs.value = res;
   } catch (e) {
     recError.value = e.message;
   } finally {
+    clearInterval(phaseTimer);
     loadingRecs.value = false;
   }
 }
 
 watch(sido, async (v) => {
   gugun.value = '';
-  guguns.value = v ? await regionsApi.guguns(v).catch(() => []) : [];
+  guguns.value = v && v !== ALL ? await regionsApi.guguns(v).catch(() => []) : [];
 });
-// 찜이 늘면(다른 탭에서 방금 담은 경우 포함) 가장 많이 찜한 지역으로 시도를 다시 맞춘다
-watch(() => room.snapshot?.wishes?.length, () => { if (!sido.value && summary.value) load(); });
 
 async function addWish(p) {
   adding.value = p.no;
@@ -144,34 +163,47 @@ onMounted(() => {
 
         <div class="panel recs">
           <div class="recs-head">
-            <b>우리 취향 맞춤 여행지</b>
+            <b>✨ AI가 고른 우리 취향 여행지</b>
             <div class="pick-region">
               <select v-model="sido" class="input" aria-label="시도">
-                <option value="">시도 선택</option>
+                <option :value="ALL">🇰🇷 전국</option>
                 <option v-for="s in sidos" :key="s.sidoCode" :value="String(s.sidoCode)">{{ s.sidoName }}</option>
               </select>
               <select v-model="gugun" class="input" aria-label="구군" :disabled="!guguns.length">
                 <option value="">전체</option>
                 <option v-for="g in guguns" :key="g.gugunCode" :value="String(g.gugunCode)">{{ g.gugunName }}</option>
               </select>
-              <button class="btn btn-sm btn-yellow" type="button" :disabled="!sido || loadingRecs" @click="loadRecs">추천받기</button>
+              <button class="btn btn-sm btn-yellow" type="button" :disabled="loadingRecs" @click="loadRecs">
+                {{ recs ? '다시 추천받기' : 'AI에게 추천받기' }}
+              </button>
             </div>
           </div>
-          <p v-if="!sido" class="muted">어디로 갈지 시도를 골라 주세요. 찜이 있으면 그 지역으로 시작해요.</p>
-          <p v-else-if="recError" class="err">{{ recError }}</p>
-          <p v-else-if="loadingRecs" class="muted">고르는 중…</p>
-          <ul v-else-if="recs" class="rec-list">
+          <p v-if="recError" class="err" role="alert">{{ recError }}</p>
+          <ol v-else-if="loadingRecs" class="ai-steps" aria-live="polite" aria-label="AI 추천 진행 단계">
+            <li v-for="(t, i) in phaseTexts" :key="t" :class="{ now: i === phase, done: i < phase, todo: i > phase }">
+              <span class="ai-dot" aria-hidden="true">{{ i < phase ? '✓' : '' }}</span>{{ t }}<span v-if="i === phase" class="ai-dots" aria-hidden="true">…</span>
+            </li>
+          </ol>
+          <p v-else-if="!recs" class="muted">지역을 고르고 버튼을 누르면 AI가 우리 방 취향에 맞는 여행지를 골라 줘요. 기본은 전국이에요.</p>
+          <template v-else>
+            <div v-if="recs.aiSummary" class="ai-card">
+              <span class="ai-badge" :class="{ plain: !recs.aiGenerated }">{{ recs.aiGenerated ? '✨ AI 분석' : '취향 분석' }}</span>
+              <p>{{ recs.aiSummary }}</p>
+            </div>
+          <ul class="rec-list">
             <li v-for="p in recs.items" :key="p.no">
-              <img v-if="p.firstImage1" :src="p.firstImage1" alt="" loading="lazy">
+              <img v-if="p.firstImage1" :src="p.firstImage1" alt="" width="64" height="64" loading="lazy">
               <div class="rec-body">
                 <RouterLink :to="`/attractions/${p.no}`"><b>{{ p.title }}</b></RouterLink>
-                <small class="muted">{{ p.addr1 }}</small>
+                <small class="muted"><span v-if="p.sidoName" class="sido-name">{{ p.sidoName }}</span>{{ p.addr1 }}</small>
+                <p v-if="p.aiReason" class="ai-reason">{{ recs.aiGenerated ? '✨ ' : '' }}{{ p.aiReason }}</p>
                 <div class="tags"><span v-for="r in p.reasons" :key="r" class="tag plain">{{ r }}</span></div>
               </div>
               <button class="btn btn-sm" type="button" :disabled="adding === p.no" @click="addWish(p)">＋ 찜</button>
             </li>
             <li v-if="!recs.items.length" class="muted">이 지역엔 추천할 곳이 더 없어요.</li>
           </ul>
+          </template>
         </div>
       </template>
       <p v-else class="muted empty-note">한 명이라도 취향 테스트를 하면 우리 방 취향과 맞춤 여행지가 보여요.</p>
@@ -213,6 +245,23 @@ onMounted(() => {
 .rec-list img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: var(--bd); flex: none; }
 .rec-body { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .rec-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-steps { list-style: none; margin: 0; padding: 14px 16px; display: grid; gap: 10px; background: var(--cream); border: 1.5px dashed var(--ink); border-radius: var(--r); }
+.ai-steps li { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; color: var(--muted); }
+.ai-steps li.now { color: var(--ink); }
+.ai-steps li.done { color: var(--forest); }
+.ai-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11px; flex: none; }
+.ai-steps li.now .ai-dot { border-style: dashed; animation: aiSpin 1.2s linear infinite; }
+.ai-steps li.done .ai-dot { background: var(--forest); color: #fff; }
+.ai-dots { animation: aiBlink 1s steps(2, start) infinite; }
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+@keyframes aiBlink { to { visibility: hidden; } }
+.ai-card { position: relative; padding: 14px 16px 12px; border-radius: var(--r-lg); background: var(--white); border: 2px solid transparent;
+  background-image: linear-gradient(var(--white), var(--white)), linear-gradient(120deg, var(--coral), var(--mustard), var(--forest)); background-origin: border-box; background-clip: padding-box, border-box; display: grid; gap: 6px; }
+.ai-card p { margin: 0; font-size: 15px; line-height: 1.55; }
+.ai-badge { justify-self: start; padding: 1px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; }
+.ai-badge.plain { background: var(--mustard-s); color: var(--ink); border: 1.5px solid var(--ink); }
+.ai-reason { margin: 2px 0 0; font-size: 13.5px; color: var(--ink); }
+.sido-name { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: var(--sky-s); border: 1px solid var(--ink); color: var(--ink); font-size: 11.5px; font-weight: 700; }
 .empty-note { text-align: center; padding: 20px; }
 .note { text-align: center; }
 </style>

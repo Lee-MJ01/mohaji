@@ -55,6 +55,12 @@ public class RoomPermissionController {
         return permissionService.rejectRequest(id, login.getUserId(), rid);
     }
 
+    @PostMapping("/managers/{userId}")
+    public Map<String, Object> appointManager(@LoginMember Member login, @PathVariable String id,
+            @PathVariable String userId) {
+        return permissionService.appointManager(id, login.getUserId(), userId);
+    }
+
     @DeleteMapping("/managers/{userId}")
     public Map<String, Object> revokeManager(@LoginMember Member login, @PathVariable String id,
             @PathVariable String userId) {
