@@ -28,6 +28,7 @@
 | 30 | `30_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE, 순서 무관) |
 | 33 | `33_attraction_geo_idx.sql` | 관광지 지도 범위 조회용 `attractions(latitude, longitude)` 인덱스 (있으면 건너뜀) |
 | 34 | `34_board_places.sql` | 게시글 장소 후기 : `boards.rating`(별점 1~5, NULL 가능) + 글↔관광지 태그 `board_places` (있으면 건너뜀) |
+| 35 | `35_community_more.sql` | 화면 확인·시연용 샘플 보강(34번 이후 실행) : 회원 6명, 자유게시판 30건(장소 후기 18건은 태그·별점 포함), 댓글 100건 이상, 공지 6건, QnA 12건. 제목(회원은 아이디) 기준으로 건너뛰어 여러 번 실행해도 중복되지 않음. 추가 회원 비밀번호는 시연용 `sample1234` |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
