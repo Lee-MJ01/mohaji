@@ -19,6 +19,8 @@ public class RoomExpense {
     private int amount;
     private LocalDate spentDate;
     private String memo;
+    /** 영수증 사진 웹 경로 (/uploads/receipts/...) */
+    private String receiptPath;
     private String createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

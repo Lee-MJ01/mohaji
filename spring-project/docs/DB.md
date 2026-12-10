@@ -26,6 +26,7 @@
 | 28 | `28_notifications.sql` | 인앱 알림 센터 테이블 `notifications` |
 | 29 | `29_attraction_hours.sql` | 관광지 영업시간·휴무일 캐시 `attraction_hours` (관광공사 소개정보) |
 | 30 | `30_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE, 순서 무관) |
+| 32 | `32_expense_receipt.sql` | 지출 영수증 사진 경로 컬럼 `room_expenses.receipt_path` (information_schema 검사, 다시 실행해도 안전) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -215,11 +216,11 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 |---|---|---|---|
 | `plan_checklists` | `item_id` INT AI PK, `plan_id` INT, `title` VARCHAR(60), `category` VARCHAR(20) NULL, `checked` TINYINT(1), `seq` INT, `created_at`, `updated_at` | INDEX `(plan_id, seq, item_id)`, FK `plan_id` → `plans` CASCADE | 개인 여행 계획의 준비물 체크리스트(계획당 최대 100개는 서비스가 검사). 계절·교통·동행 템플릿으로 한 번에 채우거나 직접 추가·체크·삭제한다 |
 
-### 여행방 지출 기록·정산 (26_room_expenses.sql)
+### 여행방 지출 기록·정산 (26_room_expenses.sql, 32_expense_receipt.sql)
 
 | 테이블 | 핵심 컬럼 | 제약·인덱스 | 설명 |
 |---|---|---|---|
-| `room_expenses` | `expense_id` INT AI PK, `room_id` CHAR(36), `payer_id` VARCHAR(20) NULL, `payer_name` VARCHAR(30) NULL, `title` VARCHAR(80), `category` VARCHAR(20), `amount` INT, `spent_date` DATE NULL, `memo` VARCHAR(150) NULL, `created_by` VARCHAR(20) NULL, `created_at`, `updated_at` | INDEX `(room_id, spent_date, expense_id)`, FK `room_id` → `trip_rooms` CASCADE, FK `payer_id`·`created_by` → `members` SET NULL | 여행방 실제 지출 기록(방당 최대 200건은 서비스가 검사). 확정된 방에서도 기록·정산할 수 있다 |
+| `room_expenses` | `expense_id` INT AI PK, `room_id` CHAR(36), `payer_id` VARCHAR(20) NULL, `payer_name` VARCHAR(30) NULL, `title` VARCHAR(80), `category` VARCHAR(20), `amount` INT, `spent_date` DATE NULL, `memo` VARCHAR(150) NULL, `receipt_path` VARCHAR(255) NULL, `created_by` VARCHAR(20) NULL, `created_at`, `updated_at` | INDEX `(room_id, spent_date, expense_id)`, FK `room_id` → `trip_rooms` CASCADE, FK `payer_id`·`created_by` → `members` SET NULL | 여행방 실제 지출 기록(방당 최대 200건은 서비스가 검사). 확정된 방에서도 기록·정산할 수 있다. `receipt_path`는 영수증 사진 웹 경로(`/uploads/receipts/...`, 32번에서 추가), 지출을 지우면 파일도 지운다 |
 | `room_expense_shares` | `(expense_id, user_id)` PK, `share_amount` INT | INDEX `(user_id)`, FK `expense_id` → `room_expenses` CASCADE, FK `user_id` → `members` CASCADE | 지출 1건에 대한 멤버별 몫(기본 N분의 1 자동 분배, 합계는 `amount`와 일치) |
 
 ### 여행방 카카오 장소 찜 확장·개인 찜 폴더 (27_wishes_and_bookmarks.sql)

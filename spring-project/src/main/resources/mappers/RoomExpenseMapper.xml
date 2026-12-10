@@ -5,7 +5,7 @@
     <select id="listExpenses" resultType="com.ssafy.bu0305.room.dto.RoomExpense">
         SELECT e.expense_id, e.room_id, e.payer_id,
                COALESCE(u.user_name, e.payer_name) AS payer_name,
-               e.title, e.category, e.amount, e.spent_date, e.memo,
+               e.title, e.category, e.amount, e.spent_date, e.memo, e.receipt_path,
                e.created_by, e.created_at, e.updated_at
         FROM room_expenses e
         LEFT JOIN members u ON u.user_id = e.payer_id
@@ -33,7 +33,7 @@
     <select id="findExpense" resultType="com.ssafy.bu0305.room.dto.RoomExpense">
         SELECT e.expense_id, e.room_id, e.payer_id,
                COALESCE(u.user_name, e.payer_name) AS payer_name,
-               e.title, e.category, e.amount, e.spent_date, e.memo,
+               e.title, e.category, e.amount, e.spent_date, e.memo, e.receipt_path,
                e.created_by, e.created_at, e.updated_at
         FROM room_expenses e
         LEFT JOIN members u ON u.user_id = e.payer_id
@@ -45,9 +45,9 @@
     </select>
 
     <insert id="insertExpense" useGeneratedKeys="true" keyProperty="expenseId">
-        INSERT INTO room_expenses (room_id, payer_id, payer_name, title, category, amount, spent_date, memo, created_by)
+        INSERT INTO room_expenses (room_id, payer_id, payer_name, title, category, amount, spent_date, memo, receipt_path, created_by)
         VALUES (#{roomId}, #{payerId,jdbcType=VARCHAR}, #{payerName,jdbcType=VARCHAR}, #{title}, #{category}, #{amount},
-                #{spentDate,jdbcType=DATE}, #{memo,jdbcType=VARCHAR}, #{createdBy,jdbcType=VARCHAR})
+                #{spentDate,jdbcType=DATE}, #{memo,jdbcType=VARCHAR}, #{receiptPath,jdbcType=VARCHAR}, #{createdBy,jdbcType=VARCHAR})
     </insert>
 
     <update id="updateExpense">
@@ -59,6 +59,7 @@
             amount = #{amount},
             spent_date = #{spentDate,jdbcType=DATE},
             memo = #{memo,jdbcType=VARCHAR},
+            receipt_path = #{receiptPath,jdbcType=VARCHAR},
             updated_at = CURRENT_TIMESTAMP
         WHERE expense_id = #{expenseId}
     </update>
