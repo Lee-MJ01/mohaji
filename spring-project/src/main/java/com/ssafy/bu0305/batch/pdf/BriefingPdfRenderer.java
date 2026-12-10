@@ -53,6 +53,8 @@ public class BriefingPdfRenderer {
         var builder = new PdfRendererBuilder();
         builder.withHtmlContent(doc.outerHtml(), null);
         builder.useFont(() -> new ByteArrayInputStream(font), "BriefingKR");
+        byte[] cjk = new ClassPathResource("fonts/DroidSansFallback.ttf").getContentAsByteArray();
+        builder.useFont(() -> new ByteArrayInputStream(cjk), "BriefingCJK");
         builder.toStream(out);
         builder.run();
     }

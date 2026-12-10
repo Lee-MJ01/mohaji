@@ -26,10 +26,13 @@ public final class BriefingSelection {
     public static List<BriefingArticle> select(List<BriefingArticle> candidates, LocalDateTime cutoff) {
         LocalDateTime earliest = cutoff.minusHours(24);
         var byRegion = new TreeMap<Integer, List<BriefingArticle>>();
-        Set<String> regionalLinks = candidates.stream().filter(article -> article.regionCode() > 0)
-                .map(BriefingArticle::linkHash).collect(Collectors.toSet());
-        candidates.stream().filter(article -> article.publishedAt() != null
+        var inWindow = candidates.stream().filter(article -> article.publishedAt() != null
                         && !article.publishedAt().isBefore(earliest) && article.publishedAt().isBefore(cutoff))
+                .toList();
+        Set<String> regionalLinks = inWindow.stream().filter(article -> article.regionCode() > 0)
+                .filter(article -> !cleanTitle(article).isBlank())
+                .map(BriefingArticle::linkHash).collect(Collectors.toSet());
+        inWindow.stream()
                 .filter(article -> article.regionCode() != 0 || !regionalLinks.contains(article.linkHash()))
                 .forEach(article -> byRegion.computeIfAbsent(article.regionCode(), key -> new ArrayList<>()).add(article));
 
@@ -39,8 +42,7 @@ public final class BriefingSelection {
             Set<String> seenTitles = new HashSet<>();
             int rank = 0;
             for (var article : articles) {
-                String plain = Jsoup.parse(article.rawTitle()).text();
-                String title = NewsTitleCleaner.normalize(Normalizer.normalize(plain, Normalizer.Form.NFC));
+                String title = cleanTitle(article);
                 if (!title.isBlank() && seenTitles.add(title.toLowerCase(Locale.ROOT))) {
                     selected.add(article.ranked(title, ++rank));
                     if (rank == MAX_PER_REGION) {
@@ -50,5 +52,10 @@ public final class BriefingSelection {
             }
         }
         return List.copyOf(selected);
+    }
+
+    private static String cleanTitle(BriefingArticle article) {
+        String plain = Jsoup.parse(article.rawTitle()).text();
+        return NewsTitleCleaner.normalize(Normalizer.normalize(plain, Normalizer.Form.NFC));
     }
 }

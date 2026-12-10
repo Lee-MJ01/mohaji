@@ -37,6 +37,17 @@ class BriefingSelectionTest {
     }
 
     @Test
+    void ineligibleRegionalCopiesDoNotHideEligibleNationalNews() {
+        var time = cutoff.minusHours(1);
+        var selected = BriefingSelection.select(List.of(
+                article(0, "a", "전국 기사 하나", time), article(1, "a", "날짜 없음", null),
+                article(0, "b", "전국 기사 둘", time), article(1, "b", "오래된 기사", cutoff.minusDays(2)),
+                article(0, "c", "전국 기사 셋", time), article(1, "c", "[속보]", time)), cutoff);
+        assertThat(selected).extracting(BriefingArticle::linkHash).containsExactly("a", "b", "c");
+        assertThat(selected).extracting(BriefingArticle::regionCode).containsOnly(0);
+    }
+
+    @Test
     void keepsFullTitlesAndCapsEachRegionAtEight() {
         String prefix = "가".repeat(40);
         var candidates = IntStream.range(0, 9).mapToObj(i ->

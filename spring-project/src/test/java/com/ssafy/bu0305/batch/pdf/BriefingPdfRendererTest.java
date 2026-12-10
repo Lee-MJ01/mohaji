@@ -49,13 +49,14 @@ class BriefingPdfRendererTest {
         var corrupt = Files.writeString(directory.resolve("broken.ttf"), "invalid font");
         var props = properties(corrupt.toString());
         var store = new BriefingReportStore(props, new BriefingPdfRenderer(props));
-        String title = "겨울 바다 & 체험 <안내> " + "겨울 바다와 함께하는 지역 여행 ".repeat(8);
+        String title = "겨울 바다 & 체험 <안내> 心 子 行 16.3㎞ " + "겨울 바다와 함께하는 지역 여행 ".repeat(8);
         var article = article(26, title, "https://example.org/winter?a=1&b=2");
         var region = new BriefingRegion(1, 26, "부산광역시", 1, BriefingRegion.Mode.AI, null,
                 "겨울 바다와 지역 여행 소식이 소개됐다. [1]");
         var result = store.publish(header(1), List.of(region), Map.of(26, List.of(article)));
         try (var pdf = Loader.loadPDF(directory.resolve(result.name()).toFile())) {
-            assertThat(new PDFTextStripper().getText(pdf)).contains("겨울 바다 & 체험 <안내>", "지역 검색 결과", "[1]");
+            assertThat(new PDFTextStripper().getText(pdf)).contains("겨울 바다 & 체험 <안내>", "心 子 行 16.3㎞",
+                    "지역 검색 결과", "[1]");
             var annotations = pdf.getPage(0).getAnnotations();
             assertThat(annotations).anyMatch(annotation -> annotation instanceof PDAnnotationLink link
                     && link.getAction() instanceof PDActionURI uri && uri.getURI().equals(article.link()));

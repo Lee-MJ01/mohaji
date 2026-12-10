@@ -34,6 +34,7 @@ PDF 렌더러는 사용자 지정 서체와 동봉한 나눔고딕을 순서대�
 
 - [NanumGothic-Regular.ttf 원본](https://github.com/google/fonts/blob/16680f8688ffcd467d2eb2146a9ce0343404581d/ofl/nanumgothic/NanumGothic-Regular.ttf), SHA-256 `76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31`.
 - [SIL Open Font License](../../src/main/resources/fonts/OFL.txt), SHA-256 `eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f`.
+- 주 서체에 없는 한자와 단위 기호는 Droid Sans Fallback으로 표시한다. 원본 SHA-256은 `05d71b179ef97b82cf1bb91cef290c600a510f77f39b4964359e3ef88378c79d`다. [AOSP 원본](https://android.googlesource.com/platform/frameworks/base/+/android-4.4.4_r2/data/fonts/DroidSansFallback.ttf) · [라이선스](../../src/main/resources/fonts/DroidSansFallback-NOTICE.txt)
 
 ## 실행과 재개
 
