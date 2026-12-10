@@ -19,6 +19,7 @@ import DatePoll from '@/components/room/DatePoll.vue';
 import WishBoard from '@/components/room/WishBoard.vue';
 import ProposalBoard from '@/components/room/ProposalBoard.vue';
 import TasteBoard from '@/components/room/TasteBoard.vue';
+import RoomStageBar from '@/components/room/RoomStageBar.vue';
 import TaskList from '@/components/room/TaskList.vue';
 import ExpenseBoard from '@/components/room/ExpenseBoard.vue';
 
@@ -145,6 +146,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
     </EmptyBox>
     <template v-else>
       <RoomHeader :offline="offline" @gone="leaveRoom('', 'ok')" />
+      <RoomStageBar :room-id="roomId" :revision="proposalRevision" @goto="tab = $event" />
 
       <div class="layout">
         <section class="main">
