@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Hotplace;
+import com.ssafy.bu0305.model.dto.MapPoint;
+import com.ssafy.bu0305.model.dto.MapPointsResult;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
@@ -24,6 +26,10 @@ public class AttractionServiceImpl implements AttractionService {
     private static final int MAX_SIZE = 50;
 
     private static final double NEARBY_KM = 5.0;
+
+    /** 지도 점 조회 : 위·경도 폭 한도(도)와 최대 개수 */
+    static final double MAP_MAX_SPAN = 3.0;
+    static final int MAP_MAX_POINTS = 500;
 
     private final AttractionMapper attractionMapper;
     private final HotplaceMapper hotplaceMapper;
@@ -55,6 +61,36 @@ public class AttractionServiceImpl implements AttractionService {
         int total = attractionMapper.count(cond);
         List<Attraction> items = total == 0 ? List.of() : attractionMapper.selectList(cond);
         return new PageResponse<>(items, total, cond.getPage(), cond.getSize());
+    }
+
+    @Override
+    public MapPointsResult mapPoints(SearchCondition cond) {
+        Double minLat = cond.getMinLat();
+        Double maxLat = cond.getMaxLat();
+        Double minLng = cond.getMinLng();
+        Double maxLng = cond.getMaxLng();
+        if (minLat == null || maxLat == null || minLng == null || maxLng == null
+                || minLat < -90 || maxLat > 90 || minLng < -180 || maxLng > 180
+                || minLat > maxLat || minLng > maxLng) {
+            throw ApiException.badRequest("지도 범위를 알 수 없어요.");
+        }
+        if (maxLat - minLat > MAP_MAX_SPAN || maxLng - minLng > MAP_MAX_SPAN) {
+            return MapPointsResult.wide();
+        }
+        String keyword = cond.getKeyword() == null ? "" : cond.getKeyword().trim();
+        cond.setRawKeyword(keyword.isEmpty() ? null : keyword);
+        cond.setKeyword(keyword.isEmpty() ? null
+                : keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
+        // 지도 범위만 본다 (지역 조건은 쓰지 않는다)
+        cond.setSidoCode(null);
+        cond.setGugunCode(null);
+        cond.setPage(1);
+        cond.setSize(MAP_MAX_POINTS + 1);
+
+        List<MapPoint> found = attractionMapper.selectMapPoints(cond);
+        boolean truncated = found.size() > MAP_MAX_POINTS;
+        return new MapPointsResult(truncated ? List.copyOf(found.subList(0, MAP_MAX_POINTS)) : found,
+                truncated, false);
     }
 
     @Override

@@ -26,6 +26,7 @@
 | 28 | `28_notifications.sql` | 인앱 알림 센터 테이블 `notifications` |
 | 29 | `29_attraction_hours.sql` | 관광지 영업시간·휴무일 캐시 `attraction_hours` (관광공사 소개정보) |
 | 30 | `30_notice_guest_plan.sql` | 공지 1번("서비스 이용 안내") 비로그인 여행 계획 문구 갱신 (조건부 UPDATE, 순서 무관) |
+| 33 | `33_attraction_geo_idx.sql` | 관광지 지도 범위 조회용 `attractions(latitude, longitude)` 인덱스 (있으면 건너뜀) |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"

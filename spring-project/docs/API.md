@@ -51,6 +51,7 @@
 | Method | URL | 설명 |
 |---|---|---|
 | GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&sort=popular\|name\|distance&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `sort=popular`(인기순·사진 우선) / `name`(가나다순) / `distance`(거리순, `nearLat`·`nearLng` 기준). `keyword`가 있으면 이름 완전·앞부분 일치를 먼저 정렬 |
+| GET | `/api/attractions/map-points?minLat=&maxLat=&minLng=&maxLng=&contentTypeId=&keyword=` | 지도 범위 안의 장소를 가볍게 → `{ items: [{ no, title, lat, lng, contentTypeId, image }], truncated, tooWide }`. 범위 4개 값은 필수(없거나 뒤집히면 400). 위·경도 폭이 각각 3도를 넘으면 조회하지 않고 `tooWide:true` + 빈 목록. 범위 안에 500곳을 넘으면 사진 있음 → 여행 계획에 많이 담긴 순 상위 500곳만 주고 `truncated:true`. 지역 조건은 쓰지 않고 `contentTypeId`·`keyword`만 적용 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
 | GET | `/api/attractions/random?size=6` | 메인 추천 (사진 있는 곳 무작위) |
 | GET | `/api/attractions/{no}/photos` | F112 추천 사진 → `[{ url, source: "TOUR_API"\|"HOTPLACE", title, hotplaceId }]` (대표 사진 + 반경 3km 회원 핫플 + 키가 있으면 관광공사 사진) |

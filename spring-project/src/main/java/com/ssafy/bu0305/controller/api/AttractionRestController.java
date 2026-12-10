@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ssafy.bu0305.auth.Viewer;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.AttractionHours;
+import com.ssafy.bu0305.model.dto.MapPointsResult;
 import com.ssafy.bu0305.model.dto.Photo;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.SearchCondition;
@@ -54,6 +55,12 @@ public class AttractionRestController {
             }
         }
         return result;
+    }
+
+    /** 지도 범위 안의 장소 점 (가벼운 응답, 최대 500개) : 범위가 너무 넓으면 tooWide, 더 있으면 truncated */
+    @GetMapping("/map-points")
+    public MapPointsResult mapPoints(@ModelAttribute SearchCondition cond) {
+        return attractionService.mapPoints(cond);
     }
 
     /** 메인 추천 */

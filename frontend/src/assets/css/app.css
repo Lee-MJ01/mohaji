@@ -301,6 +301,12 @@ main { min-height: calc(100vh - 260px); }
 /* 충전소 핀 */
 .pin-ev { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--ink); display: grid; place-items: center; font-size: 13px; background: #95d5b2; }
 .pin-ev.use { background: var(--mustard); } .pin-ev.off { background: #ccc; }
+/* 지도 팝업 (buildPlacePopup) : 사진 + 이름 + 유형 + 후기 한 줄 + 자세히 보기 */
+.place-pop { display: grid; gap: 3px; min-width: 180px; }
+.place-pop .pp-img { width: 180px; height: 110px; object-fit: cover; border-radius: 8px; border: 1.5px solid var(--ink); margin-bottom: 2px; }
+.place-pop .pp-sub { font-size: 12px; color: var(--muted); }
+.place-pop .pp-review { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.place-pop .pp-link { font-size: 13px; font-weight: 700; cursor: pointer; }
 .map-legend { position: absolute; z-index: 500; left: 12px; bottom: 12px; background: var(--white); border: var(--bd); border-radius: 12px; padding: 8px 12px; font-size: 12.5px; display: flex; gap: 10px; box-shadow: var(--sh-sm); flex-wrap: wrap; }
 
 /* ---------- 13. 관광지 목록 (지도 + 목록) ---------- */

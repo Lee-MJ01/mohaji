@@ -2,6 +2,8 @@ import http from './http';
 
 export const attractionsApi = {
   list: (params) => http.get('/attractions', { params }).then((r) => r.data),
+  /** 지도 범위 안의 장소 점 → { items:[{no,title,lat,lng,contentTypeId,image}], truncated, tooWide } */
+  mapPoints: (params, config = {}) => http.get('/attractions/map-points', { params, ...config }).then((r) => r.data),
   get: (no) => http.get(`/attractions/${no}`).then((r) => r.data),
   random: (size) => http.get('/attractions/random', { params: { size } }).then((r) => r.data),
   photos: (no) => http.get(`/attractions/${no}/photos`).then((r) => r.data),

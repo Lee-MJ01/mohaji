@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.MapPoint;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 
 @Mapper
@@ -13,6 +14,9 @@ public interface AttractionMapper {
 
     /** 조건 검색 (페이징) - F101, F102, F103 */
     List<Attraction> selectList(SearchCondition cond);
+
+    /** 지도 범위 안의 가벼운 점 목록 (cond.size 만큼, 인기순) */
+    List<MapPoint> selectMapPoints(SearchCondition cond);
 
     /** 조건 검색 건수 */
     int count(SearchCondition cond);

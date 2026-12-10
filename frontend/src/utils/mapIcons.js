@@ -3,6 +3,10 @@ import L from 'leaflet';
 // Leaflet divIcon — 아이콘 HTML 은 고정 문자열과 숫자만 쓴다 (사용자 텍스트 금지)
 const num = (v) => Number(v) || 0;
 
+/** 콘텐츠 유형별 색 (tokens.css --t12 ~ --t39 와 같은 값) : 캔버스에 그리는 지도 점에 쓴다 */
+const TYPE_COLORS = { 12: '#ff6f59', 14: '#9d4edd', 15: '#ff9f1c', 25: '#3a86ff', 28: '#2d6a4f', 32: '#8d5a3b', 38: '#e05297', 39: '#e63946' };
+export const typeColor = (type) => TYPE_COLORS[num(type)] || '#8a7f73';
+
 export function pinIcon(type, active = false) {
   return L.divIcon({
     className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26],

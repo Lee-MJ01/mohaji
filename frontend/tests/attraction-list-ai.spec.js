@@ -4,7 +4,7 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 vi.mock('@/api/attractions', () => ({
-  attractionsApi: { list: vi.fn() },
+  attractionsApi: { list: vi.fn(), mapPoints: vi.fn(() => Promise.resolve({ items: [], truncated: false, tooWide: false })), reviewSummary: vi.fn(() => Promise.resolve({})) },
 }));
 vi.mock('@/api/regions', () => ({
   regionsApi: { sidos: vi.fn(), guguns: vi.fn() },
@@ -23,6 +23,8 @@ vi.mock('@/composables/useLeafletMap', () => ({
     addMarker: vi.fn(() => ({ setIcon: vi.fn(), setZIndexOffset: vi.fn() })),
     fitTo: vi.fn(),
     onMoveEnd: vi.fn(),
+    setPoints: vi.fn(),
+    clearPoints: vi.fn(),
   }),
   textNode: () => document.createElement('div'),
 }));

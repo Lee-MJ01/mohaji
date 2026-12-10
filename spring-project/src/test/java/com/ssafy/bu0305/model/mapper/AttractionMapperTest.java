@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.MapPoint;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 
 /** 로컬 DB 필요 : 관광지 검색과 일정 후보 */
@@ -94,6 +95,26 @@ class AttractionMapperTest {
         c.setMaxLng(132.0);
         assertThat(nos(attractionMapper.selectList(c))).containsExactly(58727);
         assertThat(attractionMapper.count(c)).isEqualTo(1);
+    }
+
+    @Test
+    void selectMapPoints_returnsLightPointsInBox_andRespectsTypeFilter() {
+        Attraction g = attractionMapper.selectByNo(58727);
+        SearchCondition c = new SearchCondition();
+        c.setMinLat(g.getLatitude() - .001);
+        c.setMaxLat(g.getLatitude() + .001);
+        c.setMinLng(g.getLongitude() - .001);
+        c.setMaxLng(g.getLongitude() + .001);
+        c.setSize(501);
+
+        List<MapPoint> points = attractionMapper.selectMapPoints(c);
+        assertThat(points).extracting(MapPoint::getNo).contains(58727);
+        MapPoint p = points.stream().filter(x -> x.getNo() == 58727).findFirst().orElseThrow();
+        assertThat(p.getTitle()).isEqualTo("부산 감천문화마을");
+        assertThat(p.getLat()).isEqualTo(g.getLatitude());
+
+        c.setContentTypeId(39); // 음식점만 → 관광지(12)인 감천문화마을은 빠진다
+        assertThat(attractionMapper.selectMapPoints(c)).extracting(MapPoint::getNo).doesNotContain(58727);
     }
 
     private static SearchCondition aroundGamcheon(Attraction g) {

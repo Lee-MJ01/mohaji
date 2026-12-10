@@ -5,9 +5,11 @@ import { attractionsApi } from '@/api/attractions';
 import { useAuthStore } from '@/stores/auth';
 import { useBookmarksStore } from '@/stores/bookmarks';
 import { useListQuery } from '@/composables/useListQuery';
-import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
+import { useLeafletMap } from '@/composables/useLeafletMap';
+import { useDebounce } from '@/composables/useDebounce';
 import { usePopIn } from '@/composables/usePopIn';
-import { pinIcon } from '@/utils/mapIcons';
+import { pinIcon, typeColor } from '@/utils/mapIcons';
+import { buildPlacePopup } from '@/utils/placePopup';
 import { areaText } from '@/utils/format';
 import { CONTENT_TYPES } from '@/utils/constants';
 import { pickToAttraction } from '@/utils/planContext';
@@ -42,6 +44,7 @@ const activeNo = ref(null);
 const mapBounds = ref(null);
 const mapOpen = ref(false);
 const aiMode = ref(null); // { query, message, ai, items: [{ attraction, reason }] }
+const pointsNotice = ref(''); // 지도 점 안내: '' | 'wide'(너무 넓게 봄) | 'truncated'(500곳만 보임)
 
 // 필터 폼은 "검색" 을 눌러야 주소에 반영
 const form = ref({ sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword });
@@ -49,6 +52,52 @@ const form = ref({ sidoCode: query.value.sidoCode, gugunCode: query.value.gugunC
 usePopIn(root);
 const map = useLeafletMap(mapEl);
 const markers = new Map(); // no -> { marker, type }
+
+/** 지도에 보이는 범위의 장소를 작은 점으로 모두 찍는다 (목록 카드와 별개). 이동·확대가 멈추면 350ms 뒤 호출 */
+let pointsSeq = 0;
+async function loadPoints() {
+  const m = map.getMap();
+  if (!m) return;
+  if (aiMode.value) { map.clearPoints(); pointsNotice.value = ''; return; }
+  const size = m.getSize?.();
+  if (size && (!size.x || !size.y)) return;
+  updateMapBounds();
+  const b = mapBounds.value;
+  if (!b) return;
+  const my = ++pointsSeq;
+  try {
+    const r = await attractionsApi.mapPoints({
+      ...b, contentTypeId: query.value.contentTypeId || undefined, keyword: query.value.keyword || undefined,
+    });
+    if (my !== pointsSeq) return;
+    if (r.tooWide) { pointsNotice.value = 'wide'; map.clearPoints(); return; }
+    pointsNotice.value = r.truncated ? 'truncated' : '';
+    map.setPoints(r.items || [], {
+      colorOf: (p) => typeColor(p.contentTypeId),
+      skip: (p) => markers.has(p.no), // 목록 카드에 있는 장소는 큰 핀이 이미 있다
+      tooltipOf: (p) => nameNode(p.title),
+      onClick: (p, c) => openPointPopup(p, c),
+    });
+  } catch {
+    if (my === pointsSeq) pointsNotice.value = ''; // 점은 덤이라 실패해도 조용히 넘어간다
+  }
+}
+const schedulePoints = useDebounce(loadPoints, 350);
+
+function nameNode(text) {
+  const el = document.createElement('span');
+  el.textContent = text || '';
+  return el;
+}
+
+function openPointPopup(p, circle) {
+  const go = () => router.push(`/attractions/${p.no}`);
+  const node = buildPlacePopup(
+    { no: p.no, title: p.title, image: p.image, contentTypeId: p.contentTypeId },
+    { text: '자세히 보기 →', href: `/attractions/${p.no}`, onClick: go },
+  );
+  circle.bindPopup(node, { minWidth: 190 }).openPopup();
+}
 
 function updateMapBounds() {
   const m = map.getMap();
@@ -82,6 +131,8 @@ function onAiResults(items, meta = {}) {
   }
   const mapped = items.map((p) => ({ attraction: pickToAttraction(p), reason: p.reason || '' }));
   aiMode.value = { query: meta.query || '', message: meta.message || '', ai: meta.ai !== false, items: mapped };
+  map.clearPoints();
+  pointsNotice.value = '';
   map.whenReady(() => renderMarkers(mapped.map((x) => x.attraction)));
 }
 
@@ -97,7 +148,10 @@ function renderMarkers(items) {
   const pts = [];
   items.forEach((a) => {
     if (!a.latitude || !a.longitude) return;
-    const popup = textNode([a.title, areaText(a)], { text: '자세히 보기 →', href: `/attractions/${a.no}`, onClick: () => router.push(`/attractions/${a.no}`) });
+    const popup = buildPlacePopup(
+      { no: a.no, title: a.title, image: a.firstImage1, contentTypeId: a.contentTypeId, sub: areaText(a) },
+      { text: '자세히 보기 →', href: `/attractions/${a.no}`, onClick: () => router.push(`/attractions/${a.no}`) },
+    );
     const m = map.addMarker([a.latitude, a.longitude], pinIcon(a.contentTypeId), {
       popup,
       handlers: {
@@ -113,6 +167,7 @@ function renderMarkers(items) {
     pts.push([a.latitude, a.longitude]);
   });
   map.fitTo(pts);
+  schedulePoints(); // 큰 핀이 바뀌었으니 점도 다시 (fitTo 로 지도가 안 움직여도)
 }
 
 /** 카드 ↔ 마커 하이라이트 */
@@ -160,7 +215,7 @@ watch(query, () => {
 onMounted(() => {
   map.whenReady(() => {
     updateMapBounds();
-    map.onMoveEnd(updateMapBounds);
+    map.onMoveEnd(() => { updateMapBounds(); schedulePoints(); });
   });
   load();
   if (auth.isLoggedIn) bookmarks.load();
@@ -274,6 +329,9 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
       <aside class="explore-map" :class="{ 'mobile-collapsed': !mapOpen }">
         <div class="map-frame">
           <div ref="mapEl" class="map"></div>
+          <p v-if="pointsNotice" class="map-notice" role="status">
+            {{ pointsNotice === 'wide' ? '지도를 조금 더 확대하면 장소가 보여요' : '이 범위에 장소가 많아 인기 있는 500곳만 보여 줘요' }}
+          </p>
           <div class="map-legend">
             <span><i class="type-dot" data-type="12"></i> 관광지</span>
             <span><i class="type-dot" data-type="39"></i> 음식점</span>
@@ -287,6 +345,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
 </template>
 
 <style scoped>
+.map-notice { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 90px); padding: 6px 12px; border-radius: 999px; background: var(--white); border: var(--bd); box-shadow: var(--sh-sm); font-size: 12.5px; font-weight: 700; text-align: center; }
 .result-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sort-select { width: auto; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
 </style>
