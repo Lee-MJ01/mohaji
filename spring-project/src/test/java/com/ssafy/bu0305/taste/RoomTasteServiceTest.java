@@ -115,4 +115,27 @@ class RoomTasteServiceTest {
         assertEquals(1, r.sidoCode());
         assertFalse(r.items().isEmpty());
     }
+
+    @Test
+    void 전국_추천은_시도당_2곳_이하이고_시도_이름과_설명이_붙는다() {
+        RoomTasteService.Recommendations r = service.recommendAll(roomId, "rt_a");
+        assertEquals("ALL", r.scope());
+        assertEquals(0, r.sidoCode());
+        assertFalse(r.items().isEmpty());
+        assertTrue(r.items().size() <= RoomTasteService.RECOMMEND);
+        r.items().stream().collect(java.util.stream.Collectors.groupingBy(RoomTasteService.Pick::sidoCode))
+                .values().forEach(list -> assertTrue(list.size() <= RoomTasteService.PER_SIDO));
+        assertTrue(r.items().stream().allMatch(p -> p.sidoName() != null && !p.sidoName().isBlank()));
+        assertTrue(r.items().stream().allMatch(p -> p.aiReason() != null && !p.aiReason().isBlank()));
+        assertTrue(r.aiSummary() != null && !r.aiSummary().isBlank());
+    }
+
+    @Test
+    void sidoCode가_ALL이면_전국으로_처리한다() {
+        assertEquals("ALL", service.recommend(roomId, "rt_b", "ALL", null, null).scope());
+        assertEquals("ALL", service.recommend(roomId, "rt_b", null, "all", null).scope());
+        assertEquals("REGION", service.recommend(roomId, "rt_b", "1", null, null).scope());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.recommend(roomId, "rt_b", "abc", null, null)).getStatus());
+    }
 }

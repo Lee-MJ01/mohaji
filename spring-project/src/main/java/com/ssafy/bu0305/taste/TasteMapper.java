@@ -25,4 +25,11 @@ public interface TasteMapper {
     /** 이 지역 관광지 중 추천 후보 (사진 있는 것, 숙박·축제·코스 빼고, 방에 이미 찜한 곳 빼고) */
     List<com.ssafy.bu0305.model.dto.Attraction> candidates(@Param("roomId") String roomId, @Param("sidoCode") int sidoCode,
             @Param("gugunCode") Integer gugunCode, @Param("limit") int limit);
+
+    /** 시도 코드·이름 (전국 추천용) */
+    List<java.util.Map<String, Object>> sidoNames();
+
+    /** 시도마다 후보를 perSido 개씩 한 번에 (전국 추천: 전체 관광지를 훑지 않는다) */
+    List<com.ssafy.bu0305.model.dto.Attraction> candidatesNationwide(@Param("roomId") String roomId,
+            @Param("sidoCodes") List<Integer> sidoCodes, @Param("perSido") int perSido);
 }
