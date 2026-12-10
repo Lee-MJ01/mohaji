@@ -94,7 +94,7 @@ onMounted(() => {
     <!-- 1. 계획 시작 -->
     <section class="hero">
       <div class="wrap hero-grid">
-        <div>
+        <div class="hero-left">
           <h1>어디로 가세요?</h1>
           <p class="lead">지역과 날짜만 고르면 계획 만들기가 시작돼요.</p>
           <form class="searchbar" @submit.prevent="startPlan">
@@ -223,7 +223,12 @@ onMounted(() => {
 <style scoped>
 .hero .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 @media (min-width: 960px) {
-  .hero .hero-grid { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
+  .hero .hero-grid { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); align-items: stretch; }
+  /* 왼쪽 검색 박스 밑면 = 오른쪽 시작 박스 밑면 */
+  .hero .hero-left { display: flex; flex-direction: column; }
+  .hero .hero-left .lead { margin-bottom: 26px; }
+  .hero .hero-left .searchbar { margin-top: auto; }
+  .hero .pick-start { align-content: center; }
 }
 .hero .searchbar { flex-wrap: wrap; align-items: center; }
 .hero .searchbar select { max-width: 280px; }
