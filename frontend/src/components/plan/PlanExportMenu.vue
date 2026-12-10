@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .export-wrap { position: relative; display: inline-block; }
 .export-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; z-index: 40;
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; z-index: 1200;
   background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-lg);
   padding: 6px; display: grid; gap: 2px;
 }

@@ -287,7 +287,8 @@ main { min-height: calc(100vh - 260px); }
 .map-frame { position: relative; border: var(--bd); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--sh); background: var(--sky-s); min-height: 320px; }
 .map-frame > .map { position: absolute; inset: 0; }
 /* 지도 안 요소는 담백하게: 둥근 모서리 · 얇은 테두리 · 부드러운 그림자 */
-.leaflet-container { font-family: var(--font); background: #e9eef0; }
+/* 지도 안 레이어(z 400~1000)를 컨테이너 안에 가둬, 지도 위로 뜨는 메뉴·드롭다운이 가려지지 않게 한다 */
+.leaflet-container { font-family: var(--font); background: #e9eef0; isolation: isolate; z-index: 0; }
 .leaflet-tile-pane { filter: saturate(.72) contrast(.94) brightness(1.04); }   /* 기본 지도 색을 눌러 담백하게 */
 .leaflet-popup-content-wrapper { border: 1px solid rgb(43 33 24 / 14%); border-radius: 14px !important; box-shadow: 0 6px 20px rgb(43 33 24 / 18%) !important; }
 .leaflet-popup-tip { box-shadow: 0 6px 20px rgb(43 33 24 / 14%) !important; }
