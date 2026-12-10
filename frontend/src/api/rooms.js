@@ -51,6 +51,12 @@ export const roomsApi = {
   addExpense: (id, body) => http.post(`${base(id)}/expenses`, body).then(data),
   updateExpense: (id, expenseId, body) => http.patch(`${base(id)}/expenses/${expenseId}`, body).then(data),
   removeExpense: (id, expenseId) => http.delete(`${base(id)}/expenses/${expenseId}`).then(data),
+  /** 영수증 사진 올리기 → 저장 경로 + AI가 읽은 금액·날짜·상호 (multipart, AI 읽기 시간을 넉넉히) */
+  scanReceipt: (id, file) => {
+    const fd = new FormData();
+    fd.append('image', file);
+    return http.post(`${base(id)}/expenses/receipt-scan`, fd, { timeout: 45000 }).then(data);
+  },
 
   // 할 일 (고칠 때는 값이 있는 것만, 담당자 비우기는 clearAssignee: true)
   addTask: (id, title, assigneeId) => http.post(`${base(id)}/tasks`, { title, assigneeId }).then(data),

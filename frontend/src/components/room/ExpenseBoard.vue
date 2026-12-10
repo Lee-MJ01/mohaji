@@ -1,12 +1,13 @@
 <script setup>
 /* 여행방 지출 기록 및 N분의 1 정산 (F2) — 확정된 방에서도 계속 기록·정산할 수 있다 */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { roomsApi } from '@/api/rooms';
 import { useRoomStore } from '@/stores/room';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
 import { formatWon } from '@/utils/room';
 import { avatarColor, avatarLabel } from '@/utils/avatar';
+import { applyReceiptResult, itemsGapNote, receiptFileProblem } from '@/utils/receipt';
 
 const props = defineProps({
   revision: { type: Number, default: 0 },
@@ -48,7 +49,114 @@ const form = reactive({
   memo: '',
 });
 
+// ---------- 영수증 (사진 올리기 + AI 읽기) ----------
+const receipt = reactive({
+  path: '', // 서버에 저장된 웹 경로
+  preview: '', // 화면에 보일 주소 (방금 고른 사진이면 임시 주소)
+  scanning: false,
+  dragOver: false,
+  result: null, // 읽기 결과
+  items: [],
+  notice: '',
+  noticeOk: false,
+  flash: [], // 방금 채운 칸 (잠깐 강조)
+});
+const fileInput = ref(null);
+const lightbox = ref('');
+let flashTimer = null;
+let objectUrl = '';
+
+function clearObjectUrl() {
+  if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
+}
+
+function resetReceipt(path = '') {
+  clearObjectUrl();
+  receipt.path = path;
+  receipt.preview = path;
+  receipt.scanning = false;
+  receipt.dragOver = false;
+  receipt.result = null;
+  receipt.items = [];
+  receipt.notice = '';
+  receipt.noticeOk = false;
+  receipt.flash = [];
+}
+
+function pickReceipt() {
+  fileInput.value?.click();
+}
+
+function onFilePicked(e) {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) scanReceipt(file);
+}
+
+function onDrop(e) {
+  receipt.dragOver = false;
+  const file = e.dataTransfer?.files?.[0];
+  if (file) scanReceipt(file);
+}
+
+async function scanReceipt(file) {
+  if (receipt.scanning) return;
+  const problem = receiptFileProblem(file);
+  if (problem) { toast.show(problem, 'err'); return; }
+  clearObjectUrl();
+  objectUrl = URL.createObjectURL(file);
+  receipt.preview = objectUrl;
+  receipt.scanning = true;
+  receipt.notice = '';
+  receipt.items = [];
+  receipt.result = null;
+  try {
+    const res = await roomsApi.scanReceipt(roomId.value, file);
+    receipt.path = res.receiptPath || '';
+    receipt.result = res;
+    receipt.items = res.items || [];
+    const filled = applyReceiptResult(form, res);
+    receipt.flash = filled;
+    receipt.noticeOk = !!res.aiRead;
+    receipt.notice = res.aiRead
+      ? 'AI가 채웠어요. 맞는지 확인해 주세요.'
+      : (res.message || '영수증을 읽지 못했어요. 금액을 직접 적어 주세요.');
+    if (res.aiRead && !form.amount) receipt.notice = '금액을 읽지 못했어요. 직접 적어 주세요.';
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { receipt.flash = []; }, 3000);
+  } catch (e) {
+    // 사진이 저장되지 않았으니 미리보기도 거둔다
+    clearObjectUrl();
+    receipt.preview = receipt.path;
+    toast.show(e.message || '영수증을 올리지 못했어요.', 'err');
+  } finally {
+    receipt.scanning = false;
+  }
+}
+
+function removeReceipt() {
+  resetReceipt('');
+}
+
+const receiptGapNote = computed(() => (receipt.result?.aiRead ? itemsGapNote(receipt.items, amountNum.value) : ''));
+const flashing = (name) => receipt.flash.includes(name);
+
+function openReceipt(path) {
+  lightbox.value = path;
+}
+
+function onKeydown(e) {
+  if (e.key === 'Escape' && lightbox.value) lightbox.value = '';
+}
+window.addEventListener('keydown', onKeydown);
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+  clearTimeout(flashTimer);
+  clearObjectUrl();
+});
+
 function resetForm() {
+  resetReceipt('');
   editingId.value = null;
   form.title = '';
   form.amount = '';
@@ -81,6 +189,7 @@ function openCreate() {
 }
 
 function openEdit(exp) {
+  resetReceipt(exp.receiptPath || '');
   editingId.value = exp.expenseId;
   form.title = exp.title || '';
   form.amount = String(exp.amount || '');
@@ -133,6 +242,7 @@ const customDiff = computed(() => amountNum.value - customSum.value);
 
 async function submit() {
   if (saving.value) return;
+  if (receipt.scanning) { toast.show('영수증을 읽는 중이에요. 잠시만 기다려 주세요.', 'err'); return; }
   const title = form.title.trim();
   if (!title) { toast.show('지출 항목을 입력해 주세요.', 'err'); return; }
   if (amountNum.value < 1) { toast.show('금액을 1원 이상 입력해 주세요.', 'err'); return; }
@@ -145,6 +255,9 @@ async function submit() {
     spentDate: form.spentDate || null,
     memo: form.memo.trim() || null,
   };
+  // 수정할 때 영수증을 뺐으면 빈 문자열(서버가 파일까지 지움), 새로 쓸 때는 있을 때만 보낸다
+  if (editingId.value) body.receiptPath = receipt.path || '';
+  else if (receipt.path) body.receiptPath = receipt.path;
   if (form.splitMode === 'CUSTOM') {
     if (customDiff.value !== 0) {
       toast.show('멤버별 몫의 합계가 전체 금액과 같아야 해요.', 'err');
@@ -266,21 +379,48 @@ async function copySettlement() {
     <section v-if="formOpen" class="box form-box" aria-label="지출 기록 폼">
       <h3>{{ editingId ? '지출 기록 수정' : '새 지출 기록' }}</h3>
       <form class="exp-form" @submit.prevent="submit">
+        <div class="receipt-zone" :class="{ over: receipt.dragOver }"
+             @dragover.prevent="receipt.dragOver = true" @dragleave.prevent="receipt.dragOver = false" @drop.prevent="onDrop">
+          <input ref="fileInput" id="exp-receipt-file" name="exp-receipt-file" type="file" accept="image/*" class="file-hidden"
+                 aria-label="영수증 사진 고르기" @change="onFilePicked">
+          <div class="receipt-main">
+            <img v-if="receipt.preview" :src="receipt.preview" alt="올린 영수증 사진" width="72" height="72" class="receipt-thumb">
+            <div class="receipt-text">
+              <button type="button" class="btn btn-sm btn-yellow" :disabled="receipt.scanning" @click="pickReceipt">
+                🧾 {{ receipt.preview ? '다른 영수증으로 바꾸기' : '영수증으로 채우기' }}
+              </button>
+              <button v-if="receipt.preview && !receipt.scanning" type="button" class="btn btn-sm btn-ghost" @click="removeReceipt">영수증 빼기</button>
+              <p v-if="receipt.scanning" class="receipt-note" role="status">영수증 읽는 중… 금액과 날짜를 찾고 있어요.</p>
+              <p v-else-if="receipt.notice" class="receipt-note" :class="receipt.noticeOk ? 'ok-txt' : 'err-txt'" role="status">
+                {{ receipt.noticeOk ? '✨ ' : '' }}{{ receipt.notice }}
+              </p>
+              <p v-else-if="!receipt.preview" class="muted hint">영수증 사진을 올리거나 여기로 끌어다 놓으면 금액·날짜를 자동으로 채워 드려요.</p>
+            </div>
+          </div>
+          <p v-if="receiptGapNote" class="muted hint">{{ receiptGapNote }}</p>
+          <details v-if="receipt.items.length" class="receipt-items">
+            <summary>영수증 품목 {{ receipt.items.length }}개 보기</summary>
+            <ul>
+              <li v-for="(it, i) in receipt.items" :key="i"><span>{{ it.name }}</span><b>{{ Number(it.amount).toLocaleString('ko-KR') }}원</b></li>
+            </ul>
+          </details>
+        </div>
+
         <div class="row-2">
           <div class="field">
             <label for="exp-title">지출 항목 *</label>
-            <input id="exp-title" name="exp-title" v-model="form.title" class="input" maxlength="80" placeholder="예: 광안리 숙소, 해운대 횟집" required>
+            <input id="exp-title" name="exp-title" v-model="form.title" class="input" :class="{ flash: flashing('title') }" maxlength="80" placeholder="예: 광안리 숙소, 해운대 횟집" required>
           </div>
           <div class="field">
             <label for="exp-amount">금액 (원) *</label>
-            <input id="exp-amount" name="exp-amount" v-model="form.amount" class="input" type="number" min="1" max="100000000" step="100" placeholder="예: 90000" required>
+            <input id="exp-amount" name="exp-amount" v-model="form.amount" class="input" :class="{ flash: flashing('amount') }" type="number" min="1" max="100000000" step="100" placeholder="예: 90000" required>
           </div>
         </div>
 
         <div class="row-3">
           <div class="field">
             <label for="exp-category">분류</label>
-            <select id="exp-category" name="exp-category" v-model="form.category" class="select">
+            <select id="exp-category" name="exp-category" v-model="form.category" class="select" :class="{ flash: flashing('category') }">
               <option v-for="c in CATEGORIES" :key="c.id" :value="c.id">{{ c.em }} {{ c.label }}</option>
             </select>
           </div>
@@ -292,7 +432,7 @@ async function copySettlement() {
           </div>
           <div class="field">
             <label for="exp-date">날짜 (선택)</label>
-            <input id="exp-date" name="exp-date" v-model="form.spentDate" class="input" type="date">
+            <input id="exp-date" name="exp-date" v-model="form.spentDate" class="input" :class="{ flash: flashing('date') }" type="date">
           </div>
         </div>
 
@@ -387,6 +527,7 @@ async function copySettlement() {
           <div class="exp-top">
             <span class="cat-badge">{{ catInfo(exp.category).em }} {{ catInfo(exp.category).label }}</span>
             <b class="exp-title">{{ exp.title }}</b>
+            <button v-if="exp.receiptPath" type="button" class="receipt-btn" aria-label="영수증 크게 보기" title="영수증 보기" @click="openReceipt(exp.receiptPath)">🧾</button>
             <strong class="exp-amt">{{ exp.amount.toLocaleString('ko-KR') }}원</strong>
           </div>
           <p class="exp-meta muted">
@@ -408,6 +549,13 @@ async function copySettlement() {
         </li>
       </ul>
     </section>
+
+    <div v-if="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="영수증 크게 보기" @click.self="lightbox = ''">
+      <div class="lightbox-card">
+        <img :src="lightbox" alt="영수증 사진" width="640" height="800" class="lightbox-img">
+        <button type="button" class="btn btn-sm btn-coral" @click="lightbox = ''">닫기</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -463,6 +611,22 @@ async function copySettlement() {
 .share-chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .schip { font-size: 11.5px; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
 .exp-acts { display: inline-flex; gap: 4px; }
+.receipt-zone { display: grid; gap: 8px; padding: 10px 12px; border: 2px dashed var(--line); border-radius: var(--r); background: var(--paper); }
+.receipt-zone.over { border-color: var(--coral); background: var(--mustard-s); }
+.file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.receipt-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.receipt-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); border: 1.5px solid var(--line); background: var(--white); }
+.receipt-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.receipt-note { flex-basis: 100%; font-size: 13px; font-weight: 700; }
+.receipt-items summary { cursor: pointer; font-size: 13px; font-weight: 700; }
+.receipt-items ul { list-style: none; padding: 6px 0 0; margin: 0; display: grid; gap: 3px; font-size: 13px; }
+.receipt-items li { display: flex; justify-content: space-between; gap: 8px; }
+.flash { animation: eb-flash 3s ease-out; }
+@keyframes eb-flash { 0%, 60% { background: var(--mustard-s); box-shadow: 0 0 0 3px var(--mustard-s); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.receipt-btn { border: 0; background: transparent; cursor: pointer; font-size: 16px; padding: 0 2px; line-height: 1; }
+.lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; padding: 20px; }
+.lightbox-card { background: var(--white); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 10px; justify-items: center; max-width: 92vw; max-height: 92vh; }
+.lightbox-img { max-width: 100%; max-height: calc(92vh - 90px); width: auto; height: auto; object-fit: contain; }
 @media (max-width: 640px) {
   .stats, .row-2, .row-3 { grid-template-columns: 1fr; }
 }
