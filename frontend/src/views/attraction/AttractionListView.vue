@@ -47,6 +47,7 @@ const mapOpen = ref(false);
 const aiMode = ref(null); // { query, message, ai, items: [{ attraction, reason }] }
 const reviews = ref({}); // 장소번호 -> { count, avg } 후기 요약 (목록 카드용)
 const pointsNotice = ref(''); // 지도 점 안내: '' | 'wide'(너무 넓게 봄) | 'truncated'(500곳만 보임)
+const mapTotal = ref(null);
 
 // 필터 폼은 "검색" 을 눌러야 주소에 반영
 const form = ref({ sidoCode: query.value.sidoCode, gugunCode: query.value.gugunCode, keyword: query.value.keyword });
@@ -60,13 +61,14 @@ let pointsSeq = 0;
 async function loadPoints() {
   const m = map.getMap();
   if (!m) return;
+  const my = ++pointsSeq;
+  mapTotal.value = null;
   if (aiMode.value) { map.clearPoints(); pointsNotice.value = ''; return; }
   const size = m.getSize?.();
   if (size && (!size.x || !size.y)) return;
   updateMapBounds();
   const b = mapBounds.value;
   if (!b) return;
-  const my = ++pointsSeq;
   try {
     const r = await attractionsApi.mapPoints({
       ...b, contentTypeId: query.value.contentTypeId || undefined, keyword: query.value.keyword || undefined,
@@ -74,6 +76,7 @@ async function loadPoints() {
     if (my !== pointsSeq) return;
     if (r.tooWide) { pointsNotice.value = 'wide'; map.clearPoints(); return; }
     pointsNotice.value = r.truncated ? 'truncated' : '';
+    mapTotal.value = r.total ?? (r.truncated ? null : r.items?.length ?? 0);
     map.setPoints(r.items || [], {
       colorOf: (p) => typeColor(p.contentTypeId),
       skip: (p) => markers.has(p.no), // 목록 카드에 있는 장소는 큰 핀이 이미 있다
@@ -141,6 +144,7 @@ function onAiResults(items, meta = {}) {
   aiMode.value = { query: meta.query || '', message: meta.message || '', ai: meta.ai !== false, items: mapped };
   map.clearPoints();
   pointsNotice.value = '';
+  mapTotal.value = null;
   loadReviewSummary(mapped.map((x) => x.attraction.no)).then((m) => { reviews.value = { ...reviews.value, ...m }; });
   map.whenReady(() => renderMarkers(mapped.map((x) => x.attraction)));
 }
@@ -309,7 +313,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
           <div class="result-bar">
             <span v-if="loading">불러오는 중…</span>
             <span v-else-if="res" class="result-summary">
-              <span><b>{{ res.total.toLocaleString() }}</b> 곳을 찾았어요</span>
+              <span>전체 검색 결과 <b>{{ res.total.toLocaleString() }}</b>곳</span>
               <span v-if="(query.sort || 'popular') === 'distance'" class="result-hint muted">지도 중심에서 가까운 순이에요</span>
               <span v-else class="result-hint muted">너무 많나요? 위에서 하고 싶은 걸 말해 보세요</span>
             </span>
@@ -340,8 +344,12 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
       <aside class="explore-map" :class="{ 'mobile-collapsed': !mapOpen }">
         <div class="map-frame">
           <div ref="mapEl" class="map"></div>
-          <p v-if="pointsNotice" class="map-notice" role="status">
-            {{ pointsNotice === 'wide' ? '지도를 조금 더 확대하면 장소가 보여요' : '이 범위에 장소가 많아 인기 있는 500곳만 보여 줘요' }}
+          <p v-if="pointsNotice || mapTotal !== null" class="map-notice" role="status">
+            <template v-if="pointsNotice === 'wide'">지도를 조금 더 확대하면 장소가 보여요</template>
+            <template v-else>
+              <template v-if="mapTotal !== null">현재 지도 범위 {{ mapTotal.toLocaleString() }}곳</template>
+              <template v-if="pointsNotice === 'truncated'">{{ mapTotal !== null ? ' · ' : '' }}지도 점은 인기 500곳까지 표시</template>
+            </template>
           </p>
           <div class="map-legend">
             <span><i class="type-dot" data-type="12"></i> 관광지</span>

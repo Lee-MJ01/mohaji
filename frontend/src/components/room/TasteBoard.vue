@@ -124,8 +124,8 @@ onMounted(() => {
           <b class="type">{{ summary.group.typeName || '아직 아무도 안 했어요' }}</b>
           <div class="tags"><span v-for="t in summary.group.tags" :key="t" class="tag">{{ t }}</span></div>
         </div>
-        <RouterLink v-if="me && !me.done" class="btn btn-coral" to="/taste">🎯 나도 테스트하기</RouterLink>
-        <RouterLink v-else class="btn btn-sm" to="/taste">내 결과 다시 하기</RouterLink>
+        <RouterLink v-if="me && !me.done" class="btn btn-coral" :to="{ path: '/taste', query: { roomId } }">🎯 나도 테스트하기</RouterLink>
+        <RouterLink v-else class="btn btn-sm" :to="{ path: '/taste', query: { roomId } }">내 결과 다시 하기</RouterLink>
       </div>
 
       <ul class="people">

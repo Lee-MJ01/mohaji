@@ -8,7 +8,7 @@ vi.mock('@/api/ai', () => ({
   streamChat: vi.fn(),
 }));
 vi.mock('@/api/regions', () => ({
-  regionsApi: { sidos: vi.fn() },
+  regionsApi: { sidos: vi.fn(), guguns: vi.fn().mockResolvedValue([]) },
 }));
 
 import { aiApi, streamChat } from '@/api/ai';
@@ -42,6 +42,7 @@ describe('AI 화면 이어가기', () => {
     sessionStorage.clear();
     aiApi.listConversations.mockResolvedValue([]);
     regionsApi.sidos.mockResolvedValue([{ sidoCode: 6, sidoName: '부산' }]);
+    regionsApi.guguns.mockResolvedValue([]);
   });
 
   it('비회원 대화 번호를 기억하고 로그인 후 같은 대화를 다시 연다', async () => {
@@ -96,6 +97,7 @@ describe('AI 화면 이어가기', () => {
     await formTab.trigger('click');
     expect(wrapper.text()).toContain('이전 질문');
     await wrapper.get('input[name=recommend]').setValue(true);
+    await wrapper.get('select[name=nights]').setValue('1');
     await wrapper.get('.trip-form').trigger('submit');
     await flushPromises();
     expect(chatTab.attributes('aria-selected')).toBe('true');
@@ -106,6 +108,54 @@ describe('AI 화면 이어가기', () => {
     expect(wrapper.findAll('.ai-msg.user').map((turn) => turn.text())).toEqual([
       '이전 질문', expect.stringContaining('여행지는 아직 못 정했어요.'),
     ]);
+    wrapper.unmount();
+  });
+
+  it.each(['chat', 'form'])('%s 생성 실패 후 같은 조건으로 다시 보낸다', async (mode) => {
+    streamChat.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent('conversation', { id: 'retry-chat' });
+      onEvent('error', { message: '생성에 실패했어요.' });
+    }).mockImplementationOnce(async (_request, onEvent) => {
+      onEvent('answer', { text: '일정을 만들었어요.' });
+    });
+    const { wrapper } = await openAi({ mode });
+    if (mode === 'form') {
+      await wrapper.get('input[name=recommend]').setValue(true);
+      await wrapper.get('.trip-form').trigger('submit');
+    } else {
+      await wrapper.get('#ai-message').setValue('부산 2박 3일 일정');
+      await wrapper.get('.ai-form').trigger('submit');
+    }
+    await flushPromises();
+    const retry = wrapper.findAll('button').find((button) => button.text() === '같은 조건으로 다시 시도');
+    expect(retry).toBeDefined();
+    const request = streamChat.mock.calls[0][0];
+    await retry.trigger('click');
+    await flushPromises();
+    expect(streamChat.mock.calls[1][0]).toEqual({ ...request, conversationId: 'retry-chat' });
+    expect(wrapper.text()).toContain('일정을 만들었어요.');
+    expect(wrapper.findAll('.ai-msg.user')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('대화에서 확인한 부산·2박 3일·3명을 수정 가능한 양식에 채운다', async () => {
+    streamChat.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent('error', { message: '생성에 실패했어요.' });
+    });
+    const { wrapper } = await openAi();
+    await wrapper.get('#ai-message').setValue('부산 2박 3일 친구 3명 일정 짜 줘');
+    await wrapper.get('.ai-form').trigger('submit');
+    await flushPromises();
+    await wrapper.get('#ai-tab-form').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[name=sido]').element.value).toBe('6');
+    expect(wrapper.get('[name=nights]').element.value).toBe('2');
+    expect(wrapper.get('[name=people]').element.value).toBe('3');
+    await wrapper.get('[name=people]').setValue(4);
+    await wrapper.get('#ai-tab-chat').trigger('click');
+    await wrapper.get('#ai-tab-form').trigger('click');
+    expect(wrapper.get('[name=people]').element.value).toBe('4');
+    expect(streamChat).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
 

@@ -66,7 +66,7 @@ describe('관광지 지도 범위 점', () => {
       items: [{ no: 1, title: '목록 카페', lat: 35.1, lng: 129.1, contentTypeId: 39 }, { no: 2, title: '다른 카페', lat: 35.2, lng: 129.2, contentTypeId: 39 }],
       truncated: false, tooWide: false,
     });
-    await openList();
+    const wrapper = await openList();
     await vi.advanceTimersByTimeAsync(400);
     await flushPromises();
 
@@ -81,6 +81,9 @@ describe('관광지 지도 범위 점', () => {
     expect(opts.skip(points[0])).toBe(true);
     expect(opts.skip(points[1])).toBe(false);
     expect(opts.colorOf(points[1])).toBe('#e63946');
+    expect(wrapper.text()).toContain('전체 검색 결과 1곳');
+    expect(wrapper.get('.map-notice').text()).toBe('현재 지도 범위 2곳');
+    wrapper.unmount();
     vi.useRealTimers();
   });
 
@@ -92,11 +95,13 @@ describe('관광지 지도 범위 점', () => {
     expect(wrapper.get('.map-notice').text()).toBe('지도를 조금 더 확대하면 장소가 보여요');
     expect(mapMock.setPoints).not.toHaveBeenCalled();
 
-    attractionsApi.mapPoints.mockResolvedValue({ items: [{ no: 9, title: 'x', lat: 35, lng: 129, contentTypeId: 12 }], truncated: true, tooWide: false });
+    attractionsApi.mapPoints.mockResolvedValue({ items: [{ no: 9, title: 'x', lat: 35, lng: 129, contentTypeId: 12 }], truncated: true, tooWide: false, total: 612 });
     mapMock.moveEnd();
     await vi.advanceTimersByTimeAsync(400);
     await flushPromises();
-    expect(wrapper.get('.map-notice').text()).toBe('이 범위에 장소가 많아 인기 있는 500곳만 보여 줘요');
+    expect(wrapper.get('.map-notice').text()).toContain('현재 지도 범위 612곳');
+    expect(wrapper.get('.map-notice').text()).toContain('지도 점은 인기 500곳까지 표시');
+    wrapper.unmount();
     vi.useRealTimers();
   });
 });

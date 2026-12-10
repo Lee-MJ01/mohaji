@@ -17,6 +17,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,10 +33,19 @@ import com.ssafy.bu0305.room.dto.RoomExpenseSummary;
 import com.ssafy.bu0305.room.dto.RoomMember;
 import com.ssafy.bu0305.room.dto.TripRoom;
 import com.ssafy.bu0305.room.event.RoomEventPublisher;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 여행방 지출 기록 및 N분의 1 정산 단위 테스트 (F2) */
 @ExtendWith(MockitoExtension.class)
 class RoomExpenseServiceImplTest {
+
+    @Test
+    void 요청_JSON의_소수_금액을_정수로_잘라내지_않는다() {
+        var mapper = JsonMapper.builder().build();
+        assertThrows(JacksonException.class, () -> mapper.readValue("{\"amount\":1.5}", ExpenseRequest.class));
+        assertThrows(JacksonException.class, () -> mapper.readValue("{\"shares\":{\"u1\":1.5}}", ExpenseRequest.class));
+    }
 
     @Mock
     RoomExpenseMapper expenseMapper;
@@ -69,8 +80,9 @@ class RoomExpenseServiceImplTest {
         return m;
     }
 
-    @Test
-    void add_equalSplitWithRemainder_sumsExactlyToAmount() {
+    @ParameterizedTest
+    @ValueSource(ints = {12_000, 12_001, 1})
+    void add_equalSplitWithRemainder_sumsExactlyToAmount(int amount) {
         when(access.requireMember("room-1", "u1", true)).thenReturn(room);
         when(expenseMapper.countExpenses("room-1")).thenReturn(0);
         when(roomMapper.listMembers("room-1")).thenReturn(members);
@@ -83,11 +95,11 @@ class RoomExpenseServiceImplTest {
         RoomExpense stored = new RoomExpense();
         stored.setExpenseId(10);
         stored.setRoomId("room-1");
-        stored.setAmount(10_000);
+        stored.setAmount(amount);
         when(expenseMapper.findExpense(10)).thenReturn(stored);
         when(expenseMapper.listSharesByExpense(10)).thenReturn(List.of());
 
-        service.add("room-1", "u1", new ExpenseRequest("u1", "광안리 횟집", "FOOD", 10_000,
+        service.add("room-1", "u1", new ExpenseRequest("u1", "광안리 횟집", "FOOD", amount,
                 LocalDate.of(2026, 12, 20), "신선함", List.of("u1", "u2", "u3"), null, null));
 
         @SuppressWarnings("unchecked")
@@ -95,11 +107,21 @@ class RoomExpenseServiceImplTest {
         verify(expenseMapper).insertShares(eq(10), captor.capture());
         List<RoomExpenseShare> shares = captor.getValue();
         assertEquals(3, shares.size());
-        assertEquals(3334, shares.get(0).getShareAmount());
-        assertEquals(3333, shares.get(1).getShareAmount());
-        assertEquals(3333, shares.get(2).getShareAmount());
-        assertEquals(10_000, shares.stream().mapToInt(RoomExpenseShare::getShareAmount).sum());
+        assertEquals(amount / 3 + amount % 3, shares.get(0).getShareAmount());
+        assertEquals(amount / 3, shares.get(1).getShareAmount());
+        assertEquals(amount / 3, shares.get(2).getShareAmount());
+        assertEquals(amount, shares.stream().mapToInt(RoomExpenseShare::getShareAmount).sum());
         verify(publisher).publish(eq("EXPENSE_CHANGED"), eq("room-1"), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void add_rejectsNonPositiveAmount(int amount) {
+        when(access.requireMember("room-1", "u1", true)).thenReturn(room);
+        when(roomMapper.listMembers("room-1")).thenReturn(members);
+        ApiException ex = assertThrows(ApiException.class, () -> service.add("room-1", "u1",
+                new ExpenseRequest("u1", "카페", "FOOD", amount, null, null, null, null, null)));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
 
     @Test

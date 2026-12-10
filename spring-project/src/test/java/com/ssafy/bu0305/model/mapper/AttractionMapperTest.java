@@ -24,6 +24,25 @@ class AttractionMapperTest {
     AttractionMapper attractionMapper;
 
     @Test
+    void editorRelevancePrioritizesRegionAndTouristAttractionsWithoutFiltering() {
+        SearchCondition c = new SearchCondition();
+        c.setKeyword("해운대");
+        c.setSort(SearchCondition.SORT_RELEVANCE);
+        c.setPreferredSidoCode(BUSAN);
+        c.setSize(50);
+        var preferred = attractionMapper.selectList(c);
+        assertThat(preferred).isNotEmpty();
+        assertThat(preferred.getFirst().getAreaCode()).isEqualTo(BUSAN);
+        c.setPage((attractionMapper.count(c) - 1) / c.getSize() + 1);
+        assertThat(attractionMapper.selectList(c).getLast().getAreaCode()).isNotEqualTo(BUSAN);
+
+        c.setPage(1);
+        c.setPreferredSidoCode(null);
+        var nationwide = attractionMapper.selectList(c);
+        assertThat(nationwide.getFirst().getContentTypeId()).isEqualTo(12);
+    }
+
+    @Test
     void selectByTitleKeyword_findsGamcheonCultureVillage() {
         List<Attraction> found = attractionMapper.selectByTitleKeyword(BUSAN, "감천문화마을", 1);
 

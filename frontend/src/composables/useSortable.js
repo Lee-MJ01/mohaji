@@ -8,7 +8,7 @@ import Sortable from 'sortablejs';
  * 목록 사이에 끌 수 없는 요소(구간 칩 등)가 섞여 있어도 되도록 :
  * 인덱스는 draggable 요소만 센 값을 쓰고, 원위치는 드래그 시작 때의 다음 형제 앞으로 되돌린다.
  */
-export function useSortable(elRef, { group = 'plan', onMoved, ...options } = {}) {
+export function useSortable(elRef, { group = 'plan', onMoved, onDragging, ...options } = {}) {
   let sortable = null;
   let origin = null; // { parent, next }
 
@@ -23,6 +23,7 @@ export function useSortable(elRef, { group = 'plan', onMoved, ...options } = {})
       ...options,
       onStart(evt) {
         origin = { parent: evt.from, next: evt.item.nextSibling };
+        onDragging?.(true);
       },
       onEnd(evt) {
         const { from, to, item } = evt;
@@ -34,6 +35,7 @@ export function useSortable(elRef, { group = 'plan', onMoved, ...options } = {})
         const next = origin?.next && origin.next.parentNode === parent ? origin.next : null;
         parent.insertBefore(item, next);
         origin = null;
+        onDragging?.(false);
         if (from === to && oldIndex === newIndex) return;
         onMoved?.({ fromEl: from, toEl: to, oldIndex, newIndex });
       },

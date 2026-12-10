@@ -122,7 +122,11 @@ const TABS = [
   { id: 'expenses', label: '정산' },
 ];
 const validTabs = new Set(TABS.map((t) => t.id));
-const tab = ref(validTabs.has(route.query.tab) ? route.query.tab : 'overview');
+const tab = computed(() => validTabs.has(route.query.tab) ? route.query.tab : 'overview');
+function selectTab(value) {
+  if (!validTabs.has(value) || value === tab.value) return;
+  router.replace({ query: { ...route.query, tab: value === 'overview' ? undefined : value }, hash: route.hash });
+}
 
 // ---------- 대화 (모바일은 아래 창) ----------
 const chatOpen = ref(false);
@@ -146,18 +150,18 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
     </EmptyBox>
     <template v-else>
       <RoomHeader :offline="offline" @gone="leaveRoom('', 'ok')" />
-      <RoomStageBar :room-id="roomId" :revision="proposalRevision" @goto="tab = $event" />
+      <RoomStageBar :room-id="roomId" :revision="proposalRevision" @goto="selectTab" />
 
       <div class="layout">
         <section class="main">
           <div class="tabs room-tabs" role="tablist">
             <button
               v-for="t in TABS" :key="t.id" type="button" role="tab" :class="{ on: tab === t.id }"
-              :aria-selected="tab === t.id" @click="tab = t.id"
+              :aria-selected="tab === t.id" @click="selectTab(t.id)"
             >{{ t.label }}</button>
           </div>
 
-          <RoomOverview v-if="tab === 'overview'" @goto="tab = $event" />
+          <RoomOverview v-if="tab === 'overview'" @goto="selectTab" />
           <DatePoll v-else-if="tab === 'dates'" />
           <WishBoard v-else-if="tab === 'wishes'" />
           <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" @viewing="viewingProposal = $event" />

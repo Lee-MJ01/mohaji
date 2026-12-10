@@ -8,6 +8,32 @@ export const lastTripDate = (start) => new Date(Date.parse(start) + 9 * DAY_MS).
 export const durationText = (nights) => nights === 0 ? '당일' : `${nights}박 ${nights + 1}일`;
 export const tripPlaces = (value) => (value || '').split(',').map((name) => name.trim()).filter(Boolean);
 
+// 대화에서 분명히 확인할 수 있는 조건만 옮긴다. 후보가 여럿이면 직접 고르게 한다.
+export function tripFormPrefill(text, sidos) {
+  const regions = sidos.filter(({ sidoName }) => {
+    const alias = sidoName
+      .replace(/특별자치도$|특별자치시$|특별시$|광역시$/, '')
+      .replace(/^(충청|전라|경상)(남|북)도$/, (_, area, direction) => area[0] + direction);
+    return [sidoName, alias].some((name) => name && new RegExp(
+      `(?:^|[^가-힣])${name}(?=$|[^가-힣]|(?:에서|으로|로|에|은|는|이랑|과|와)(?:$|[^가-힣]))`,
+    ).test(text));
+  });
+  const stays = [...text.matchAll(/(\d+)\s*박(?:\s*(\d+)\s*일)?/g)];
+  const days = [...text.matchAll(/(\d+)\s*일\s*(?:간|일정)/g)];
+  const nights = stays.length === 1 && (!stays[0][2] || Number(stays[0][2]) === Number(stays[0][1]) + 1)
+    ? Number(stays[0][1]) : stays.length === 0 && days.length === 1 ? Number(days[0][1]) - 1 : '';
+  const parties = [...new Set([...text.matchAll(/(\d+)\s*명(?:이서|과|으로|이)?(?=$|[^가-힣])/g)].map((match) => Number(match[1])))];
+  const people = parties.length === 1 ? parties[0] : '';
+  const dates = text.match(/(\d{4}-\d{2}-\d{2})\s*(?:~|–|부터)\s*(\d{4}-\d{2}-\d{2})/);
+  const hasDates = dates && dates[1] >= todayInKorea() && tripNights(dates[1], dates[2]) >= 0 && tripNights(dates[1], dates[2]) <= 9;
+  return {
+    sido: regions.length === 1 ? regions[0].sidoCode : '',
+    nights: Number.isInteger(nights) && nights >= 0 && nights <= 9 ? nights : /(?:^|\s)당일(?:$|\s)/.test(text) ? 0 : '',
+    people: people >= 1 && people <= 20 ? people : '',
+    ...(hasDates ? { dateMode: 'dated', startDate: dates[1], endDate: dates[2] } : {}),
+  };
+}
+
 function toward(region) {
   const tail = region.charCodeAt(region.length - 1) - 0xac00;
   const batchim = tail >= 0 && tail < 11172 ? tail % 28 : 0;

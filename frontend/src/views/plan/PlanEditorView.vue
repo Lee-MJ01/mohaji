@@ -104,6 +104,7 @@ const dayTabsEl = ref(null);
 const footEl = ref(null);
 
 const searchOpen = ref(false);
+const draggingFrom = ref(null);
 const viewport = ref(null);
 const mapMoving = ref(false);
 let viewportRevision = 0;
@@ -730,8 +731,14 @@ function onMoved({ fromDay, fromBlock, toDay, toBlock, oldIndex, newIndex }) {
 }
 function onBlockMoved({ fromDay, toDay, oldIndex, newIndex }) {
   const blk = state.days[fromDay]?.[oldIndex];
-  if (!blk) return;
-  dispatch({ type: 'MOVE_BLOCK', blockUid: blk.uid, dayNo: toDay + 1, afterBlockUid: afterOf(state.days[toDay], blk.uid, newIndex) });
+  const target = state.days[toDay];
+  if (!blk || !target) return;
+  const afterBlockUid = afterOf(target, blk.uid, newIndex ?? target.length);
+  if (dispatch({ type: 'MOVE_BLOCK', blockUid: blk.uid, dayNo: toDay + 1, afterBlockUid }) && fromDay !== toDay) {
+    const index = state.days[toDay].findIndex((block) => block.uid === blk.uid);
+    if (index >= 0) activate(toDay, index);
+    else selectDay(toDay);
+  }
 }
 function removeStop(d, b, i) {
   const blk = state.days[d]?.[b];
@@ -1456,8 +1463,8 @@ async function startOver() {
                          :day-start="state.dayStarts[d] || ''" :default-start="state.dayStart" :transits="state.transits"
                          :access-by-block="accessByBlock" :schedule="schedule"
                          :origin="originRow?.d === d ? originRow : null" :ret="returnRow?.d === d ? returnRow : null"
-                         :hours-by-no="hoursByNo"
-                         @moved="onMoved" @block-moved="onBlockMoved" @remove="removeStop" @update="setItem"
+                         :hours-by-no="hoursByNo" :day-labels="state.days.map((_, day) => dayLabel(day))" :dragging-from="draggingFrom"
+                         @moved="onMoved" @block-moved="onBlockMoved" @block-drag="draggingFrom = $event" @remove="removeStop" @update="setItem"
                          @activate="activate" @mode="setMode" @leg-mode="setLegMode" @pin="togglePin" @optimize="optimize" @optimize-day="optimizeDay" @day-start="setDayStart" @transit="openTransit" @relocate="relocate"
                          @choose="chooseRoute" @return-choose="chooseReturnRoute" @preview="previewRoute"
                          @parking-loaded="onParkingLoaded" @focus-parking="focusParking" />
@@ -1480,6 +1487,7 @@ async function startOver() {
         <div ref="mapEl" class="map"></div>
         <SearchDock v-show="!sheetOpen" :peeking="!!peek && wideScreen">
           <AttractionSearchPanel v-model="searchOpen" :near="blockCenter" :viewport="viewport" :moving="mapMoving"
+                                 :preferred-sido-code="curDayRegion.sidoCode"
                                  @results="onResults" @add="addPlace" @focus="focusPlace"
                                  @places="onPlaces" @add-place="addCustom" @focus-place="focusKakao"
                                  @add-bookmark="addBookmark" @focus-bookmark="focusBookmark">

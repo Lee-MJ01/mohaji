@@ -50,8 +50,8 @@
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&sort=popular\|name\|distance&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). `sort=popular`(인기순·사진 우선) / `name`(가나다순) / `distance`(거리순, `nearLat`·`nearLng` 기준). `keyword`가 있으면 이름 완전·앞부분 일치를 먼저 정렬 |
-| GET | `/api/attractions/map-points?minLat=&maxLat=&minLng=&maxLng=&contentTypeId=&keyword=` | 지도 범위 안의 장소를 가볍게 → `{ items: [{ no, title, lat, lng, contentTypeId, image }], truncated, tooWide }`. 범위 4개 값은 필수(없거나 뒤집히면 400). 위·경도 폭이 각각 3도를 넘으면 조회하지 않고 `tooWide:true` + 빈 목록. 범위 안에 500곳을 넘으면 사진 있음 → 여행 계획에 많이 담긴 순 상위 500곳만 주고 `truncated:true`. 지역 조건은 쓰지 않고 `contentTypeId`·`keyword`만 적용 |
+| GET | `/api/attractions?sidoCode=&gugunCode=&contentTypeId=&keyword=&sort=popular\|name\|distance\|relevance&preferredSidoCode=&nearLat=&nearLng=&minLat=&maxLat=&minLng=&maxLng=&page=1&size=12` | 조건 검색 → `{ items, total, page, size }` (size ≤ 50). 항목에는 관광공사 `contentId`가 포함된다. `popular`는 인기순, `name`은 가나다순, `distance`는 `nearLat`·`nearLng` 기준 거리순이다. 키워드가 있는 `relevance`는 `preferredSidoCode` 일치, 이름 정확 일치, 관광지 유형을 우선하며 검색 범위는 기존 필터로 정한다. |
+| GET | `/api/attractions/map-points?minLat=&maxLat=&minLng=&maxLng=&contentTypeId=&keyword=` | 지도 범위 조회 → `{ items: [{ no, title, lat, lng, contentTypeId, image }], total, truncated, tooWide }`. 범위 값 4개는 필수다. 유효하지 않으면 400, 위도·경도 중 한 폭이라도 3도를 넘으면 `tooWide:true`, `total:null`, 빈 목록을 반환한다. `total`은 범위 안에서 유형·키워드에 맞는 전체 건수다. 500건을 넘으면 지도 점은 사진과 계획에 담긴 횟수를 기준으로 상위 500건을 반환하고 `truncated:true`를 표시한다. |
 | GET | `/api/attractions/review-summary?nos=1,2,3` | 여러 장소의 후기 요약(최대 100곳, 지도 팝업·목록 카드용) → `{ "장소번호": { count, avg } }`. 후기(장소를 태그한 글)가 있는 장소만 담김, `avg` 는 별점 남긴 글이 없으면 `null`(소수 첫째 자리) |
 | GET | `/api/attractions/{no}/reviews?page=1&size=5` | 장소 후기 → `{ count, ratedCount, avgRating, distribution: { "1".."5" }, items: [{ boardId, title, excerpt(100자), rating, writerName, createdAt, commentCount, hit }], page, size, totalPages }`. 이 장소를 태그한 게시글을 최신순으로(size ≤ 20), `avgRating` 은 별점 남긴 글만. 없는 장소는 404 |
 | GET | `/api/attractions/{no}` | 상세 → `Attraction` (없으면 404) |
@@ -651,6 +651,8 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제(영수증 파일도 삭제) → `{ message }` |
 
 - `POST /api/rooms/{id}/wishes` (D8 확장): 기존 `{ attractionNo, memo? }` 외에 `{ kakaoPlaceId, placeName, placeAddr?, placeLat?, placeLng?, placeSido?, placeGugun?, placeKind?, memo? }`로 관광지 DB에 없는 카카오 장소도 직접 찜할 수 있다.
+- 관광지 찜 응답의 `RoomWish.contentId`는 관광공사 콘텐츠 ID다. 카카오 장소의 이 필드는 `null`이다.
+- 지출 등록·수정의 `amount`는 1~100,000,000의 정수 원금이다. 직접 분배의 `shares`도 정수 원 단위이며 소수 입력은 400으로 거부한다.
 
 ## 개인 찜 폴더 (`/api/bookmarks`, F7·D8, 전부 🔒)
 

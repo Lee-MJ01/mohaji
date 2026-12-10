@@ -18,7 +18,14 @@ const { flashes } = inject('roomFlash', { flashes: {} });
 const roomId = computed(() => room.snapshot.room.roomId);
 const wishes = computed(() => room.snapshot.wishes);
 const wished = computed(() => new Set(wishes.value.map((w) => w.attractionNo).filter((n) => n != null)));
+const wishedContent = computed(() => new Set(wishes.value.map((w) => w.contentId).filter((id) => id != null)));
 const wishedKakao = computed(() => new Set(wishes.value.map((w) => w.kakaoPlaceId).filter(Boolean)));
+const normalizeName = (name) => (name || '').normalize('NFC').replace(/\s+/g, '').toLowerCase();
+const sameNameWishes = (name) => {
+  const normalized = normalizeName(name);
+  return normalized ? wishes.value.filter((wish) => normalizeName(wish.title) === normalized) : [];
+};
+const savedAttraction = (a) => wished.value.has(a.no) || wishedContent.value.has(a.contentId);
 
 // ---------- 장소 검색 (지역·유형 필터 + 카카오 장소 검색) ----------
 const sidos = ref([]);
@@ -212,9 +219,13 @@ async function remove(w) {
           <span v-else class="ph" aria-hidden="true">🏞️</span>
           <div class="info">
             <b>{{ a.title }}</b>
-            <span class="muted">{{ a.addr1 }}</span>
+            <span class="muted">{{ a.addr1 || '주소 정보 없음' }}</span>
+            <template v-if="!savedAttraction(a) && sameNameWishes(a.title).length">
+              <small>같은 이름의 장소가 방에 있어요</small>
+              <small v-for="wish in sameNameWishes(a.title)" :key="wish.wishId" class="muted">방에 담은 주소 · {{ wish.addr1 || '주소 정보 없음' }}</small>
+            </template>
           </div>
-          <button v-if="wished.has(a.no)" class="btn btn-sm" type="button" disabled>담았어요</button>
+          <button v-if="savedAttraction(a)" class="btn btn-sm" type="button" disabled>담았어요</button>
           <button v-else class="btn btn-sm btn-yellow" type="button" :disabled="addingNo === a.no" @click="add(a)">
             {{ addingNo === a.no ? '담는 중…' : '찜' }}
           </button>
@@ -228,7 +239,11 @@ async function remove(w) {
             <span class="ph" aria-hidden="true">{{ p.kind === 'HOTEL' ? '🏨' : '📍' }}</span>
             <div class="info">
               <b>{{ p.name }}</b>
-              <span class="muted">{{ [p.category, p.addr].filter(Boolean).join(' · ') }}</span>
+              <span class="muted">{{ [p.category, p.addr || '주소 정보 없음'].filter(Boolean).join(' · ') }}</span>
+              <template v-if="!wishedKakao.has(p.kakaoId) && sameNameWishes(p.name).length">
+                <small>같은 이름의 장소가 방에 있어요</small>
+                <small v-for="wish in sameNameWishes(p.name)" :key="wish.wishId" class="muted">방에 담은 주소 · {{ wish.addr1 || '주소 정보 없음' }}</small>
+              </template>
             </div>
             <div class="kakao-btns">
               <button v-if="p.kakaoId && wishedKakao.has(p.kakaoId)" class="btn btn-sm" type="button" disabled>담았어요</button>

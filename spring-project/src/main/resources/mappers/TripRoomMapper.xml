@@ -147,7 +147,7 @@
     </select>
 
     <select id="listWishes" resultType="com.ssafy.bu0305.room.dto.RoomWish">
-        SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
+        SELECT w.wish_id, w.room_id, w.attraction_no, a.content_id, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
                w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
                (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
                EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
@@ -159,7 +159,7 @@
     </select>
 
     <select id="listWishesExtended" resultType="com.ssafy.bu0305.room.dto.RoomWish">
-        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id,
+        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id, a.content_id,
                COALESCE(a.title, w.place_name) AS title,
                COALESCE(a.addr1, w.place_addr) AS addr1,
                a.first_image1,
@@ -251,7 +251,7 @@
     </update>
 
     <select id="findWish" resultType="com.ssafy.bu0305.room.dto.RoomWish">
-        SELECT w.wish_id, w.room_id, w.attraction_no, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
+        SELECT w.wish_id, w.room_id, w.attraction_no, a.content_id, a.title, a.addr1, a.first_image1, a.latitude, a.longitude,
                w.added_by, u.user_name AS added_by_name, w.memo, w.created_at,
                (SELECT COUNT(*) FROM room_wish_likes l WHERE l.wish_id = w.wish_id) AS like_count,
                EXISTS (SELECT 1 FROM room_wish_likes l2 WHERE l2.wish_id = w.wish_id AND l2.user_id = #{userId}) AS liked_by_me
@@ -262,7 +262,7 @@
     </select>
 
     <select id="findWishExtended" resultType="com.ssafy.bu0305.room.dto.RoomWish">
-        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id,
+        SELECT w.wish_id, w.room_id, w.attraction_no, w.kakao_place_id, a.content_id,
                COALESCE(a.title, w.place_name) AS title,
                COALESCE(a.addr1, w.place_addr) AS addr1,
                a.first_image1,

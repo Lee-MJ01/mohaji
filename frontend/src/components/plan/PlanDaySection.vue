@@ -5,6 +5,7 @@ import { PLACE_KINDS, dayItems, isCustom, kakaoPlaceUrl, modeOf, returnPlace } f
 import { fmtMinutes, routeSummary } from '@/utils/route';
 import { fmtClock } from '@/utils/schedule';
 import { checkHoursWarning } from '@/utils/hours';
+import { normalizePlace } from '@/utils/externalMap';
 import { transitLine, transitStaleReason } from '@/utils/transit';
 import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
 
@@ -54,6 +55,7 @@ const blockTime = (blk) => {
   return s?.start != null ? `⏱ ${fmtClock(s.start)}–${fmtClock(s.end)} · ` : '';
 };
 const prevName = (p) => (p?.endpoint ? `🏠 ${p.items[0]?.title}` : p?.name || '');
+const canRoute = (from, to) => Boolean(normalizePlace(from) && normalizePlace(to));
 const hoursWarn = (it) => checkHoursWarning(it?.attractionNo ? props.hoursByNo[it.attractionNo] : null, props.dateIso, props.schedule.items?.[it.uid]);
 const staleText = (t, prev, blk) => ({ region: '⚠ 블록 순서가 바뀌었어요', date: '⚠ 교통편 날짜가 이 날과 맞지 않아요' })[transitStaleReason(t, prev, blk, props.dateIso)];
 const transitMeta = (t) => [t.minutes != null ? fmtMinutes(t.minutes) : '', t.fare ? won(t.fare) : ''].filter(Boolean).join(' · ');
@@ -104,9 +106,12 @@ function legLine(r) {
 
       <ol class="stops">
         <li v-for="(it, i) in blk.items" :key="it.itemId" class="stop-li">
-          <div v-if="i > 0 && legRes.inner[it.uid]" class="leg-row" :class="{ est: legRes.inner[it.uid].estimated }">
-            <span>{{ legLine(legRes.inner[it.uid]) }}</span>
-            <ExternalMapLinks class="no-print" :to="it" :from="blk.items[i - 1]" :mode="legRes.inner[it.uid].mode" label="" compact />
+          <div v-if="i > 0" class="leg-row" :class="{ est: legRes.inner[it.uid]?.estimated }">
+            <span v-if="legRes.inner[it.uid]">{{ legLine(legRes.inner[it.uid]) }}</span>
+            <details v-if="canRoute(blk.items[i - 1], it)" class="no-print">
+              <summary>이전 장소에서 길찾기</summary>
+              <ExternalMapLinks :to="it" :from="blk.items[i - 1]" :mode="legRes.inner[it.uid]?.mode || blk.mode || plan.defaultMode" label="" compact />
+            </details>
           </div>
           <div class="stop-row" :data-uid="it.uid" @mouseenter="emit('hover-stop', it.uid)" @mouseleave="emit('hover-stop', null)">
             <span class="stop-n" aria-hidden="true">{{ startOf(b) + i }}</span>
@@ -127,9 +132,6 @@ function legLine(r) {
                   ⏰ {{ hoursWarn(it).breakWarning }}
                 </small>
                 <span v-if="it.memo" class="stop-memo">📝 {{ it.memo }}</span>
-              </div>
-              <div class="stop-ext no-print">
-                <ExternalMapLinks :to="it" :from="i > 0 ? blk.items[i - 1] : null" :mode="legRes.inner[it.uid]?.mode || blk.mode || plan.defaultMode" label="🧭 길찾기" compact />
               </div>
             </article>
           </div>
@@ -188,7 +190,7 @@ function legLine(r) {
 .stop-row::before { content: ""; position: absolute; left: 16px; top: 20px; bottom: -2px; width: 0; border-left: 3px solid color-mix(in srgb, var(--c) 60%, transparent); }
 .stop-li:last-child .stop-row::before { display: none; }
 .stop-n { position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; background: var(--c); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(43 33 24 / 35%); display: grid; place-items: center; font-family: var(--disp); font-size: 17px; }
-.stop-card { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 12px 8px 8px; background: #fffdf5; border: 1px solid rgb(43 33 24 / 22%); border-radius: 14px; transition: box-shadow var(--t-fast), border-color var(--t-fast); }
+.stop-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 12px 8px 8px; background: #fffdf5; border: 1px solid rgb(43 33 24 / 22%); border-radius: 14px; transition: box-shadow var(--t-fast), border-color var(--t-fast); }
 .stop-row:hover .stop-card { box-shadow: 0 4px 14px rgb(43 33 24 / 16%); border-color: var(--c); }
 .stop-card img, .stop-kind { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; background: var(--paper); }
 .stop-kind { display: grid; place-items: center; font-size: 32px; border: 1.5px dashed rgb(43 33 24 / 35%); box-sizing: border-box; }
@@ -197,11 +199,9 @@ function legLine(r) {
 .stop-title a:hover { text-decoration: underline; }
 .stop-time { font-size: 13px; color: var(--muted); }
 .stop-memo { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.stop-ext { align-self: end; }
 @media (max-width: 1100px) {
   .stop-card { grid-template-columns: 72px minmax(0, 1fr); }
   .stop-card img, .stop-kind { width: 72px; height: 72px; }
-  .stop-ext { grid-column: 1 / -1; }
 }
 @media print {
   .stop-card { break-inside: avoid; }

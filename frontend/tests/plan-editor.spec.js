@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { Evented, latLng, latLngBounds } from 'leaflet';
+import Sortable from 'sortablejs';
 import PlanEditorView from '@/views/plan/PlanEditorView.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
 import { attractionsApi } from '@/api/attractions';
@@ -63,6 +64,48 @@ async function open(path) {
 }
 
 describe('계획 편집기 머리와 지도', () => {
+  async function openPlanWithOneBlock() {
+    const editor = await open('/plans/new?sido=6');
+    editor.getComponent(AttractionSearchPanel).vm.$emit('add', {
+      no: 1, title: '해운대수목원', areaCode: 6, siGunGuCode: 1, contentTypeId: 12,
+      sidoName: '부산', gugunName: '해운대구', latitude: 35.2, longitude: 129.1,
+    });
+    await flushPromises();
+    return editor;
+  }
+
+  it('블록 드래그 중 비어 있는 Day도 강조하고 드롭하면 장소가 이동한다', async () => {
+    const editor = await openPlanWithOneBlock();
+    const [from, to] = editor.findAll('.blocks').map((list) => list.element);
+    const item = from.querySelector('.region-block');
+    const { onStart, onEnd } = Sortable.get(from).options;
+    onStart({ from, item });
+    await flushPromises();
+    expect(to.classList.contains('drop-ready')).toBe(true);
+    to.append(item);
+    onEnd({ from, to, item, oldDraggableIndex: 0, newDraggableIndex: 0 });
+    await flushPromises();
+    expect(to.querySelector('.region-block').textContent).toContain('해운대수목원');
+    expect(from.querySelector('.region-block')).toBeNull();
+    expect(to.classList.contains('drop-ready')).toBe(false);
+  });
+
+  it('블록 메뉴에서 고른 빈 Day로 장소를 옮긴다', async () => {
+    const editor = await openPlanWithOneBlock();
+    await editor.get('select[aria-label="다른 날로 이동"]').setValue('1');
+    expect(editor.get('[data-day-block="1"] .region-block').text()).toContain('해운대수목원');
+    expect(editor.find('[data-day-block="0"] .region-block').exists()).toBe(false);
+  });
+
+  it('편집기 장소명 검색과 다음 페이지에 계획 지역 정렬 조건을 전달한다', async () => {
+    const editor = await open('/plans/new?sido=6');
+    const panel = editor.getComponent(AttractionSearchPanel);
+    await panel.get('[name="search-keyword"]').setValue('해운대');
+    await panel.get('form').trigger('submit');
+    expect(attractionsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      keyword: '해운대', sort: 'relevance', preferredSidoCode: 6,
+    }));
+  });
   it('새 계획은 설정을 접고 공개와 날짜를 표시하며 설정 선택을 기억한다', async () => {
     const editor = await open('/plans/new');
     const toggle = editor.get('.plan-settings-toggle');

@@ -36,13 +36,15 @@ async function openNew() {
 }
 
 async function create() {
+  if (creating.value) return;
   const t = title.value.trim();
   if (!t) { titleError.value = '방 이름을 적어 주세요.'; return; }
   if (t.length > 40) { titleError.value = '방 이름은 40자까지 쓸 수 있어요.'; return; }
   creating.value = true;
   try {
     const snap = await roomsApi.create(t);
-    router.push(`/rooms/${snap.room.roomId}`);
+    await router.push(`/rooms/${snap.room.roomId}`);
+    showNew.value = false;
   } catch (e) {
     titleError.value = e.message;
   } finally {
@@ -97,7 +99,9 @@ const confirmed = (r) => r.status === 'CONFIRMED';
         <h3 id="new-room-title">새 방 만들기</h3>
         <div class="field" style="margin-bottom:14px">
           <label for="room-title">방 이름</label>
-          <input id="room-title" ref="titleInput" v-model="title" class="input" :class="{ invalid: titleError }" maxlength="40" placeholder="예) 제주 가족 여행" autocomplete="off">
+          <input id="room-title" name="title" ref="titleInput" v-model="title" class="input" :class="{ invalid: titleError }"
+                 maxlength="40" placeholder="예) 제주 가족 여행" autocomplete="off"
+                 @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); $event.currentTarget.form.requestSubmit(); }">
           <small v-if="titleError" style="color:var(--danger)">{{ titleError }}</small>
         </div>
         <div class="form-actions">

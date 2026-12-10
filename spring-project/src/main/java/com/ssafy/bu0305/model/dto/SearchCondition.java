@@ -11,8 +11,11 @@ public class SearchCondition {
     public static final String SORT_POPULAR = "popular";
     public static final String SORT_NAME = "name";
     public static final String SORT_DISTANCE = "distance";
+    public static final String SORT_RELEVANCE = "relevance";
 
     private Integer sidoCode;
+    /** 편집기의 계획 지역 우선순위. 검색 범위를 제한하지 않는다. */
+    private Integer preferredSidoCode;
     private Integer gugunCode;
     private Integer contentTypeId;
     private String keyword;
@@ -47,6 +50,10 @@ public class SearchCondition {
 
     public boolean isDistanceSort() {
         return SORT_DISTANCE.equals(sort);
+    }
+
+    public boolean isRelevanceSort() {
+        return SORT_RELEVANCE.equals(sort);
     }
 
     public String getEffectiveRawKeyword() {

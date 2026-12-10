@@ -28,9 +28,14 @@ const a = ref(null);
 const hours = ref(null);
 const error = ref(null);
 const tabsRef = ref(null);
+const reviewsRef = ref(null);
+const reviewSummary = ref(null);
 const no = computed(() => route.params.no);
 const hasPos = computed(() => !!(a.value?.latitude && a.value?.longitude));
 const bookmarked = computed(() => (a.value ? bookmarks.isBookmarked({ attractionNo: a.value.no }) : false));
+function updateReviewSummary(summary) {
+  if (String(summary.no) === String(no.value)) reviewSummary.value = summary;
+}
 function openBookmark() {
   if (!a.value) return;
   bookmarks.openPicker({ targetType: 'ATTRACTION', attractionNo: a.value.no, title: a.value.title });
@@ -84,6 +89,7 @@ function goBack() {
 async function load() {
   const targetNo = no.value;
   a.value = null;
+  reviewSummary.value = null;
   hours.value = null;
   error.value = null;
   try {
@@ -116,6 +122,9 @@ watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: t
         <div>
           <span class="tag" :data-type="a.contentTypeId">{{ typeName(a.contentTypeId) }}</span>
           <h1 class="page-title" style="margin:10px 0 4px">{{ a.title }}</h1>
+          <button v-if="reviewSummary?.count" type="button" class="btn btn-sm" aria-controls="reviews" @click="reviewsRef?.jumpTo()">
+            <template v-if="reviewSummary.avgRating != null">★ {{ reviewSummary.avgRating.toFixed(1) }} · </template>후기 {{ reviewSummary.count }}개
+          </button>
           <p class="muted">{{ areaText(a) }}</p>
           <div class="info-list">
             <div v-for="[k, v, copyable] in info" :key="k">
@@ -158,7 +167,8 @@ watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: t
         </template>
       </div>
 
-      <PlaceReviews :key="`r${a.no}`" :attraction="a" />
+      <PlaceReviews :key="`r${a.no}`" ref="reviewsRef" :attraction="a"
+                    @summary="updateReviewSummary" />
 
       <NearbyTabs ref="tabsRef" :key="a.no" :attraction="a" />
     </template>
