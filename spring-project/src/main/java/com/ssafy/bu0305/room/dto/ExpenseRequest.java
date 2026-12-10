@@ -13,5 +13,6 @@ public record ExpenseRequest(
         LocalDate spentDate,
         String memo,
         List<String> participantIds,
-        Map<String, Integer> shares) {
+        Map<String, Integer> shares,
+        String receiptPath) {
 }

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
+import com.ssafy.bu0305.model.service.FileStorageService;
 import com.ssafy.bu0305.room.dto.ExpenseRequest;
 import com.ssafy.bu0305.room.dto.RoomExpense;
 import com.ssafy.bu0305.room.dto.RoomExpenseShare;
@@ -36,12 +37,14 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
     static final int MAX_TITLE = 80;
     static final int MAX_MEMO = 150;
     static final int MAX_AMOUNT = 100_000_000;
+    static final String RECEIPT_PREFIX = "/uploads/receipts/";
     private static final Set<String> CATEGORIES = Set.of("LODGING", "FOOD", "TRANSPORT", "ACTIVITY", "ETC");
 
     private final RoomExpenseMapper expenseMapper;
     private final TripRoomMapper roomMapper;
     private final RoomAccess access;
     private final RoomEventPublisher publisher;
+    private final FileStorageService fileStorage;
 
     @Override
     @Transactional(readOnly = true)
@@ -81,6 +84,7 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
         exp.setAmount(v.amount);
         exp.setSpentDate(request.spentDate());
         exp.setMemo(v.memo);
+        exp.setReceiptPath(v.receiptPath);
         exp.setCreatedBy(userId);
         expenseMapper.insertExpense(exp);
         expenseMapper.insertShares(exp.getExpenseId(), v.shares);
@@ -106,7 +110,15 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
         existing.setAmount(v.amount);
         existing.setSpentDate(request.spentDate());
         existing.setMemo(v.memo);
+        // receiptPath: null = 그대로, 빈 문자열 = 영수증 빼기, 값 = 교체
+        String oldReceipt = existing.getReceiptPath();
+        if (request.receiptPath() != null) {
+            existing.setReceiptPath(v.receiptPath);
+        }
         expenseMapper.updateExpense(existing);
+        if (request.receiptPath() != null && oldReceipt != null && !oldReceipt.equals(v.receiptPath)) {
+            fileStorage.delete(oldReceipt);
+        }
         expenseMapper.deleteShares(expenseId);
         expenseMapper.insertShares(expenseId, v.shares);
         roomMapper.touchActivity(roomId);
@@ -122,6 +134,7 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
         RoomExpense existing = requireInRoom(roomId, expenseId);
         requireEditor(room, roomId, userId, existing);
         expenseMapper.deleteExpense(expenseId);
+        fileStorage.delete(existing.getReceiptPath());
         roomMapper.touchActivity(roomId);
         publisher.publish("EXPENSE_CHANGED", roomId, actor(roomId, userId), Map.of("expenseId", expenseId));
     }
@@ -226,8 +239,22 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
             throw ApiException.badRequest("결제한 사람은 방 멤버 중에서 골라 주세요.");
         }
 
+        String receiptPath = validateReceiptPath(req.receiptPath());
+
         List<RoomExpenseShare> shares = buildShares(amount, req.participantIds(), req.shares(), byId, members);
-        return new ValidatedExpense(payer, title, category, amount, memo, shares);
+        return new ValidatedExpense(payer, title, category, amount, memo, receiptPath, shares);
+    }
+
+    /** 영수증 경로는 이 서비스가 저장한 영수증 폴더 안의 값만 받는다 (남의 파일 경로 주입 방지). 비어 있으면 null */
+    static String validateReceiptPath(String path) {
+        if (path == null || path.isBlank()) {
+            return null;
+        }
+        String p = path.trim();
+        if (!p.startsWith(RECEIPT_PREFIX) || p.length() > 255 || p.contains("..") || p.contains("\\")) {
+            throw ApiException.badRequest("영수증 사진을 다시 올려 주세요.");
+        }
+        return p;
     }
 
     private List<RoomExpenseShare> buildShares(int amount, List<String> participantIds,
@@ -324,7 +351,7 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
     }
 
     private record ValidatedExpense(RoomMember payer, String title, String category, int amount, String memo,
-            List<RoomExpenseShare> shares) {
+            String receiptPath, List<RoomExpenseShare> shares) {
     }
 
     private static final class LedgerEntry {

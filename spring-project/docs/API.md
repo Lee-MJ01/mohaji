@@ -634,14 +634,15 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 
 ## 여행방 지출 기록·정산 (`/api/rooms/{id}/expenses`, F2, 전부 🔒 방 멤버)
 
-확정된 방에서도 기록·수정·삭제할 수 있다. 방당 최대 200건, 금액 1원~1억 원.
+확정된 방에서도 기록·수정·삭제할 수 있다. 방당 최대 200건, 금액 1원~1억 원. `receiptPath`는 `/uploads/receipts/`로 시작하는 값만 받는다(아니면 400). 영수증 읽기 모델은 환경 변수 `AI_VISION_MODEL`로 바꿀 수 있다(비우면 채팅 모델).
 
 | Method | URL | 설명 |
 |---|---|---|
 | GET | `/api/rooms/{id}/expenses` | `{ totalAmount, count, perPersonAvg, budgetPerPerson, expenses, balances, transfers }` — 지출 목록, 멤버별 낸 돈·몫·차액, 최소 송금 N분의 1 정산 결과 |
-| POST | `/api/rooms/{id}/expenses` | `{ payerId?, title(1~80), category(LODGING\|FOOD\|TRANSPORT\|ACTIVITY\|ETC), amount, spentDate?, memo?(~150), participantIds?, shares? }` → 201 `RoomExpense`. `shares`가 있으면 직접 분배(합계 = `amount`), 없으면 `participantIds`(비우면 전체 멤버)로 N분의 1 자동 분배 |
-| PATCH | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 수정 → `RoomExpense` |
-| DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제 → `{ message }` |
+| POST | `/api/rooms/{id}/expenses` | `{ payerId?, title(1~80), category(LODGING\|FOOD\|TRANSPORT\|ACTIVITY\|ETC), amount, spentDate?, memo?(~150), participantIds?, shares?, receiptPath? }` → 201 `RoomExpense`. `shares`가 있으면 직접 분배(합계 = `amount`), 없으면 `participantIds`(비우면 전체 멤버)로 N분의 1 자동 분배 |
+| POST | `/api/rooms/{id}/expenses/receipt-scan` | multipart `image`(이미지 5MB 이하) → `{ receiptPath, aiRead, storeName, title, amount, spentDate, category, items:[{name,amount}], message }`. 사진을 `/uploads/receipts/`에 저장하고 AI가 합계·날짜·상호·품목을 읽는다. 키가 없거나 모델이 이미지를 못 받거나 15초를 넘기면 `aiRead:false`, 사진 경로만 돌려주고 `message`로 직접 입력을 안내한다. 이미지가 아니면 400, 방 멤버가 아니면 403 |
+| PATCH | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 수정 → `RoomExpense`. `receiptPath`는 생략하면 그대로, 빈 문자열이면 영수증 빼기, 값이면 교체(예전 파일은 삭제) |
+| DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제(영수증 파일도 삭제) → `{ message }` |
 
 - `POST /api/rooms/{id}/wishes` (D8 확장): 기존 `{ attractionNo, memo? }` 외에 `{ kakaoPlaceId, placeName, placeAddr?, placeLat?, placeLng?, placeSido?, placeGugun?, placeKind?, memo? }`로 관광지 DB에 없는 카카오 장소도 직접 찜할 수 있다.
 
