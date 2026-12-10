@@ -245,7 +245,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 | GET | `/api/news?sidoCode=&keyword=&page=&size=` | 공개 | 목록 (`published_at` 최신순) |
 | POST | `/api/admin/news/crawl` | 🔐 | 지금 수집 → `{ inserted }` (수집 중이면 409). 관리자 화면 "뉴스 수집" 에서만 쓴다 |
 
-Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도, 요청 간 1초), `link_hash` 로 중복 방지, 90일 지난 기사는 매일 03:30 삭제.
+Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일반 키워드 3개 + 시도별 검색, 요청 간 1초). `link_hash`로 중복 저장을 방지하고 90일 지난 뉴스는 매일 서울 03:30에 삭제한다.
 
 ## 전기차 충전소 (F114)
 
@@ -333,6 +333,18 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | POST 🔐 | `/api/admin/attractions/image` | multipart `image` → `{ url }` |
 
 관리 기록 `action` 값 : `NOTICE_CREATE/UPDATE/DELETE`, `ANSWER_CREATE/UPDATE/DELETE`, `BOARD_DELETE`, `COMMENT_DELETE`, `HOTPLACE_DELETE`, `QNA_DELETE`, `ATTRACTION_CREATE/UPDATE/DELETE`, `NEWS_CRAWL`, `ACCOUNT_CREATE`, `PASSWORD_CHANGE`.
+
+### 지역 여행 이슈 데일리 브리핑 (F135)
+
+| Method | URL | 응답 |
+|---|---|---|
+| POST 🔐 | `/api/admin/briefings/run?reportDate=YYYY-MM-DD` | 생성·재개 202, 기존 완료 200. `{ reportDate, executionId, status, disposition }`. `disposition`은 `STARTED`, `RESTARTED`, `ALREADY_COMPLETED` |
+| GET 🔐 | `/api/admin/briefings?page=1&size=20` | 발행일 내림차순의 `PageResponse`. 항목은 `{ briefingId, reportDate, executionId, status, articleCount, aiCount, fallbackCount, failedFeeds, pdfAvailable }`. 헤더 전 `briefingId`는 null, 집계는 0. page 최소 1, size 1~50 |
+| GET 🔐 | `/api/admin/briefings/{briefingId}/pdf` | 완료되고 저장 해시와 일치하는 PDF. `application/pdf`, attachment `briefing-YYYY-MM-DD.pdf`, Content-Length, Cache-Control `no-store` |
+
+실행 요청의 발행일을 생략하면 서울 기준 오늘이다. 잘못된 날짜, 미래, 이력 없는 과거는 400이고 실행 중·복구 필요는 409다. PDF는 ID나 게시 파일이 없으면 404, 발행 전이면 409, 파일 손상·경로 불일치면 500이다.
+
+감사 대상은 `BRIEFING`이다. `BRIEFING_RUN`은 발행일, `BRIEFING_DOWNLOAD`는 브리핑 ID, `BRIEFING_LIST`는 null을 대상 ID로 쓴다. 기존 `POST /api/admin/news/crawl`은 뉴스 목록 수집과 `NEWS_CRAWL` 기록을 수행한다. 브리핑 실행에는 기사 스냅샷 선정·요약·PDF 게시가 포함된다. [브리핑 운영 문서](batch/README.md)
 
 ### 사용자 API 에서 사라진 관리자 기능 (3단계)
 

@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.model.service;
 
+import com.ssafy.bu0305.external.CrawlSnapshot;
 import com.ssafy.bu0305.model.dto.News;
 import com.ssafy.bu0305.model.dto.NewsSearch;
 import com.ssafy.bu0305.model.dto.PageResponse;
@@ -11,4 +12,6 @@ public interface NewsService {
 
     /** 새로 저장한 기사 수를 돌려준다. 이미 수집 중이면 409 */
     int crawl();
+
+    CrawlSnapshot crawlSnapshot();
 }

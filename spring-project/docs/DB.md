@@ -30,6 +30,7 @@
 | 33 | `33_attraction_geo_idx.sql` | 관광지 지도 범위 조회용 `attractions(latitude, longitude)` 인덱스 (있으면 건너뜀) |
 | 34 | `34_board_places.sql` | 게시글 장소 후기 : `boards.rating`(별점 1~5, NULL 가능) + 글↔관광지 태그 `board_places` (있으면 건너뜀) |
 | 35 | `35_community_more.sql` | 화면 확인·시연용 샘플 보강(34번 이후 실행) : 회원 6명, 자유게시판 30건(장소 후기 18건은 태그·별점 포함), 댓글 100건 이상, 공지 6건, QnA 12건. 제목(회원은 아이디) 기준으로 건너뛰어 여러 번 실행해도 중복되지 않음. 추가 회원 비밀번호는 시연용 `sample1234` |
+| 36 | `36_batch_briefing.sql` | 지역 여행 이슈 브리핑(F135). Batch JDBC 메타 9개와 업무 테이블 3개, 재실행 시 기존 시퀀스 ID 보존 |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -40,6 +41,22 @@ cmd /c "`"$m`" -ussafy -pssafy --default-character-set=utf8mb4 ssafy_trip < spri
 - `04`, `05` 는 **한 번만** 실행한다 (다시 실행하면 이미 있는 테이블·계정 오류). 처음부터 다시 하려면 `ssafy_trip` 을 지우고 `01`부터 실행한다.
 - 접속 정보 : `application.properties` → `jdbc:mysql://localhost:3306/ssafy_trip`, `ssafy` / `ssafy` (`DB_USERNAME`, `DB_PASSWORD` 환경변수로 바꿀 수 있음)
 - 테스트 계정 : `ssafy / ssafy`, `traveler1 / traveler1234`, `seaview / seaview1234` (일반) · 관리자는 `04_features.sql` 의 초기 관리자 계정 (사용자 사이트가 아니라 `/admin/login` 으로 로그인)
+
+## 지역 여행 이슈 데일리 브리핑 (F135)
+
+| 테이블 | 저장 내용과 키 |
+|---|---|
+| `BATCH_JOB_INSTANCE` | PK `JOB_INSTANCE_ID`, UK `(JOB_NAME, JOB_KEY)`. 발행일 `reportDate`가 식별 파라미터 |
+| `BATCH_JOB_EXECUTION` | PK `JOB_EXECUTION_ID`, FK `JOB_INSTANCE_ID`. 실행마다 상태·시각·exit 정보 저장 |
+| `BATCH_JOB_EXECUTION_PARAMS` | FK `JOB_EXECUTION_ID`. `reportDate`, 비식별 `cutoffKst` 등을 이름·타입·값으로 저장 |
+| `BATCH_STEP_EXECUTION` | PK `STEP_EXECUTION_ID`, FK `JOB_EXECUTION_ID`. Tasklet 상태와 실행 카운터 |
+| `BATCH_JOB_EXECUTION_CONTEXT`, `BATCH_STEP_EXECUTION_CONTEXT` | 각각 실행 ID가 PK 겸 FK. 브리핑 ID·지역 코드·건수 전달 |
+| `BATCH_JOB_INSTANCE_SEQ`, `BATCH_JOB_EXECUTION_SEQ`, `BATCH_STEP_EXECUTION_SEQ` | `UNIQUE_KEY`에 고유 인덱스. 초기 한 행의 ID를 JDBC 메타 생성 시 증가 |
+| `daily_briefings` | PK `briefing_id`, 각 UK `report_date`, `job_instance_id`. 기준 시각, 확정된 수집 건수, PDF 이름·SHA-256·게시 시각 |
+| `daily_briefing_articles` | PK `(briefing_id, region_code, link_hash)`, UK `(briefing_id, region_code, rank_no)`, `briefing_id` FK 삭제 시 cascade. `region_code=0`은 전국, 양수는 수집 시도. NULL 순위는 미선정 후보, 양수는 최종 순위 |
+| `daily_briefing_regions` | PK `(briefing_id, region_code)`, `briefing_id` FK 삭제 시 cascade. `PENDING`에서 `AI` 또는 `FALLBACK` 전환, 요약 텍스트 및 폴백 사유 저장 |
+
+뉴스의 90일 정리는 `news`를 대상으로 한다. 브리핑은 제목·발췌·출처를 복사해 당시 근거를 보존한다. Batch 상태는 가장 최근 실행 메타에서 읽고, 업무 헤더는 발행일과 Job 인스턴스로 연결한다. PDF 파일은 외부 보고서 경로에 보존한다.
 
 ## ERD
 

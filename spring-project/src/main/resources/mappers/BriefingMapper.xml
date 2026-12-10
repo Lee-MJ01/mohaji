@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bu0305.batch.dao.BriefingMapper">
+    <insert id="insertHeader">
+        INSERT INTO daily_briefings (report_date, job_instance_id, cutoff_at)
+        VALUES (#{date}, #{instanceId}, #{cutoff})
+        ON DUPLICATE KEY UPDATE briefing_id = briefing_id
+    </insert>
+    <select id="findByDate" resultType="com.ssafy.bu0305.batch.domain.DailyBriefing">
+        SELECT briefing_id, report_date, job_instance_id, cutoff_at, collected_at, feed_count, failed_feeds,
+               fetched_count, article_count, pdf_name, pdf_sha256, rendered_at
+        FROM daily_briefings WHERE report_date = #{date}
+    </select>
+    <insert id="insertArticles">
+        INSERT INTO daily_briefing_articles
+            (briefing_id, region_code, region_name, link_hash, link, raw_title, source, excerpt, published_at)
+        VALUES
+        <foreach collection="articles" item="a" separator=",">
+            (#{a.briefingId}, #{a.regionCode}, #{a.regionName}, #{a.linkHash}, #{a.link}, #{a.rawTitle},
+             #{a.source}, #{a.excerpt}, #{a.publishedAt})
+        </foreach>
+    </insert>
+    <update id="markCollected">
+        UPDATE daily_briefings SET collected_at = #{at}, feed_count = #{feeds}, failed_feeds = #{failed},
+            fetched_count = #{fetched} WHERE briefing_id = #{id}
+    </update>
+    <sql id="articleColumns">
+        briefing_id, region_code, region_name, link_hash, link, raw_title, source, excerpt,
+        published_at, clean_title, rank_no
+    </sql>
+    <select id="findCandidates" resultType="com.ssafy.bu0305.batch.domain.BriefingArticle">
+        SELECT <include refid="articleColumns"/> FROM daily_briefing_articles WHERE briefing_id = #{id}
+    </select>
+    <select id="findRanked" resultType="com.ssafy.bu0305.batch.domain.BriefingArticle">
+        SELECT <include refid="articleColumns"/> FROM daily_briefing_articles
+        WHERE briefing_id = #{id} AND rank_no IS NOT NULL ORDER BY region_code, rank_no
+    </select>
+    <select id="findRegions" resultType="com.ssafy.bu0305.batch.domain.BriefingRegion">
+        SELECT briefing_id, region_code, region_name, article_count, summary_mode, reason_code, summary_text
+        FROM daily_briefing_regions WHERE briefing_id = #{id} ORDER BY region_code
+    </select>
+    <update id="resetRanks">
+        UPDATE daily_briefing_articles SET clean_title = NULL, rank_no = NULL WHERE briefing_id = #{id}
+    </update>
+    <update id="rankArticle">
+        UPDATE daily_briefing_articles SET clean_title = #{cleanTitle}, rank_no = #{rankNo}
+        WHERE briefing_id = #{briefingId} AND region_code = #{regionCode} AND link_hash = #{linkHash}
+    </update>
+    <insert id="insertRegion">
+        INSERT INTO daily_briefing_regions (briefing_id, region_code, region_name, article_count, summary_mode)
+        VALUES (#{briefingId}, #{regionCode}, #{regionName}, #{articleCount}, #{summaryMode})
+        ON DUPLICATE KEY UPDATE article_count = daily_briefing_regions.article_count
+    </insert>
+    <update id="setArticleCount">
+        UPDATE daily_briefings SET article_count = #{count} WHERE briefing_id = #{id}
+    </update>
+    <update id="finishRegion">
+        UPDATE daily_briefing_regions SET summary_mode = #{summaryMode}, reason_code = #{reasonCode},
+            summary_text = #{summaryText}
+        WHERE briefing_id = #{briefingId} AND region_code = #{regionCode} AND summary_mode = 'PENDING'
+    </update>
+    <update id="markRendered">
+        UPDATE daily_briefings SET pdf_name = #{name}, pdf_sha256 = #{sha}, rendered_at = #{at}
+        WHERE briefing_id = #{id}
+    </update>
+    <select id="countListings" resultType="int">
+        SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME = 'regionalTravelBriefingJob'
+    </select>
+    <sql id="listings">
+        SELECT b.briefing_id, CAST(p.PARAMETER_VALUE AS DATE) AS report_date,
+               e.JOB_EXECUTION_ID AS execution_id, e.STATUS AS status,
+               COALESCE(b.article_count, 0) AS article_count, COALESCE(r.ai_count, 0) AS ai_count,
+               COALESCE(r.fallback_count, 0) AS fallback_count, COALESCE(b.failed_feeds, 0) AS failed_feeds,
+               b.pdf_name, b.pdf_sha256
+        FROM BATCH_JOB_INSTANCE i
+        JOIN BATCH_JOB_EXECUTION e ON e.JOB_EXECUTION_ID = (
+            SELECT MAX(x.JOB_EXECUTION_ID) FROM BATCH_JOB_EXECUTION x WHERE x.JOB_INSTANCE_ID = i.JOB_INSTANCE_ID
+        )
+        JOIN BATCH_JOB_EXECUTION_PARAMS p ON p.JOB_EXECUTION_ID = e.JOB_EXECUTION_ID
+            AND p.PARAMETER_NAME = 'reportDate'
+        LEFT JOIN daily_briefings b ON b.job_instance_id = i.JOB_INSTANCE_ID
+        LEFT JOIN (
+            SELECT briefing_id, SUM(summary_mode = 'AI') AS ai_count, SUM(summary_mode = 'FALLBACK') AS fallback_count
+            FROM daily_briefing_regions GROUP BY briefing_id
+        ) r ON r.briefing_id = b.briefing_id
+        WHERE i.JOB_NAME = 'regionalTravelBriefingJob'
+    </sql>
+    <select id="list" resultType="com.ssafy.bu0305.batch.domain.BriefingListing">
+        <include refid="listings"/>
+        ORDER BY report_date DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="findListing" resultType="com.ssafy.bu0305.batch.domain.BriefingListing">
+        <include refid="listings"/> AND b.briefing_id = #{id}
+    </select>
+</mapper>

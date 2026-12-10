@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.external;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -29,14 +30,33 @@ public class NewsCrawler {
 
     /** 키워드 하나의 RSS 를 내려받아 파싱 (네트워크 실패 시 빈 목록) */
     public List<News> fetch(String keyword, Integer sidoCode) {
+        return fetchResult(keyword, sidoCode).items();
+    }
+
+    public record FetchResult(boolean success, List<News> items) { }
+
+    public FetchResult fetchResult(String keyword, Integer sidoCode) {
         try {
             String url = String.format(RSS, URLEncoder.encode(keyword, StandardCharsets.UTF_8));
             Document doc = Jsoup.connect(url).userAgent("EnjoyTrip/1.0 (SSAFY study project)")
                     .timeout(5000).parser(Parser.xmlParser()).get();
-            return parse(doc, keyword, sidoCode);
+            return new FetchResult(true, parse(doc, keyword, sidoCode));
         } catch (IOException e) {
-            log.warn("뉴스 수집 실패 : {}", keyword, e);
-            return List.of();
+            log.warn("뉴스 피드 수집 실패: {}", keyword);
+            return new FetchResult(false, List.of());
+        }
+    }
+
+    public static boolean validLink(String link) {
+        if (link == null || link.codePointCount(0, link.length()) > 700) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(link);
+            return uri.getHost() != null && uri.getUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -61,7 +81,7 @@ public class NewsCrawler {
     }
 
     private static String cut(String s, int max) {
-        return s == null || s.length() <= max ? s : s.substring(0, max);
+        return s == null || s.codePointCount(0, s.length()) <= max ? s : s.substring(0, s.offsetByCodePoints(0, max));
     }
 
     private static LocalDateTime parseRfc1123(String s) {
