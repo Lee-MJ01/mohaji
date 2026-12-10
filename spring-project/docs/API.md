@@ -451,11 +451,11 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |
-| GET / POST | `/proposals` | 투표 현황 조회 / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
+| GET / POST | `/proposals` | 투표 현황 조회(`{ status, confirmedProposalId, owner, canManage, proposals }` — `canManage` = 방장 또는 공동 방장, `owner` 는 방장 본인만 true) / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
 | GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
 | POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
 | PUT / DELETE | `/vote` | `{proposalId}`에 내 한 표를 둔다 / 내 표를 취소한다. |
-| POST / DELETE | `/confirm` | 방장이 `{proposalId}`로 확정 / 확정 해제 (확정·해제 시 방 대화에 시스템 메시지 기록) |
+| POST / DELETE | `/confirm` | 방장·공동 방장이 `{proposalId}`로 확정 / 확정 해제 (확정·해제 시 방 대화에 시스템 메시지 기록) |
 | POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환(제목 `(복사)` 없이 원본 제목 유지). 반복하면 이미 가져간 복사본을 연다. |
 
 여행방은 10일, 정규화된 상태에서 지역 블록 60개까지다. 서버가 커밋한 뒤 방 토픽에 `PROPOSAL_OP` 또는 `PROPOSALS_CHANGED`를 보낸다. 재접속 및 편집 거절 뒤에는 스냅샷을 다시 읽는다. 기존 오류 응답의 `message`를 사용자에게 표시한다.
@@ -464,7 +464,7 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 
 링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
 
-- 권한 : **멤버** = 방에 들어온 사람(방장·공동 방장·편집자), **공동 방장**(`MANAGER`) = 방장이 권한을 허락한 멤버(날짜 범위·여행 날짜·1인 예산 변경 가능), **방장**(`OWNER`) = 방 만든 사람(방 이름·확정·방장 넘기기·내보내기·방 삭제·초대 링크 재발급·공동 방장 관리). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
+- 권한 : **멤버** = 방에 들어온 사람(방장·공동 방장·편집자), **공동 방장**(`MANAGER`) = 방장이 권한을 허락한 멤버(방장과 거의 같은 권한: 날짜 범위·여행 날짜·1인 예산, 계획안 확정·확정 풀기, 방 이름, 초대 링크 재발급, 일반 멤버 내보내기, 권한 요청 수락·거절, 공동 방장 직접 지정), **방장**(`OWNER`) = 방 만든 사람(위 전부 + 방 삭제·방장 넘기기·공동 방장 해제·방장/공동 방장 내보내기는 방장만). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
 - 방 `status` 는 `PLANNING`(7단계엔 항상) · `CONFIRMED`(8단계). 확정된 방은 대화·할 일 말고는 `409 확정된 방이라 바꿀 수 없어요.`
 
 ### 방·멤버·초대 (`RoomRestController`)
@@ -474,12 +474,12 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | POST | `/api/rooms` | `{ title }` → 201 `RoomSnapshot` (만든 사람이 방장) | 🔒 |
 | GET | `/api/rooms` | → `[RoomSummary]` (최근 활동 순, 새 소식 표시 포함) | 🔒 |
 | GET | `/api/rooms/{id}` | → `RoomSnapshot` (방 전체 상태, 보면 "마지막으로 본 시각" 갱신) | 멤버 |
-| PATCH | `/api/rooms/{id}` | `{ title }` → `{ message }` | 방장 |
+| PATCH | `/api/rooms/{id}` | `{ title }` → `{ message }` | 방장·공동 방장 |
 | DELETE | `/api/rooms/{id}` | → `{ message }` (대화·찜·할 일 모두 삭제) | 방장 |
-| POST | `/api/rooms/{id}/invite-token` | → `{ inviteToken }` 초대 링크 다시 만들기 (예전 링크는 못 씀) | 방장 |
+| POST | `/api/rooms/{id}/invite-token` | → `{ inviteToken }` 초대 링크 다시 만들기 (예전 링크는 못 씀) | 방장·공동 방장 |
 | GET | `/api/rooms/join/{token}` | → `JoinPreview` 초대 링크 미리보기 | 🔒 |
 | POST | `/api/rooms/join/{token}` | → `{ roomId }` 편집자로 입장 (이미 멤버면 그대로 `roomId`) | 🔒 |
-| DELETE | `/api/rooms/{id}/members/{userId}` | → `{ message }` — 본인 id 면 **나가기**, 남의 id 면 방장의 **내보내기** | 멤버 / 방장 |
+| DELETE | `/api/rooms/{id}/members/{userId}` | → `{ message }` — 본인 id 면 **나가기**, 남의 id 면 **내보내기** (공동 방장은 일반 멤버만, 방장·공동 방장은 방장만 내보낼 수 있음) | 멤버 / 방장·공동 방장 |
 | POST | `/api/rooms/{id}/owner` | `{ userId }` → `{ message }` 방장 넘기기 (예전 방장은 편집자) | 방장 |
 | POST | `/api/rooms/{id}/members` | `{ userId }` → `MemberInfo` **친구 바로 넣기** (링크 없이 편집자로). 친구가 아니면 `403`, 이미 멤버·방이 꽉 참이면 `409`. 대화에 "A님이 B님을 초대했어요", 이벤트 `MEMBER_JOINED` | 멤버 |
 
@@ -503,11 +503,12 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | Method | URL | 요청 → 응답 | 권한 |
 |---|---|---|---|
 | POST | `/api/rooms/{id}/permission-requests` | → 201 `RoomPermissionRequest` 공동 방장 권한 요청 (이미 대기 중이면 409, 방장·공동 방장은 400). 시스템 메시지 + `PERMISSION_REQUESTED` 이벤트 | 편집자 |
-| GET | `/api/rooms/{id}/permission-requests` | → `[RoomPermissionRequest]` 대기 중인 권한 요청 목록(요청자 이름 포함) | 방장 |
+| GET | `/api/rooms/{id}/permission-requests` | → `[RoomPermissionRequest]` 대기 중인 권한 요청 목록(요청자 이름 포함) | 방장·공동 방장 |
 | GET | `/api/rooms/{id}/permission-requests/me` | → `{ pending }` 내가 보낸 대기 요청 여부 | 멤버 |
-| POST | `/api/rooms/{id}/permission-requests/{rid}/approve` | → `{ message, userId, role: "MANAGER" }` 권한 승인 (역할 `MANAGER`, 시스템 메시지 + `ROLE_CHANGED`·`PERMISSION_DECIDED` 이벤트) | 방장 |
-| POST | `/api/rooms/{id}/permission-requests/{rid}/reject` | → `{ message }` 권한 거절 (시스템 메시지 + `PERMISSION_DECIDED` 이벤트) | 방장 |
-| DELETE | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "EDITOR" }` 공동 방장 해제 (`ROLE_CHANGED` 이벤트) | 방장 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/approve` | → `{ message, userId, role: "MANAGER" }` 권한 승인 (역할 `MANAGER`, 시스템 메시지 + `ROLE_CHANGED`·`PERMISSION_DECIDED` 이벤트) | 방장·공동 방장 |
+| POST | `/api/rooms/{id}/permission-requests/{rid}/reject` | → `{ message }` 권한 거절 (시스템 메시지 + `PERMISSION_DECIDED` 이벤트) | 방장·공동 방장 |
+| POST | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "MANAGER" }` 요청 없이 같은 방 **편집자**를 공동 방장으로 직접 지정. 대상이 이미 공동 방장이면 409, 자기 자신·방장이면 400, 방 멤버가 아니면 404. 대기 중인 권한 요청이 있으면 함께 승인 처리. 시스템 메시지 + 알림 + `ROLE_CHANGED`(·`PERMISSION_DECIDED`) 이벤트 | 방장·공동 방장 |
+| DELETE | `/api/rooms/{id}/managers/{userId}` | → `{ message, userId, role: "EDITOR" }` 공동 방장 해제 (`ROLE_CHANGED` 이벤트) | 방장만 |
 | POST | `/api/rooms/{id}/nudges` | `{ topic: "DATES"\|"BUDGET"\|"CONFIRM"\|"TASTE" }` → `{ message, cooldownSeconds }` 재촉 시스템 메시지 전송. 방장이 누르면 400, 같은 사람·같은 방·같은 topic 30분 내 재요청 429(남은 분 안내) | 멤버(방장 제외) |
 | GET | `/api/rooms/{id}/nudges/cooldown` | → `{ [topic]: remainingSeconds }` 현재 사용자의 재촉 항목별 남은 대기 시간(초) | 멤버 |
 

@@ -42,16 +42,13 @@ export const useRoomStore = defineStore('room', {
     async loadPermissionState(roomId) {
       if (!this.snapshot) return;
       try {
-        if (this.isOwner) {
+        if (this.isManager) {
           this.permissionRequests = (await roomsApi.permissionRequests(roomId)) || [];
           this.myPermissionPending = false;
-        } else if (!this.isManager) {
+        } else {
           const res = await roomsApi.myPermissionRequest(roomId);
           this.myPermissionPending = !!res?.pending;
           this.permissionRequests = [];
-        } else {
-          this.permissionRequests = [];
-          this.myPermissionPending = false;
         }
       } catch {
         // 권한 요청 테이블 미적용 등 일시 오류로 방 열기가 막히지 않게 무시
@@ -95,7 +92,7 @@ export const useRoomStore = defineStore('room', {
           });
           const me = s.members.find(byId('userId', s.me.userId));
           s.me.role = me ? me.role : (s.me.userId === p.ownerId ? 'OWNER' : 'EDITOR');
-          if (s.me.role !== 'OWNER') this.permissionRequests = [];
+          if (!this.isManager) this.permissionRequests = [];
           if (s.me.role !== 'EDITOR') this.myPermissionPending = false;
           this.permissionRequests = this.permissionRequests.filter((r) => r.userId !== p.ownerId);
           break;
@@ -110,11 +107,16 @@ export const useRoomStore = defineStore('room', {
           if (p.role && p.role !== 'EDITOR') {
             this.permissionRequests = this.permissionRequests.filter((r) => r.userId !== p.userId);
           }
+          // 내가 공동 방장이 되면 대기 중인 요청을 받아 오고, 해제되면 비운다
+          if (p.userId === s.me.userId && p.role) {
+            if (p.role === 'MANAGER') this.loadPermissionState(s.room.roomId);
+            else if (p.role === 'EDITOR') this.permissionRequests = [];
+          }
           break;
         }
         case 'PERMISSION_REQUESTED': {
           if (p.userId === s.me.userId) this.myPermissionPending = true;
-          if (s.me.role === 'OWNER' && p.requestId != null && !this.permissionRequests.some(byId('requestId', p.requestId))) {
+          if ((s.me.role === 'OWNER' || s.me.role === 'MANAGER') && p.requestId != null && !this.permissionRequests.some(byId('requestId', p.requestId))) {
             this.permissionRequests.push(p);
           }
           break;
