@@ -76,7 +76,8 @@ public class DraftSwapService {
                 if (it != null && (it.lat() == null || it.lng() == null) && byNo.containsKey(it.attractionNo())) {
                     Attraction a = byNo.get(it.attractionNo());
                     items.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                            it.time(), it.stayMin(), it.reason(), it.indoorAlt(), a.getLatitude(), a.getLongitude()));
+                            it.time(), it.stayMin(), it.reason(), it.indoorAlt(), a.getLatitude(), a.getLongitude(),
+                            it.fixedTime()));
                 } else {
                     items.add(it);
                 }
@@ -176,12 +177,11 @@ public class DraftSwapService {
                             "근처 비슷한 곳으로 바꿨어요",
                             null,
                             next.getLatitude(),
-                            next.getLongitude()));
+                            next.getLongitude(),
+                            it.fixedTime()));
                 } else if (it.indoorAlt() != null && it.indoorAlt().attractionNo() == newAttractionNo) {
                     // 새로 넣은 장소가 다른 항목의 비 대안과 겹치지 않도록 대안을 비운다
-                    updatedItems.add(new ItineraryDraft.Item(
-                            it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                            it.time(), it.stayMin(), it.reason(), null, it.lat(), it.lng()));
+                    updatedItems.add(it.withIndoorAlt(null));
                 } else {
                     updatedItems.add(it);
                 }

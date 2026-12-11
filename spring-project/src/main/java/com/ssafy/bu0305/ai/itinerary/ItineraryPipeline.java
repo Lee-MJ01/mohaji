@@ -136,7 +136,7 @@ public class ItineraryPipeline {
                 Double lat = it.lat() != null ? it.lat() : (c != null ? c.lat() : null);
                 Double lng = it.lng() != null ? it.lng() : (c != null ? c.lng() : null);
                 withCoords.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng));
+                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng, it.fixedTime()));
             }
             filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, withCoords));
         }

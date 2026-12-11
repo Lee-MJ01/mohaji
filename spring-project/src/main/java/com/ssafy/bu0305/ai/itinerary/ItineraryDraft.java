@@ -38,7 +38,24 @@ public record ItineraryDraft(
     }
 
     public record Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,
-            String reason, Alt indoorAlt, Double lat, Double lng) implements Serializable {
+            String reason, Alt indoorAlt, Double lat, Double lng, Boolean fixedTime) implements Serializable {
+
+        public Item {
+            fixedTime = Boolean.TRUE.equals(fixedTime);
+        }
+
+        public Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,
+                String reason, Alt indoorAlt, Double lat, Double lng) {
+            this(seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt, lat, lng, false);
+        }
+
+        Item scheduled(int seq, String time) {
+            return new Item(seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt, lat, lng, fixedTime);
+        }
+
+        Item withIndoorAlt(Alt alt) {
+            return new Item(seq, attractionNo, name, contentType, time, stayMin, reason, alt, lat, lng, fixedTime);
+        }
 
         /** 좌표가 없는 기존 호출·테스트용 생성자 */
         public Item(int seq, int attractionNo, String name, String contentType, String time, int stayMin,

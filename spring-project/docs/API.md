@@ -376,7 +376,10 @@ Google 뉴스 RSS 를 6시간마다 수집 (일반 키워드 3개 + 17개 시도
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
 `ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated`
-- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name }, lat, lng }`
+
+- 일차 안에서 좌표 직선거리로 방문 순서를 정리한다. 최종 식사·고정 방문·숙소 시각과 이동 시간에 맞는 순서만 적용한다. 전날 숙소가 있으면 다음 날 동선의 출발점으로 계산한다. 장소의 일차 배정은 유지한다.
+- `days[].items[].fixedTime`은 사용자가 명시한 고정 방문 시각인지 나타낸다. 일반 추천 시각과 식사 시각, 기존 초안에서 누락된 값의 기본값은 `false`다.
+- `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name }, lat, lng, fixedTime }`
 - `undated=true`이면 `startDate`, `endDate`, 각 일차의 `date`와 `weather`가 모두 `null`이다. `days`의 길이는 요청 기간(당일은 1일)이다. 기존 초안에 `undated`가 없으면 `false`로 읽는다.
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)

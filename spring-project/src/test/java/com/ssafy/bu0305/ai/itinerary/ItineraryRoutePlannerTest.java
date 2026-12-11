@@ -16,6 +16,7 @@ import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
+import com.ssafy.bu0305.util.GeoUtil;
 
 class ItineraryRoutePlannerTest {
 
@@ -49,6 +50,52 @@ class ItineraryRoutePlannerTest {
 
     private static NormalizedRequest request(String style, String... places) {
         return new NormalizedRequest(REGION, DAY, DAY, 2, null, style, List.of(), null, null, List.of(places), false);
+    }
+
+    @Test
+    void yesterdayHotelAnchorsZigzagWithoutMovingStopsBetweenDays() {
+        Candidate hotel = spot(10, "숙소", 32, 35.000);
+        Candidate near = spot(11, "가까운 전시관", 14, 35.010);
+        Candidate far = spot(12, "먼 전시관", 14, 35.050);
+        Candidate middle = spot(13, "중간 공원", 12, 35.025);
+        var first = new ItineraryDraft.Day(1, DAY, null, List.of(item(hotel, "20:30", 60)));
+        var second = new ItineraryDraft.Day(2, DAY.plusDays(1), null, List.of(
+                item(near, "09:00", 30), item(far, "10:00", 30), item(middle, "11:00", 30)));
+
+        var routed = planner.plan(List.of(first, second), request(null), pool(hotel, near, far, middle), List.of());
+        var optimized = routed.days().getLast();
+        var validator = new DraftValidator();
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::attractionNo).containsExactly(10);
+        assertThat(optimized.date()).isEqualTo(second.date());
+        assertThat(optimized.items()).extracting(ItineraryDraft.Item::attractionNo).containsExactly(11, 13, 12);
+        assertThat(validator.dayKm(optimized, routed.pool())).isLessThan(validator.dayKm(second, routed.pool()));
+        assertThat(GeoUtil.km(hotel.lat(), hotel.lng(), middle.lat(), middle.lng()))
+                .isLessThan(GeoUtil.km(hotel.lat(), hotel.lng(), far.lat(), far.lng()) - 0.1);
+        assertThat(optimized.items()).extracting(ItineraryDraft.Item::seq).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void finalOrderPreservesLunchFixedVisitAndTheHotel() {
+        Candidate start = spot(1, "출발 장소", 12, 35.000);
+        Candidate far = spot(2, "먼 공원", 12, 35.070);
+        Candidate near = spot(3, "가까운 공원", 12, 35.010);
+        Candidate lunch = spot(4, "점심 식당", 39, 35.080);
+        Candidate show = spot(5, "예약 공연", 14, 35.085);
+        Candidate hotel = spot(6, "숙소", 32, 35.090);
+        var fixedShow = new ItineraryDraft.Item(5, 5, show.name(), "문화시설",
+                "14:30", 60, "예약", null, null, null, true);
+        var day = new ItineraryDraft.Day(1, DAY, null, List.of(item(start, "09:00", 30),
+                item(far, "09:50", 20), item(near, "10:30", 20), item(lunch, "12:00", 60),
+                fixedShow, item(hotel, "20:30", 60)));
+
+        var items = planner.plan(List.of(day), request(null, lunch.name()), pool(start, far, near, lunch, show, hotel),
+                List.of()).days().getFirst().items();
+
+        assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 3, 2, 4, 5, 6);
+        assertThat(items.get(3).time()).isEqualTo("12:00");
+        assertThat(items.get(4).time()).isEqualTo("14:30");
+        assertThat(items.get(4).fixedTime()).isTrue();
+        assertThat(items.getLast().time()).isEqualTo("15:35");
     }
 
     @Test

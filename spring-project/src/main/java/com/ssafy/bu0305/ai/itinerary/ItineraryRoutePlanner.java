@@ -4,6 +4,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -75,6 +76,7 @@ class ItineraryRoutePlanner {
         List<ItineraryDraft.Day> result = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         int totalDays = ordered.size();
+        Candidate overnight = null;
         for (ItineraryDraft.Day day : ordered) {
             List<ItineraryDraft.Item> items = new ArrayList<>();
             Candidate previous = null;
@@ -82,13 +84,20 @@ class ItineraryRoutePlanner {
             boolean hadMeal = false;
             boolean hadMarket = false;
             boolean hasLodging = false;
+            var fixedVisits = new ArrayDeque<>(day.items().stream()
+                    .filter(item -> item.fixedTime() && byNo.containsKey(item.attractionNo())
+                            && minutes(item.time(), -1) >= 0).toList());
             for (ItineraryDraft.Item item : day.items()) {
+                boolean fixedTime = fixedVisits.peekFirst() == item;
+                if (fixedTime) {
+                    fixedVisits.removeFirst();
+                }
                 Candidate original = byNo.get(item.attractionNo());
                 if (original == null || item.name() == null || item.name().isBlank()
                         || used.contains(original.attractionNo())) {
                     continue;
                 }
-                boolean requested = ItineraryTheme.requested(req.places(), item.name());
+                boolean requested = fixedTime || ItineraryTheme.requested(req.places(), item.name());
                 // 같은 날 전통시장이 2곳 이상 겹치지 않게 완화 (사용자가 직접 요청한 장소는 유지)
                 if (isMarket(original.name()) && hadMarket && !requested) {
                     continue;
@@ -101,7 +110,7 @@ class ItineraryRoutePlanner {
                     place = nearbyMeal(previous, original, req.region(), reserved, used, blocked, issues, isDinner);
                 }
                 // 오후에 저녁까지 빈 시간이 길면 근처 테마 장소를 하나 보태거나 저녁 시각을 앞당긴다
-                if (isDinner && previous != null && available >= AFTERNOON_START
+                if (isDinner && !fixedTime && fixedVisits.isEmpty() && previous != null && available >= AFTERNOON_START
                         && DINNER - (available + travelMinutes(previous, place, req.transport())) >= LONG_GAP_MIN) {
                     Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, blocked, issues, hadMarket);
                     if (filler != null) {
@@ -124,7 +133,13 @@ class ItineraryRoutePlanner {
                     }
                 }
                 int start = previous == null ? hint : available + travelMinutes(previous, place, req.transport());
-                if (meal) {
+                if (fixedTime && start > hint) {
+                    warnings.add(day.dayNo() + "일차에 " + item.name() + "의 고정 시각에 맞출 수 없어요");
+                    continue;
+                }
+                if (fixedTime) {
+                    start = hint;
+                } else if (meal) {
                     int mealFloor = NOON;
                     if (isDinner) {
                         boolean stillLongAfternoonGap = previous != null && available >= AFTERNOON_START
@@ -135,6 +150,13 @@ class ItineraryRoutePlanner {
                 }
                 int defaultStay = meal ? 60 : 90;
                 int stay = item.stayMin() > 0 && item.stayMin() <= DAY_END ? item.stayMin() : defaultStay;
+                var nextFixed = fixedVisits.peekFirst();
+                if (!fixedTime && nextFixed != null && start + stay
+                        + travelMinutes(place, byNo.get(nextFixed.attractionNo()), req.transport())
+                        > minutes(nextFixed.time(), DAY_END)) {
+                    warnings.add(day.dayNo() + "일차에 고정 시각을 맞추기 위해 " + item.name() + "을(를) 뺐어요");
+                    continue;
+                }
                 if (start + stay > DAY_END) {
                     warnings.add(day.dayNo() + "일차에 시간이 부족해 일부 장소를 뺐어요");
                     break;
@@ -151,7 +173,8 @@ class ItineraryRoutePlanner {
                 hasLodging |= place.contentTypeId() == LODGING;
                 items.add(new ItineraryDraft.Item(items.size() + 1, place.attractionNo(), place.name(), item.contentType(),
                         LocalTime.ofSecondOfDay(start * 60L).format(TIME), stay,
-                        replaced ? "직전 장소에서 가까운 식당이에요" : item.reason(), replaced ? null : item.indoorAlt()));
+                        replaced ? "근처 식당이에요" : item.reason(), replaced ? null : item.indoorAlt(),
+                        null, null, fixedTime));
             }
             // 1박 이상 여행에서 마지막 날이 아닌데 숙소가 빠졌으면 근처 숙소 후보를 1곳 제안한다
             if (totalDays >= 2 && day.dayNo() < totalDays && !hasLodging && previous != null) {
@@ -167,10 +190,70 @@ class ItineraryRoutePlanner {
                     }
                 }
             }
-            result.add(new ItineraryDraft.Day(day.dayNo(), day.date(), day.weather(), items));
+            int dayStart = items.isEmpty() ? available : minutes(items.getFirst().time(), available);
+            List<ItineraryDraft.Item> improved = DayRouteOrderer.improveFinal(items, byNo, overnight,
+                    sequence -> reschedule(sequence, byNo, dayStart, req.transport()));
+            if (log.isDebugEnabled()) {
+                log.debug("Draft route day {} before={} after={}", day.dayNo(),
+                        routeMetrics(items, byNo, overnight), routeMetrics(improved, byNo, overnight));
+            }
+            result.add(new ItineraryDraft.Day(day.dayNo(), day.date(), day.weather(), improved));
+            Candidate last = improved.isEmpty() ? null : byNo.get(improved.getLast().attractionNo());
+            overnight = last != null && last.contentTypeId() == LODGING ? last : null;
         }
         return new Routed(result, new CandidatePool(candidates, pool.hotplaces(), pool.reviews(),
                 pool.weather(), pool.news(), pool.notes()), warnings);
+    }
+
+    private record RouteMetrics(long meters, int inwardLegs, int legs) {
+    }
+
+    private static RouteMetrics routeMetrics(List<ItineraryDraft.Item> items, Map<Integer, Candidate> byNo,
+            Candidate departure) {
+        if (items.isEmpty()) {
+            return new RouteMetrics(0, 0, 0);
+        }
+        Candidate origin = departure == null ? byNo.get(items.getFirst().attractionNo()) : departure;
+        Candidate previous = departure;
+        double km = 0;
+        int inward = 0;
+        int legs = 0;
+        for (ItineraryDraft.Item item : items) {
+            Candidate place = byNo.get(item.attractionNo());
+            if (previous != null) {
+                km += distance(previous, place);
+                inward += distance(origin, previous) - distance(origin, place) >= 0.1 ? 1 : 0;
+                legs++;
+            }
+            previous = place;
+        }
+        return new RouteMetrics(Math.round(km * 1000), inward, legs);
+    }
+
+    /** 순서 후보는 기존 식사·숙박·고정 방문 시각에 맞출 수 있어야 한다. */
+    private static List<ItineraryDraft.Item> reschedule(List<ItineraryDraft.Item> sequence,
+            Map<Integer, Candidate> byNo, int dayStart, String transport) {
+        List<ItineraryDraft.Item> scheduled = new ArrayList<>();
+        int available = dayStart;
+        Candidate previous = null;
+        for (ItineraryDraft.Item item : sequence) {
+            Candidate place = byNo.get(item.attractionNo());
+            int start = previous == null ? available : available + travelMinutes(previous, place, transport);
+            if (DayRouteOrderer.isTimeAnchor(item, place)) {
+                int anchor = minutes(item.time(), -1);
+                if (start > anchor) {
+                    return null;
+                }
+                start = anchor;
+            }
+            available = start + item.stayMin();
+            if (available > DAY_END) {
+                return null;
+            }
+            scheduled.add(item.scheduled(scheduled.size() + 1, LocalTime.ofSecondOfDay(start * 60L).format(TIME)));
+            previous = place;
+        }
+        return scheduled;
     }
 
     private Candidate nearbyAfternoonFiller(Candidate previous, ItineraryTheme theme, List<Candidate> candidates,
