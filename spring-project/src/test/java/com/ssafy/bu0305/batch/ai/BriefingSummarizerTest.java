@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
@@ -30,6 +32,8 @@ import static org.mockito.Mockito.*;
 class BriefingSummarizerTest {
 
     private final ChatClient client = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+    private final ChatClient.ChatClientRequestSpec request = mock(ChatClient.ChatClientRequestSpec.class,
+            RETURNS_DEEP_STUBS);
     private final AiRateLimiter limiter = mock(AiRateLimiter.class);
     private final LocalDate date = LocalDate.parse("2026-12-10");
     private final BriefingRegion region = new BriefingRegion(1, 26, "부산", 2, BriefingRegion.Mode.PENDING, null, null);
@@ -38,7 +42,6 @@ class BriefingSummarizerTest {
     @Test
     @SuppressWarnings("unchecked")
     void passesLiteralEvidenceJsonAndReturnsSortedRanks() throws Exception {
-        var request = client.prompt().system("system");
         response("{\"text\":\"부산 축제와 바다 소식이 소개됐다.\",\"evidenceRanks\":[2,1,2]}");
         clearInvocations(request);
         assertThat(summarizer(true).summarize(date, region, articles).summaryText())
@@ -55,6 +58,20 @@ class BriefingSummarizerTest {
     }
 
     @Test
+    void requestsJsonObjectFromTheProvider() throws Exception {
+        response("{\"text\":\"축제 소식이 소개됐다.\",\"evidenceRanks\":[1]}");
+        var prompt = client.prompt().system("system");
+        clearInvocations(prompt);
+
+        assertThat(summarizer(true).summarize(date, region, articles).summaryMode())
+                .isEqualTo(BriefingRegion.Mode.AI);
+
+        var options = org.mockito.ArgumentCaptor.forClass(OpenAiChatOptions.Builder.class);
+        verify(prompt).options(options.capture());
+        assertThat(options.getValue().build().getResponseFormat().getType()).isEqualTo(ResponseFormat.Type.JSON_OBJECT);
+    }
+
+    @Test
     void noKeyNeverCallsTheModelOrLimiter() throws Exception {
         assertFallback(summarizer(false).summarize(date, region, articles), "NO_KEY");
         verifyNoInteractions(client, limiter);
@@ -66,21 +83,21 @@ class BriefingSummarizerTest {
         assertFallback(summarizer(true).summarize(date, region, articles), "RATE_LIMIT");
         verifyNoInteractions(client);
         reset(limiter);
-        when(client.prompt().system("system").user(any(Consumer.class)).call().content())
+        when(modelRequest().user(any(Consumer.class)).call().content())
                 .thenThrow(new IllegalStateException(new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS)));
         assertFallback(summarizer(true).summarize(date, region, articles), "RATE_LIMIT");
     }
 
     @Test
     void classifiesTimeout() throws Exception {
-        when(client.prompt().system("system").user(any(Consumer.class)).call().content())
+        when(modelRequest().user(any(Consumer.class)).call().content())
                 .thenThrow(new IllegalStateException(new SocketTimeoutException()));
         assertFallback(summarizer(true).summarize(date, region, articles), "MODEL_ERROR");
     }
 
     @Test
     void recognizesOpenAiSdkRateLimitAndDoesNotRetryRegion() throws Exception {
-        when(client.prompt().system("system").user(any(Consumer.class)).call().content())
+        when(modelRequest().user(any(Consumer.class)).call().content())
                 .thenThrow(mock(RateLimitException.class));
         assertFallback(summarizer(true).summarize(date, region, articles), "RATE_LIMIT");
         verify(limiter).check(BriefingSummarizer.LIMIT_KEY);
@@ -111,7 +128,12 @@ class BriefingSummarizerTest {
     }
 
     private void response(String text) {
-        when(client.prompt().system("system").user(any(Consumer.class)).call().content()).thenReturn(text);
+        when(modelRequest().user(any(Consumer.class)).call().content()).thenReturn(text);
+    }
+
+    private ChatClient.ChatClientRequestSpec modelRequest() {
+        when(client.prompt().system("system").options(any(OpenAiChatOptions.Builder.class))).thenReturn(request);
+        return request;
     }
 
     private void assertFallback(BriefingRegion result, String reason) {

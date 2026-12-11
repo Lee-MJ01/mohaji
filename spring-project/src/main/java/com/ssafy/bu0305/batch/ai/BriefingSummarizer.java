@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
@@ -28,11 +30,13 @@ import com.ssafy.bu0305.batch.domain.BriefingRegion;
 import com.ssafy.bu0305.batch.domain.BriefingSelection;
 import com.ssafy.bu0305.exception.ApiException;
 
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@Slf4j
 public class BriefingSummarizer {
 
     static final String LIMIT_KEY = "batch:regionalTravelBriefing";
@@ -95,7 +99,9 @@ public class BriefingSummarizer {
                 }
                 limiter.check(LIMIT_KEY);
                 lastAttempt = System.nanoTime();
-                return client.prompt().system(systemPrompt).user(user -> user.text("{briefingInput}")
+                var options = OpenAiChatOptions.builder()
+                        .responseFormat(ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build());
+                return client.prompt().system(systemPrompt).options(options).user(user -> user.text("{briefingInput}")
                         .param("briefingInput", prompt)).call().content();
             } finally {
                 modelLock.unlock();
@@ -158,6 +164,8 @@ public class BriefingSummarizer {
     }
 
     private BriefingRegion fallback(BriefingRegion region, List<InputArticle> input, String reason) {
+        log.warn("Briefing summary fallback: briefingId={}, regionCode={}, reason={}",
+                region.briefingId(), region.regionCode(), reason);
         String text = input.stream().map(article -> "[" + article.rank() + "] " + article.title())
                 .collect(Collectors.joining("\n"));
         return result(region, BriefingRegion.Mode.FALLBACK, reason, text);
