@@ -8,6 +8,22 @@ export const lastTripDate = (start) => new Date(Date.parse(start) + 9 * DAY_MS).
 export const durationText = (nights) => nights === 0 ? '당일' : `${nights}박 ${nights + 1}일`;
 export const tripPlaces = (value) => (value || '').split(',').map((name) => name.trim()).filter(Boolean);
 
+const companionChoices = /(?:^|[^가-힣])(혼자|친구|연인|가족|아이와|부모님과)(?=$|[^가-힣]|(?:랑|와|과)(?=$|[^가-힣]))/g;
+const transportChoices = /(?:^|[^가-힣])(대중교통|자동차)(?=$|[^가-힣]|(?:으로|로)(?=$|[^가-힣]))/g;
+
+function uniqueChoice(text, pattern) {
+  const choices = [...new Set([...text.matchAll(pattern)].map((match) => match[1]))];
+  return choices.length === 1 ? choices[0] : '';
+}
+
+function requestedPlaces(text) {
+  const labeled = text.match(/(?:꼭\s*(?:넣을|가고\s*싶은)\s*곳)\s*[:：]\s*([^.!?\n]+)/)?.[1];
+  // 쉼표로 나눈 조건 중 가운데점으로 나열한 장소 묶음만 인식한다.
+  const compact = text.match(/,\s*([가-힣A-Za-z0-9]+(?:\s*·\s*[가-힣A-Za-z0-9]+)+)\s*(?:,\s*)?일정/)?.[1];
+  const places = (labeled || compact || '').split(/[,·]/).map((name) => name.trim()).filter(Boolean);
+  return places.length <= 5 ? [...new Set(places)].join(', ') : '';
+}
+
 // 대화에서 분명히 확인할 수 있는 조건만 옮긴다. 후보가 여럿이면 직접 고르게 한다.
 export function tripFormPrefill(text, sidos) {
   const regions = sidos.filter(({ sidoName }) => {
@@ -30,6 +46,9 @@ export function tripFormPrefill(text, sidos) {
     sido: regions.length === 1 ? regions[0].sidoCode : '',
     nights: Number.isInteger(nights) && nights >= 0 && nights <= 9 ? nights : /(?:^|\s)당일(?:$|\s)/.test(text) ? 0 : '',
     people: people >= 1 && people <= 20 ? people : '',
+    companion: uniqueChoice(text, companionChoices),
+    transport: uniqueChoice(text, transportChoices),
+    places: requestedPlaces(text),
     ...(hasDates ? { dateMode: 'dated', startDate: dates[1], endDate: dates[2] } : {}),
   };
 }
