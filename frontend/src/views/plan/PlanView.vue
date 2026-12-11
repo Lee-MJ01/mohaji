@@ -454,7 +454,6 @@ async function remove() {
 
 <style scoped>
 /* 계획 보기 : 왼쪽 긴 일정 + 오른쪽 따라오는 지도. 페이지 자체가 스크롤된다 */
-#plan-view.wrap { width: min(1480px, 100% - 32px); }
 .plan-read { display: grid; grid-template-columns: clamp(560px, 55%, 820px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
 .plan-main { min-width: 0; }
 .plan-map-col { position: sticky; top: calc(var(--header-h) + 16px); }

@@ -92,8 +92,17 @@ async function removeProposal(p) {
   const ok = await confirm.ask({ title: `'${p.title}' 계획안을 지울까요?`, message: '받은 표도 함께 사라지고 되돌릴 수 없어요.', okText: '삭제', danger: true });
   if (ok) act('delete', '/proposals/' + p.proposalId);
 }
+const md = (d) => (d ? `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}` : '');
+const dateText = (p) => (p.startDate ? (p.endDate && p.endDate !== p.startDate ? `${md(p.startDate)}~${md(p.endDate)}` : md(p.startDate)) : '날짜 미정');
 async function confirmProposal(p) {
-  const ok = await confirm.ask({ title: `'${p.title}' 안으로 확정할까요?`, message: '확정하면 계획안 편집과 투표가 멈춰요. 방장이나 공동 방장은 언제든 확정을 풀 수 있어요.', okText: '확정' });
+  // 빈 안을 확정하면 일정·지도에서야 비어 있는 걸 알게 되니 미리 막는다 (서버도 막음)
+  if (p.placeCount === 0) {
+    error.value = `'${p.title}'에 담긴 장소가 없어 확정할 수 없어요. '함께 편집'에서 장소를 먼저 담아 주세요.`;
+    return;
+  }
+  const summary = `여행 날짜 ${dateText(p)} · ${p.dayCount}일 · 장소 ${p.placeCount ?? '?'}곳`;
+  const ok = await confirm.ask({ title: `'${p.title}' 안으로 확정할까요?`, message: `${summary}
+확정하면 계획안 편집과 투표가 멈춰요. 방장이나 공동 방장은 언제든 확정을 풀 수 있어요.`, okText: '확정' });
   if (ok) act('post', '/confirm', { proposalId: p.proposalId });
 }
 const toggle = (p) => { selected.value = selected.value === p.proposalId ? null : p.proposalId; };
@@ -173,7 +182,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
             <span v-if="p.proposalId === board.confirmedProposalId" class="tag tag-ok">확정</span>
             <span v-else-if="planning && p.votes && p.votes === topVotes" class="tag">1위</span>
           </header>
-          <p class="pb-meta"><template v-if="p.createdByName">{{ p.createdByName }} · </template>{{ p.dayCount }}일 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
+          <p class="pb-meta"><template v-if="p.createdByName">{{ p.createdByName }} · </template>{{ p.dayCount }}일 · 장소 {{ p.placeCount ?? 0 }}곳 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
           <div class="pb-votes" :aria-label="`${memberCount}명 중 ${p.votes}명 투표`">
             <div class="bar"><i :style="{ width: Math.min(100, (p.votes / memberCount) * 100) + '%' }"></i></div>
             <span>{{ p.votes }}/{{ memberCount }}표<template v-if="p.myVote"> · 내 표</template></span>

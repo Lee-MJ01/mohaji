@@ -26,7 +26,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   <div v-if="confirm.open" class="modal-backdrop" @click.self="confirm.answer(false)">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <h3 id="confirm-title">{{ confirm.title }}</h3>
-      <p>{{ confirm.message }}</p>
+      <p style="white-space:pre-line">{{ confirm.message }}</p>
       <div class="form-actions">
         <button type="button" class="btn btn-ghost" @click="confirm.answer(false)">취소</button>
         <button ref="okBtn" type="button" class="btn" :class="confirm.danger ? 'btn-danger' : 'btn-coral'"

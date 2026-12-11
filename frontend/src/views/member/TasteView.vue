@@ -187,7 +187,9 @@ async function reset() {
         <button class="btn" type="button" @click="start(true)">다시 하기</button>
         <template v-if="auth.isLoggedIn">
           <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
-          <RouterLink class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
+          <RouterLink v-if="typeof route.query.roomId === 'string' && route.query.roomId" class="btn btn-yellow"
+                      :to="{ name: 'room', params: { id: route.query.roomId }, query: { tab: 'taste' } }">이 여행방 취향으로 돌아가기</RouterLink>
+          <RouterLink v-else class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
           <button class="link danger" type="button" @click="reset">결과 지우기</button>
         </template>
       </div>

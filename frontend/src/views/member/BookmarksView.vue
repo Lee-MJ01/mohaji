@@ -1,7 +1,7 @@
 <script setup>
 /* 개인 찜 폴더 관리 페이지 (/bookmarks, F7·D8) */
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useBookmarksStore } from '@/stores/bookmarks';
 import { usePlanPickerStore } from '@/stores/planPicker';
 import { useToastStore } from '@/stores/toast';
@@ -10,12 +10,14 @@ import { handleApiError } from '@/utils/apiError';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 
 const router = useRouter();
+const route = useRoute();
 const store = useBookmarksStore();
 const picker = usePlanPickerStore();
 const toast = useToastStore();
 const confirm = useConfirmStore();
 
-const activeFolderId = ref('ALL');
+// 저장 안내의 '폴더 열기'로 오면 ?folder= 폴더를 먼저 보여 준다
+const activeFolderId = ref(Number(route.query.folder) > 0 ? Number(route.query.folder) : 'ALL');
 const activeType = ref('ALL');
 const keyword = ref('');
 const newFolderName = ref('');
