@@ -23,6 +23,15 @@ import com.ssafy.bu0305.model.dto.PlanRequest;
 
 class DraftPlanConverterTest {
 
+    @Test
+    void usesOptionalPlanTitleAndRejectsTooLongTitle() {
+        ItineraryDraft draft = draft("부산 2박 3일", null, 3, null, oneItem());
+
+        assertEquals("[AI검증] 부산", DraftPlanConverter.toRequest(draft, null, " [AI검증] 부산 ").getTitle());
+        assertEquals("부산 2박 3일", DraftPlanConverter.toRequest(draft, null, " ").getTitle());
+        assertThrows(ApiException.class, () -> DraftPlanConverter.toRequest(draft, null, "가".repeat(101)));
+    }
+
     private static final LocalDate D1 = LocalDate.of(2026, 5, 1);
 
     private static Item item(int seq, int no, String time, int stay, String reason, Alt alt) {

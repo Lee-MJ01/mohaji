@@ -19,6 +19,7 @@ import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
 import com.ssafy.bu0305.util.GeoUtil;
+import com.ssafy.bu0305.util.TravelEstimator;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -101,12 +102,12 @@ class ItineraryRoutePlanner {
                 }
                 // 오후에 저녁까지 빈 시간이 길면 근처 테마 장소를 하나 보태거나 저녁 시각을 앞당긴다
                 if (isDinner && previous != null && available >= AFTERNOON_START
-                        && DINNER - (available + travelMinutes(previous, place)) >= LONG_GAP_MIN) {
+                        && DINNER - (available + travelMinutes(previous, place, req.transport())) >= LONG_GAP_MIN) {
                     Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, blocked, issues, hadMarket);
                     if (filler != null) {
-                        int fillerStart = available + travelMinutes(previous, filler);
+                        int fillerStart = available + travelMinutes(previous, filler, req.transport());
                         int fillerEnd = fillerStart + FILLER_STAY_MIN;
-                        if (fillerEnd + travelMinutes(filler, place) + 60 <= DAY_END) {
+                        if (fillerEnd + travelMinutes(filler, place, req.transport()) + 60 <= DAY_END) {
                             used.add(filler.attractionNo());
                             available = fillerEnd;
                             previous = filler;
@@ -122,7 +123,7 @@ class ItineraryRoutePlanner {
                         }
                     }
                 }
-                int start = previous == null ? hint : available + travelMinutes(previous, place);
+                int start = previous == null ? hint : available + travelMinutes(previous, place, req.transport());
                 if (meal) {
                     int mealFloor = NOON;
                     if (isDinner) {
@@ -156,7 +157,7 @@ class ItineraryRoutePlanner {
             if (totalDays >= 2 && day.dayNo() < totalDays && !hasLodging && previous != null) {
                 Candidate lodging = nearbyLodging(previous, candidates, reserved, used, blocked, issues);
                 if (lodging != null) {
-                    int lodgingStart = Math.max(available + travelMinutes(previous, lodging), LODGING_TIME);
+                    int lodgingStart = Math.max(available + travelMinutes(previous, lodging, req.transport()), LODGING_TIME);
                     if (lodgingStart + 60 <= DAY_END) {
                         used.add(lodging.attractionNo());
                         items.add(new ItineraryDraft.Item(items.size() + 1, lodging.attractionNo(), lodging.name(),
@@ -251,9 +252,12 @@ class ItineraryRoutePlanner {
         return fallback;
     }
 
-    /** 직선거리와 시속 30km로 어림잡아 5분 단위로 올린다. */
-    private static int travelMinutes(Candidate from, Candidate to) {
-        return Math.max(1, (int) Math.ceil(distance(from, to) * 2 / 5)) * 5;
+    /** 이동수단별 추정 시간을 5분 단위로 올린다. 수단 미정이면 기존 거리 기준을 쓴다. */
+    private static int travelMinutes(Candidate from, Candidate to, String transport) {
+        double km = distance(from, to);
+        double minutes = transport == null ? km * 2
+                : TravelEstimator.minutes(km, TravelEstimator.modeFor(km, transport, true));
+        return Math.max(1, (int) Math.ceil(minutes / 5)) * 5;
     }
 
     private static double distance(Candidate from, Candidate to) {

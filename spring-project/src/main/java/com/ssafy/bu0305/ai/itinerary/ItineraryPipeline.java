@@ -170,7 +170,7 @@ public class ItineraryPipeline {
             nights = base.days().size() - 1;
         }
         return new ItineraryRequest(region, request.startDate(), request.endDate(), request.people(), request.companions(),
-                request.style(), request.baseDraftId(), request.refineNote(), request.places(), nights);
+                request.style(), request.baseDraftId(), request.refineNote(), request.places(), nights, request.transport());
     }
 
     /** 고치는 중인 초안의 장소 번호 (중복 없이, 나온 순서대로) */

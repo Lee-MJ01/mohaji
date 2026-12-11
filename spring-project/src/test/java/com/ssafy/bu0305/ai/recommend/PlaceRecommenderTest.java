@@ -30,11 +30,37 @@ import com.ssafy.bu0305.ai.recommend.PlaceRecommender.AiOut;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender.AiPick;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender.QueryHints;
 import com.ssafy.bu0305.model.dto.Attraction;
+import com.ssafy.bu0305.model.dto.Gugun;
 import com.ssafy.bu0305.model.dto.Sido;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
 import com.ssafy.bu0305.model.mapper.RegionMapper;
 
 class PlaceRecommenderTest {
+
+    @Test
+    void joinedPlaceNamesKeepBothAreasInTheCandidateSearch() {
+        AttractionMapper mapper = mock(AttractionMapper.class);
+        RegionMapper regions = mock(RegionMapper.class);
+        Sido busan = new Sido();
+        busan.setSidoCode(6);
+        busan.setSidoName("부산");
+        Gugun haeundae = new Gugun();
+        haeundae.setGugunCode(16);
+        haeundae.setGugunName("해운대구");
+        when(regions.selectSidos()).thenReturn(List.of(busan));
+        when(regions.selectGuguns(6)).thenReturn(List.of(haeundae));
+        var recommender = new PlaceRecommender(mapper, regions, null, PROMPTS,
+                new AiProperties("", "gpt-test", 500, 5, 10), FIXED_CLOCK, Duration.ofSeconds(8), DIRECT);
+
+        recommender.recommend(new RecommendRequest("부산 해운대·광안리에서 바다 보며 조용히 산책할 곳",
+                "attractions", null, null, null, null, null, List.of(), null, 6));
+
+        verify(mapper).selectRecommendCandidates(eq(6), eq(null), eq(null), eq(null), eq(null), eq(null),
+                eq(List.of(12)), eq(List.of("해운대", "광안리", "바다", "해변", "해수욕장", "해안", "오션", "산책")),
+                any(), eq(null), eq(null), anyInt(), eq(120));
+        verify(mapper).selectRecommendCandidates(eq(6), eq(null), eq(null), eq(null), eq(null), eq(null),
+                eq(List.of(12)), eq(List.of("광안리")), any(), eq(null), eq(null), anyInt(), eq(6));
+    }
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"),
             ZoneId.of("Asia/Seoul"));

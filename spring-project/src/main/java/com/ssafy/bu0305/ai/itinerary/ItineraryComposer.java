@@ -78,6 +78,7 @@ public class ItineraryComposer {
                 + req.people() + "명"
                 + (req.companions() == null ? "" : ", 동행 " + req.companions())
                 + (req.style() == null ? "" : ", 스타일 " + req.style())
+                + (req.transport() == null ? "" : ", 이동수단 " + ("TRANSIT".equals(req.transport()) ? "대중교통" : "자동차"))
                 + (req.refineNote() == null ? "" : ", 수정 요청: " + req.refineNote())
                 + (req.places() == null || req.places().isEmpty() ? ""
                         : ", 꼭 넣을 장소: " + String.join(", ", req.places()));

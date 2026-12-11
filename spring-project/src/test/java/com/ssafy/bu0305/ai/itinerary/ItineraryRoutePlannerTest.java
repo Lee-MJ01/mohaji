@@ -52,6 +52,21 @@ class ItineraryRoutePlannerTest {
     }
 
     @Test
+    void transitIncludesDetourAndWaitingBetweenStops() {
+        Candidate beach = spot(1, "해운대해수욕장", 12, 35.0);
+        Candidate park = spot(2, "해안공원", 12, 35.077);
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(beach, "09:30", 60), item(park, "10:35", 60)));
+        NormalizedRequest transit = new NormalizedRequest(REGION, DAY, DAY, 3, "친구", "보통",
+                List.of(), null, null, List.of(), false, "TRANSIT");
+
+        var routed = planner.plan(List.of(day), transit, pool(beach, park), List.of());
+
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::time)
+                .containsExactly("09:30", "11:20");
+    }
+
+    @Test
     void lunchMovesAfterVisitAndTravel_andUsesClosestAvailableRestaurant() {
         Candidate beach = spot(1, "해운대해수욕장", 12, 35.0);
         Candidate farLunch = spot(2, "금정구 식당", 39, 35.2);

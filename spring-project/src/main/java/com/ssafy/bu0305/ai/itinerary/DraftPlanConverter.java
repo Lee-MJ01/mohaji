@@ -24,6 +24,10 @@ public final class DraftPlanConverter {
     }
 
     public static PlanRequest toRequest(ItineraryDraft draft, LocalDate startDate) {
+        return toRequest(draft, startDate, null);
+    }
+
+    public static PlanRequest toRequest(ItineraryDraft draft, LocalDate startDate, String planTitle) {
         LocalDate endDate = draft.endDate();
         if (draft.undated()) {
             if (startDate == null) {
@@ -47,7 +51,11 @@ public final class DraftPlanConverter {
             endDate = startDate.plusDays(nights);
         }
         PlanRequest req = new PlanRequest();
-        req.setTitle(title(draft));
+        String customTitle = blankToNull(planTitle);
+        if (customTitle != null && customTitle.length() > TITLE_MAX) {
+            throw ApiException.badRequest("제목은 100자까지예요.");
+        }
+        req.setTitle(customTitle == null ? title(draft) : customTitle);
         req.setStartDate(startDate);
         req.setEndDate(endDate);
         req.setIsPublic(false);

@@ -34,6 +34,7 @@ public class ItineraryTool {
     @Tool(name = "planItinerary", description = "여행 일정 초안을 만든다. 일정·코스·여행 계획 요청이면 반드시 이 도구를 쓴다. "
             + "region 은 항상 \"시도 + 구군\"으로 넘긴다(예: \"강원 강릉시\", \"부산 해운대구\"). 시도 전체·광역시 전체 여행이면 시도만 넘긴다(예: \"제주\"). "
             + "날짜를 모르면 묻지 말고 startDate·endDate 를 비운 채 nights(박 수)만 넣어 바로 만든다. 박 수도 모르면 비워 둔다(1박 2일로 만든다). "
+            + "이동수단을 말했으면 transport 에 대중교통은 TRANSIT, 자동차는 CAR 를 넣는다. "
             + "장소나 이슈는 절대 지어내지 않고 이 도구의 결과만 쓴다. "
             + "이미 만든 초안을 고칠 때는 baseDraftId 에 그 초안 번호, refineNote 에 고칠 내용을 넣는다. 결과에 초안 번호와 요약이 있다.")
     public String planItinerary(
