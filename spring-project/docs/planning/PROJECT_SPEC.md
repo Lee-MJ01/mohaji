@@ -309,7 +309,18 @@ flowchart LR
 ## 3. 화면 설계
 
 - **Figma 원본**: [뭐하지(EnjoyTrip) 화면 설계](https://www.figma.com/design/mk8SI0fMG5J0dMM7AVihkw) — 표지·가이드, Foundations·Components(변수 Color 29·Size 13, 텍스트 스타일 11, 컴포넌트 19종), Screens(데스크톱 5). 디자인 규칙은 [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md).
-- **화면 캡처**: 제출용 캡처는 피드백(FB-01~15) 반영 후 `docs/planning/screens/`에 저장합니다.
+- **화면 캡처**: 피드백(FB-01~15)과 UX 평가(UX-01~10) 반영 후 실제 앱을 데스크톱 1440×900으로 캡처했습니다(2026-12-11, `docs/planning/screens/`).
+
+| 화면 | 캡처 |
+| --- | --- |
+| `[S01]` 홈 | ![홈](screens/s01-home.png) |
+| `[S02]` 계획 편집기 | ![계획 편집기](screens/s02-plan-editor.png) |
+| `[S02]` 계획 보기 | ![계획 보기](screens/s02-plan-view.png) |
+| `[S03]` AI 도우미 — 시작 | ![AI 도우미 시작](screens/s03-ai-start.png) |
+| `[S03]` AI 도우미 — 일정 초안 | ![AI 일정 초안](screens/s03-ai-draft.png) |
+| `[S04]` 여행방 | ![여행방](screens/s04-room.png) |
+| `[S05]` 여행지 찾기 | ![여행지 찾기](screens/s05-attractions.png) |
+
 - 아래는 핵심 화면의 레이아웃 스케치와 4가지 상태 정의입니다.
 
 ### 3-1. 메뉴 구조와 화면 흐름
