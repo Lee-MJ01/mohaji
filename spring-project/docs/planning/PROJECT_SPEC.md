@@ -308,7 +308,7 @@ flowchart LR
 
 ## 3. 화면 설계
 
-- **Figma 원본**: [뭐하지(EnjoyTrip) 화면 설계](https://www.figma.com/design/mk8SI0fMG5J0dMM7AVihkw) — 표지·가이드, Foundations·Components(변수 Color 29·Size 13, 텍스트 스타일 11, 컴포넌트 19종), Screens(데스크톱 5). 디자인 규칙은 [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md).
+- **Figma 원본**: [뭐하지(EnjoyTrip) 화면 설계](https://www.figma.com/design/mk8SI0fMG5J0dMM7AVihkw) — 표지·가이드, Foundations·Components(변수 Color 29·Size 13, 텍스트 스타일 11, 컴포넌트 19종), Screens(데스크톱 5)와 실제 화면 캡처 7장(2026-12-11). 모바일 시안은 개발 중단으로 보관 영역에 둡니다. 디자인 규칙은 [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md).
 - **화면 캡처**: 피드백(FB-01~15)과 UX 평가(UX-01~10) 반영 후 실제 앱을 데스크톱 1440×900으로 캡처했습니다(2026-12-11, `docs/planning/screens/`).
 
 | 화면 | 캡처 |
