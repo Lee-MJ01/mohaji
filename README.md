@@ -14,8 +14,11 @@
 | 7회차 Web Spring PJT | Servlet/JSP → **Spring Boot + MyBatis + REST API**, 명세 기능 F101~F114 + 관리자 Usecase | [`DEV_PLAN.md`](spring-project/docs/DEV_PLAN.md) · [`IMPLEMENTATION_GUIDE.md`](spring-project/docs/IMPLEMENTATION_GUIDE.md) |
 | **11회차 Web Vuejs PJT** | 화면 전체를 **Vue 3 SPA (Vite)** 로 전환, 필수 기능 **QnA 게시판 (F115)** 추가 | [`VUE_DEV_PLAN.md`](spring-project/docs/VUE_DEV_PLAN.md) |
 | 12회차 Spring AI | **AI 여행 도우미** — Tool 호출, 서버 주도 Planner (F1201~F1209) | [`SPRING_AI_DEV_PLAN.md`](spring-project/docs/SPRING_AI_DEV_PLAN.md) · [`AI_RESULTS.md`](spring-project/docs/AI_RESULTS.md) · [`AI_REPORT.md`](spring-project/docs/AI_REPORT.md) |
+| **프로젝트 기획** | 서비스 이름 **뭐하지**로 변경. 요구사항·인수 조건, 유스케이스, 화면 설계, WBS·간트 차트를 한 문서(SSOT)로 정리 | [`PROJECT_SPEC.md`](spring-project/docs/planning/PROJECT_SPEC.md) |
 
 **명세서 산출물(1.5) 대응** : ① README.md — 이 문서 · ② 개선된 요구사항 목록 — [2장](#2-요구사항-목록) · ③ 소스코드 — `frontend/`, `spring-project/` · 실행 화면 캡처 — [10장](#10-실행-화면)
+
+**기획 회차 산출물 대응** : ① README.md — 이 문서 · ② WBS — [PROJECT_SPEC 6-1](spring-project/docs/planning/PROJECT_SPEC.md#6-1-wbs-작업-분해-목록) · ③ 간트 차트 — [6-2](spring-project/docs/planning/PROJECT_SPEC.md#6-2-간트-차트-mermaid) · ④ 유스케이스 다이어그램 — [2장](spring-project/docs/planning/PROJECT_SPEC.md#2-유스케이스-다이어그램) · ⑤ 화면 설계 — [3장](spring-project/docs/planning/PROJECT_SPEC.md#3-화면-설계) + [Figma](https://www.figma.com/design/mk8SI0fMG5J0dMM7AVihkw)
 
 ---
 
