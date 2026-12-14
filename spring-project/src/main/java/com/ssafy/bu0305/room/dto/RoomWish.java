@@ -10,6 +10,7 @@ public class RoomWish {
     private Integer wishId;
     private String roomId;
     private Integer attractionNo;
+    private Integer contentId;
     private String kakaoPlaceId;
     private String title;
     private String addr1;

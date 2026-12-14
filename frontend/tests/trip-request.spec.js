@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildTripMessage, lastTripDate, TRIP_MESSAGE_MAX, tripNights } from '@/utils/tripRequest';
+import { buildTripMessage, lastTripDate, TRIP_MESSAGE_MAX, tripFormPrefill, tripNights } from '@/utils/tripRequest';
 
 const busan = { sidoName: '부산' };
 
 describe('양식 질문 문장', () => {
+  it('동행과 교통수단이 여러 개면 선택을 비우고 명시한 장소만 옮긴다', () => {
+    const text = '부산 2박 3일, 친구 또는 가족, 자동차 또는 대중교통. 꼭 넣을 곳: 해운대 해수욕장, 광안리.';
+    expect(tripFormPrefill(text, [{ sidoCode: 6, ...busan }])).toMatchObject({
+      companion: '', transport: '', places: '해운대 해수욕장, 광안리',
+    });
+  });
+
   it('정해진 날짜와 지역, 선택 항목을 자연스럽게 이어 준다', () => {
     const text = buildTripMessage({
       dateMode: 'dated', startDate: '2026-12-20', endDate: '2026-12-22',

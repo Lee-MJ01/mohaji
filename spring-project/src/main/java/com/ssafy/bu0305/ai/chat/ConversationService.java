@@ -38,7 +38,11 @@ public interface ConversationService {
     ItineraryDraft getDraft(Member login, HttpSession session, String draftId);
 
     /** 초안을 내 여행 계획으로 저장하고 planId 를 돌려준다 (접근 검사는 getDraft 와 같다. 경로·교통 API 는 부르지 않는다) */
-    int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate);
+    default int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate) {
+        return saveDraftAsPlan(login, session, draftId, startDate, null);
+    }
+
+    int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate, String planTitle);
 
     /** 초안의 특정 장소와 근처 같은 종류 교체 후보 2~3곳을 돌려준다 (LLM 호출 없음) */
     List<DraftAlternative> getDraftAlternatives(Member login, HttpSession session, String draftId, int dayNo, int seq);

@@ -69,7 +69,7 @@ record ItineraryTheme(List<String> keywords, List<Integer> types) {
             ItineraryDraft.Item keep = outside.stream().filter(item -> requested(requested, item.name()))
                     .findFirst().orElse(outside.getFirst());
             return new ItineraryDraft.Day(day.dayNo(), day.date(), day.weather(),
-                    day.items().stream().filter(item -> item == keep || !outside.contains(item)).toList());
+                    day.items().stream().filter(item -> item.fixedTime() || item == keep || !outside.contains(item)).toList());
         }).toList();
     }
 

@@ -65,8 +65,7 @@ public final class IndoorAltPicker {
                     if (it.indoorAlt() != null) {
                         uses.merge(it.indoorAlt().attractionNo(), -1, Integer::sum);
                     }
-                    items.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                            it.time(), it.stayMin(), it.reason(), null));
+                    items.add(it.withIndoorAlt(null));
                     continue;
                 }
                 if (c == null || c.contentTypeId() == RESTAURANT || INDOOR.contains(c.contentTypeId())) {
@@ -75,8 +74,7 @@ public final class IndoorAltPicker {
                                     || uses.getOrDefault(it.indoorAlt().attractionNo(), 0) > MAX_USE)) {
                         // 시장 → 다른 시장처럼 일정 안 다른 장소를 대안으로 말했거나 같은 대안이 MAX_USE 를 넘기면 비운다
                         uses.merge(it.indoorAlt().attractionNo(), -1, Integer::sum);
-                        items.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                                it.time(), it.stayMin(), it.reason(), null));
+                        items.add(it.withIndoorAlt(null));
                         continue;
                     }
                     items.add(it);
@@ -111,8 +109,7 @@ public final class IndoorAltPicker {
                     uses.merge(best.attractionNo(), 1, Integer::sum);
                     next = new ItineraryDraft.Alt(best.attractionNo(), best.name());
                 }
-                items.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(), it.time(),
-                        it.stayMin(), it.reason(), next));
+                items.add(it.withIndoorAlt(next));
             }
             out.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), items));
         }

@@ -100,8 +100,13 @@ public class RequestNormalizer {
         } else {
             assumptions.add("보통 속도로 가정했어요");
         }
+        String transport = switch (r.transport() == null ? "" : r.transport().strip()) {
+            case "TRANSIT", "대중교통" -> "TRANSIT";
+            case "CAR", "자동차" -> "CAR";
+            default -> null;
+        };
         return new Ok(new NormalizedRequest(scope, start, end, people, r.companions(), style,
-                List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places()), undated));
+                List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places()), undated, transport));
     }
 
     /** 공백 정리 · 2자 미만 버림 · 띄어쓰기만 다른 중복 제거 · 최대 5개 */

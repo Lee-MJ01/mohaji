@@ -78,17 +78,21 @@ class AttractionServiceImplMapPointsTest {
         assertThat(r.tooWide()).isFalse();
         assertThat(r.truncated()).isFalse();
         assertThat(r.items()).hasSize(3);
+        assertThat(r.total()).isEqualTo(3);
+        verify(mapper, never()).count(any());
     }
 
     @Test
     void 개수가_500을_넘으면_500개로_자르고_truncated() {
         // 서비스는 한도+1 개를 요청하고, 501개가 오면 더 있다는 뜻이다
         when(mapper.selectMapPoints(any())).thenReturn(points(501));
+        when(mapper.count(any())).thenReturn(612);
 
         MapPointsResult r = service.mapPoints(box(37, 38, 126, 127));
 
         assertThat(r.truncated()).isTrue();
         assertThat(r.items()).hasSize(500);
+        assertThat(r.total()).isEqualTo(612);
     }
 
     @Test

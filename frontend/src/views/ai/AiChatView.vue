@@ -31,6 +31,8 @@ const msgEl = ref(null);
 const logEl = ref(null);
 const mode = ref(route.query.mode === 'form' ? 'form' : 'chat');
 const openedForm = ref(mode.value === 'form');
+const formSource = ref('');
+const lastUserText = computed(() => [...turns.value].reverse().find((turn) => turn.role === 'user')?.text || '');
 const tabs = [{ id: 'chat', label: '💬 대화로 물어보기' }, { id: 'form', label: '📝 양식으로 물어보기' }];
 const tablist = ref(null);
 const roomId = computed(() => String(route.query.roomId || '').trim());
@@ -42,7 +44,10 @@ let briefingController = null;
 
 function selectMode(value) {
   mode.value = value;
-  if (value === 'form') openedForm.value = true;
+  if (value === 'form') {
+    formSource.value = message.value.trim() || lastUserText.value;
+    openedForm.value = true;
+  }
   // 대화로 바꾸면 주소의 mode=form 을 지워 새로고침해도 대화 화면이 유지되게 한다
   if (value === 'chat' && route.query.mode) {
     const { mode: _drop, ...rest } = route.query;
@@ -206,26 +211,37 @@ function submitTrip(text) {
   send();
 }
 
-async function send() {
+function send() {
   if (sending.value) return;
   const text = message.value.trim();
   if (!text) { toast.show('질문을 입력해 주세요.', 'err'); msgEl.value?.focus(); return; }
   if (text.length > MAX_LEN) { toast.show('질문은 500자까지 보낼 수 있어요.', 'err'); return; }
 
-  sending.value = true;
   message.value = '';
   const initialRoomId = !conversationId.value && roomId.value ? roomId.value : '';
   const initialGreeting = initialRoomId && pendingGreeting.value ? pendingGreeting.value : '';
   if (initialGreeting) pendingGreeting.value = '';
   turns.value.push({ role: 'user', text });
-  turns.value.push({ role: 'assistant', text: '', steps: [], draft: null, running: true });
+  turns.value.push({ role: 'assistant', text: '', steps: [], draft: null, running: true, retry: null });
   const turn = turns.value[turns.value.length - 1]; // 반응형 프록시
-  controller = new AbortController();
-  scrollToEnd();
 
   const req = { conversationId: conversationId.value, message: text };
   if (initialRoomId) req.roomId = initialRoomId;
   if (initialGreeting) req.greeting = initialGreeting;
+  runRequest(req, turn);
+}
+
+function retryLast(turn) {
+  if (sending.value || turn !== turns.value.at(-1) || !turn.retry) return;
+  runRequest(turn.retry, turn);
+}
+
+async function runRequest(req, turn) {
+  sending.value = true;
+  Object.assign(turn, { text: '', steps: [], draft: null, running: true, retry: null });
+  controller = new AbortController();
+  const { signal } = controller;
+  scrollToEnd();
 
   try {
     await streamChat(req, (name, data) => {
@@ -242,22 +258,24 @@ async function send() {
       else if (name === 'answer') turn.text = cleanAnswer(data.text || '', null);
       else if (name === 'error') {
         turn.text = turn.text || data.message || '문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
+        turn.retry = { ...req, conversationId: conversationId.value };
         toast.show(data.message || '문제가 생겼어요.', 'err');
       } else if (name === 'done') turn.running = false;
       scrollToEnd();
-    }, controller.signal);
+    }, signal);
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    // 스트림 전에 난 오류 : 방금 낸 질문을 입력창에 되돌린다
-    turns.value.splice(turns.value.length - 2, 2);
-    message.value = text;
-    if (initialGreeting) pendingGreeting.value = initialGreeting;
+    turn.text = e?.message || '요청을 보내지 못했어요.';
+    turn.retry = { ...req, conversationId: conversationId.value };
     handleApiError(e);
   } finally {
     turn.running = false;
     sending.value = false;
     controller = null;
-    if (!turn.text && !turn.draft && turns.value.includes(turn)) turn.text = '답변을 받지 못했어요. 다시 물어봐 주세요.';
+    if (!signal.aborted && !turn.text && !turn.draft && turns.value.includes(turn)) {
+      turn.text = '답변을 받지 못했어요. 다시 물어봐 주세요.';
+      turn.retry = { ...req, conversationId: conversationId.value };
+    }
     restoreGuestConversation();
   }
 }
@@ -297,6 +315,8 @@ async function send() {
               <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" @update:draft="t.draft = $event" />
               <p v-if="t.text" class="ai-answer-text">{{ t.text }}</p>
               <p v-else-if="t.running && !t.steps.length" class="muted">생각하고 있어요…</p>
+              <button v-if="t.retry && i === turns.length - 1" type="button" class="btn btn-sm" :disabled="sending"
+                      @click="retryLast(t)">같은 조건으로 다시 시도</button>
             </div>
           </template>
         </div>
@@ -321,7 +341,7 @@ async function send() {
           </form>
         </div>
         <div id="ai-panel-form" v-show="mode === 'form'" role="tabpanel" aria-labelledby="ai-tab-form">
-          <TripRequestForm v-if="openedForm" :disabled="sending" @submit="submitTrip" />
+          <TripRequestForm v-if="openedForm" :disabled="sending" :chat-request="formSource" @submit="submitTrip" />
         </div>
       </section>
     </div>

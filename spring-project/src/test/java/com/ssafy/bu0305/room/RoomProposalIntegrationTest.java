@@ -74,6 +74,13 @@ class RoomProposalIntegrationTest {
         service.vote(room,editor,proposal);
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM room_votes WHERE room_id=?",Integer.class,room));
         assertThrows(ApiException.class,()->service.confirm(room,editor,proposal));
+        // 장소가 하나도 없는 안은 확정할 수 없다
+        assertThrows(ApiException.class,()->service.confirm(room,owner,proposal));
+        assertEquals("PLANNING",service.board(room,editor).status());
+        service.edit(room,editor,proposal,add(1,null));
+        assertEquals(1L,((Number)service.board(room,editor).proposals().stream()
+                .filter(p->((Number)p.get("proposalId")).intValue()==proposal).findFirst().orElseThrow()
+                .get("placeCount")).longValue());
         service.confirm(room,owner,proposal);
         // 확정 시 방 대화에 시스템 메시지가 남는다
         Integer confirmMsg = db.queryForObject(

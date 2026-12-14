@@ -10,8 +10,10 @@ import StarRating from '@/components/common/StarRating.vue';
 const props = defineProps({
   attraction: { type: Object, required: true },
 });
+const emit = defineEmits(['summary']);
 
 const router = useRouter();
+const section = ref(null);
 const res = ref(null);
 const failed = ref(false);
 const loading = ref(true);
@@ -23,14 +25,27 @@ async function load() {
   failed.value = false;
   try {
     const r = await attractionsApi.reviews(props.attraction.no, { page: 1, size: 5 });
-    if (my === seq) res.value = r;
+    if (my === seq) {
+      res.value = r;
+      emit('summary', { no: props.attraction.no, count: r.count, avgRating: r.avgRating });
+    }
   } catch {
-    if (my === seq) { failed.value = true; res.value = null; }
+    if (my === seq) {
+      failed.value = true;
+      res.value = null;
+      emit('summary', { no: props.attraction.no, count: 0 });
+    }
   } finally {
     if (my === seq) loading.value = false;
   }
 }
 watch(() => props.attraction.no, load, { immediate: true });
+
+function jumpTo() {
+  section.value?.focus({ preventScroll: true });
+  section.value?.scrollIntoView({ block: 'start' });
+}
+defineExpose({ jumpTo });
 
 const maxBar = computed(() => Math.max(1, ...Object.values(res.value?.distribution || {})));
 const bars = computed(() => [5, 4, 3, 2, 1].map((n) => ({ n, c: res.value?.distribution?.[n] || 0 })));
@@ -43,7 +58,7 @@ function write() {
 </script>
 
 <template>
-  <section id="reviews" class="panel place-reviews" aria-labelledby="reviews-title">
+  <section id="reviews" ref="section" class="panel place-reviews" aria-labelledby="reviews-title" tabindex="-1">
     <div class="pr-head">
       <h2 id="reviews-title">다녀온 사람들 후기</h2>
       <button type="button" class="btn btn-coral btn-sm" @click="write">✎ 후기 쓰기</button>

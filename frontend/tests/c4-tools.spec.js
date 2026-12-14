@@ -12,6 +12,23 @@ import { configApi } from '@/api/config';
 import PlanExportMenu from '@/components/plan/PlanExportMenu.vue';
 import ChecklistTemplatePicker from '@/components/common/ChecklistTemplatePicker.vue';
 import ExternalMapLinks from '@/components/common/ExternalMapLinks.vue';
+import PlanDaySection from '@/components/plan/PlanDaySection.vue';
+
+it('공개 계획은 두 장소 사이에만 지도 서비스 경로 링크를 표시한다', async () => {
+  const items = [
+    { uid: 'a', itemId: 1, attractionNo: 1, title: '출발지', lat: 35.1, lng: 129.1 },
+    { uid: 'b', itemId: 2, attractionNo: 2, title: '도착지', lat: 35.2, lng: 129.2 },
+  ];
+  const w = mount(PlanDaySection, { props: {
+    d: 0, plan: { defaultMode: 'WALK' }, blocks: [{ uid: 'blk', name: '부산', items }],
+    legRes: { inner: { b: { mode: 'WALK', minutes: 30 } }, access: {} },
+  }, global: { stubs: { RouterLink: true } } });
+  const menu = w.get('details');
+  expect(menu.get('summary').text()).toBe('이전 장소에서 길찾기');
+  expect(menu.findAll('a')).toHaveLength(3);
+  expect(w.findAll('.stop-card .ext-map-links')).toHaveLength(0);
+  w.unmount();
+});
 import PlanChecklistPanel from '@/components/plan/PlanChecklistPanel.vue';
 import { plansApi } from '@/api/plans';
 

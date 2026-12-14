@@ -136,7 +136,7 @@ public class ItineraryPipeline {
                 Double lat = it.lat() != null ? it.lat() : (c != null ? c.lat() : null);
                 Double lng = it.lng() != null ? it.lng() : (c != null ? c.lng() : null);
                 withCoords.add(new ItineraryDraft.Item(it.seq(), it.attractionNo(), it.name(), it.contentType(),
-                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng));
+                        it.time(), it.stayMin(), it.reason(), it.indoorAlt(), lat, lng, it.fixedTime()));
             }
             filled.add(new ItineraryDraft.Day(d.dayNo(), date, w, withCoords));
         }
@@ -170,7 +170,7 @@ public class ItineraryPipeline {
             nights = base.days().size() - 1;
         }
         return new ItineraryRequest(region, request.startDate(), request.endDate(), request.people(), request.companions(),
-                request.style(), request.baseDraftId(), request.refineNote(), request.places(), nights);
+                request.style(), request.baseDraftId(), request.refineNote(), request.places(), nights, request.transport());
     }
 
     /** 고치는 중인 초안의 장소 번호 (중복 없이, 나온 순서대로) */

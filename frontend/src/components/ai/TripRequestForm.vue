@@ -2,9 +2,9 @@
 import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue';
 import { regionsApi } from '@/api/regions';
 import { useToastStore } from '@/stores/toast';
-import { buildTripMessage, durationText, lastTripDate, todayInKorea, tripNights, tripPlaces } from '@/utils/tripRequest';
+import { buildTripMessage, durationText, lastTripDate, todayInKorea, tripFormPrefill, tripNights, tripPlaces } from '@/utils/tripRequest';
 
-const props = defineProps({ disabled: Boolean });
+const props = defineProps({ disabled: Boolean, chatRequest: { type: String, default: '' } });
 const emit = defineEmits(['submit']);
 const toast = useToastStore();
 const prefix = useId();
@@ -26,6 +26,12 @@ const styles = ['맛집', '바다', '자연·산', '역사·문화', '카페', '
 const transports = [
   { value: '자동차', label: '자동차' }, { value: '대중교통', label: '대중교통' }, { value: '', label: '상관없어요' },
 ];
+
+watch([() => props.chatRequest, loadingSidos], ([text, loading]) => {
+  if (!text || loading) return;
+  Object.assign(form, { recommend: false, dateMode: 'undated', startDate: '', endDate: '' }, tripFormPrefill(text, sidos.value));
+  errors.value = {};
+});
 
 onMounted(async () => {
   try {
@@ -76,6 +82,7 @@ async function submit() {
   if (props.disabled) return;
   const nextErrors = {};
   if (!form.recommend && !form.sido) nextErrors.sido = '어디로 갈지 골라 주세요.';
+  if (form.dateMode === 'undated' && form.nights === '') nextErrors.nights = '여행 기간을 골라 주세요.';
   if (form.dateMode === 'dated') {
     if (!form.startDate || form.startDate < today) nextErrors.start = '여행 시작일을 오늘 이후로 골라 주세요.';
     if (!form.endDate) nextErrors.end = '여행 마지막 날을 골라 주세요.';
@@ -159,9 +166,11 @@ async function submit() {
       </div>
       <div v-else class="trip-field">
         <label :for="field('nights')">여행 기간</label>
-        <select :id="field('nights')" v-model="form.nights" class="input" name="nights" required>
-          <option v-for="n in [0, 1, 2, 3, 4]" :key="n" :value="n">{{ durationText(n) }}</option>
+        <select :id="field('nights')" v-model="form.nights" class="input" name="nights" required v-bind="errorAttrs('nights')">
+          <option value="" disabled>기간을 골라 주세요</option>
+          <option v-for="n in 10" :key="n - 1" :value="n - 1">{{ durationText(n - 1) }}</option>
         </select>
+        <p v-if="errors.nights" :id="field('nights-error')" class="trip-error" role="alert">{{ errors.nights }}</p>
       </div>
     </fieldset>
 

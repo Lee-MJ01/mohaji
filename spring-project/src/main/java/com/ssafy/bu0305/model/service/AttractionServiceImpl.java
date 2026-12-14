@@ -90,7 +90,7 @@ public class AttractionServiceImpl implements AttractionService {
         List<MapPoint> found = attractionMapper.selectMapPoints(cond);
         boolean truncated = found.size() > MAP_MAX_POINTS;
         return new MapPointsResult(truncated ? List.copyOf(found.subList(0, MAP_MAX_POINTS)) : found,
-                truncated, false);
+                truncated, false, truncated ? attractionMapper.count(cond) : found.size());
     }
 
     @Override

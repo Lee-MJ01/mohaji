@@ -15,6 +15,7 @@ const props = defineProps({
   moving: Boolean,
   /** 지도 범위 밖으로 검색할 때 가까운 순 기준 (활성 블록의 가운데) */
   near: { type: Object, default: null },
+  preferredSidoCode: { type: Number, default: null },
 });
 const open = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(['results', 'add', 'focus', 'places', 'add-place', 'focus-place', 'add-bookmark', 'focus-bookmark']);
@@ -137,6 +138,8 @@ async function runSearch() {
     sidoCode: sido ? scope.value : undefined,
     contentTypeId: contentType.value || undefined,
     keyword: q || undefined,
+    sort: q ? 'relevance' : undefined,
+    preferredSidoCode: q ? props.preferredSidoCode ?? undefined : undefined,
     nearLat: near?.lat, nearLng: near?.lng,
   };
   const reqKey = JSON.stringify({ ...nextLast, kakao: Boolean(q && auth.isLoggedIn && available.value !== false) });

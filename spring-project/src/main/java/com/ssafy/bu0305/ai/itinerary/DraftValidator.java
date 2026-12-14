@@ -47,8 +47,7 @@ public class DraftValidator {
                     km += GeoUtil.km(prev.lat(), prev.lng(), c.lat(), c.lng());
                 }
                 prev = c;
-                items.add(new ItineraryDraft.Item(items.size() + 1, it.attractionNo(), it.name(), it.contentType(),
-                        it.time(), it.stayMin(), it.reason(), validAlt(it, byNo)));
+                items.add(it.scheduled(items.size() + 1, it.time()).withIndoorAlt(validAlt(it, byNo)));
             }
             if (over == null && km > scope.dailyLimitKm()) {
                 over = d.dayNo();

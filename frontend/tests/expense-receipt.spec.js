@@ -82,6 +82,23 @@ describe('ExpenseBoard 영수증 올리기', () => {
     await flushPromises();
   }
 
+  it.each([[12000, true], [12001, true], [1, true], [0, false], [-1, false], [1.5, false]])(
+    '%s원 입력에서 브라우저 검증과 저장 검증이 일치한다',
+    async (amount, valid) => {
+      const w = mount(ExpenseBoard, { global: { plugins: [setup()] } });
+      await openForm(w);
+      await w.get('#exp-title').setValue('카페');
+      const input = w.get('#exp-amount');
+      await input.setValue(amount);
+      expect(input.element.checkValidity()).toBe(valid);
+      await w.get('form.exp-form').trigger('submit');
+      if (valid) expect(roomsApi.addExpense).toHaveBeenCalledWith('r1', expect.objectContaining({ amount }));
+      else expect(roomsApi.addExpense).not.toHaveBeenCalled();
+      await flushPromises();
+      w.unmount();
+    },
+  );
+
   it('사진을 올리면 제목·금액·날짜가 채워지고 영수증 경로가 저장 요청에 실린다', async () => {
     const pinia = setup();
     roomsApi.scanReceipt.mockResolvedValue({

@@ -5,7 +5,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.util.GeoUtil;
@@ -54,6 +56,10 @@ public final class DayRouteOrderer {
                 lodging = i;
             }
         }
+        boolean hasFixedTime = orig.stream().anyMatch(ItineraryDraft.Item::fixedTime);
+        if (lodging >= 0 && orig.get(lodging).fixedTime()) {
+            lodging = -1;
+        }
         int[] base = new int[n]; // base[p] = 원래 위치
         int k = 0;
         for (int i = 0; i < n; i++) {
@@ -72,7 +78,7 @@ public final class DayRouteOrderer {
         for (int i = 0; i < n; i++) {
             order[i] = i;
         }
-        if (n >= MIN_ITEMS) {
+        if (n >= MIN_ITEMS && !hasFixedTime) {
             boolean[] fixed = new boolean[n];
             Candidate[] cs = new Candidate[n];
             for (int i = 0; i < n; i++) {
@@ -81,6 +87,7 @@ public final class DayRouteOrderer {
                 fixed[i] = cs[i] == null || cs[i].contentTypeId() == RESTAURANT
                         || (lodging >= 0 && i == n - 1);
             }
+            fixed[0] = true;
             int[][] cost = new int[n][n];
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
@@ -104,14 +111,100 @@ public final class DayRouteOrderer {
         if (same) {
             return day;
         }
-        String[] times = sortedTimes(orig);
+        String[] times = hasFixedTime ? null : sortedTimes(orig);
         List<ItineraryDraft.Item> moved = new ArrayList<>();
         for (int p = 0; p < n; p++) {
             ItineraryDraft.Item it = orig.get(fin[p]);
-            moved.add(new ItineraryDraft.Item(p + 1, it.attractionNo(), it.name(), it.contentType(),
-                    times == null ? it.time() : times[p], it.stayMin(), it.reason(), it.indoorAlt()));
+            Candidate place = byNo.get(it.attractionNo());
+            String time = times == null || place == null || place.contentTypeId() == RESTAURANT
+                    ? it.time() : times[p];
+            moved.add(it.scheduled(p + 1, time));
         }
         return new ItineraryDraft.Day(day.dayNo(), day.date(), day.weather(), moved);
+    }
+
+    /**
+     * 실제 식당·보충 장소·숙소가 결정된 뒤 다시 최적화한다.
+     * 전날 숙소가 없으면 첫 방문지는 출발점이다. 숙소, 식사, 고정 시각은 제자리에 둔다.
+     */
+    static List<ItineraryDraft.Item> improveFinal(List<ItineraryDraft.Item> items, Map<Integer, Candidate> byNo,
+            Candidate departure, Function<List<ItineraryDraft.Item>, List<ItineraryDraft.Item>> reschedule) {
+        if (items.size() < 2) {
+            return items;
+        }
+        List<Candidate> stops = new ArrayList<>();
+        if (departure != null) {
+            stops.add(departure);
+        }
+        items.forEach(item -> stops.add(byNo.get(item.attractionNo())));
+        if (stops.stream().anyMatch(c -> c == null || !Double.isFinite(c.lat()) || !Double.isFinite(c.lng()))) {
+            return items;
+        }
+        int offset = departure == null ? 0 : 1;
+        int n = stops.size();
+        boolean[] fixed = new boolean[n];
+        fixed[0] = true;
+        for (int i = offset; i < n; i++) {
+            fixed[i] |= isTimeAnchor(items.get(i - offset), stops.get(i));
+        }
+
+        // 총 직선거리를 우선하고, 미터 단위 동률이면 출발점 쪽으로 돌아가는 구간이 적은 순서를 택한다.
+        double[] fromStart = stops.stream().mapToDouble(c -> km(stops.getFirst(), c)).toArray();
+        int[][] cost = new int[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                int inward = fromStart[i] - fromStart[j] >= 0.1 ? 1 : 0;
+                cost[i][j] = (int) Math.round(km(stops.get(i), stops.get(j)) * 1000) * n + inward;
+            }
+        }
+        int[] original = IntStream.range(0, n).toArray();
+        int before = RouteOptimizer.total(cost, original);
+        int[] shortest = RouteOptimizer.optimize(cost, fixed, new Integer[n]).order();
+        if (RouteOptimizer.total(cost, shortest) >= before) {
+            return items;
+        }
+        List<ItineraryDraft.Item> scheduled = reschedule.apply(reorder(items, shortest, offset));
+        if (scheduled != null) {
+            return scheduled;
+        }
+
+        // 거리 최적해가 시각을 맞추지 못하면 실행 가능한 단일 교환 중 가장 짧은 것을 고른다.
+        List<ItineraryDraft.Item> best = items;
+        int bestCost = before;
+        for (int i = 0; i < n; i++) {
+            if (fixed[i]) {
+                continue;
+            }
+            for (int j = i + 1; j < n; j++) {
+                if (fixed[j]) {
+                    continue;
+                }
+                int[] swapped = original.clone();
+                swapped[i] = j;
+                swapped[j] = i;
+                int candidateCost = RouteOptimizer.total(cost, swapped);
+                if (candidateCost < bestCost) {
+                    scheduled = reschedule.apply(reorder(items, swapped, offset));
+                    if (scheduled != null) {
+                        best = scheduled;
+                        bestCost = candidateCost;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    static boolean isTimeAnchor(ItineraryDraft.Item item, Candidate place) {
+        return item.fixedTime() || place.contentTypeId() == RESTAURANT || place.contentTypeId() == LODGING;
+    }
+
+    private static List<ItineraryDraft.Item> reorder(List<ItineraryDraft.Item> items, int[] order, int offset) {
+        return Arrays.stream(order, offset, order.length).mapToObj(i -> items.get(i - offset)).toList();
+    }
+
+    private static double km(Candidate a, Candidate b) {
+        return GeoUtil.km(a.lat(), a.lng(), b.lat(), b.lng());
     }
 
     /** 원래 시각을 시각 순으로 정렬한 배열. HH:mm 이 아닌 값이 있으면 null */

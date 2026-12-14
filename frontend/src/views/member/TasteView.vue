@@ -123,6 +123,10 @@ async function reset() {
         <h1 class="title"><span class="hand">둘 중 하나!</span>여행 취향 테스트</h1>
         <p>밸런스 게임 {{ questions.length || 12 }}문제로 내 여행 스타일을 알아봐요. 친구와 여행을 짤 때 서로의 취향을 맞추는 데 써요.</p>
       </div>
+      <RouterLink v-if="typeof route.query.roomId === 'string' && route.query.roomId"
+                  class="btn" :to="{ name: 'room', params: { id: route.query.roomId }, query: { tab: 'taste' } }">
+        여행방 취향으로 돌아가기
+      </RouterLink>
     </div>
 
     <EmptyBox v-if="error" em="😢" title="취향 테스트를 불러오지 못했어요" :desc="error">
@@ -183,7 +187,9 @@ async function reset() {
         <button class="btn" type="button" @click="start(true)">다시 하기</button>
         <template v-if="auth.isLoggedIn">
           <RouterLink class="btn btn-yellow" to="/friends">👥 친구</RouterLink>
-          <RouterLink class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
+          <RouterLink v-if="typeof route.query.roomId === 'string' && route.query.roomId" class="btn btn-yellow"
+                      :to="{ name: 'room', params: { id: route.query.roomId }, query: { tab: 'taste' } }">이 여행방 취향으로 돌아가기</RouterLink>
+          <RouterLink v-else class="btn btn-yellow" to="/rooms">여행방에서 같이 짜기</RouterLink>
           <button class="link danger" type="button" @click="reset">결과 지우기</button>
         </template>
       </div>

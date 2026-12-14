@@ -8,10 +8,10 @@ import { lastTripDate, todayInKorea } from '@/utils/tripRequest';
 
 vi.mock('@/api/regions', () => ({ regionsApi: { sidos: vi.fn(), guguns: vi.fn() } }));
 
-function build() {
+function build(props = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  return mount(TripRequestForm, { attachTo: document.body, global: { plugins: [pinia] } });
+  return mount(TripRequestForm, { props, attachTo: document.body, global: { plugins: [pinia] } });
 }
 
 beforeEach(() => {
@@ -20,6 +20,24 @@ beforeEach(() => {
 });
 
 describe('여행 요청 양식', () => {
+  it('대화에서 동행, 이동 수단과 희망 장소까지 옮겨 다시 보낸다', async () => {
+    const form = build({ chatRequest: '부산 2박 3일, 친구 3명, 대중교통, 해운대·광안리 일정 초안 짜 줘.' });
+    await flushPromises();
+
+    expect(form.get('select[name=sido]').element.value).toBe('6');
+    expect(form.get('select[name=nights]').element.value).toBe('2');
+    expect(form.get('input[name=people]').element.value).toBe('3');
+    expect(form.get('input[name=places]').element.value).toBe('해운대, 광안리');
+    const selected = form.findAll('button[aria-pressed=true]').map((button) => button.text());
+    expect(selected).toEqual(['친구', '대중교통']);
+
+    await form.trigger('submit');
+    expect(form.emitted('submit')[0][0]).toBe(
+      '부산으로 날짜는 미정인 2박 3일 여행 일정 짜 줘. 3명, 친구와 가요. 대중교통으로 다녀요. 꼭 넣을 곳: 해운대, 광안리.',
+    );
+    form.unmount();
+  });
+
   it('지역이 비어 있으면 칸 아래 오류를 보이고 첫 오류에 초점을 준다', async () => {
     const form = build();
     await flushPromises();

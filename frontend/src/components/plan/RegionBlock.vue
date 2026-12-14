@@ -34,6 +34,7 @@ const props = defineProps({
   date: { type: String, default: '' },
   /** 읽기 전용 (계획 보기 화면) */
   readonly: { type: Boolean, default: false },
+  dayLabels: { type: Array, default: () => [] },
   /** 역까지 가는 길 { in, out } 각각 { leg, res } */
   access: { type: Object, default: () => ({}) },
   /** 장소 uid → 일정 { arrive, depart, stay, wait, late, night, fixed } */
@@ -45,7 +46,7 @@ const props = defineProps({
   /** 관광지 번호 → 영업시간·휴무일·브레이크타임 캐시 (F4·D6) */
   hoursByNo: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
+const emit = defineEmits(['moved', 'move-day', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'transit', 'relocate', 'choose', 'preview', 'parking-loaded', 'focus-parking']);
 
 const guest = !useAuthStore().isLoggedIn; // 비로그인은 순서 최적화(서버 길찾기)를 쓸 수 없다
 const listEl = ref(null);
@@ -220,6 +221,13 @@ const hoursWarn = (it) => checkHoursWarning(hoursInfo(it), props.date, props.tim
               @click.stop @change="emit('mode', d, b, $event.target.value || null)">
         <option value="">{{ inherited().em }} 기본({{ inherited().name }})</option>
         <option v-for="m in MODES" :key="m.id" :value="m.id">{{ m.em }} {{ m.name }}</option>
+      </select>
+      <select v-if="!readonly && dayLabels.length > 1" class="mode-select" aria-label="다른 날로 이동" value=""
+              @click.stop @change="emit('move-day', Number($event.target.value)); $event.target.value = ''">
+        <option value="" disabled>다른 날로 이동</option>
+        <template v-for="(label, index) in dayLabels" :key="index">
+          <option v-if="index !== d" :value="index">Day {{ index + 1 }} · {{ label }}</option>
+        </template>
       </select>
       <button v-if="block.items.length > 2" class="btn btn-sm opt-btn" type="button" :disabled="optimizing || guest"
               :title="guest ? '로그인하면 볼 수 있어요' : '첫 장소·📌·숙소는 제자리, 방문 시각이 있는 곳은 시각 순서를 지켜요'" @click.stop="emit('optimize', d, b)">

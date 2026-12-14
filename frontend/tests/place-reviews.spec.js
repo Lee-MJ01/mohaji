@@ -18,6 +18,7 @@ import { buildPlacePopup, fillReviewLine } from '@/utils/placePopup';
 import StarRating from '@/components/common/StarRating.vue';
 import PlaceTagField from '@/components/board/PlaceTagField.vue';
 import PlaceReviews from '@/components/attraction/PlaceReviews.vue';
+import AttractionDetailView from '@/views/attraction/AttractionDetailView.vue';
 import BoardFormView from '@/views/board/BoardFormView.vue';
 import PlacePeek from '@/components/plan/PlacePeek.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -26,6 +27,29 @@ beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
   clearReviewSummaryCache();
+});
+
+it.each([0, 1])('상세 제목 아래에서 후기 %s건으로 바로 이동한다', async (count) => {
+  attractionsApi.get.mockResolvedValue({ no: 10, title: '해운대해수욕장' });
+  attractionsApi.reviews.mockResolvedValue({ count, ratedCount: count, avgRating: count ? 4 : null, items: [] });
+  const pinia = createPinia();
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/attractions/:no', name: 'attraction-detail', component: AttractionDetailView },
+  ] });
+  await router.push('/attractions/10');
+  const w = mount(AttractionDetailView, { global: { plugins: [router, pinia], stubs: { PhotoGallery: true, NearbyTabs: true } } });
+  await flushPromises();
+  const button = w.find('[aria-controls=reviews]');
+  expect(button.exists()).toBe(Boolean(count));
+  if (count) {
+    const section = w.get('#reviews').element;
+    section.scrollIntoView = vi.fn();
+    expect(button.text()).toBe('★ 4.0 · 후기 1개');
+    await button.trigger('click');
+    expect(section.scrollIntoView).toHaveBeenCalledOnce();
+  }
+  expect(attractionsApi.reviews).toHaveBeenCalledTimes(1);
+  w.unmount();
 });
 
 describe('후기 요약 도우미', () => {

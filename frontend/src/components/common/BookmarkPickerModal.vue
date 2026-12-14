@@ -2,11 +2,13 @@
 /* 개인 찜 폴더 선택 모달 (F7) — 관광지·핫플·카카오 장소를 원하는 폴더에 담는다 */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useBookmarksStore } from '@/stores/bookmarks';
+import { useRouter } from 'vue-router';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
 
 const store = useBookmarksStore();
 const toast = useToastStore();
+const router = useRouter();
 
 const selectedFolderId = ref(null);
 const memo = ref('');
@@ -70,7 +72,9 @@ async function save() {
       folderId,
       memo: memo.value.trim() || null,
     });
-    toast.show('찜 폴더에 담았어요.', 'ok');
+    const folder = store.folders.find((f) => f.folderId === folderId) ?? store.defaultFolder;
+    toast.show(folder ? `'${folder.name}' 폴더에 담았어요.` : '찜 폴더에 담았어요.', 'ok',
+      { label: '폴더 열기', run: () => router.push({ path: '/bookmarks', query: folder ? { folder: String(folder.folderId) } : {} }) });
     store.closePicker();
   } catch (e) {
     handleApiError(e);

@@ -16,6 +16,8 @@ const props = defineProps({
   /** 이 Day 의 날짜 "YYYY-MM-DD" */
   date: { type: String, default: '' },
   blocks: { type: Array, required: true },
+  dayLabels: { type: Array, default: () => [] },
+  draggingFrom: { type: Number, default: null },
   /** 블록별 prevBlock() 결과 */
   links: { type: Array, required: true },
   defaultMode: { type: String, default: 'TRANSIT' },
@@ -42,7 +44,7 @@ const props = defineProps({
   /** 관광지 번호 → 영업시간·휴무일 캐시 (F4·D6) */
   hoursByNo: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['moved', 'block-moved', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose', 'parking-loaded', 'focus-parking']);
+const emit = defineEmits(['moved', 'block-moved', 'block-drag', 'remove', 'update', 'activate', 'mode', 'leg-mode', 'pin', 'optimize', 'optimize-day', 'day-start', 'transit', 'relocate', 'choose', 'preview', 'return-choose', 'parking-loaded', 'focus-parking']);
 
 const guest = !useAuthStore().isLoggedIn; // 서버 길찾기가 필요하다
 /** 마지막 장소 → 귀가지 (같은 지역) 구간 한 줄 */
@@ -72,6 +74,9 @@ const starts = computed(() => {
 
 useSortable(listEl, {
   group: 'blocks', handle: '.block-head', draggable: '.region-block', filter: 'input,button,select',
+  forceFallback: window.matchMedia?.('(pointer: fine)').matches ?? false,
+  fallbackTolerance: 4,
+  onDragging: (dragging) => emit('block-drag', dragging ? props.d : null),
   onMoved: ({ fromEl, toEl, oldIndex, newIndex }) => emit('block-moved', {
     fromDay: Number(fromEl.dataset.d), toDay: Number(toEl.dataset.d), oldIndex, newIndex,
   }),
@@ -99,12 +104,13 @@ useSortable(listEl, {
       <span class="ep-ic" aria-hidden="true">🏠</span>
       <b>{{ origin.name }}</b> 출발<small v-if="origin.time != null"> · {{ fmtClock(origin.time) }}</small>
     </p>
-    <div ref="listEl" class="blocks" :data-d="d">
+    <div ref="listEl" class="blocks" :class="{ 'drop-ready': draggingFrom !== null && draggingFrom !== d }" :data-d="d">
       <RegionBlock v-for="(blk, b) in blocks" :key="blk.uid" :d="d" :b="b" :block="blk" :link="links[b]"
                    :default-mode="defaultMode" :active="blk.uid === activeUid" :start="starts[b]"
                    :legs="legsByBlock[blk.uid] || {}" :optimizing="optimizingUid === blk.uid" :transit="transits[blk.uid] || null" :date="date"
                    :access="accessByBlock[blk.uid] || {}" :times="schedule.items" :sched="schedule.blocks[blk.uid] || {}"
-                   :hours-by-no="hoursByNo"
+                   :hours-by-no="hoursByNo" :day-labels="dayLabels"
+                   @move-day="(toDay) => emit('block-moved', { fromDay: d, toDay, oldIndex: b })"
                    @moved="(e) => emit('moved', e)" @remove="(...a) => emit('remove', ...a)" @update="(...a) => emit('update', ...a)"
                    @activate="(...a) => emit('activate', ...a)" @mode="(...a) => emit('mode', ...a)"
                    @leg-mode="(...a) => emit('leg-mode', ...a)" @pin="(...a) => emit('pin', ...a)" @optimize="(...a) => emit('optimize', ...a)"
@@ -141,3 +147,12 @@ useSortable(listEl, {
     </template>
   </div>
 </template>
+
+<style scoped>
+.blocks.drop-ready {
+  outline: 2px dashed var(--forest);
+  outline-offset: -2px;
+  border-radius: 12px;
+  background: var(--forest-s);
+}
+</style>

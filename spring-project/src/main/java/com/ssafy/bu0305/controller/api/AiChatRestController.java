@@ -103,7 +103,8 @@ public class AiChatRestController {
     public Map<String, Object> savePlan(@PathVariable String id, @LoginMember Member login, HttpSession session,
             @RequestBody(required = false) Map<String, String> body) {
         LocalDate startDate = parseStartDate(body == null ? null : body.get("startDate"));
-        int planId = conversationService.saveDraftAsPlan(login, session, id, startDate);
+        String title = body == null ? null : body.get("title");
+        int planId = conversationService.saveDraftAsPlan(login, session, id, startDate, title);
         return Map.of("planId", planId, "message", "여행 계획으로 저장했어요.");
     }
 

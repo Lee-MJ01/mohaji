@@ -220,7 +220,7 @@ function selectAllParticipants() {
 }
 
 function fillEqualToCustom() {
-  const amt = Math.max(0, Math.round(Number(form.amount) || 0));
+  const amt = validAmount.value ? amountNum.value : 0;
   const ids = form.participantIds.length ? form.participantIds : members.value.map((m) => m.userId);
   const n = Math.max(1, ids.length);
   const base = Math.floor(amt / n);
@@ -231,13 +231,18 @@ function fillEqualToCustom() {
   form.customShares = next;
 }
 
-const amountNum = computed(() => Math.round(Number(form.amount) || 0));
+const MAX_AMOUNT = 100_000_000;
+const amountNum = computed(() => Number(form.amount));
+const validAmount = computed(() => Number.isInteger(amountNum.value) && amountNum.value >= 1 && amountNum.value <= MAX_AMOUNT);
 const perHeadPreview = computed(() => {
   const n = form.participantIds.length;
-  if (!amountNum.value || !n) return 0;
-  return Math.round(amountNum.value / n);
+  if (!validAmount.value || !n) return null;
+  const base = Math.floor(amountNum.value / n);
+  const remainder = amountNum.value % n;
+  return { base, remainder };
 });
-const customSum = computed(() => members.value.reduce((acc, m) => acc + Math.max(0, Math.round(Number(form.customShares[m.userId]) || 0)), 0));
+const customShares = computed(() => members.value.map((m) => [m.userId, Number(form.customShares[m.userId] ?? 0)]));
+const customSum = computed(() => customShares.value.reduce((sum, [, amount]) => sum + amount, 0));
 const customDiff = computed(() => amountNum.value - customSum.value);
 
 async function submit() {
@@ -245,7 +250,7 @@ async function submit() {
   if (receipt.scanning) { toast.show('영수증을 읽는 중이에요. 잠시만 기다려 주세요.', 'err'); return; }
   const title = form.title.trim();
   if (!title) { toast.show('지출 항목을 입력해 주세요.', 'err'); return; }
-  if (amountNum.value < 1) { toast.show('금액을 1원 이상 입력해 주세요.', 'err'); return; }
+  if (!validAmount.value) { toast.show('금액은 1원 이상 1억 원 이하의 정수로 입력해 주세요.', 'err'); return; }
 
   const body = {
     payerId: form.payerId,
@@ -259,15 +264,15 @@ async function submit() {
   if (editingId.value) body.receiptPath = receipt.path || '';
   else if (receipt.path) body.receiptPath = receipt.path;
   if (form.splitMode === 'CUSTOM') {
+    if (customShares.value.some(([, amount]) => !Number.isInteger(amount) || amount < 0)) {
+      toast.show('멤버별 몫은 0원 이상의 정수로 입력해 주세요.', 'err');
+      return;
+    }
     if (customDiff.value !== 0) {
       toast.show('멤버별 몫의 합계가 전체 금액과 같아야 해요.', 'err');
       return;
     }
-    body.shares = Object.fromEntries(
-      members.value
-        .map((m) => [m.userId, Math.max(0, Math.round(Number(form.customShares[m.userId]) || 0))])
-        .filter(([, v]) => v > 0),
-    );
+    body.shares = Object.fromEntries(customShares.value.filter(([, amount]) => amount > 0));
   } else {
     if (!form.participantIds.length) {
       toast.show('함께 나눌 멤버를 한 명 이상 골라 주세요.', 'err');
@@ -413,7 +418,7 @@ async function copySettlement() {
           </div>
           <div class="field">
             <label for="exp-amount">금액 (원) *</label>
-            <input id="exp-amount" name="exp-amount" v-model="form.amount" class="input" :class="{ flash: flashing('amount') }" type="number" min="1" max="100000000" step="100" placeholder="예: 90000" required>
+            <input id="exp-amount" name="exp-amount" v-model="form.amount" class="input" :class="{ flash: flashing('amount') }" type="number" min="1" :max="MAX_AMOUNT" step="1" placeholder="예: 90000" required>
           </div>
         </div>
 
@@ -454,13 +459,15 @@ async function copySettlement() {
               </label>
               <button type="button" class="linkish" @click="selectAllParticipants">전체 선택</button>
             </div>
-            <p v-if="perHeadPreview" class="muted hint">1인당 약 {{ perHeadPreview.toLocaleString('ko-KR') }}원씩 나눠요.</p>
+            <p v-if="perHeadPreview" class="muted hint">
+              1인당 {{ perHeadPreview.base.toLocaleString('ko-KR') }}원씩<template v-if="perHeadPreview.remainder">, {{ perHeadPreview.remainder }}명은 1원씩 더</template> 나눠요.
+            </p>
           </template>
           <template v-else>
             <div class="custom-grid">
               <div v-for="m in members" :key="m.userId" class="custom-row">
                 <label :for="`exp-c-${m.userId}`">{{ m.userName }}</label>
-                <input :id="`exp-c-${m.userId}`" :name="`exp-c-${m.userId}`" v-model="form.customShares[m.userId]" class="input" type="number" min="0" step="100">
+                <input :id="`exp-c-${m.userId}`" :name="`exp-c-${m.userId}`" v-model="form.customShares[m.userId]" class="input" type="number" min="0" step="1">
               </div>
             </div>
             <p class="hint" :class="customDiff === 0 ? 'ok-txt' : 'err-txt'">

@@ -37,7 +37,8 @@ public class ItineraryComposer {
     public record DayOut(int dayNo, List<ItemOut> items) {
     }
 
-    public record ItemOut(int attractionNo, String time, int stayMin, String reason, Integer indoorAltNo) {
+    public record ItemOut(int attractionNo, String time, int stayMin, String reason, Integer indoorAltNo,
+            Boolean fixedTime) {
     }
 
     private final ChatClient chatClient;
@@ -78,7 +79,8 @@ public class ItineraryComposer {
                 + req.people() + "명"
                 + (req.companions() == null ? "" : ", 동행 " + req.companions())
                 + (req.style() == null ? "" : ", 스타일 " + req.style())
-                + (req.refineNote() == null ? "" : ", 수정 요청: " + req.refineNote())
+                + (req.transport() == null ? "" : ", 이동수단 " + ("TRANSIT".equals(req.transport()) ? "대중교통" : "자동차"))
+                + (req.refineNote() == null ? "" : ", 추가 요청: " + req.refineNote())
                 + (req.places() == null || req.places().isEmpty() ? ""
                         : ", 꼭 넣을 장소: " + String.join(", ", req.places()));
         StringBuilder baseText = new StringBuilder();
@@ -86,7 +88,7 @@ public class ItineraryComposer {
             for (ItineraryDraft.Day d : base.days()) {
                 for (ItineraryDraft.Item it : d.items()) {
                     baseText.append(d.dayNo()).append("일차|").append(it.attractionNo()).append('|').append(it.name())
-                            .append('|').append(it.time()).append('\n');
+                            .append('|').append(it.time()).append(it.fixedTime() ? " (고정)" : "").append('\n');
                 }
             }
         }
@@ -127,7 +129,7 @@ public class ItineraryComposer {
                     }
                     items.add(new ItineraryDraft.Item(items.size() + 1, o.attractionNo(),
                             c == null ? "" : c.name(), c == null ? "" : ContentTypeLabel.of(c.contentTypeId()),
-                            o.time(), o.stayMin(), o.reason(), alt));
+                            o.time(), o.stayMin(), o.reason(), alt, null, null, o.fixedTime()));
                 }
             }
             days.add(new ItineraryDraft.Day(dayNo, req.start().plusDays(dayNo - 1), null, items));

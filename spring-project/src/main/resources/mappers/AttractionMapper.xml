@@ -24,7 +24,7 @@
     </sql>
 
     <sql id="listColumns">
-        a.no, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
+        a.no, a.content_id, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
         a.first_image1, a.addr1, a.latitude, a.longitude,
         s.sido_name, g.gugun_name, c.content_type_name
     </sql>
@@ -52,6 +52,13 @@
         <include refid="searchWhere"/>
         ORDER BY
         <if test="keyword != null and keyword != ''">
+            <if test="relevanceSort">
+                <if test="preferredSidoCode != null">
+                    CASE WHEN a.area_code = #{preferredSidoCode} THEN 0 ELSE 1 END,
+                </if>
+                CASE WHEN REPLACE(a.title, ' ', '') = REPLACE(#{effectiveRawKeyword}, ' ', '') THEN 0 ELSE 1 END,
+                CASE WHEN a.content_type_id = 12 THEN 0 ELSE 1 END,
+            </if>
             CASE
                 WHEN REPLACE(a.title, ' ', '') = REPLACE(#{effectiveRawKeyword}, ' ', '') THEN 0
                 WHEN REPLACE(a.title, ' ', '') LIKE CONCAT(REPLACE(#{keyword}, ' ', ''), '%') THEN 1

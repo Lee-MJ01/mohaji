@@ -192,9 +192,9 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate) {
+    public int saveDraftAsPlan(Member login, HttpSession session, String draftId, LocalDate startDate, String planTitle) {
         ItineraryDraft draft = getDraft(login, session, draftId);
-        return planService.create(login, DraftPlanConverter.toRequest(draft, startDate));
+        return planService.create(login, DraftPlanConverter.toRequest(draft, startDate, planTitle));
     }
 
     @Override

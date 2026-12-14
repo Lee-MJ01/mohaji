@@ -101,7 +101,8 @@ public class RoomProposals {
         TripRoom room = access.requireMember(id, me.getUserId());
         var rows = db.queryForList("""
             SELECT rp.proposal_id AS proposalId, p.title, rp.day_count AS dayCount, rp.version,
-                   u.user_name AS createdByName,
+                   u.user_name AS createdByName, p.start_date AS startDate, p.end_date AS endDate,
+                   (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id=p.plan_id) AS placeCount,
                    COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
                    COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id) AS votes,
@@ -207,6 +208,9 @@ public class RoomProposals {
     public void confirm(String id, Member me, int proposal) {
         access.requirePlanning(access.requireManager(id, me.getUserId(), true));
         int pid = planId(id, proposal);
+        Integer places = db.queryForObject("SELECT COUNT(*) FROM plan_items WHERE plan_id=?", Integer.class, pid);
+        if (places == null || places == 0)
+            throw ApiException.conflict("장소가 하나도 없는 계획안은 확정할 수 없어요. 함께 편집에서 장소를 먼저 담아 주세요.");
         String proposalTitle = db.queryForList("SELECT title FROM plans WHERE plan_id=?", String.class, pid)
                 .stream().findFirst().orElse("계획안");
         db.update("UPDATE trip_rooms SET status='CONFIRMED',confirmed_proposal_id=? WHERE room_id=?", proposal, id);

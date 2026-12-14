@@ -6,6 +6,7 @@ import { useEngagedView } from '@/composables/useEngagedView';
 import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
+import { lastListUrl } from '@/composables/useListQuery';
 import { handleApiError } from '@/utils/apiError';
 import { fmtDate } from '@/utils/format';
 import CommentList from '@/components/board/CommentList.vue';
@@ -13,6 +14,7 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
 import StarRating from '@/components/common/StarRating.vue';
 
 const route = useRoute();
+const listUrl = lastListUrl('/boards');
 const router = useRouter();
 const auth = useAuthStore();
 const confirm = useConfirmStore();
@@ -52,10 +54,10 @@ async function remove() {
 <template>
   <main id="article" class="wrap">
     <EmptyBox v-if="error" em="🧭" :title="error.title" :desc="error.desc">
-      <RouterLink class="btn btn-coral" to="/boards">목록으로</RouterLink>
+      <RouterLink class="btn btn-coral" :to="listUrl">목록으로</RouterLink>
     </EmptyBox>
     <template v-else-if="b">
-      <div style="padding-top:32px"><RouterLink class="link-arrow" to="/boards">← 목록으로</RouterLink></div>
+      <div style="padding-top:32px"><RouterLink class="link-arrow" :to="listUrl">← 목록으로</RouterLink></div>
       <article class="article" style="margin-top:14px">
         <div class="article-head">
           <span class="tag">자유게시판</span>
@@ -70,7 +72,7 @@ async function remove() {
         </div>
         <div class="article-body">{{ b.content }}</div>
         <div class="article-foot">
-          <RouterLink class="btn btn-sm" to="/boards">목록</RouterLink>
+          <RouterLink class="btn btn-sm" :to="listUrl">목록</RouterLink>
           <div style="display:flex;gap:8px">
             <RouterLink v-if="mine" class="btn btn-sm" :to="`/boards/${id}/edit`">수정</RouterLink>
             <button v-if="mine" class="btn btn-sm btn-danger" type="button" @click="remove">삭제</button>

@@ -62,6 +62,7 @@ public class PlaceRecommender {
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern TOKEN_SPLIT = Pattern.compile("[^가-힣a-zA-Z0-9]+");
+    private static final Pattern JOINED_TERMS = Pattern.compile("[가-힣]{2,}(?:\\s*·\\s*[가-힣]{2,})+");
 
     private static final Map<String, String> SIDO_ALIAS = Map.of(
             "경남", "경상남도", "경북", "경상북도",
@@ -86,7 +87,11 @@ public class PlaceRecommender {
     public record AiPick(int attractionNo, String reason) {
     }
 
-    private record RegionHint(Integer sidoCode, Integer gugunCode, boolean fromQuery, Set<String> matchedTokens) {
+    private record RegionHint(Integer sidoCode, Integer gugunCode, boolean fromQuery, Set<String> matchedTokens,
+            List<String> areaTerms) {
+        private RegionHint(Integer sidoCode, Integer gugunCode, boolean fromQuery, Set<String> matchedTokens) {
+            this(sidoCode, gugunCode, fromQuery, matchedTokens, List.of());
+        }
     }
 
     private final AttractionMapper attractionMapper;
@@ -158,7 +163,8 @@ public class PlaceRecommender {
     static QueryHints extractHints(String query, Set<String> skipTokens) {
         String q = query == null ? "" : query.trim();
         Set<Integer> types = new LinkedHashSet<>();
-        Set<String> keywords = new LinkedHashSet<>();
+        Set<String> keywords = joinedTerms(q);
+        keywords.removeAll(skipTokens);
 
         boolean cafe = containsAny(q, "카페", "커피", "디저트", "베이커리", "찻집", "브런치");
         boolean food = containsAny(q, "맛집", "식당", "점심", "저녁", "아침", "먹거리", "음식", "국밥", "횟집", "한식", "분식", "밥집", "먹을");
@@ -288,6 +294,7 @@ public class PlaceRecommender {
         }
 
         Integer gugunCode = null;
+        Set<String> joined = joinedTerms(query);
         try {
             List<Gugun> guguns = regionMapper.selectGuguns(matchedSido.getSidoCode());
             if (guguns != null) {
@@ -299,6 +306,11 @@ public class PlaceRecommender {
                     String stem = gn.length() >= 3 && (gn.endsWith("시") || gn.endsWith("군") || gn.endsWith("구"))
                             ? gn.substring(0, gn.length() - 1) : gn;
                     if (query.contains(gn) || (stem.length() >= 2 && query.contains(stem))) {
+                        // 연결된 장소 이름은 한 구군으로 제한하면 다른 구군의 후보가 빠질 수 있다.
+                        if (joined.contains(gn) || joined.contains(stem)) {
+                            return new RegionHint(matchedSido.getSidoCode(), null, true, matchedTokens,
+                                    joined.stream().limit(5).toList());
+                        }
                         gugunCode = g.getGugunCode();
                         matchedTokens.add(gn);
                         matchedTokens.add(stem);
@@ -310,6 +322,17 @@ public class PlaceRecommender {
             log.warn("추천 구군 목록 조회 실패", e);
         }
         return new RegionHint(matchedSido.getSidoCode(), gugunCode, true, matchedTokens);
+    }
+
+    private static Set<String> joinedTerms(String query) {
+        Set<String> terms = new LinkedHashSet<>();
+        var matcher = JOINED_TERMS.matcher(query);
+        while (matcher.find()) {
+            for (String term : matcher.group().split("·")) {
+                terms.add(term.strip().replaceFirst("(?<=[가-힣]{2})(에서|으로)$", ""));
+            }
+        }
+        return terms;
     }
 
     private List<Attraction> collectCandidates(RecommendRequest req, RegionHint region, QueryHints hints,
@@ -326,6 +349,12 @@ public class PlaceRecommender {
         int seed = Objects.hash(LocalDate.now(clock), region.sidoCode(), region.gugunCode(), hints.contentTypeIds());
 
         Map<Integer, Attraction> pool = new LinkedHashMap<>();
+        // 일반 분위기 키워드가 후보 한도를 채우기 전에 각각의 요청 지역에서 후보를 확보한다.
+        for (String area : region.areaTerms()) {
+            append(pool, attractionMapper.selectRecommendCandidates(region.sidoCode(), null, null, null, null, null,
+                    hints.contentTypeIds(), escapeAll(List.of(area)), currentExcludes(excluded, pool),
+                    nearLat, nearLng, seed, requestedLimit), excluded);
+        }
         fillFromDb(pool, region.sidoCode(), region.gugunCode(), bounds, hints, excluded, nearLat, nearLng, seed,
                 requestedLimit);
 
