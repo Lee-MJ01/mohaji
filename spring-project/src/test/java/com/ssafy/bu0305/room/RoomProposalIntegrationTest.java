@@ -22,6 +22,7 @@ class RoomProposalIntegrationTest {
     @Autowired RoomProposals service;
     @Autowired JdbcTemplate db;
     @Autowired PlanService plans;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     Member owner,editor;
     String room;
     int proposal;
@@ -101,6 +102,17 @@ class RoomProposalIntegrationTest {
         roomPlan.setBudget(room, owner.getUserId(), 250_000);
         Map<?, ?> snapPlan = (Map<?, ?>) service.snapshot(room, owner, proposal).get("plan");
         assertEquals(250_000, ((Number) snapPlan.get("budget")).intValue());
+    }
+
+    @Test void boardSerializesDatesAsCalendarDateStrings() {
+        db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",
+                LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 17), service.planId(room, proposal));
+
+        var listed = json.valueToTree(service.board(room, editor)).path("proposals").path(0);
+        assertTrue(listed.path("startDate").isString());
+        assertEquals("2026-12-16", listed.path("startDate").asString());
+        assertTrue(listed.path("endDate").isString());
+        assertEquals("2026-12-17", listed.path("endDate").asString());
     }
 
     @Test void copiedPlansArePrivateAndRemovalIsScopedToRoom() {

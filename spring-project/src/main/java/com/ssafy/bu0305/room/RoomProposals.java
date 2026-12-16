@@ -101,7 +101,9 @@ public class RoomProposals {
         TripRoom room = access.requireMember(id, me.getUserId());
         var rows = db.queryForList("""
             SELECT rp.proposal_id AS proposalId, p.title, rp.day_count AS dayCount, rp.version,
-                   u.user_name AS createdByName, p.start_date AS startDate, p.end_date AS endDate,
+                   u.user_name AS createdByName,
+                   DATE_FORMAT(p.start_date,'%Y-%m-%d') AS startDate,
+                   DATE_FORMAT(p.end_date,'%Y-%m-%d') AS endDate,
                    (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id=p.plan_id) AS placeCount,
                    COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
                    COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
