@@ -73,7 +73,7 @@ async function withdraw() {
             <template v-for="[k, v] in rows" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
           </dl>
         </div>
-        <div class="panel" style="border-color:var(--danger);box-shadow:5px 5px 0 var(--danger)">
+        <div class="panel" style="border-color:var(--risk)">
           <div class="panel-head"><h3 style="color:var(--danger)">회원 탈퇴</h3>
             <button class="btn btn-danger btn-sm" type="button" @click="withdraw">탈퇴하기</button></div>
           <p class="muted">계획·핫플·게시글이 모두 삭제되고 되돌릴 수 없어요.</p>

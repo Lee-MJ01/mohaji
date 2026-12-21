@@ -112,10 +112,10 @@ function submit() {
 .tpl-label { font-size: 12px; font-weight: 800; color: var(--muted); min-width: 34px; }
 .tpl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .tpl-chip {
-  border: 1.5px solid var(--ink); background: var(--white); color: var(--ink);
+  border: 1.5px solid var(--line); background: var(--white); color: var(--ink);
   border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
 }
-.tpl-chip.on { background: var(--yellow); box-shadow: 0 2px 0 var(--ink); }
+.tpl-chip.on { background: var(--case-s); border-color: var(--case); }
 .tpl-base { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .tpl-list {
   list-style: none; margin: 0; padding: 8px; background: var(--white); border: 1px dashed var(--line);

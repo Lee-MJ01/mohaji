@@ -1,8 +1,16 @@
 <template>
   <footer class="site-footer">
     <div class="wrap">
-      <span class="logo"><img class="logo-mark" :src="'/icons/logo-mark.svg'" alt="" width="30" height="29">뭐하지</span>
-      <nav>
+      <span class="logo">
+        <svg class="logo-mark" viewBox="0 0 44 44" width="30" height="30" aria-hidden="true">
+          <path d="M16 13V7q0-3 3-3h6q3 0 3 3v6M11 35v5m22-5v5" stroke="var(--navy)" stroke-width="5" fill="none" stroke-linecap="round" />
+          <rect x="2" y="10" width="40" height="28" rx="8" fill="var(--case)" />
+          <path d="M11 11v26m22-26v26" stroke="var(--case-s)" stroke-width="3" />
+          <path d="m24 14 1 6 6 2-6 3-2 7-2-6-7-2 7-3z" fill="var(--go)" />
+        </svg>
+        뭐하지
+      </span>
+      <nav aria-label="하단 메뉴">
         <RouterLink to="/notices">공지사항</RouterLink>
         <RouterLink to="/boards">자유게시판</RouterLink>
         <RouterLink to="/qna">QnA</RouterLink>

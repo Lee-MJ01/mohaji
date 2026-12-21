@@ -245,10 +245,10 @@ async function unfriend(f) {
 .received { margin-bottom: 22px; border-color: var(--coral); }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
 .people { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
-.people li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line, #e2d8c6); }
+.people li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .people li:last-child { border-bottom: 0; }
 .avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 800; font-size: 12px; color: var(--ink); }
-.search-list { border-top: 1px dashed var(--line, #e2d8c6); padding-top: 6px; margin-top: 4px; }
+.search-list { border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 4px; }
 .avatar.wait { background: var(--white); }
 .who { display: grid; flex: 1; min-width: 0; }
 .who small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

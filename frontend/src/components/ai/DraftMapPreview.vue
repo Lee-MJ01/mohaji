@@ -116,7 +116,7 @@ watch(() => props.focusKey, async (key) => {
   gap: 8px;
   padding: 10px;
   background: var(--paper);
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--line);
   border-radius: var(--r);
 }
 .ai-map-bar {
@@ -138,7 +138,7 @@ watch(() => props.focusKey, async (key) => {
   gap: 5px;
   height: 28px;
   padding: 0 10px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--line);
   border-radius: 999px;
   background: var(--white);
   font-size: 12.5px;
@@ -153,7 +153,7 @@ watch(() => props.focusKey, async (key) => {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   display: inline-block;
 }
 .ai-map-toggle {
@@ -163,7 +163,7 @@ watch(() => props.focusKey, async (key) => {
 }
 .ai-map-frame {
   height: 250px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   background: var(--white);

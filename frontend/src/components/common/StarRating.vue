@@ -30,7 +30,7 @@ function pick(n) {
 
 <style scoped>
 .stars { display: inline-flex; gap: 2px; line-height: 1; }
-.star { font-size: 18px; color: #d8d0c4; }
+.star { font-size: 18px; color: var(--line); }
 .star.on { color: #ff9f1c; }
 button.star { border: 0; background: none; padding: 2px; cursor: pointer; font-size: 26px; transition: transform var(--t); }
 button.star:hover { transform: scale(1.12); }

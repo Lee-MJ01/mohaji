@@ -143,6 +143,6 @@ async function decide(req, approve) {
 .chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 999px; background: var(--forest-s); border: 1.5px solid var(--ink); font-weight: 700; font-size: 13px; }
 .top { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .soon { background: var(--cream); border-style: dashed; box-shadow: none; }
-.confirmed { background: #f1faf3; box-shadow: 4px 4px 0 var(--forest); }
+.confirmed { background: var(--forest-s); box-shadow: var(--ledge); }
 @media (max-width: 640px) { .ov { grid-template-columns: 1fr; } }
 </style>

@@ -176,7 +176,7 @@ async function openItem(n) {
 <style scoped>
 .notif-wrap { position: relative; display: inline-flex; align-items: center; }
 .notif-btn { position: relative; padding: 0 10px; min-width: 36px; display: inline-flex; align-items: center; justify-content: center; }
-.notif-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--coral); color: var(--white); border: 1.5px solid var(--ink); font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
+.notif-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--coral); color: var(--white); border: 1.5px solid var(--white); font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
 .notif-panel { position: absolute; right: 0; top: calc(100% + 10px); width: min(360px, calc(100vw - 24px)); max-height: min(460px, 72vh); display: flex; flex-direction: column; background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); z-index: calc(var(--z-modal, 100) + 5); overflow: hidden; }
 .notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1.5px solid var(--line); background: var(--paper); }
 .notif-head-acts { display: inline-flex; align-items: center; gap: 10px; }
@@ -188,9 +188,9 @@ async function openItem(n) {
 .notif-empty { padding: 28px 16px; text-align: center; font-size: 13.5px; }
 .notif-list { list-style: none; margin: 0; padding: 0; }
 .notif-item { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
-.notif-item.unread { background: #fff9eb; }
+.notif-item.unread { background: var(--case-s); }
 .notif-go { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
-.notif-go:hover { background: rgba(43, 33, 24, 0.04); }
+.notif-go:hover { background: var(--lining); }
 .notif-ic { font-size: 18px; line-height: 1.2; flex: none; margin-top: 2px; }
 .notif-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .notif-ttl { font-size: 13.5px; color: var(--ink); }

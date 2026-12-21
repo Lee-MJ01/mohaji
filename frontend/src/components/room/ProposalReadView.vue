@@ -94,7 +94,7 @@ watch([days, curDay], () => nextTick(() => map.whenReady(draw)), { immediate: tr
 .pr-day + .pr-day { margin-top: 14px; }
 .pr-day h4 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 6px; }
 .pr-day h4 i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.pr-day h4 small { color: var(--muted, #8a7f73); font-weight: 500; }
+.pr-day h4 small { color: var(--navy-2); font-weight: 500; }
 .pr-day ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pr-day li { display: grid; grid-template-columns: 26px 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid var(--ink); border-radius: var(--r-md, 12px); background: var(--paper); }
 .pr-day .n { font-weight: 800; color: var(--c); text-align: center; }

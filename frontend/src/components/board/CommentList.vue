@@ -130,5 +130,5 @@ function goLogin() {
 .comment-acts { display: inline-flex; gap: 2px; align-items: center; }
 .comment-edit { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .comment-edit .input { height: 36px; flex: 1; min-width: 180px; }
-.comment-locked { margin-top: 14px; padding: 14px 16px; border: 2px dashed var(--line, #d8cfc2); border-radius: var(--r); background: var(--paper); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.comment-locked { margin-top: 14px; padding: 14px 16px; border: 2px dashed var(--line); border-radius: var(--r); background: var(--paper); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 </style>

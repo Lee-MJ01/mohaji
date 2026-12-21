@@ -1,28 +1,44 @@
-/* 뭐하지 디자인 토큰 (docs/mockups/c-system.css 1장) - 색·글꼴·모양·모션 변수만 둔다 */
+/* 뭐하지 디자인 토큰 — '여행을 담는 캐리어' (2026-12-21 확정 컨셉).
+   변수 이름은 옛 '포스트카드' 시절 그대로 두고 값만 바꿨다(컴포넌트 수정 최소화).
+   새 이름(--case 등)은 캐리어 전용 표현에 쓴다. 색·글꼴·모양·모션 변수만 둔다. */
 :root {
-  /* 색 */
-  --cream: #fff8ee;      /* 페이지 바탕 */
-  --paper: #fffdf8;      /* 카드·헤더 바탕 */
+  /* 색 — 캐리어 팔레트 */
+  --sky-bg: #D4F1F8;     /* 페이지 바탕(하늘) */
+  --lining: #F8FBFF;     /* 캐리어 안감, 카드 바탕 */
+  --navy: #102E59;       /* 본문·제목 */
+  --navy-2: #435A74;     /* 보조문 */
+  --case: #174BC4;       /* 캐리어 케이스, 주 행동 */
+  --case-d: #0F3A9E;     /* 케이스 눌림/테두리 진한 */
+  --case-s: #DCE7FF;     /* 케이스 연한 면(배지 '계획 중', 선택 배경) */
+  --go: #FFDF57;         /* 출발 노랑(잠금쇠 '계획 시작') */
+  --go-d: #E8B92A;       /* 노랑 턱 */
+  --risk: #B52339;       /* 위험(삭제) */
+  --sh-case: 0 21px 14px #16499836; /* 캐리어 본체 그림자 */
+  --ledge: 0 6px 0 #B9CCEA;          /* 포켓 아래 단단한 턱 */
+
+  /* 옛 이름 → 캐리어 값 */
+  --cream: var(--sky-bg);   /* 페이지 바탕 */
+  --paper: var(--lining);   /* 카드·헤더 바탕 */
   --white: #ffffff;
-  --ink: #2b2118;        /* 제목, 테두리, 그림자 */
-  --text: #4d4238;       /* 본문 */
-  --muted: #9a8c7e;      /* 보조 글자 */
-  --line: #efe3d2;       /* 연한 구분선 */
-  --dot: #ead9c2;        /* 바탕 점 패턴 */
+  --ink: var(--navy);       /* 제목, 테두리 */
+  --text: var(--navy);      /* 본문 */
+  --muted: var(--navy-2);   /* 보조 글자 (흰 바탕 6.7:1 이상) */
+  --line: #C9DAF0;          /* 연한 구분선 */
+  --dot: #BFE3EE;           /* 바탕 격자/점 패턴 */
 
-  --coral: #ff6f59;      /* 주 행동(Primary) */
-  --coral-d: #e8543e;
-  --coral-s: #ffe3dc;
-  --mustard: #ffc93c;    /* 강조·하이라이트 */
-  --mustard-s: #fff6c7;
-  --forest: #2d6a4f;     /* 성공·금액 */
-  --forest-s: #dff3e8;
-  --sky: #3a86ff;        /* 정보 */
-  --sky-s: #e3f3fa;
-  --plum: #9d4edd;
-  --danger: #d6452f;
+  --coral: var(--case);     /* 주 행동(Primary) */
+  --coral-d: var(--case-d);
+  --coral-s: var(--case-s);
+  --mustard: var(--go);     /* 강조·하이라이트 */
+  --mustard-s: #FFF6CC;
+  --forest: #1F7A4D;        /* 성공·금액·확정 */
+  --forest-s: #DDF3E6;
+  --sky: #2F7DE1;           /* 정보 */
+  --sky-s: #E3F3FA;
+  --plum: #7A4FD6;
+  --danger: var(--risk);
 
-  /* 콘텐츠 유형 색 (지도 핀, 배지) */
+  /* 콘텐츠 유형 색 (지도 핀, 배지) — 정보 구분용이라 유지 */
   --t12: #ff6f59; /* 관광지 */
   --t14: #9d4edd; /* 문화시설 */
   --t15: #ff9f1c; /* 축제·공연 */
@@ -33,24 +49,28 @@
   --t39: #e63946; /* 음식점 */
 
   /* Day 색 (여행 계획) — 1일차부터 순서대로, 넘으면 반복 */
-  --day1: #ff6f59; --day2: #3a86ff; --day3: #2d6a4f; --day4: #9d4edd; --day5: #ff9f1c;
+  --day1: #174BC4; --day2: #FF7A3D; --day3: #1F8A6E; --day4: #7A4FD6; --day5: #E0A100;
 
   /* 글꼴 */
-  --font: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --disp: "Black Han Sans", var(--font);   /* 큰 제목, 숫자 */
-  --hand: "Gaegu", var(--font);            /* 손글씨 강조 (짧은 문구만) */
+  --font: "Noto Sans KR", "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --disp: "Black Han Sans", var(--font);   /* 로고·짧은 제목 */
+  --hand: var(--disp);                     /* 옛 손글씨 자리 → 굵은 제목체로 통일 */
 
-  /* 모양 */
-  --bd: 2px solid var(--ink);              /* 기본 테두리 */
-  --r-sm: 10px; --r: 14px; --r-lg: 18px; --r-xl: 24px;
-  --sh-sm: 3px 3px 0 var(--ink);
-  --sh: 5px 5px 0 var(--ink);
-  --sh-lg: 8px 8px 0 var(--ink);
+  /* 모양 — 캐리어: 바깥 64 / 경첩 쪽 37 / 입력 16 / 버튼 13 */
+  --r-case: 64px; --r-hinge: 37px; --r-input: 16px; --r-btn: 13px;
+  --bd: 2px solid var(--line);             /* 기본 테두리(연한 선) */
+  --bd-case: 4px solid var(--case);        /* 캐리어 테두리 */
+  --r-sm: 10px; --r: 16px; --r-lg: 20px; --r-xl: 28px;
+  --sh-sm: 0 4px 0 #B9CCEA;
+  --sh: 0 6px 0 #B9CCEA, 0 10px 18px #16499822;
+  --sh-lg: var(--sh-case);
+  --focus: #7A4FD6;                        /* 포커스 3px 보라 외곽선 */
 
-  /* 모션 */
+  /* 모션 — 버튼·포켓 180ms, 최대 3px 상승 */
   --ease: cubic-bezier(.2, .8, .2, 1);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
-  --t-fast: .15s; --t: .3s; --t-slow: .6s;
+  --t-fast: .18s; --t: .3s; --t-slow: .6s;
+  --lift: -3px;
 
   /* 레이아웃 */
   --wrap: 1180px;

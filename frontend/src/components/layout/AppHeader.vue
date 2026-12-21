@@ -48,9 +48,17 @@ async function logout() {
 </script>
 
 <template>
-  <header class="wrap site-header">
-    <div class="bar">
-      <RouterLink class="logo" to="/" aria-label="뭐하지 홈"><img class="logo-mark" :src="'/icons/logo-mark.svg'" alt="" width="34" height="33">뭐하지</RouterLink>
+  <header class="site-header">
+    <div class="wrap bar">
+      <RouterLink class="logo" to="/" aria-label="뭐하지 홈">
+        <svg class="logo-mark" viewBox="0 0 44 44" width="39" height="40" aria-hidden="true">
+          <path d="M16 13V7q0-3 3-3h6q3 0 3 3v6M11 35v5m22-5v5" stroke="var(--navy)" stroke-width="5" fill="none" stroke-linecap="round" />
+          <rect x="2" y="10" width="40" height="28" rx="8" fill="var(--case)" />
+          <path d="M11 11v26m22-26v26" stroke="var(--case-s)" stroke-width="3" />
+          <path d="m24 14 1 6 6 2-6 3-2 7-2-6-7-2 7-3z" fill="var(--go)" />
+        </svg>
+        뭐하지
+      </RouterLink>
       <nav class="menu" aria-label="주 메뉴">
         <RouterLink :to="auth.isLoggedIn ? '/plans' : '/plans/new'" :class="{ active: active('plans') }">여행 계획</RouterLink>
         <RouterLink v-if="auth.isLoggedIn" to="/rooms" :class="{ active: active('rooms') }">여행방</RouterLink>
@@ -65,7 +73,7 @@ async function logout() {
       </nav>
       <div class="user">
         <template v-if="!auth.isLoggedIn">
-          <RouterLink class="btn btn-sm" :to="{ name: 'login', query: authQuery }">로그인</RouterLink>
+          <RouterLink class="btn btn-sm btn-ghost" :to="{ name: 'login', query: authQuery }">로그인</RouterLink>
           <RouterLink class="btn btn-sm btn-coral user-desktop-only" :to="{ name: 'join', query: authQuery }">회원가입</RouterLink>
         </template>
         <template v-else>

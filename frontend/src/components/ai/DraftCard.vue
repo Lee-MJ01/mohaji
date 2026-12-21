@@ -273,13 +273,13 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 .ai-item-name { min-width: 0; overflow-wrap: anywhere; }
 .ai-item-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .ai-mini-btn {
-  height: 26px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 999px;
+  height: 26px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: 999px;
   background: var(--white); color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .ai-mini-btn:hover, .ai-mini-btn.on { background: var(--mustard); }
 .ai-mini-btn:disabled { opacity: .6; cursor: default; }
 .ai-swap-box {
-  margin-top: 8px; padding: 10px 12px; background: var(--paper); border: 1.5px solid var(--ink);
+  margin-top: 8px; padding: 10px 12px; background: var(--paper); border: 1.5px solid var(--line);
   border-radius: 10px; display: grid; gap: 8px;
 }
 .ai-swap-head {

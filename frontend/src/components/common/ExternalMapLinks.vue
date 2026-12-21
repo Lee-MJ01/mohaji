@@ -33,8 +33,8 @@ const links = computed(() => buildDirectionLinks(props.to, props.from, props.mod
 .ext-map-links.compact { gap: 4px; }
 .ext-map-chip {
   display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
-  border: 1px solid rgba(43, 33, 24, .22); background: var(--white); color: var(--ink);
+  border: 1px solid var(--line); background: var(--white); color: var(--ink);
   font-size: 11px; font-weight: 700; text-decoration: none; line-height: 1.4;
 }
-.ext-map-chip:hover { background: var(--yellow); border-color: var(--ink); }
+.ext-map-chip:hover { background: var(--case-s); border-color: var(--case); }
 </style>

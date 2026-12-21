@@ -576,8 +576,8 @@ async function copySettlement() {
 .stat span { font-size: 12px; }
 .stat b { font-size: 18px; color: var(--ink); }
 .budget-note { font-size: 13.5px; font-weight: 700; padding: 6px 10px; border-radius: var(--r); }
-.budget-note.ok { background: #f1faf3; color: var(--forest, #2f7d4f); }
-.budget-note.over { background: #fff0ee; color: var(--danger); }
+.budget-note.ok { background: var(--forest-s); color: var(--forest); }
+.budget-note.over { background: color-mix(in srgb, var(--risk) 8%, var(--white)); color: var(--danger); }
 .err-msg { color: var(--danger); font-weight: 700; }
 .exp-form { display: grid; gap: 12px; }
 .row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -592,7 +592,7 @@ async function copySettlement() {
 .custom-row { display: grid; gap: 3px; }
 .custom-row label { font-size: 12.5px; font-weight: 700; }
 .hint { font-size: 12.5px; }
-.ok-txt { color: var(--forest, #2f7d4f); font-weight: 700; }
+.ok-txt { color: var(--forest); font-weight: 700; }
 .err-txt { color: var(--danger); font-weight: 700; }
 .form-acts { display: flex; justify-content: flex-end; gap: 8px; }
 .transfers { display: grid; gap: 8px; }
@@ -604,7 +604,7 @@ async function copySettlement() {
 .balances { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .bal-chip { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 2px; }
 .bal-val { font-size: 13px; font-weight: 800; }
-.bal-val.plus { color: var(--forest, #2f7d4f); }
+.bal-val.plus { color: var(--forest); }
 .bal-val.minus { color: var(--coral); }
 .bal-val.even { color: var(--muted); }
 .exp-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }

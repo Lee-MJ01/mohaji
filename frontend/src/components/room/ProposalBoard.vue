@@ -227,10 +227,10 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 .pb-empty .em { font-size: 32px; }
 .pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .pb-card { background: var(--white); border: var(--bd); border-radius: var(--r-lg, 16px); box-shadow: var(--sh-sm); padding: 14px; display: grid; gap: 8px; align-content: start; }
-.pb-card.win { background: #f1faf3; box-shadow: 4px 4px 0 var(--forest); }
+.pb-card.win { background: var(--forest-s); box-shadow: var(--ledge); }
 .pb-card header { display: flex; align-items: center; gap: 6px; }
 .pb-card h3 { font-size: 17px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pb-meta { font-size: 13px; color: var(--muted, #8a7f73); }
+.pb-meta { font-size: 13px; color: var(--navy-2); }
 .pb-votes { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .pb-votes .bar { flex: 1; height: 10px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--paper); }
 .pb-votes .bar i { display: block; height: 100%; background: var(--mustard); }
@@ -242,7 +242,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 .pb-nudge { justify-self: center; }
 .tag-ok { background: var(--forest); color: #fff; }
 .tag-edit { background: var(--coral-s); }
-.pb-confirmed { background: #f1faf3; border: var(--bd); border-radius: var(--r-xl); box-shadow: 4px 4px 0 var(--forest); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pb-confirmed { background: var(--forest-s); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pb-kicker { font-size: 13px; font-weight: 700; color: var(--forest); }
 .pb-confirmed h3 { margin: 2px 0; font-size: 20px; }
 .pb-confirmed .muted { font-size: 13px; }
