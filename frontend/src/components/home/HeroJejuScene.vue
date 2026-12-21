@@ -1,14 +1,160 @@
 <script setup>
-defineProps({
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+const REGIONS = [
+  { id: 'jeju', title: 'JEJU', size: 86, stroke: '#1762af', sunColor: '#fff7a5' },
+  { id: 'busan', title: 'BUSAN', size: 72, stroke: '#14559e', sunColor: '#fff79b' },
+  { id: 'seoul', title: 'SEOUL', size: 74, stroke: '#29499e', sunColor: '#ffe999' },
+  { id: 'gyeongju', title: 'GYEONGJU', size: 52, stroke: '#b24926', sunColor: '#ff8d4d' },
+];
+
+const FIRST_HOLD_MS = 6800;
+const REGION_HOLD_MS = 6500;
+const TRANSITION_MS = 1450;
+
+const props = defineProps({
   driving: { type: Boolean, default: false },
   paused: { type: Boolean, default: false },
+});
+
+const readReducedMotion = () => (
+  typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+);
+
+const reducedMotion = ref(readReducedMotion());
+const activeIndex = ref(0);
+const leavingIndex = ref(-1);
+const transitioning = ref(false);
+const hasCycled = ref(false);
+
+const activeRegion = computed(() => REGIONS[activeIndex.value]);
+const canCycle = computed(() => props.driving && !props.paused && !reducedMotion.value);
+const waterFoamOpacity = computed(() => {
+  const id = activeRegion.value.id;
+  if (id === 'gyeongju') return 0;
+  if (id === 'seoul') return 0.42;
+  return 1;
+});
+
+function regionState(index) {
+  if (index === activeIndex.value) return transitioning.value ? 'entering' : 'active';
+  if (transitioning.value && index === leavingIndex.value) return 'leaving';
+  return null;
+}
+
+let holdTimer = null;
+let transTimer = null;
+let timerStartedAt = 0;
+let remainingHoldMs = FIRST_HOLD_MS;
+let remainingTransMs = TRANSITION_MS;
+let mediaQuery = null;
+
+function clearTimers() {
+  if (holdTimer !== null) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+  if (transTimer !== null) {
+    clearTimeout(transTimer);
+    transTimer = null;
+  }
+}
+
+function scheduleHold(ms) {
+  clearTimers();
+  remainingHoldMs = Math.max(50, ms);
+  timerStartedAt = Date.now();
+  holdTimer = setTimeout(() => {
+    holdTimer = null;
+    if (!canCycle.value) return;
+    leavingIndex.value = activeIndex.value;
+    activeIndex.value = (activeIndex.value + 1) % REGIONS.length;
+    hasCycled.value = true;
+    transitioning.value = true;
+    scheduleTransition(TRANSITION_MS);
+  }, remainingHoldMs);
+}
+
+function scheduleTransition(ms) {
+  clearTimers();
+  remainingTransMs = Math.max(50, ms);
+  timerStartedAt = Date.now();
+  transTimer = setTimeout(() => {
+    transTimer = null;
+    leavingIndex.value = -1;
+    transitioning.value = false;
+    remainingHoldMs = REGION_HOLD_MS;
+    if (canCycle.value) {
+      scheduleHold(REGION_HOLD_MS);
+    }
+  }, remainingTransMs);
+}
+
+function pauseCycle() {
+  const elapsed = timerStartedAt ? Date.now() - timerStartedAt : 0;
+  if (holdTimer !== null) {
+    remainingHoldMs = Math.max(50, remainingHoldMs - elapsed);
+  }
+  if (transTimer !== null) {
+    remainingTransMs = Math.max(50, remainingTransMs - elapsed);
+  }
+  clearTimers();
+}
+
+function resetToJeju() {
+  clearTimers();
+  activeIndex.value = 0;
+  leavingIndex.value = -1;
+  transitioning.value = false;
+  hasCycled.value = false;
+  remainingHoldMs = FIRST_HOLD_MS;
+  remainingTransMs = TRANSITION_MS;
+}
+
+function onReducedMotionChange(event) {
+  reducedMotion.value = Boolean(event.matches);
+  if (reducedMotion.value) {
+    resetToJeju();
+  }
+}
+
+watch(canCycle, (active) => {
+  if (reducedMotion.value) {
+    resetToJeju();
+    return;
+  }
+  if (active) {
+    if (transitioning.value) {
+      scheduleTransition(remainingTransMs);
+    } else {
+      scheduleHold(remainingHoldMs);
+    }
+  } else {
+    pauseCycle();
+  }
+}, { immediate: true });
+
+onMounted(() => {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotion.value = mediaQuery.matches;
+    mediaQuery.addEventListener?.('change', onReducedMotionChange);
+  }
+});
+
+onBeforeUnmount(() => {
+  clearTimers();
+  mediaQuery?.removeEventListener?.('change', onReducedMotionChange);
 });
 </script>
 
 <template>
   <svg
     class="carrier-island jeju-scene"
-    :class="{ 'is-driving': driving, 'is-paused': paused }"
+    :class="[`region-${activeRegion.id}`, { 'is-driving': driving, 'is-paused': paused, 'has-cycled': hasCycled }]"
+    :data-region="activeRegion.id"
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 580 460"
     preserveAspectRatio="xMidYMid slice"
@@ -16,15 +162,46 @@ defineProps({
     aria-label="한라산과 등대가 보이는 제주 해안도로, 귤을 실은 주황 자동차에서 강아지가 바람을 맞는다"
   >
     <defs>
+      <!-- 지역별 하늘 그라데이션 -->
       <linearGradient id="jeju-sky" x2="0" y2="1">
         <stop stop-color="#38bbfa" />
         <stop offset="1" stop-color="#b7f5f6" />
       </linearGradient>
+      <linearGradient id="busan-sky" x2="0" y2="1">
+        <stop stop-color="#53c2ff" />
+        <stop offset="1" stop-color="#d5f4ff" />
+      </linearGradient>
+      <linearGradient id="seoul-sky" x2="0" y2="1">
+        <stop stop-color="#69a5ff" />
+        <stop offset="1" stop-color="#e9ddff" />
+      </linearGradient>
+      <linearGradient id="gyeongju-sky" x2="0" y2="1">
+        <stop stop-color="#ffb873" />
+        <stop offset="1" stop-color="#fff0c4" />
+      </linearGradient>
+
+      <!-- 지역별 바다·강·들판 바탕 그라데이션 -->
       <linearGradient id="jeju-sea" x2="0" y2="1">
         <stop stop-color="#087acb" />
         <stop offset=".52" stop-color="#00c4d1" />
         <stop offset="1" stop-color="#8ff3d0" />
       </linearGradient>
+      <linearGradient id="busan-sea" x2="0" y2="1">
+        <stop stop-color="#138cc6" />
+        <stop offset=".55" stop-color="#2bb8cf" />
+        <stop offset="1" stop-color="#7ce4db" />
+      </linearGradient>
+      <linearGradient id="seoul-river" x2="0" y2="1">
+        <stop stop-color="#2e7fc7" />
+        <stop offset=".58" stop-color="#5db4e3" />
+        <stop offset="1" stop-color="#a8ddf5" />
+      </linearGradient>
+      <linearGradient id="gyeongju-field" x2="0" y2="1">
+        <stop stop-color="#8ec450" />
+        <stop offset=".55" stop-color="#b4d55c" />
+        <stop offset="1" stop-color="#d9e57b" />
+      </linearGradient>
+
       <linearGradient id="jeju-car" x2=".25" y2="1">
         <stop stop-color="#ff9742" />
         <stop offset=".52" stop-color="#ff6527" />
@@ -54,7 +231,7 @@ defineProps({
         <path d="M0-4C-13-15-19 2-7 3-21 10-4 20 0 8 6 22 20 8 8 4 23-1 10-14 4-6 7-20-10-19 0-4" fill="#fff8d7" />
         <circle r="4" fill="#ffb300" />
       </g>
-      <!-- 반복 타일용 그룹 (이음새 없는 2벌 순환) -->
+      <!-- 반복 타일용 그룹 -->
       <g id="jeju-clouds-tile" fill="#fffef4">
         <path d="M-12 143q-14-14-6-32-10-18 6-34 28-14 41 3 20-12 26 13 22-4 26 16l10 8-55 3 29 11z" />
         <path d="M341 134q6-19 34-18 18-29 49-6 20-5 33 12 26-9 46 9l41 4-180 4-46-2z" />
@@ -83,7 +260,7 @@ defineProps({
         <use href="#jeju-citrus" transform="translate(52 318) scale(.78)" />
         <use href="#jeju-flower" transform="translate(68 328) scale(.84)" />
       </g>
-      <!-- 차 바퀴 아래쪽(y >= 440)에만 놓이는 낮은 전경 풀·꽃 -->
+      <!-- 차 바퀴 아래쪽(y >= 438.4)에만 놓이는 낮은 전경 풀·꽃 -->
       <g id="jeju-fg-tile">
         <path d="M-10 468q12-26 36-20 18-16 42-4 20-12 40 8 16-8 26 16z" fill="#08634d" />
         <path d="M-4 468q14-18 32-12 18-12 38-2 16-8 34 14z" fill="#19a658" />
@@ -98,14 +275,21 @@ defineProps({
       </g>
     </defs>
 
-    <!-- 하늘·태양 (원경 고정) -->
-    <path fill="url(#jeju-sky)" d="M0 0h580v245H0z" />
-    <circle cx="450" cy="97" r="58" fill="#fff7a5" />
+    <!-- 하늘 크로스페이드 (4지역 톤 부드럽게 전환) -->
+    <g class="scene-sky-stack">
+      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'jeju' }" width="580" height="245" fill="url(#jeju-sky)" />
+      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'busan' }" width="580" height="245" fill="url(#busan-sky)" />
+      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'seoul' }" width="580" height="245" fill="url(#seoul-sky)" />
+      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'gyeongju' }" width="580" height="245" fill="url(#gyeongju-sky)" />
+    </g>
+
+    <!-- 태양 -->
+    <circle class="scene-sun" cx="450" cy="97" r="58" :fill="activeRegion.sunColor" />
     <g transform="translate(450 97)">
       <circle class="jeju-sun-ring" cx="0" cy="0" r="66" stroke="#fffcd0" fill="none" opacity=".6" stroke-width="2" stroke-dasharray="2 9" />
     </g>
 
-    <!-- 구름 (열림 전 은은한 흐름 → 추격·주행 시 느린 패럴랙스 순환) -->
+    <!-- 구름 (공통 느린 패럴랙스 순환) -->
     <g class="jeju-clouds-idle">
       <g class="jeju-clouds-loop">
         <use href="#jeju-clouds-tile" x="0" y="0" />
@@ -113,106 +297,271 @@ defineProps({
       </g>
     </g>
 
-    <!-- 원경: 한라산 (카메라 추격 시 아주 느린 패럴랙스) -->
-    <g class="jeju-far-parallax">
-      <path d="M-24 195q59-8 90-21l37-9 53-29 32-6 30-18 33 1 11 8 32 5 49 28 31 5 57 31 190-12v12z" fill="#428cc0" />
-      <path d="m128 155 39-18 21-7 30-18 33 1 20 13-29-4-30 21 7-15-42 18 18-12z" fill="#a1dcd9" />
-      <path d="M-12 207v-28l68-26 38 8 22-4 65 27q61 1 109-22 35-15 78 6 37 13 55 7 64-47 157-31l64 6v68z" fill="#129a8e" />
-      <path d="M-25 198q37-37 85-31l59 10 13 8 51 4 52 12z" fill="#87ce5a" />
+    <!-- 수면·들판 바탕 크로스페이드 -->
+    <g class="scene-water-stack">
+      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'jeju' }" x="-20" y="195" width="620" height="181" fill="url(#jeju-sea)" />
+      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'busan' }" x="-20" y="195" width="620" height="181" fill="url(#busan-sea)" />
+      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'seoul' }" x="-20" y="195" width="620" height="181" fill="url(#seoul-river)" />
+      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'gyeongju' }" x="-20" y="195" width="620" height="181" fill="url(#gyeongju-field)" />
+      <path class="scene-horizon" :style="{ opacity: activeRegion.id === 'gyeongju' ? 0 : 0.8 }" d="M-20 195h620" stroke="#e3ffff" stroke-width="3" />
     </g>
 
-    <!-- 바다 바탕 -->
-    <path d="M-20 195h620v181H-20z" fill="url(#jeju-sea)" />
-    <path d="M-20 195h620" stroke="#e3ffff" stroke-width="3" />
+    <!-- === 지역별 랜드마크 (오른쪽에서 들어오고 왼쪽으로 빠지는 슬라이드 전환, 활성 지역만 렌더) === -->
 
-    <!-- 중경: 해안 마을·등대·오른쪽 곶 (카메라 추격 시 중간 패럴랙스) -->
-    <g class="jeju-mid-parallax">
-      <path d="M-24 178q77-6 107 10l42 3 31 16 54 12-24 4H-24z" fill="#175567" />
-      <path d="m-24 180 96 5 81 23-36-1-34-10-25 3-82-4z" fill="#47b44c" />
-
-      <g fill="#fffce2">
-        <path d="M87 178h21v14H87zM118 185h17v12h-17zM52 172h23v15H52z" />
-        <path d="m82 180 16-10 15 10zm32 7 13-9 13 9zm-67-12 17-12 16 12z" fill="#ff633e" />
+    <!-- 1. 제주: 한라산·등대·해안 마을·돌담·곶·돛단배·새 -->
+    <g
+      v-if="regionState(0)"
+      class="region-backdrop region-jeju"
+      :class="`is-${regionState(0)}`"
+    >
+      <g class="jeju-far-parallax">
+        <path d="M-24 195q59-8 90-21l37-9 53-29 32-6 30-18 33 1 11 8 32 5 49 28 31 5 57 31 190-12v12z" fill="#428cc0" />
+        <path d="m128 155 39-18 21-7 30-18 33 1 20 13-29-4-30 21 7-15-42 18 18-12z" fill="#a1dcd9" />
+        <path d="M-12 207v-28l68-26 38 8 22-4 65 27q61 1 109-22 35-15 78 6 37 13 55 7 64-47 157-31l64 6v68z" fill="#129a8e" />
+        <path d="M-25 198q37-37 85-31l59 10 13 8 51 4 52 12z" fill="#87ce5a" />
       </g>
 
-      <!-- 등대 + 은은한 등대 빛 깜빡임 -->
-      <g transform="translate(459 108)">
-        <g class="jeju-lighthouse-beam" aria-hidden="true">
-          <path d="M-2 17 L-64 3 L-64 31 Z" fill="url(#jeju-beacon)" opacity=".45" />
-          <path d="M-2 17 L58 4 L58 30 Z" fill="url(#jeju-beacon)" opacity=".35" />
-          <circle cx="-2" cy="17" r="22" fill="url(#jeju-beacon)" />
+      <g class="jeju-mid-parallax">
+        <path d="M-24 178q77-6 107 10l42 3 31 16 54 12-24 4H-24z" fill="#175567" />
+        <path d="m-24 180 96 5 81 23-36-1-34-10-25 3-82-4z" fill="#47b44c" />
+        <!-- 해안 마을·돌담 -->
+        <g fill="#fffce2">
+          <path d="M87 178h21v14H87zM118 185h17v12h-17zM52 172h23v15H52z" />
+          <path d="m82 180 16-10 15 10zm32 7 13-9 13 9zm-67-12 17-12 16 12z" fill="#ff633e" />
         </g>
-        <path fill="#fffadd" d="M-15 86-9 24H9l15 62z" />
-        <path fill="#e3c38c" d="M5 24h6l12 62H9z" />
-        <path fill="#e7352c" d="M-10 27h22l3 17h-27zM-15 63h34l4 21h-39zM-15 11 0 0l16 11z" />
-        <path fill="#193d58" d="M-9 11h19v14H-9zM-18 22h36v5h-36zM-5 49h5v8h-5z" />
-        <path fill="#ffdd5f" d="M-6 13h8v8h-8z" />
-        <path d="M0 2V-8" stroke="#143d5c" stroke-width="3" />
-      </g>
+        <path d="M16 196h126" stroke="#364a5d" stroke-width="4.5" stroke-dasharray="9 3" stroke-linecap="round" opacity=".85" />
 
-      <!-- 오른쪽 곶 (패럴랙스 이동 여유분 확보) -->
-      <path fill="#134960" d="m354 235 22-18 28-4 19-21 37-8 48-9 25-15 47-4 64-4v96l-144 10-54-20z" />
-      <path fill="#85cc39" d="m375 220 41-24 36-14 51-8 77-29 64-8v46l-161 21-42-2z" />
-      <path fill="#237178" d="m383 229 12-7 34-6-19 12 37-6 14-14 34-2-10 12 34-13-15 25 76-17 64-8v28l-170-1-31 5z" />
-    </g>
-
-    <!-- 바다 물결 (중간 속도 패럴랙스 순환, 추격 가속 포함 3벌 커버) -->
-    <g class="jeju-foam-surge">
-      <g class="jeju-foam-loop">
-        <use href="#jeju-foam-tile" x="0" y="0" />
-        <use class="jeju-tile-clone" href="#jeju-foam-tile" x="600" y="0" />
-        <use class="jeju-tile-clone" href="#jeju-foam-tile" x="1200" y="0" />
-      </g>
-    </g>
-
-    <!-- 돛단배 (바다 위 천천히 이동) -->
-    <g class="jeju-boat-loop">
-      <g transform="translate(65 2)">
-        <g class="jeju-boat">
-          <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffcdf" />
-          <path d="M292 244h52l-8 6h-36z" fill="#ff5729" />
-          <path d="M321 205v38" stroke="#244066" stroke-width="2" />
+        <!-- 등대 + 은은한 등대 빛 -->
+        <g transform="translate(459 108)">
+          <g class="jeju-lighthouse-beam" aria-hidden="true">
+            <path d="M-2 17 L-64 3 L-64 31 Z" fill="url(#jeju-beacon)" opacity=".45" />
+            <path d="M-2 17 L58 4 L58 30 Z" fill="url(#jeju-beacon)" opacity=".35" />
+            <circle cx="-2" cy="17" r="22" fill="url(#jeju-beacon)" />
+          </g>
+          <path fill="#fffadd" d="M-15 86-9 24H9l15 62z" />
+          <path fill="#e3c38c" d="M5 24h6l12 62H9z" />
+          <path fill="#e7352c" d="M-10 27h22l3 17h-27zM-15 63h34l4 21h-39zM-15 11 0 0l16 11z" />
+          <path fill="#193d58" d="M-9 11h19v14H-9zM-18 22h36v5h-36zM-5 49h5v8h-5z" />
+          <path fill="#ffdd5f" d="M-6 13h8v8h-8z" />
+          <path d="M0 2V-8" stroke="#143d5c" stroke-width="3" />
         </g>
-      </g>
-      <g class="jeju-tile-clone" transform="translate(745 2)">
-        <g class="jeju-boat">
-          <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffcdf" />
-          <path d="M292 244h52l-8 6h-36z" fill="#ff5729" />
-          <path d="M321 205v38" stroke="#244066" stroke-width="2" />
-        </g>
-      </g>
-    </g>
 
-    <!-- 새 3마리 (날갯짓 + 이동) -->
-    <g transform="translate(349 58)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
-      <g class="jeju-bird jeju-bird-1">
-        <g transform="translate(19 9)">
-          <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
-          <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+        <!-- 오른쪽 곶 -->
+        <path fill="#134960" d="m354 235 22-18 28-4 19-21 37-8 48-9 25-15 47-4 64-4v96l-144 10-54-20z" />
+        <path fill="#85cc39" d="m375 220 41-24 36-14 51-8 77-29 64-8v46l-161 21-42-2z" />
+        <path fill="#237178" d="m383 229 12-7 34-6-19 12 37-6 14-14 34-2-10 12 34-13-15 25 76-17 64-8v28l-170-1-31 5z" />
+      </g>
+
+      <!-- 돛단배 -->
+      <g class="jeju-boat-loop">
+        <g transform="translate(65 2)">
+          <g class="jeju-boat">
+            <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffcdf" />
+            <path d="M292 244h52l-8 6h-36z" fill="#ff5729" />
+            <path d="M321 205v38" stroke="#244066" stroke-width="2" />
+          </g>
+        </g>
+        <g class="jeju-tile-clone" transform="translate(745 2)">
+          <g class="jeju-boat">
+            <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffcdf" />
+            <path d="M292 244h52l-8 6h-36z" fill="#ff5729" />
+            <path d="M321 205v38" stroke="#244066" stroke-width="2" />
+          </g>
         </g>
       </g>
-    </g>
-    <g transform="translate(388 77) scale(.57)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
-      <g class="jeju-bird jeju-bird-2">
-        <g transform="translate(19 9)">
-          <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
-          <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+
+      <!-- 새 3마리 -->
+      <g transform="translate(349 58)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
+        <g class="jeju-bird jeju-bird-1">
+          <g transform="translate(19 9)">
+            <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
+            <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+          </g>
         </g>
       </g>
-    </g>
-    <g transform="translate(325 90) scale(.61)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
-      <g class="jeju-bird jeju-bird-3">
-        <g transform="translate(19 9)">
-          <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
-          <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+      <g transform="translate(388 77) scale(.57)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
+        <g class="jeju-bird jeju-bird-2">
+          <g transform="translate(19 9)">
+            <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
+            <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+          </g>
+        </g>
+      </g>
+      <g transform="translate(325 90) scale(.61)" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
+        <g class="jeju-bird jeju-bird-3">
+          <g transform="translate(19 9)">
+            <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
+            <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+          </g>
         </g>
       </g>
     </g>
 
-    <!-- JEJU 레터링 (멀리 고정) -->
-    <g transform="translate(96 55) rotate(-10)">
-      <text x="0" y="67" font-family="Arial Black,Arial,sans-serif" font-weight="1000" font-size="86" letter-spacing="-5" stroke="#1762af" stroke-linejoin="round" stroke-width="11" fill="#1762af">JEJU</text>
-      <text y="61" font-family="Arial Black,Arial,sans-serif" font-weight="1000" font-size="86" letter-spacing="-5" stroke="#fffef1" stroke-width="4" fill="#fffef1">JEJU</text>
+    <!-- 2. 부산: 해운대 빌딩·광안대교·갈매기·요트 -->
+    <g
+      v-if="regionState(1)"
+      class="region-backdrop region-busan"
+      :class="`is-${regionState(1)}`"
+    >
+      <!-- 먼 산 실루엣 -->
+      <path fill="#83b8d7" d="M0 197v-44l56-24 62 34 38-6 58 20 34-16 102 20 74-26 76 18 80-36v60z" />
+      <!-- 해운대 마린시티 빌딩 실루엣 -->
+      <path fill="#4186b3" d="M0 197v-36h26v-42h24v64h10v-74h22v88h24v-54h20v44h318v-66h24v68h8v-82h26v86h16v-50h24v54h38v-36z" />
+      <path fill="#9cd7f2" opacity=".55" d="M32 130h12v4h-12zm0 12h12v4h-12zm34-20h10v4h-10zm0 14h10v4h-10zm386-4h10v4h-10zm34-14h12v4h-12zm0 14h12v4h-12z" />
+      <!-- 광안대교 (현수교 주탑·케이블·상판) -->
+      <g fill="none" stroke="#fffdf0">
+        <path stroke-width="4" d="M0 184Q150 170 172 114q120 112 232 0 28 52 176 68" />
+        <path stroke-width="5.5" d="M0 192h580" />
+        <path stroke-width="11" d="M172 110v116M404 110v116" />
+        <path stroke-width="3" stroke="#d5eefc" d="M167 132h10M167 156h10M399 132h10M399 156h10" />
+      </g>
+      <!-- 부산 갈매기 3마리 -->
+      <g transform="translate(310 74)" fill="none" stroke="#153f72" stroke-width="3.2" stroke-linecap="round">
+        <g class="jeju-bird jeju-bird-1">
+          <g transform="translate(19 9)">
+            <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
+            <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+          </g>
+        </g>
+      </g>
+      <g transform="translate(362 96) scale(.62)" fill="none" stroke="#153f72" stroke-width="3.2" stroke-linecap="round">
+        <g class="jeju-bird jeju-bird-2">
+          <g transform="translate(19 9)">
+            <path class="jeju-wing-l" d="M-19 -7q11-4 19 7" />
+            <path class="jeju-wing-r" d="M0 0q3-12 16-14" />
+          </g>
+        </g>
+      </g>
+      <!-- 요트 -->
+      <g class="jeju-boat-loop">
+        <g transform="translate(38 14)">
+          <g class="jeju-boat">
+            <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffbe5" />
+            <path d="M292 244h52l-8 6h-36z" fill="#fa5134" />
+            <path d="M321 205v38" stroke="#244066" stroke-width="2" />
+          </g>
+        </g>
+        <g class="jeju-tile-clone" transform="translate(718 14)">
+          <g class="jeju-boat">
+            <path d="m319 206-24 35h24zm4 9v26h16z" fill="#fffbe5" />
+            <path d="M292 244h52l-8 6h-36z" fill="#fa5134" />
+            <path d="M321 205v38" stroke="#244066" stroke-width="2" />
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <!-- 3. 서울: 남산 N서울타워·경복궁 지붕·한강 다리 -->
+    <g
+      v-if="regionState(2)"
+      class="region-backdrop region-seoul"
+      :class="`is-${regionState(2)}`"
+    >
+      <!-- 먼 북한산·남산 언덕 -->
+      <path fill="#6793c6" d="M0 198v-36l76-30 82 26 94-34 88 28 96-34 144 34v46z" />
+      <path fill="#2d947b" d="M276 200q82-56 172-46 76 8 132 46z" />
+      <!-- 도심 스카이라인 실루엣 -->
+      <path fill="#4a74a8" d="M206 198v-38h22v38zm28 0v-52h20v52zm28 0v-32h24v32zm220 0v-46h22v46zm28 0v-58h24v58z" />
+      <!-- N서울타워 -->
+      <g transform="translate(432 54)">
+        <circle class="seoul-tower-glow" cx="0" cy="4" r="14" fill="url(#jeju-beacon)" aria-hidden="true" />
+        <path d="M0 4v32" stroke="#193d58" stroke-width="3.2" stroke-linecap="round" />
+        <circle cx="0" cy="4" r="3.4" fill="#ff633e" />
+        <rect x="-15" y="34" width="30" height="15" rx="5" fill="#f8fbff" stroke="#193d58" stroke-width="2.2" />
+        <rect x="-15" y="39" width="30" height="5" fill="#174bc4" />
+        <path fill="#eef4fb" d="M-5 49h10l3 64h-16z" />
+        <path fill="#d2e0f0" d="M1 49h4l3 64h-6z" />
+      </g>
+      <!-- 경복궁 기와 지붕·돌담 -->
+      <g transform="translate(26 144)">
+        <rect x="14" y="42" width="136" height="16" fill="#efe6d1" />
+        <rect x="30" y="28" width="104" height="16" fill="#d34f3d" />
+        <path fill="#274366" d="M0 32q32-8 44-16h76q12 8 44 16l-8 7H8z" />
+        <path fill="#1e3554" d="M26 16q24-6 34-14h44q10 8 34 14l-6 6H32z" />
+        <path d="M44 28v16m26-16v16m26-16v16m24-16v16" stroke="#f7edd6" stroke-width="3" />
+      </g>
+      <!-- 한강 아치 다리 -->
+      <g fill="none" stroke="#f7fbff">
+        <path stroke-width="5" d="M0 226h580" />
+        <path stroke-width="3.5" d="M18 226q52-26 104 0m18 0q52-26 104 0m18 0q52-26 104 0m18 0q52-26 104 0" />
+        <path stroke-width="6" stroke="#c7e2f7" d="M70 226v24m122-24v24m122-24v24m122-24v24" />
+      </g>
+    </g>
+
+    <!-- 4. 경주: 대릉원 능·첨성대·기와 지붕·벚꽃 -->
+    <g
+      v-if="regionState(3)"
+      class="region-backdrop region-gyeongju"
+      :class="`is-${regionState(3)}`"
+    >
+      <!-- 먼 산·대릉원 고분 능 -->
+      <path fill="#84a895" d="M0 198v-42l78-34 62 18 68-34 104 54 58-18 86 18 124-56v94z" />
+      <path fill="#7eb84c" d="M0 222Q106 72 258 198q96-84 202 0 58-34 120-20v74H0z" />
+      <path fill="#a3ce56" d="M0 250q144-68 298-30t282-18v60H0z" />
+      <!-- 첨성대 -->
+      <g transform="translate(392 108)">
+        <path fill="#c28c56" d="M-20 112q22-52 14-104h38q-6 52 18 104z" />
+        <path d="M-12 6h46m-48 8h50m-46 14h42m-42 16h40m-43 16h44m-47 16h54m-58 18h64m-70 16h78" fill="none" stroke="#f6d59b" stroke-width="5.5" />
+        <rect x="6" y="42" width="14" height="19" fill="#4e422e" />
+      </g>
+      <!-- 경주 기와 지붕·벚꽃 나무 -->
+      <g transform="translate(36 154)">
+        <rect x="20" y="34" width="84" height="22" fill="#f3e6cc" />
+        <path d="M36 34v22m26-22v22m26-22v22" stroke="#8f5634" stroke-width="4" />
+        <path fill="#334354" d="M0 36q24-10 38-22h48q14 12 38 22l-6 6H6z" />
+      </g>
+      <g fill="#ffb4cb">
+        <circle cx="192" cy="186" r="24" />
+        <circle cx="216" cy="192" r="20" fill="#ffd2e0" />
+        <circle cx="516" cy="176" r="26" />
+        <circle cx="540" cy="186" r="21" fill="#ffd2e0" />
+      </g>
+      <!-- 흩날리는 벚꽃잎 3개 (경주일 때만 재생) -->
+      <g class="gyeongju-petals" aria-hidden="true">
+        <ellipse class="gyeongju-petal petal-1" cx="235" cy="158" rx="4.5" ry="2.6" fill="#ffd6e5" />
+        <ellipse class="gyeongju-petal petal-2" cx="350" cy="142" rx="4" ry="2.4" fill="#ffb8cf" />
+        <ellipse class="gyeongju-petal petal-3" cx="496" cy="148" rx="4.5" ry="2.6" fill="#ffe1ec" />
+      </g>
+    </g>
+
+    <!-- 수면 물결 (제주·부산 바다, 서울 한강 은은하게, 경주 들판에서는 페이드 아웃) -->
+    <g class="scene-water-foam" :style="{ opacity: waterFoamOpacity }">
+      <g class="jeju-foam-surge">
+        <g class="jeju-foam-loop">
+          <use href="#jeju-foam-tile" x="0" y="0" />
+          <use class="jeju-tile-clone" href="#jeju-foam-tile" x="600" y="0" />
+          <use class="jeju-tile-clone" href="#jeju-foam-tile" x="1200" y="0" />
+        </g>
+      </g>
+    </g>
+
+    <!-- 지역명 스티커 레터링 (JEJU → BUSAN → SEOUL → GYEONGJU, 살짝 뒤집히며 전환) -->
+    <g transform="translate(92 55) rotate(-10)">
+      <g :key="activeRegion.id" class="scene-sticker" :class="{ 'is-flip': hasCycled }">
+        <text
+          x="0"
+          y="67"
+          font-family="Arial Black,Arial,sans-serif"
+          font-weight="1000"
+          :font-size="activeRegion.size"
+          letter-spacing="-4"
+          :stroke="activeRegion.stroke"
+          stroke-linejoin="round"
+          stroke-width="11"
+          :fill="activeRegion.stroke"
+        >{{ activeRegion.title }}</text>
+        <text
+          x="0"
+          y="61"
+          font-family="Arial Black,Arial,sans-serif"
+          font-weight="1000"
+          :font-size="activeRegion.size"
+          letter-spacing="-4"
+          stroke="#fffef1"
+          stroke-width="4"
+          fill="#fffef1"
+        >{{ activeRegion.title }}</text>
+      </g>
     </g>
 
     <!-- 해안도로 바탕·경계선·가드레일 가로대 -->
@@ -234,7 +583,7 @@ defineProps({
     <!-- 가드레일 상단 레일 -->
     <path d="M-10 325q97-15 228-23l376-52" fill="none" stroke="#fffbe2" stroke-width="10" />
 
-    <!-- 가드레일 기둥·도로변 풀숲 (기울기 일치 순환, 주기 640px, 추격 가속 포함 3벌 커버) -->
+    <!-- 가드레일 기둥·도로변 풀숲 (차 뒤쪽, 기울기 일치 순환, 주기 640px) -->
     <g class="jeju-roadside-surge">
       <g class="jeju-roadside-loop">
         <use href="#jeju-roadside-tile" x="0" y="0" />
@@ -243,7 +592,7 @@ defineProps({
       </g>
     </g>
 
-    <!-- 급출발·추격 속도선 (가는 흰 줄, 잠시 나타났다 사라짐) -->
+    <!-- 2단계 급출발 속도선 (1.30s 이내 모두 종료) -->
     <g class="jeju-speed-lines" transform="rotate(-7 290 340)" stroke="#ffffff" stroke-linecap="round" aria-hidden="true">
       <line class="jeju-speed-line jeju-speed-1" x1="360" y1="268" x2="490" y2="268" stroke-width="3" />
       <line class="jeju-speed-line jeju-speed-2" x1="250" y1="304" x2="395" y2="304" stroke-width="2.5" />
@@ -257,7 +606,7 @@ defineProps({
       <g class="jeju-car-travel">
         <ellipse class="jeju-car-shadow" cx="156" cy="128" rx="193" ry="23" fill="#102b57" opacity=".45" />
 
-        <!-- 차 뒤 배기 구름 (시동 '부릉'부터 퐁퐁) -->
+        <!-- 차 뒤 배기 구름 -->
         <g class="jeju-exhaust" transform="translate(-26 101)" aria-hidden="true">
           <g class="jeju-puff jeju-puff-1">
             <circle cx="0" cy="0" r="7.5" fill="#f7fdff" />
@@ -273,7 +622,7 @@ defineProps({
           </g>
         </g>
 
-        <!-- 뒷바퀴 (출발 가속 + 주행 회전) -->
+        <!-- 뒷바퀴 -->
         <g transform="translate(56 111)">
           <circle r="34" fill="#132848" />
           <circle cx="4" r="28" fill="#233c5c" />
@@ -293,7 +642,7 @@ defineProps({
           <circle cx="7" cy="-1" r="6" fill="#f9faf3" />
         </g>
 
-        <!-- 앞바퀴 (출발 가속 + 주행 회전) -->
+        <!-- 앞바퀴 -->
         <g transform="translate(281 111)">
           <circle r="34" fill="#132848" />
           <circle cx="4" r="28" fill="#233c5c" />
@@ -313,7 +662,7 @@ defineProps({
           <circle cx="7" cy="-1" r="6" fill="#f9faf3" />
         </g>
 
-        <!-- 차체: 정지 숨쉬기 → 시동 '부릉' → 주행 덜컹 -->
+        <!-- 차체: 부드러운 덜컹 -->
         <g class="jeju-car-idle">
           <g class="jeju-car-rev">
             <g class="jeju-car-body">
@@ -334,7 +683,6 @@ defineProps({
               <!-- 강아지 -->
               <path d="M131 35q-10-31 17-44l30 3 16 29 20 5v13" fill="#fff8e4" />
               <path d="M137-7c-30-8-31-30-21-39 3-28 39-36 61-24 14 7 13 27 26 29 22 1 9 29-10 35-9 5-31 8-56-1" fill="#fffaeb" />
-              <!-- 강아지 귀 (바람에 펄럭) -->
               <g transform="translate(134 -66)">
                 <g class="jeju-dog-ear">
                   <path transform="translate(-134 66)" d="M134-66q-20-16-40 3t-34 3q3 26 39 20 16-3 35-26" fill="#914820" />
@@ -346,7 +694,6 @@ defineProps({
               <ellipse cx="208" cy="-38" rx="9" ry="7" fill="#172b44" />
               <path d="M172-25q10 11 27 5" fill="none" stroke="#492e31" stroke-width="3" stroke-linecap="round" />
               <path d="M178-20q1 14 8 10l5-9" fill="#f5776f" />
-              <!-- 강아지 스카프 (목 감싸기 + 꼬리 바람에 펄럭) -->
               <path d="M137-8q20 12 48 3l-7 13-27 3z" fill="#f03e22" />
               <g transform="translate(142 -6)">
                 <g class="jeju-dog-scarf">
@@ -369,7 +716,7 @@ defineProps({
       </g>
     </g>
 
-    <!-- 전경 낮은 풀·꽃 (차 바퀴 아래쪽만 지나며 가장 빠른 패럴랙스 순환, 주기 680px) -->
+    <!-- 전경 낮은 풀·꽃 (차 바퀴 아래쪽 y >= 438.4 만 지나며 가림 없음) -->
     <g class="jeju-fg-surge">
       <g class="jeju-fg-loop">
         <use href="#jeju-fg-tile" x="0" y="0" />
@@ -390,214 +737,286 @@ defineProps({
   overflow: hidden;
 }
 
-/* 기본(열림 전) 상태: 배기·속도선·등대빛 숨김, 차는 미세 숨쉬기·구름만 은은하게 */
+/* 하늘·수면 부드러운 크로스페이드 (1.4s) */
+.scene-sky-layer,
+.scene-water-layer {
+  opacity: 0;
+  transition: opacity 1.4s ease-in-out;
+}
+.scene-sky-layer.is-on,
+.scene-water-layer.is-on {
+  opacity: 1;
+}
+.scene-sun {
+  transition: fill 1.4s ease-in-out;
+}
+.scene-water-foam,
+.scene-horizon {
+  transition: opacity 1.2s ease-in-out;
+}
+
+/* 지역 랜드마크 슬라이드 전환 (오른쪽에서 들어오고 왼쪽으로 빠짐) */
+.region-backdrop.is-entering {
+  animation: scene-region-in 1.45s cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+}
+.region-backdrop.is-leaving {
+  animation: scene-region-out 1.45s cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+}
+
+/* 지역명 스티커 전환 (부드럽게 살짝 뒤집히며 교체) */
+.scene-sticker {
+  transform-origin: 96px 40px;
+}
+.scene-sticker.is-flip {
+  animation: scene-sticker-flip 0.65s cubic-bezier(0.22, 1.08, 0.34, 1) backwards;
+}
+
+/* 기본(열림 전) 상태 */
 .jeju-puff,
 .jeju-speed-line,
-.jeju-lighthouse-beam {
+.jeju-lighthouse-beam,
+.seoul-tower-glow {
   opacity: 0;
 }
 .jeju-clouds-idle {
-  animation: jeju-clouds-gentle 14s ease-in-out infinite alternate;
+  animation: jeju-clouds-gentle 16s ease-in-out infinite alternate;
 }
 .jeju-car-idle {
-  animation: jeju-car-breathe 2.6s ease-in-out infinite;
+  animation: jeju-car-breathe 2.8s ease-in-out infinite;
 }
 
-/* === 신호 후 4단계 연출 (시동 → 급출발 → 카메라 추격 패럴랙스 → 계속 주행) === */
+/* === 신호 후 연출 (부드러운 시동 → 급출발 → 카메라 추격 → 매끄러운 주행·지역 순환) === */
 .is-driving .jeju-clouds-idle,
 .is-driving .jeju-car-idle {
   animation-play-state: paused;
 }
-
-/* 배경 은은한 요소 */
 .is-driving .jeju-sun-ring {
-  animation: jeju-sun-spin 42s linear infinite;
+  animation: jeju-sun-spin 48s linear infinite;
 }
+
+/* 지역별 장식 애니메이션 (해당 지역이 렌더될 때만 활성) */
 .is-driving .jeju-lighthouse-beam {
-  animation: jeju-beacon-pulse 3.6s ease-in-out 0.6s infinite;
+  animation: jeju-beacon-pulse 3.8s ease-in-out 0.6s infinite;
+}
+.is-driving .seoul-tower-glow {
+  animation: jeju-beacon-pulse 3.2s ease-in-out infinite;
+}
+.is-driving .gyeongju-petal {
+  animation: scene-petal-drift 5.2s ease-in-out infinite;
+}
+.is-driving .petal-2 {
+  animation-duration: 6s;
+  animation-delay: 1.4s;
+}
+.is-driving .petal-3 {
+  animation-duration: 5.6s;
+  animation-delay: 2.8s;
 }
 .is-driving .jeju-boat {
   transform-origin: 318px 244px;
-  animation: jeju-boat-bob 4.2s ease-in-out 1.3s infinite alternate;
+  animation: jeju-boat-bob 4.6s ease-in-out 1.3s infinite alternate;
+}
+.is-driving .jeju-boat-loop {
+  animation: jeju-boat-scroll 16s linear 1.3s infinite;
 }
 .is-driving .jeju-bird-1 {
-  animation: jeju-bird-glide 6.4s ease-in-out 0.4s infinite alternate;
+  animation: jeju-bird-glide 6.8s ease-in-out 0.4s infinite alternate;
 }
 .is-driving .jeju-bird-2 {
-  animation: jeju-bird-glide 7.4s ease-in-out 0.9s infinite alternate-reverse;
+  animation: jeju-bird-glide 7.6s ease-in-out 0.9s infinite alternate-reverse;
 }
 .is-driving .jeju-bird-3 {
-  animation: jeju-bird-glide 6.8s ease-in-out 0.6s infinite alternate;
+  animation: jeju-bird-glide 7s ease-in-out 0.6s infinite alternate;
 }
 .is-driving .jeju-wing-l {
-  animation: jeju-wing-flap-l 0.85s ease-in-out infinite alternate;
+  animation: jeju-wing-flap-l 0.95s ease-in-out infinite alternate;
 }
 .is-driving .jeju-wing-r {
-  animation: jeju-wing-flap-r 0.85s ease-in-out infinite alternate;
+  animation: jeju-wing-flap-r 0.95s ease-in-out infinite alternate;
 }
 .is-driving .jeju-bird-2 .jeju-wing-l,
 .is-driving .jeju-bird-2 .jeju-wing-r {
-  animation-duration: 0.72s;
+  animation-duration: 0.84s;
   animation-delay: 0.2s;
 }
 .is-driving .jeju-bird-3 .jeju-wing-l,
 .is-driving .jeju-bird-3 .jeju-wing-r {
-  animation-duration: 0.78s;
+  animation-duration: 0.88s;
   animation-delay: 0.4s;
 }
 
-/* 1~3단계: 차 시동 '부릉'(0~0.46s) → 급출발 화면 밖(0.46~1.33s) → 왼쪽에서 따라잡힘(1.68~3.5s) */
+/* 1~3단계: 매끄러운 시동 → 급출발 → 카메라 추격 복귀 */
 .is-driving .jeju-car-travel {
   transform-origin: 156px 96px;
   animation: jeju-car-chase 3.5s linear 0s 1;
 }
 .is-driving .jeju-car-rev {
   transform-origin: 156px 96px;
-  animation: jeju-ignition-rev 0.46s cubic-bezier(0.25, 0.9, 0.35, 1) 1;
+  animation: jeju-ignition-rev 0.46s cubic-bezier(0.32, 0.84, 0.36, 1) 1;
 }
+/* 4단계: 차 덜컹 진폭 축소·주기 연장(더 부드럽게) */
 .is-driving .jeju-car-body {
   transform-origin: 156px 96px;
-  animation: jeju-car-chug 0.24s ease-in-out 0.44s infinite;
+  animation: jeju-car-chug 0.52s ease-in-out 0.46s infinite;
 }
 .is-driving .jeju-luggage {
-  animation: jeju-luggage-jiggle 0.24s ease-in-out 0.49s infinite;
+  animation: jeju-luggage-jiggle 0.52s ease-in-out 0.54s infinite;
 }
 .is-driving .jeju-car-shadow {
   transform-origin: 156px 128px;
-  animation: jeju-shadow-pulse 0.24s ease-in-out 0.44s infinite;
+  animation: jeju-shadow-pulse 0.52s ease-in-out 0.46s infinite;
 }
-/* 바퀴: 급출발 구간 가속 회전 + 주행 연속 회전 */
+/* 바퀴: 일정하고 부드러운 회전 */
 .is-driving .jeju-wheel-boost {
-  animation: jeju-wheel-burst 0.95s cubic-bezier(0.5, 0.08, 0.75, 0.4) 0.44s 1;
+  animation: jeju-wheel-burst 0.92s cubic-bezier(0.45, 0.08, 0.65, 0.45) 0.44s 1;
 }
 .is-driving .jeju-wheel-spin {
-  animation: jeju-wheel-turn 0.38s linear 0.44s infinite;
+  animation: jeju-wheel-turn 0.48s linear 0.44s infinite;
 }
-/* 강아지 귀·스카프 바람 펄럭임 */
+/* 강아지 귀·스카프 부드러운 바람 펄럭임 */
 .is-driving .jeju-dog-ear {
-  animation: jeju-ear-flutter 0.32s ease-in-out 0.46s infinite alternate;
+  animation: jeju-ear-flutter 0.46s ease-in-out 0.46s infinite alternate;
 }
 .is-driving .jeju-dog-scarf {
-  animation: jeju-scarf-flutter 0.26s ease-in-out 0.46s infinite alternate;
+  animation: jeju-scarf-flutter 0.4s ease-in-out 0.46s infinite alternate;
 }
-/* 배기 구름 (시동 '부릉'부터 퐁퐁) */
+/* 배기 구름 */
 .is-driving .jeju-puff-1 {
-  animation: jeju-exhaust-pop 0.84s ease-out 0.04s infinite;
+  animation: jeju-exhaust-pop 0.96s ease-out 0.04s infinite;
 }
 .is-driving .jeju-puff-2 {
-  animation: jeju-exhaust-pop 0.84s ease-out 0.32s infinite;
+  animation: jeju-exhaust-pop 0.96s ease-out 0.36s infinite;
 }
 .is-driving .jeju-puff-3 {
-  animation: jeju-exhaust-pop 0.84s ease-out 0.6s infinite;
+  animation: jeju-exhaust-pop 0.96s ease-out 0.68s infinite;
 }
 
-/* 2단계 급출발 속도선 (차가 오른쪽 화면 밖으로 빠져나가는 ~1.30s까지 모두 종료) */
-.is-driving .jeju-speed-1 {
-  animation: jeju-speed-flash 0.34s ease-out 0.56s 2;
-}
-.is-driving .jeju-speed-2 {
-  animation: jeju-speed-flash 0.32s ease-out 0.64s 2;
-}
-.is-driving .jeju-speed-3 {
-  animation: jeju-speed-flash 0.35s ease-out 0.58s 2;
-}
-.is-driving .jeju-speed-4 {
-  animation: jeju-speed-flash 0.3s ease-out 0.7s 2;
-}
-.is-driving .jeju-speed-5 {
-  animation: jeju-speed-flash 0.32s ease-out 0.66s 2;
-}
+/* 2단계 급출발 속도선 (1.30s 이내 종료 유지) */
+.is-driving .jeju-speed-1 { animation: jeju-speed-flash 0.34s ease-out 0.56s 2; }
+.is-driving .jeju-speed-2 { animation: jeju-speed-flash 0.32s ease-out 0.64s 2; }
+.is-driving .jeju-speed-3 { animation: jeju-speed-flash 0.35s ease-out 0.58s 2; }
+.is-driving .jeju-speed-4 { animation: jeju-speed-flash 0.3s ease-out 0.7s 2; }
+.is-driving .jeju-speed-5 { animation: jeju-speed-flash 0.32s ease-out 0.66s 2; }
 
-/* 3~4단계 패럴랙스 배경 (1.30s 차가 화면 밖으로 나간 직후 카메라 추격 시작 → 무한 주행 루프) */
-.is-driving .jeju-far-parallax {
-  animation: jeju-far-pan 1.7s cubic-bezier(0.22, 0.75, 0.35, 1) 1.3s forwards;
+/* 3~4단계 일정 속도 패럴랙스 배경 (매끄러운 추격 가속 → 연속 주행) */
+.is-driving:not(.has-cycled) .jeju-far-parallax {
+  animation: jeju-far-pan 1.7s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s forwards;
 }
-.is-driving .jeju-mid-parallax {
-  animation: jeju-mid-pan 1.7s cubic-bezier(0.22, 0.75, 0.35, 1) 1.3s forwards;
+.is-driving:not(.has-cycled) .jeju-mid-parallax {
+  animation: jeju-mid-pan 1.7s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s forwards;
 }
 .is-driving .jeju-clouds-loop {
-  animation: jeju-clouds-scroll 22s linear 1.3s infinite;
+  animation: jeju-clouds-scroll 24s linear 1.3s infinite;
 }
 .is-driving .jeju-foam-surge {
-  animation: jeju-foam-scroll 2.1s cubic-bezier(0.2, 0.75, 0.35, 1) 1.3s 1;
+  animation: jeju-foam-scroll 2.2s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s 1;
 }
 .is-driving .jeju-foam-loop {
-  animation: jeju-foam-scroll 4.6s linear 1.3s infinite;
+  animation: jeju-foam-scroll 5.2s linear 1.3s infinite;
 }
-.is-driving .jeju-boat-loop {
-  animation: jeju-boat-scroll 15s linear 1.3s infinite;
-}
-/* 가까운 도로·가드레일·풀숲: 추격 가속 1주기 + 연속 주행 루프 */
 .is-driving .jeju-dash-surge {
-  animation: jeju-dash-scroll 1.35s cubic-bezier(0.2, 0.75, 0.35, 1) 1.3s 1;
+  animation: jeju-dash-scroll 1.45s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s 1;
 }
 .is-driving .jeju-dash-loop {
-  animation: jeju-dash-scroll 0.72s linear 1.3s infinite;
+  animation: jeju-dash-scroll 0.86s linear 1.3s infinite;
 }
 .is-driving .jeju-roadside-surge {
-  animation: jeju-roadside-scroll 1.35s cubic-bezier(0.2, 0.75, 0.35, 1) 1.3s 1;
+  animation: jeju-roadside-scroll 1.45s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s 1;
 }
 .is-driving .jeju-roadside-loop {
-  animation: jeju-roadside-scroll 1.12s linear 1.3s infinite;
+  animation: jeju-roadside-scroll 1.32s linear 1.3s infinite;
 }
-/* 전경 덤불·귤·꽃: 가장 빠른 패럴랙스 */
 .is-driving .jeju-fg-surge {
-  animation: jeju-fg-scroll 1.35s cubic-bezier(0.2, 0.75, 0.35, 1) 1.3s 1;
+  animation: jeju-fg-scroll 1.45s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s 1;
 }
 .is-driving .jeju-fg-loop {
-  animation: jeju-fg-scroll 0.92s linear 1.3s infinite;
+  animation: jeju-fg-scroll 1.08s linear 1.3s infinite;
 }
 
-/* 화면 밖·숨긴 탭일 때 모든 루프 정지 */
+/* 화면 밖·숨긴 탭 정지 */
 .is-paused,
 .is-paused * {
   animation-play-state: paused !important;
 }
 
-/* === 키프레임 (모두 transform / opacity 위주) === */
+/* === 키프레임 === */
+@keyframes scene-region-in {
+  from { transform: translateX(580px); }
+  to { transform: translateX(0); }
+}
+@keyframes scene-region-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(-580px); }
+}
+@keyframes scene-sticker-flip {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.25) rotate(-3deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(1px) scaleY(1.05) rotate(0.8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1) rotate(0deg);
+  }
+}
+@keyframes scene-petal-drift {
+  0% {
+    opacity: 0;
+    transform: translate(24px, -16px) rotate(0deg);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-110px, 68px) rotate(-140deg);
+  }
+}
 @keyframes jeju-clouds-gentle {
   from { transform: translateX(-5px); }
   to { transform: translateX(7px); }
 }
 @keyframes jeju-car-breathe {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-0.75px); }
+  50% { transform: translateY(-0.7px); }
 }
 @keyframes jeju-sun-spin {
   to { transform: rotate(360deg); }
 }
 @keyframes jeju-beacon-pulse {
   0%, 100% { opacity: 0.14; }
-  48%, 55% { opacity: 0.86; }
+  48%, 55% { opacity: 0.82; }
 }
 @keyframes jeju-boat-bob {
-  from { transform: translateY(0) rotate(-1.2deg); }
-  to { transform: translateY(-2px) rotate(1.4deg); }
+  from { transform: translateY(0) rotate(-1deg); }
+  to { transform: translateY(-1.6px) rotate(1.1deg); }
 }
 @keyframes jeju-bird-glide {
-  from { transform: translate(-9px, 2.5px); }
-  to { transform: translate(11px, -3.5px); }
+  from { transform: translate(-8px, 2px); }
+  to { transform: translate(10px, -3px); }
 }
 @keyframes jeju-wing-flap-l {
-  from { transform: rotate(-12deg); }
-  to { transform: rotate(15deg); }
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(13deg); }
 }
 @keyframes jeju-wing-flap-r {
-  from { transform: rotate(12deg); }
-  to { transform: rotate(-15deg); }
+  from { transform: rotate(10deg); }
+  to { transform: rotate(-13deg); }
 }
-
-/* 시동 '부릉': 앞뒤·위아래 덜컹 */
 @keyframes jeju-ignition-rev {
   0% { transform: translate(0, 0) rotate(0deg); }
-  18% { transform: translate(-3.5px, -3.4px) rotate(-1.4deg); }
-  38% { transform: translate(3px, 2.1px) rotate(1.1deg); }
-  58% { transform: translate(-2.6px, -2.5px) rotate(-0.9deg); }
-  78% { transform: translate(1.8px, 1.2px) rotate(0.5deg); }
+  20% { transform: translate(-2.4px, -2.2px) rotate(-0.95deg); }
+  42% { transform: translate(2.1px, 1.5px) rotate(0.75deg); }
+  64% { transform: translate(-1.6px, -1.6px) rotate(-0.55deg); }
+  84% { transform: translate(1px, 0.8px) rotate(0.3deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
-
-/* 차 급출발(오른쪽 화면 밖) → 카메라 추격 중 왼쪽에서 복귀 */
 @keyframes jeju-car-chase {
   0% {
     transform: translateX(0) rotate(0deg);
@@ -606,15 +1025,15 @@ defineProps({
   13% {
     transform: translateX(0) rotate(0deg);
     opacity: 1;
-    animation-timing-function: ease-out;
+    animation-timing-function: cubic-bezier(0.35, 0, 0.25, 1);
   }
   16.5% {
-    transform: translateX(-16px) rotate(-2.2deg);
+    transform: translateX(-11px) rotate(-1.4deg);
     opacity: 1;
-    animation-timing-function: cubic-bezier(0.55, 0.04, 0.85, 0.25);
+    animation-timing-function: cubic-bezier(0.52, 0.05, 0.82, 0.28);
   }
   38% {
-    transform: translateX(580px) rotate(1deg);
+    transform: translateX(580px) rotate(0.8deg);
     opacity: 1;
   }
   39.5% {
@@ -628,15 +1047,10 @@ defineProps({
   48% {
     transform: translateX(-560px) rotate(0deg);
     opacity: 1;
-    animation-timing-function: cubic-bezier(0.16, 0.88, 0.3, 1);
+    animation-timing-function: cubic-bezier(0.22, 0.86, 0.32, 1);
   }
-  88% {
-    transform: translateX(14px) rotate(-0.4deg);
-    opacity: 1;
-    animation-timing-function: ease-in-out;
-  }
-  95% {
-    transform: translateX(-4px) rotate(0.2deg);
+  91% {
+    transform: translateX(6px) rotate(-0.2deg);
     opacity: 1;
     animation-timing-function: ease-in-out;
   }
@@ -645,47 +1059,46 @@ defineProps({
     opacity: 1;
   }
 }
-
 @keyframes jeju-car-chug {
-  0%, 100% { transform: translateY(0.4px) rotate(0.15deg); }
-  48% { transform: translateY(-1.7px) rotate(-0.3deg); }
+  0%, 100% { transform: translateY(0.25px) rotate(0.08deg); }
+  50% { transform: translateY(-0.95px) rotate(-0.16deg); }
 }
 @keyframes jeju-luggage-jiggle {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1px); }
+  50% { transform: translateY(-0.55px); }
 }
 @keyframes jeju-shadow-pulse {
   0%, 100% { transform: scaleX(1); }
-  48% { transform: scaleX(0.985); }
+  50% { transform: scaleX(0.992); }
 }
 @keyframes jeju-wheel-burst {
   from { transform: rotate(0deg); }
-  to { transform: rotate(720deg); }
+  to { transform: rotate(540deg); }
 }
 @keyframes jeju-wheel-turn {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 @keyframes jeju-ear-flutter {
-  from { transform: rotate(-6deg); }
-  to { transform: rotate(10deg); }
+  from { transform: rotate(-4.5deg); }
+  to { transform: rotate(7.5deg); }
 }
 @keyframes jeju-scarf-flutter {
-  from { transform: rotate(-8deg) scaleX(0.96); }
-  to { transform: rotate(9deg) scaleX(1.05); }
+  from { transform: rotate(-5.5deg) scaleX(0.98); }
+  to { transform: rotate(7deg) scaleX(1.03); }
 }
 @keyframes jeju-exhaust-pop {
   0% {
     opacity: 0;
     transform: translate(0, 0) scale(0.35);
   }
-  20% {
-    opacity: 0.85;
-    transform: translate(-12px, -4px) scale(0.88);
+  22% {
+    opacity: 0.78;
+    transform: translate(-12px, -4px) scale(0.86);
   }
   100% {
     opacity: 0;
-    transform: translate(-54px, -22px) scale(1.48);
+    transform: translate(-52px, -20px) scale(1.42);
   }
 }
 @keyframes jeju-speed-flash {
@@ -694,22 +1107,20 @@ defineProps({
     transform: translateX(130px);
   }
   28% {
-    opacity: 0.72;
+    opacity: 0.66;
   }
   100% {
     opacity: 0;
     transform: translateX(-240px);
   }
 }
-
-/* 패럴랙스 이동 키프레임 */
 @keyframes jeju-far-pan {
   from { transform: translateX(0); }
   to { transform: translateX(-12px); }
 }
 @keyframes jeju-mid-pan {
   from { transform: translateX(0); }
-  to { transform: translateX(-24px); }
+  to { transform: translateX(-22px); }
 }
 @keyframes jeju-clouds-scroll {
   from { transform: translateX(0); }
@@ -736,7 +1147,7 @@ defineProps({
   to { transform: translateX(-680px); }
 }
 
-/* 모션 줄이기: 차 정지, 배경 고정, 처음 그림 그대로 */
+/* 모션 줄이기: 제주 정지 그림 그대로, 모든 움직임·전환 끔 */
 @media (prefers-reduced-motion: reduce) {
   .jeju-scene,
   .jeju-scene * {
@@ -746,6 +1157,8 @@ defineProps({
   .jeju-puff,
   .jeju-speed-line,
   .jeju-lighthouse-beam,
+  .seoul-tower-glow,
+  .gyeongju-petals,
   .jeju-tile-clone {
     opacity: 0 !important;
     display: none;
