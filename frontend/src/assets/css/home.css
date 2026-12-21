@@ -226,38 +226,93 @@
   color: var(--navy);
 }
 
-/* 인기 지역 — 캐리어 톤 카드 3열 */
+/* 인기 지역 — 캐리어 안감과 짐표 */
+#home .regions-case {
+  position: relative;
+  padding: clamp(26px, 4vw, 52px);
+  border: var(--bd-case);
+  border-radius: var(--r-hinge);
+  background:
+    radial-gradient(circle at top left, var(--case-d) 42px, transparent 43px),
+    radial-gradient(circle at top right, var(--case-d) 42px, transparent 43px),
+    radial-gradient(circle at bottom left, var(--case-d) 42px, transparent 43px),
+    radial-gradient(circle at bottom right, var(--case-d) 42px, transparent 43px),
+    radial-gradient(var(--line) 1px, transparent 1.2px) 0 0 / 8px 8px,
+    var(--lining);
+  box-shadow: var(--sh-case);
+}
+#home .regions-case::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 2px dashed var(--case);
+  border-radius: calc(var(--r-hinge) - 8px);
+  pointer-events: none;
+}
 #home .passes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 24px 20px;
+}
+#home .region-tag {
+  position: relative;
+  min-width: 0;
+  padding-top: 16px;
+}
+#home .region-tag::before,
+#home .region-tag::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+#home .region-tag::before {
+  z-index: 1;
+  top: 24px;
+  left: 20px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--case);
+  border-radius: 50%;
+  background: var(--line);
+}
+#home .region-tag::after {
+  z-index: 2;
+  top: 0;
+  left: 21px;
+  width: 11px;
+  height: 31px;
+  border: 2px solid var(--case-d);
+  border-radius: 999px;
+  transform: rotate(-12deg);
 }
 #home .pass {
+  display: flex;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-btn);
+  overflow: visible;
+}
+#home .region-tag-face {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px;
+  width: 100%;
+  min-height: 124px;
   background: var(--white);
-  border: 1.5px solid #bfd4ec;
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: var(--ledge), 0 8px 14px #16336514;
-  transition: transform var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn) 0 var(--r-btn) var(--r-btn);
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
+  box-shadow: inset 0 -4px 0 var(--case-s);
 }
 #home .pass:hover {
-  translate: none;
-  rotate: 0deg;
-  transform: translateY(var(--lift));
-  border-color: var(--case);
-  box-shadow: 0 8px 0 #b9ccea, 0 12px 18px #1633651e;
+  transform: none;
+  box-shadow: none;
 }
 #home .pass:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 4px;
-  translate: none;
-  rotate: 0deg;
-  transform: translateY(var(--lift));
+  outline-offset: 3px;
 }
 #home .pass .l {
-  padding: 16px 18px;
+  padding: 16px 14px 16px 44px;
   min-width: 0;
 }
 #home .pass b {
@@ -276,8 +331,8 @@
   color: var(--navy-2);
 }
 #home .pass .r {
-  border-left: 1.5px dashed #bfd4ec;
-  background: var(--lining);
+  border-left: 1px dashed var(--line);
+  background: var(--c, var(--case-s));
   color: var(--case);
   writing-mode: horizontal-tb;
   letter-spacing: 0;
@@ -286,7 +341,7 @@
   padding: 0 2px;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-#home .pass:hover .r {
+#home .pass:is(:hover, :focus-visible) .r {
   background: var(--case);
   color: var(--white);
 }
@@ -317,8 +372,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed,
-  #home .home-regions-section .pass.is-reveal-armed {
+  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed {
     transform-origin: 24px top;
   }
   #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed:not(.is-revealed) {
@@ -361,21 +415,27 @@
     animation: home-panel-swap 180ms var(--ease);
   }
 
-  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed) {
-    opacity: .5;
-    translate: 0 10px;
-    rotate: -3deg;
+  #home .home-regions-section .pass {
+    transform-origin: 26px top;
+    transition: rotate 280ms var(--spring);
   }
-  #home .home-regions-section .pass.is-revealed {
-    animation: home-tag-arrive 340ms var(--ease) var(--reveal-delay, 0ms) backwards;
+  #home .home-regions-section .pass:hover {
+    rotate: 2deg;
+  }
+  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed, :focus-visible) {
+    opacity: .5;
+    transform: translateY(-10px) rotate(-4deg);
+  }
+  #home .home-regions-section .pass.is-revealed:not(:focus-visible) {
+    animation: home-tag-arrive 460ms var(--ease) var(--reveal-delay, 0ms) backwards;
   }
   #home .home-regions-section .pass.is-reveal-armed .meter span {
     transform-origin: left center;
   }
-  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed) .meter span {
+  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed, :focus-visible) .meter span {
     transform: scaleX(0);
   }
-  #home .home-regions-section .pass.is-revealed .meter span {
+  #home .home-regions-section .pass.is-revealed:not(:focus-visible) .meter span {
     animation: home-meter-fill 420ms var(--ease) calc(var(--reveal-delay, 0ms) + 100ms) backwards;
   }
   #home .home-regions-section .pass .r span {
@@ -417,9 +477,10 @@
   }
 
   @keyframes home-tag-arrive {
-    from { opacity: .5; translate: 0 10px; rotate: -3deg; }
-    65% { opacity: 1; translate: 0 0; rotate: 1deg; }
-    to { translate: 0 0; rotate: 0deg; }
+    from { opacity: .5; transform: translateY(-10px) rotate(-4deg); }
+    55% { opacity: 1; transform: translateY(1px) rotate(2deg); }
+    78% { transform: rotate(-.7deg); }
+    to { transform: none; }
   }
 
   @keyframes home-meter-fill {
@@ -429,6 +490,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #home .region-skeleton::after {
+    animation: none;
+  }
   #home .section-head .link-arrow,
   #home .plan-tabs .sticker,
   #home .ticket,

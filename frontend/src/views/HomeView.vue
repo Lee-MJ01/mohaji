@@ -179,32 +179,36 @@ onMounted(() => {
 
     <!-- 3. 인기 지역 -->
     <section class="section home-regions-section">
-      <div class="wrap">
+      <div class="wrap regions-case">
         <div class="section-head"><h2 v-reveal class="title"><span class="hand">요즘 많이 찾는 곳</span>인기 지역</h2>
           <RouterLink class="link-arrow" to="/attractions">전체 보기 →</RouterLink></div>
         <p class="muted region-intro">최근 30일 동안 계획에 담기고, AI에게 물어보고, 많이 찾아본 지역이에요.</p>
         <div v-if="!popularRegions" class="passes" aria-label="인기 지역을 불러오는 중" aria-busy="true">
-          <div v-for="n in 6" :key="n" class="skeleton region-skeleton"></div>
+          <div v-for="n in 6" :key="n" class="region-tag" aria-hidden="true">
+            <div class="region-tag-face skeleton region-skeleton"></div>
+          </div>
         </div>
         <div v-else class="passes">
-          <RouterLink v-for="(r, index) in popularRegions" :key="r.sidoCode" v-reveal class="pass"
+          <RouterLink v-for="(r, index) in popularRegions" :key="r.sidoCode" v-reveal class="pass region-tag"
                       :style="{ '--reveal-delay': `${Math.min(index, 5) * 55}ms` }"
                       :to="{ path: '/attractions', query: { sidoCode: r.sidoCode } }">
-            <div class="l">
-              <div class="region-head">
-                <span class="rank" :class="{ top: r.rank <= 3 }" :aria-label="`${r.rank}위`">{{ r.rank }}</span>
-                <b>{{ r.name }}</b>
-                <span v-if="!r.sample" class="flames" aria-hidden="true">{{ flames(r.score) }}</span>
-              </div>
-              <small v-if="r.sample">데이터가 모이는 중이에요</small>
-              <template v-else>
-                <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="r.score" :aria-label="`인기도 ${r.score}점`">
-                  <span :style="{ width: `${r.score}%` }"></span>
+            <div class="region-tag-face">
+              <div class="l">
+                <div class="region-head">
+                  <span class="rank" :class="{ top: r.rank <= 3 }" :aria-label="`${r.rank}위`">{{ r.rank }}</span>
+                  <b>{{ r.name }}</b>
+                  <span v-if="!r.sample" class="flames" aria-hidden="true">{{ flames(r.score) }}</span>
                 </div>
-                <small>{{ interestText(r.counts) }}</small>
-              </template>
+                <small v-if="r.sample">데이터가 모이는 중이에요</small>
+                <template v-else>
+                  <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="r.score" :aria-label="`인기도 ${r.score}점`">
+                    <span :style="{ width: `${r.score}%` }"></span>
+                  </div>
+                  <small>{{ interestText(r.counts) }}</small>
+                </template>
+              </div>
+              <div class="r" aria-hidden="true"><span>→</span></div>
             </div>
-            <div class="r" aria-hidden="true"><span>→</span></div>
           </RouterLink>
         </div>
       </div>
@@ -270,10 +274,6 @@ onMounted(() => {
   font-size: 15px;
   color: var(--navy-2);
 }
-.region-skeleton {
-  min-height: 104px;
-  border-radius: 20px;
-}
 .region-head {
   display: flex;
   flex-wrap: wrap;
@@ -283,10 +283,10 @@ onMounted(() => {
 .rank {
   display: inline-grid;
   place-items: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border: 2px double currentColor;
+  border-radius: 50%;
   background: var(--case-s);
   color: var(--case);
   font-size: 13px;
@@ -301,17 +301,17 @@ onMounted(() => {
   font-size: 13px;
 }
 .meter {
-  height: 8px;
+  height: 10px;
   margin-top: 10px;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 999px;
   overflow: hidden;
-  background: #e4efff;
+  background: var(--case-s);
 }
 .meter span {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #3673ed, var(--case));
+  background: repeating-linear-gradient(120deg, var(--case) 0 5px, var(--case-d) 5px 8px);
 }
 </style>
