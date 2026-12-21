@@ -186,7 +186,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
 <style scoped>
 .room-page { padding-bottom: 60px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.room-tabs { margin-top: 12px; background: var(--white); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.room-tabs { margin-top: 12px; background: var(--white); border-radius: var(--r-lg); }
 @media (min-width: 768px) {
   .room-tabs { padding: 10px 12px 12px; }
 }

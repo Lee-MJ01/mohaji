@@ -390,7 +390,7 @@ main { min-height: calc(100vh - 260px); }
 .weather-row div { border: var(--bd); border-radius: 14px; padding: 10px 4px; background: var(--lining); box-shadow: 0 3px 0 #d7e2f1; font-size: 13px; }
 .weather-row b { display: block; font-size: 24px; line-height: 1.3; }
 .weather-row .t { font-weight: 800; color: var(--ink); }
-.weather-row .pop { color: var(--sky); font-weight: 700; font-size: 12px; }
+.weather-row .pop { color: var(--case); font-weight: 700; font-size: 12px; }
 .sun-arc svg { width: 100%; height: 90px; display: block; }
 .sun-arc .times { display: flex; justify-content: space-between; font-weight: 800; color: var(--ink); }
 .tabs { display: flex; gap: 6px; border-bottom: 1.5px dashed #9DB5D4; padding: 5px 5px 12px; margin: 34px 0 18px; overflow-x: auto; overflow-y: hidden; max-width: 100%; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
@@ -406,7 +406,7 @@ main { min-height: calc(100vh - 260px); }
 .planner { display: grid; grid-template-columns: 420px minmax(0, 1fr); height: calc(100vh - var(--header-h) - 40px); min-height: 560px; margin-top: 16px; background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--sh-case); overflow: hidden; }
 .planner-side { display: flex; flex-direction: column; min-height: 0; border-right: var(--bd); background: radial-gradient(#d8e4f3 1px, transparent 1.2px) 0 0 / 10px 10px, var(--lining); }
 .planner-head { padding: 16px 18px; border-bottom: 2px dashed var(--line); background: var(--white); display: grid; gap: 8px; }
-.planner-head .title-input { border: 0; outline: 0; background: transparent; font-family: var(--disp); font-size: 26px; font-weight: 400; letter-spacing: -.03em; color: var(--navy); width: 100%; }
+.planner-head .title-input { border: 0; border-radius: 8px; background: transparent; font-family: var(--disp); font-size: 26px; font-weight: 400; letter-spacing: -.03em; color: var(--navy); width: 100%; }
 .planner-head .dates { display: flex; gap: 6px; align-items: center; font-size: 13px; flex-wrap: wrap; color: var(--navy-2); }
 .planner-head .dates input { height: 34px; border: 1.5px solid var(--line); border-radius: var(--r-sm); padding: 0 8px; background: var(--white); color: var(--navy); font-weight: 700; transition: border-color var(--t-fast); }
 .planner-head .dates input:focus { border-color: var(--case); }
@@ -429,8 +429,8 @@ main { min-height: calc(100vh - 260px); }
 .budget-bar { height: 10px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--case-s); overflow: hidden; }
 .budget-bar i { display: block; height: 100%; background: var(--forest); transition: width var(--t-slow) var(--ease); }
 .budget-bar.over i { background: var(--risk); }
-.day-tabs { display: flex; align-items: center; gap: 6px; padding: 8px 10px 10px 12px; overflow: hidden; border-bottom: 2px dashed var(--line); background: var(--white); }
-.day-tabs button { flex: none; border: 1.5px solid transparent; border-radius: var(--r-btn); background: transparent; color: var(--navy); padding: 5px 10px; font-size: 13px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
+.day-tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px 8px 12px; overflow: hidden; border-bottom: 2px dashed var(--line); background: var(--white); }
+.day-tabs button { flex: none; border: 1.5px solid transparent; border-radius: var(--r-btn); background: transparent; color: var(--navy); padding: 5px 10px; font-size: 13px; line-height: 1.25; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
 .day-tabs button:hover { background: var(--case-s); color: var(--case); }
 .day-tabs button.on { background: var(--case); border-color: var(--case); color: var(--white); box-shadow: 0 3px 0 var(--case-d); }
 /* Day 탭만 가로로 넘긴다 (오른쪽 보기·비율 버튼은 줄지 않고 늘 보인다) */
@@ -439,22 +439,23 @@ main { min-height: calc(100vh - 260px); }
 .day-tab-list button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--case)); flex: none; }
 .day-tab-list button.on::before { box-shadow: 0 0 0 1.5px var(--white); }
 .day-list { flex: 1; overflow: auto; padding: 14px 16px; }
-/* 하루 = 작은 캐리어 (목업 '첫째 날 부산 바다' 블록) */
-.day-block { position: relative; margin-bottom: 18px; padding: 0 12px 12px; background: radial-gradient(#d8e4f3 1px, transparent 1.2px) 0 0 / 8px 8px, #eaf3ff; border: 4px solid var(--c, var(--case)); border-radius: 24px; box-shadow: 0 5px 0 color-mix(in srgb, var(--c, var(--case)) 24%, #b9ccea), 0 10px 18px rgb(22 73 152 / 10%); overflow: hidden; }
-.day-block h4 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 -12px 10px; padding: 10px 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--c, var(--case)) 16%, #ffffff), color-mix(in srgb, var(--c, var(--case)) 7%, #eaf3ff)); border-bottom: 2px dashed color-mix(in srgb, var(--c, var(--case)) 36%, var(--line)); font-family: var(--disp); font-weight: 400; font-size: 18px; letter-spacing: -.03em; color: var(--navy); }
+/* 하루 = 작은 캐리어 (목업 '첫째 날 부산 바다' 블록) — 본문은 visible, 상단 띠만 둥근 모서리 클리핑 */
+.day-block { position: relative; margin-bottom: 18px; padding: 0 12px 12px; background: radial-gradient(#d8e4f3 1px, transparent 1.2px) 0 0 / 8px 8px, #eaf3ff; border: 4px solid var(--c, var(--case)); border-radius: 24px; box-shadow: 0 5px 0 color-mix(in srgb, var(--c, var(--case)) 24%, #b9ccea), 0 10px 18px rgb(22 73 152 / 10%); overflow: visible; }
+.day-block h4 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 -12px 10px; padding: 10px 14px; border-radius: 20px 20px 0 0; overflow: hidden; background: linear-gradient(135deg, color-mix(in srgb, var(--c, var(--case)) 16%, #ffffff), color-mix(in srgb, var(--c, var(--case)) 7%, #eaf3ff)); border-bottom: 2px dashed color-mix(in srgb, var(--c, var(--case)) 36%, var(--line)); font-family: var(--disp); font-weight: 400; font-size: 18px; letter-spacing: -.03em; color: var(--navy); }
 .day-block h4 i { width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--white); box-shadow: 0 0 0 1.5px var(--c, var(--case)); background: var(--c, var(--case)); flex: none; }
 .day-block h4 small { margin-left: auto; font-family: var(--font); font-size: 12.5px; color: var(--navy-2); font-weight: 700; }
 .stops { min-height: 48px; border-radius: 14px; padding: 4px 2px; transition: background var(--t-fast); }
 .stops.drop-hover { background: var(--case-s); outline: 2px dashed var(--case); }
 .stops:empty::before { content: "여기로 장소를 끌어 오세요"; display: block; padding: 14px 12px; text-align: center; font-family: var(--font); font-size: 13.5px; font-weight: 700; color: var(--navy-2); background: rgb(255 255 255 / 72%); border: 1.5px dashed #adc6e5; border-radius: 14px; }
-.stop { display: grid; grid-template-columns: 28px 44px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; margin-bottom: 10px; background: var(--white); border: 1.5px solid #d2e2f7; border-radius: 12px 12px 18px 18px; box-shadow: 0 4px 0 #c3d7f1; cursor: pointer; transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast), border-color var(--t-fast); }
+.stop { display: grid; grid-template-columns: 28px 44px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 10px 10px; margin-bottom: 10px; background: var(--white); border: 1.5px solid #d2e2f7; border-radius: 12px 12px 18px 18px; box-shadow: 0 4px 0 #c3d7f1; cursor: pointer; transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast), border-color var(--t-fast); }
+.stop > div:not(.stop-acts) { min-width: 0; }
 .stop:hover { transform: translateY(-2px); border-color: var(--case); box-shadow: 0 6px 0 #b9ccea; }
 .stop.sortable-ghost { opacity: .4; }
 .stop.sortable-chosen { box-shadow: 0 8px 18px rgb(22 73 152 / 22%); cursor: grabbing; }
 .stop .n { font-family: var(--disp); font-size: 18px; color: var(--c, var(--case)); text-align: center; }
 .stop img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid var(--line); }
 .stop b { display: block; font-size: 14px; font-weight: 800; color: var(--navy); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stop small { font-family: var(--font); font-size: 12.5px; font-weight: 800; color: var(--case); }
+.stop small { display: block; font-family: var(--font); font-size: 12.5px; font-weight: 800; color: var(--case); overflow-wrap: anywhere; }
 .stop .x { border: 0; background: none; cursor: pointer; color: var(--navy-2); font-size: 16px; }
 .stop .x:hover { color: var(--risk); }
 .stop-detail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 8px; border-top: 1.5px dashed var(--line); }
@@ -706,7 +707,7 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 .leg { display: flex; align-items: center; gap: 6px; margin: -4px 0 6px 38px; padding: 3px 8px; border-left: 2.5px solid var(--c, var(--case)); font-size: 12px; font-weight: 600; color: var(--navy); }
 .leg.est { border-left-style: dashed; color: var(--navy-2); }
 .leg select { height: 22px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; background: var(--white); padding: 0 2px; }
-.stop-acts { display: flex; align-items: center; gap: 2px; }
+.stop-acts { display: flex; align-items: center; gap: 2px; flex: none; white-space: nowrap; }
 .stop .pin { border: 0; background: none; cursor: pointer; font-size: 13px; opacity: .25; filter: grayscale(1); padding: 2px; }
 .stop .pin.on { opacity: 1; filter: none; }
 .stop .pin:disabled { cursor: default; }
@@ -736,12 +737,12 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 .planner-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 2px dashed var(--line); background: var(--white); font-size: 13px; color: var(--navy-2); }
 .planner-foot b { font-family: var(--disp); font-weight: 400; font-size: 17px; color: var(--navy); }
 /* 읽기 화면과 달리 편집기는 패널 하나가 세로로 움직인다 */
-.plan-editor .planner-side { scrollbar-width: thin; scrollbar-color: #9db5d4 var(--lining); --day-tabs-height: 54px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
+.plan-editor .planner-side { scrollbar-width: thin; scrollbar-color: #9db5d4 var(--lining); --day-tabs-height: 66px; --sheet-handle-height: 0px; overflow: auto; min-width: 0; scroll-padding-top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); scroll-padding-bottom: 60px; }
 .plan-editor .planner-side::-webkit-scrollbar { width: 8px; height: 8px; }
 .plan-editor .planner-side::-webkit-scrollbar-track { background: var(--lining); }
 .plan-editor .planner-side::-webkit-scrollbar-thumb { background: #9db5d4; border-radius: 999px; border: 2px solid var(--lining); }
 .plan-editor .planner-head { position: sticky; left: 0; }
-.plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; min-height: var(--day-tabs-height); flex: none; }
+.plan-editor .day-tabs { position: sticky; top: var(--sheet-handle-height); left: 0; z-index: 6; height: var(--day-tabs-height); min-height: var(--day-tabs-height); flex: none; }
 .plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: nowrap; }
 /* 요약이 길어도 저장 버튼이 다음 줄로 밀리지 않게 : 요약 칸만 줄어들며 줄바꿈 */
 .plan-editor .planner-foot > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
@@ -755,7 +756,7 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 .search-pill, .search-filters, .search-results { background: rgb(255 255 255 / 96%); border: 1.5px solid var(--line); box-shadow: 0 4px 0 #c3d7f1, 0 10px 20px rgb(22 73 152 / 14%); }
 .search-pill { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; }
 .search-pill input { min-width: 0; flex: 1; height: 34px; border: 0; background: transparent; padding: 0 2px; color: var(--navy); font: inherit; font-size: 14px; }
-.search-pill input:focus-visible { outline: 2px solid var(--focus); border-radius: 6px; }
+.search-pill input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .search-icon, .search-filter-button, .search-close, .search-scope { border: 0; background: none; color: var(--navy); cursor: pointer; font: inherit; }
 .search-icon, .search-close { flex: none; min-width: 28px; min-height: 30px; padding: 0 4px; }
 .search-close { font-size: 21px; line-height: 1; color: var(--navy-2); }
@@ -1126,8 +1127,9 @@ a.stop-link { color: inherit; }
   #plan-view .planner { display: block !important; height: auto !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; }
   #plan-view .planner-side { position: static !important; width: 100% !important; max-height: none !important; height: auto !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; background: #fff !important; }
   #plan-view .day-list { overflow: visible !important; max-height: none !important; padding: 0 !important; }
-  #plan-view .day-block, #plan-view .day-sec, #plan-view .stop, #plan-view .plan-checklist { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; }
-  #plan-view .day-block, #plan-view .day-sec { background: #fff !important; border-width: 2px !important; }
+  #plan-view .day-block, #plan-view .day-sec { overflow: visible !important; break-inside: auto !important; page-break-inside: auto !important; background: #fff !important; border-width: 2px !important; box-shadow: none !important; }
+  #plan-view .day-block h4, #plan-view .day-head { break-after: avoid; page-break-after: avoid; }
+  #plan-view .stop, #plan-view .stop-card, #plan-view .plan-checklist { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; }
   #plan-view .stop img { width: 36px; height: 36px; }
   #plan-view .plan-read { display: block !important; }
   #plan-view .plan-summary { border: 0 !important; box-shadow: none !important; padding: 0 !important; background: #fff !important; }

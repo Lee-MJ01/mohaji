@@ -328,7 +328,7 @@ function watchDays() {
     if (Date.now() < lockUntil || !visible.size) return;
     const first = Math.min(...visible);
     if (first !== curDay.value) curDay.value = first;
-  }, { rootMargin: '-130px 0px -55% 0px' });
+  }, { rootMargin: '-164px 0px -55% 0px' });
   els.forEach((el) => observer.observe(el));
 }
 watch(curDay, () => { if (res.value) map.whenReady(() => drawMap(false)); });
@@ -466,8 +466,8 @@ async function remove() {
 .sum-stats { margin: 0; font-size: 13px; color: var(--navy-2); }
 .sum-check summary { cursor: pointer; font-weight: 800; font-size: 14px; color: var(--case-d); padding: 4px 0; }
 .sum-check :deep(.plan-checklist) { margin-top: 8px; }
-.day-bar { position: sticky; top: calc(var(--header-h) + 8px); z-index: 20; display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; padding: 8px 10px; background: rgb(248 251 255 / 95%); backdrop-filter: blur(6px); border: var(--bd); border-radius: 16px; box-shadow: 0 4px 0 #c3d7f1, 0 8px 16px rgb(22 73 152 / 10%); }
-.day-bar button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: var(--r-btn); background: transparent; color: var(--navy); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
+.day-bar { position: sticky; top: calc(var(--header-h) + 8px); z-index: 20; display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin: 14px 0 0; padding: 8px 10px; background: rgb(248 251 255 / 95%); backdrop-filter: blur(6px); border: var(--bd); border-radius: 16px; box-shadow: 0 4px 0 #c3d7f1, 0 8px 16px rgb(22 73 152 / 10%); }
+.day-bar button { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: var(--r-btn); background: transparent; color: var(--navy); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
 .day-bar button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--case)); flex: none; }
 .day-bar button small { font-size: 12px; font-weight: 600; opacity: .78; }
 .day-bar button:hover { background: var(--case-s); color: var(--case); }

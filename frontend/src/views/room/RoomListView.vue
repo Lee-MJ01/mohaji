@@ -92,7 +92,7 @@ const confirmed = (r) => r.status === 'CONFIRMED';
         <div class="meta">
           <span>👥 {{ r.memberCount }}명</span>
           <span>📅 {{ dates(r) }}</span>
-          <span v-if="r.role === 'OWNER'">👑 내가 방장</span>
+          <span v-if="r.role === 'OWNER'" class="role-badge"><span aria-hidden="true">★</span> 내가 방장</span>
         </div>
       </RouterLink>
     </div>
@@ -123,7 +123,8 @@ const confirmed = (r) => r.status === 'CONFIRMED';
 .room-card:hover { border-color: var(--case); }
 .room-card .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
 .room-card b { font-family: var(--disp); font-weight: 400; font-size: 22px; color: var(--ink); overflow-wrap: anywhere; }
-.room-card .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.room-card .meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.role-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800; color: var(--navy); background: var(--go); }
 .news-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--case); border: 2px solid var(--case-s); }
 @media (prefers-reduced-motion: no-preference) { .room-card:hover { translate: 0 var(--lift); } }
 @media (max-width: 720px) { .room-grid { grid-template-columns: 1fr; } }

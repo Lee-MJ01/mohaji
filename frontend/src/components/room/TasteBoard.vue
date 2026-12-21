@@ -213,7 +213,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.taste-board { display: grid; gap: 16px; margin-top: 16px; }
+.taste-board { display: grid; gap: 16px; }
 .err { color: var(--danger); }
 .panel { margin: 0; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -228,7 +228,7 @@ onMounted(() => {
 .axes { display: grid; gap: 18px; }
 .axis-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); gap: 8px; }
 .state { color: var(--ink); font-weight: 700; font-size: 13px; }
-.state.split { color: var(--coral); }
+.state.split { color: var(--risk); }
 .state.agree { color: var(--forest); }
 .track { position: relative; height: 12px; margin: 10px 0 6px; border: var(--bd); border-radius: 999px; background: linear-gradient(90deg, var(--sky-s), var(--white) 50%, var(--coral-s)); }
 .mean { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--ink); transform: translateX(-50%); border-radius: 2px; }
@@ -257,8 +257,8 @@ onMounted(() => {
 .ai-card { position: relative; padding: 14px 16px 12px; border-radius: var(--r-lg); background: var(--white); border: 2px solid transparent;
   background-image: linear-gradient(var(--white), var(--white)), linear-gradient(120deg, var(--coral), var(--mustard), var(--forest)); background-origin: border-box; background-clip: padding-box, border-box; display: grid; gap: 6px; }
 .ai-card p { margin: 0; font-size: 15px; line-height: 1.55; }
-.ai-badge { justify-self: start; padding: 1px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; }
-.ai-badge.plain { background: var(--case-s); color: var(--case-d); }
+.ai-badge { justify-self: start; padding: 1px 10px; border-radius: 8px; background: var(--case-s); color: var(--case-d); font-size: 12px; font-weight: 800; }
+.ai-badge.plain { background: var(--lining); }
 .ai-reason { margin: 2px 0 0; font-size: 13.5px; color: var(--ink); }
 .sido-name { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 8px; background: var(--case-s); color: var(--case-d); font-size: 11.5px; font-weight: 700; }
 .empty-note { text-align: center; padding: 20px; }

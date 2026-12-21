@@ -264,7 +264,7 @@ async function leave() {
               <button role="menuitem" type="button" :disabled="!kickable.length" @click="openPick('kick')">멤버 내보내기</button>
               <button v-if="room.isOwner" role="menuitem" type="button" :disabled="!others.length" @click="openPick('owner')">방장 넘기기</button>
               <button v-if="room.isOwner" role="menuitem" type="button" class="danger" @click="removeRoom">방 삭제</button>
-              <button v-else role="menuitem" type="button" class="danger" @click="menuOpen = false; leave()">방 나가기</button>
+              <button v-else role="menuitem" type="button" class="leave" @click="menuOpen = false; leave()">방 나가기</button>
             </div>
           </template>
         </div>
@@ -312,7 +312,7 @@ async function leave() {
         <div class="list-pick">
           <button v-for="m in pickList" :key="m.userId" type="button" @click="choose(m)">
             {{ m.userName }}
-            <span v-if="m.role === 'MANAGER'" class="muted"> · ⭐ 공동 방장</span>
+            <span v-if="m.role === 'MANAGER'" class="role-badge manager"><span aria-hidden="true">★</span> 공동 방장</span>
           </button>
         </div>
         <div class="form-actions"><button class="btn btn-sm" type="button" @click="pick = null">닫기</button></div>
@@ -342,11 +342,12 @@ async function leave() {
 .menu-panel button:disabled { color: var(--muted); cursor: default; }
 .menu-panel button.danger { background: var(--risk); color: var(--white); margin-top: 4px; }
 .menu-panel button.danger:hover { background: color-mix(in srgb, var(--risk) 85%, var(--navy)); }
+.menu-panel button.leave { color: var(--risk); }
 .faces { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .faces li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; max-width: 100%; border: 1.5px solid var(--line); border-radius: 999px; background: var(--white); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .nm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .role-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800; color: var(--navy); background: var(--mustard-s); }
-.role-badge.owner { background: var(--go); }
+.role-badge.owner, .list-pick .role-badge { background: var(--go); }
 .avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--go); position: relative; font-size: 14px; font-weight: 800; color: var(--navy); }
 .avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--forest); border: 2px solid var(--white); }
 </style>

@@ -348,8 +348,9 @@ const tripText = computed(() => (r.value.tripStart
 .cell { position: relative; aspect-ratio: 1; min-height: 40px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); display: grid; place-items: center; font-size: 14px; font-weight: 700; color: var(--ink); padding: 0; cursor: pointer; touch-action: manipulation; }
 .cell.blank { cursor: default; background: transparent; border-color: transparent; color: var(--muted); font-weight: 400; opacity: .45; }
 .cell.blank.gap { opacity: 0; }
-.cell .c { position: absolute; left: 4px; bottom: 2px; font-size: 10px; font-weight: 800; opacity: .75; }
+.cell .c { position: absolute; left: 4px; bottom: 2px; font-size: 10px; font-weight: 800; color: var(--navy); }
 .cell .ck { position: absolute; right: 4px; top: 1px; font-size: 11px; color: var(--forest); }
+.cell.l4 .ck { color: var(--navy); }
 .cell.l1 { background: #eaf6ee; } .cell.l2 { background: #c8e9d4; } .cell.l3 { background: #97d3b0; } .cell.l4 { background: #5fb487; }
 .cell.mine { border-color: var(--forest); border-width: 2px; }
 .cell.trip { outline: 3px solid var(--coral); outline-offset: -2px; }

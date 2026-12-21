@@ -158,20 +158,22 @@ function legLine(r) {
 <style scoped>
 /* 하루 = 작은 캐리어 (목업 '첫째 날 부산 바다' 블록) */
 .day-sec {
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(var(--header-h) + 88px);
   margin-top: 20px;
   padding: 0 18px 18px;
   background: radial-gradient(#d8e4f3 1px, transparent 1.2px) 0 0 / 8px 8px, #eaf3ff;
   border: 4px solid var(--c, var(--case));
   border-radius: 26px;
   box-shadow: 0 6px 0 color-mix(in srgb, var(--c, var(--case)) 24%, #b9ccea), 0 12px 20px rgb(22 73 152 / 10%);
-  overflow: hidden;
+  overflow: visible;
 }
 .day-sec:first-child { margin-top: 16px; }
 .day-head {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
   margin: 0 -18px 16px;
   padding: 14px 18px;
+  border-radius: 22px 22px 0 0;
+  overflow: hidden;
   background: linear-gradient(135deg, color-mix(in srgb, var(--c, var(--case)) 16%, #ffffff), color-mix(in srgb, var(--c, var(--case)) 7%, #eaf3ff));
   border-bottom: 2px dashed color-mix(in srgb, var(--c, var(--case)) 36%, var(--line));
 }
@@ -232,8 +234,8 @@ function legLine(r) {
   .stop-row:hover .stop-card { transform: none; }
 }
 @media print {
-  .day-sec { background: #fff; border: 2px solid var(--line); box-shadow: none; break-inside: avoid; }
-  .day-head { background: #f8fbff; }
-  .stop-card { box-shadow: none; break-inside: avoid; }
+  .day-sec { background: #fff; border: 2px solid var(--line); box-shadow: none; overflow: visible; break-inside: auto; page-break-inside: auto; }
+  .day-head { background: #f8fbff; break-after: avoid; page-break-after: avoid; }
+  .stop-card { box-shadow: none; break-inside: avoid; page-break-inside: avoid; }
 }
 </style>

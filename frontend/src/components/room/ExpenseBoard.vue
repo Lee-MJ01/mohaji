@@ -445,8 +445,8 @@ async function copySettlement() {
           <div class="split-head">
             <span>누구 몫인가요?</span>
             <div class="split-tabs" role="group" aria-label="나누기 방식">
-              <button type="button" class="btn btn-sm" :class="{ 'btn-yellow': form.splitMode === 'EQUAL' }" @click="form.splitMode = 'EQUAL'">똑같이 나누기</button>
-              <button type="button" class="btn btn-sm" :class="{ 'btn-yellow': form.splitMode === 'CUSTOM' }" @click="form.splitMode = 'CUSTOM'; fillEqualToCustom()">직접 나누기</button>
+              <button type="button" class="btn btn-sm" :class="{ 'btn-coral': form.splitMode === 'EQUAL' }" @click="form.splitMode = 'EQUAL'">똑같이 나누기</button>
+              <button type="button" class="btn btn-sm" :class="{ 'btn-coral': form.splitMode === 'CUSTOM' }" @click="form.splitMode = 'CUSTOM'; fillEqualToCustom()">직접 나누기</button>
             </div>
           </div>
 
@@ -598,7 +598,7 @@ async function copySettlement() {
 .transfers { display: grid; gap: 8px; }
 .transfer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--case-s); border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
 .person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--white); overflow-wrap: anywhere; }
-.av { width: 26px; height: 26px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--navy); }
+.av { width: 28px; height: 28px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-size: 14px; font-weight: 800; color: var(--navy); }
 .arrow { font-weight: 800; color: var(--coral); }
 .transfer-row .amt { margin-left: auto; font-size: 16px; color: var(--ink); }
 .balances { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
@@ -610,7 +610,7 @@ async function copySettlement() {
 .exp-list { list-style: none; padding: 0 0 6px; margin: 0; display: grid; gap: 14px; }
 .exp-item { border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--white); box-shadow: var(--ledge); display: grid; gap: 6px; }
 .exp-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cat-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--cream); border: 1px solid var(--line); }
+.cat-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--case-s); border: 1px solid var(--line); }
 .exp-title { font-size: 15px; }
 .exp-amt { margin-left: auto; font-size: 15px; color: var(--ink); }
 .exp-meta { font-size: 12.5px; }
@@ -631,7 +631,7 @@ async function copySettlement() {
 .flash { animation: eb-flash 3s ease-out; }
 @keyframes eb-flash { 0%, 60% { background: var(--mustard-s); box-shadow: 0 0 0 3px var(--mustard-s); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .receipt-btn { border: 0; background: transparent; cursor: pointer; font-size: 16px; padding: 0 2px; line-height: 1; }
-.lightbox { position: fixed; inset: 0; z-index: 1000; background: color-mix(in srgb, var(--navy) 60%, transparent); display: grid; place-items: center; padding: 20px; }
+.lightbox { position: fixed; inset: 0; z-index: var(--z-modal); background: color-mix(in srgb, var(--navy) 60%, transparent); display: grid; place-items: center; padding: 20px; }
 .lightbox-card { background: var(--white); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 10px; justify-items: center; max-width: 92vw; max-height: 92vh; }
 .lightbox-img { max-width: 100%; max-height: calc(92vh - 90px); width: auto; height: auto; object-fit: contain; }
 @media (max-width: 640px) {

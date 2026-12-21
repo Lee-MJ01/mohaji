@@ -216,7 +216,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 </template>
 
 <style scoped>
-.pb { margin-top: 12px; display: grid; gap: 14px; }
+.pb { display: grid; gap: 14px; }
 .pb-error { background: color-mix(in srgb, var(--risk) 8%, var(--white)); border: 1.5px solid var(--risk); color: var(--risk); border-radius: var(--r); padding: 8px 12px; font-size: 14px; }
 .pb-new { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: grid; gap: 10px; }
 .pb-create { display: flex; gap: 8px; }

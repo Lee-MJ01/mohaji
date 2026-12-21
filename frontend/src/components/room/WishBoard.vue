@@ -442,7 +442,7 @@ async function remove(w) {
 .kakao-box { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
 .kakao-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
 .kakao-btns { display: inline-flex; gap: 4px; flex: none; flex-wrap: wrap; }
-.kakao-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--mustard-s); border: 1px solid var(--line); vertical-align: middle; }
+.kakao-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 11px; font-weight: 700; background: var(--case-s); border: 1px solid var(--line); vertical-align: middle; }
 .act-right { display: inline-flex; gap: 4px; align-items: center; }
 .result-meta { font-size: 13px; margin: 0; }
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
