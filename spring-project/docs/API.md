@@ -22,7 +22,7 @@
 | `/news` | news/list.html | 관광 뉴스 (F106) |
 | `/chargers` | charger/list.html | 전기차 충전소 (F114) |
 | `/members/join` · `login` · `find-id` · `find-pw` · `mypage` 🔒 · `modify` 🔒 | member/* | 회원 (F107, F108) |
-| `/rooms` 🔒, `/rooms/join/{token}` 🔒, `/rooms/{id}` 🔒 | `index.html` (SPA) | 여행방 (F119) — 방 목록·초대 링크 들어가기·방 안. Spring 이 `/rooms`, `/rooms/**` 를 SPA 로 포워딩 |
+| `/rooms` 🔒, `/rooms/join/{token}`, `/rooms/{id}` 🔒 | `index.html` (SPA) | 여행방 (F119) — 방 목록·초대 링크 들어가기·방 안. Spring 이 `/rooms`, `/rooms/**` 를 SPA 로 포워딩 |
 | `/admin/login`, `/admin`, `/admin/notices`, `/admin/qna`, `/admin/contents`, `/admin/attractions`, `/admin/news`, `/admin/accounts` … | `admin.html` (별도 SPA) | 관리자 화면 — 사용자 화면과 다른 빌드 엔트리. Spring 이 `/admin`, `/admin/**` 를 `admin.html` 로 포워딩 |
 
 ## 코드
@@ -482,7 +482,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 ## 여행방 (F119, 7단계)
 
-링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 모든 `/api/rooms/**` 는 🔒 로그인 필요(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
+링크로 초대한 친구와 한 방에서 대화·날짜 맞추기·찜·할 일·예산을 함께 한다. **쓰기는 모두 REST** 이고, 서버가 DB 에 저장(커밋)한 **뒤에** 방 구독자에게 실시간 이벤트를 보낸다. 초대 미리보기 GET(`GET /api/rooms/join/{token}`)을 제외한 모든 여행방 API(`/api/rooms/**`)는 🔒 로그인 필수(비로그인 401)이며 방 권한은 서비스가 판단한다. 방 인원은 최대 20명(방장 포함), 한 사람이 방장인 방은 최대 20개.
 
 - 권한 : **멤버** = 방에 들어온 사람(방장·공동 방장·편집자), **공동 방장**(`MANAGER`) = 방장이 권한을 허락한 멤버(방장과 거의 같은 권한: 날짜 범위·여행 날짜·1인 예산, 계획안 확정·확정 풀기, 방 이름, 초대 링크 재발급, 일반 멤버 내보내기, 권한 요청 수락·거절, 공동 방장 직접 지정), **방장**(`OWNER`) = 방 만든 사람(위 전부 + 방 삭제·방장 넘기기·공동 방장 해제·방장/공동 방장 내보내기는 방장만). 방이 없거나 멤버가 아니면 둘 다 같은 403 `들어갈 수 없는 방이에요.` (방의 존재를 드러내지 않는다)
 - 방 `status` 는 `PLANNING`(7단계엔 항상) · `CONFIRMED`(8단계). 확정된 방은 대화·할 일 말고는 `409 확정된 방이라 바꿀 수 없어요.`
@@ -497,7 +497,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | PATCH | `/api/rooms/{id}` | `{ title }` → `{ message }` | 방장·공동 방장 |
 | DELETE | `/api/rooms/{id}` | → `{ message }` (대화·찜·할 일 모두 삭제) | 방장 |
 | POST | `/api/rooms/{id}/invite-token` | → `{ inviteToken }` 초대 링크 다시 만들기 (예전 링크는 못 씀) | 방장·공동 방장 |
-| GET | `/api/rooms/join/{token}` | → `JoinPreview` 초대 링크 미리보기 | 🔒 |
+| GET | `/api/rooms/join/{token}` | → `JoinPreview` 초대 링크 미리보기. 비로그인도 가능(`alreadyMember=false`, `roomId=null`) | 공개 |
 | POST | `/api/rooms/join/{token}` | → `{ roomId }` 편집자로 입장 (이미 멤버면 그대로 `roomId`) | 🔒 |
 | DELETE | `/api/rooms/{id}/members/{userId}` | → `{ message }` — 본인 id 면 **나가기**, 남의 id 면 **내보내기** (공동 방장은 일반 멤버만, 방장·공동 방장은 방장만 내보낼 수 있음) | 멤버 / 방장·공동 방장 |
 | POST | `/api/rooms/{id}/owner` | `{ userId }` → `{ message }` 방장 넘기기 (예전 방장은 편집자) | 방장 |

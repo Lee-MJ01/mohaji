@@ -144,7 +144,7 @@ public class RoomServiceImpl implements RoomService {
         String roomId = room.getRoomId();
         RoomMember owner = mapper.findMember(roomId, room.getOwnerId());
         int count = mapper.countMembers(roomId);
-        boolean already = mapper.findMember(roomId, userId) != null;
+        boolean already = userId != null && mapper.findMember(roomId, userId) != null;
         return new JoinPreview(room.getTitle(), owner == null ? null : owner.getUserName(), count,
                 count >= MAX_MEMBERS, already, already ? roomId : null);
     }

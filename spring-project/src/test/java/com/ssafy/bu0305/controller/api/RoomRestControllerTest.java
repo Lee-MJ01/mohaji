@@ -1,5 +1,6 @@
 package com.ssafy.bu0305.controller.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -71,13 +72,38 @@ class RoomRestControllerTest {
     }
 
     @Test
-    void 비로그인은_모든_방_API가_401() throws Exception {
+    void 비로그인은_미리보기_외_방_API가_401() throws Exception {
         mockMvc.perform(get("/api/rooms")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/rooms").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"a\"}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/rooms/abc")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/rooms/join/sometoken")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/rooms/join/sometoken")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비로그인_초대_미리보기와_입장_거절() throws Exception {
+        String roomId = createRoom();
+        String token = mapper.findRoom(roomId).getInviteToken();
+
+        mockMvc.perform(get("/api/rooms/join/" + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("제주 여행"))
+                .andExpect(jsonPath("$.ownerName").value("방장"))
+                .andExpect(jsonPath("$.memberCount").value(1))
+                .andExpect(jsonPath("$.full").value(false))
+                .andExpect(jsonPath("$.alreadyMember").value(false))
+                .andExpect(jsonPath("$.roomId").doesNotExist());
+
+        String bad = "ThisIsAWrongGuestToken_1234567890abcdefghijk";
+        MvcResult badRes = mockMvc.perform(get("/api/rooms/join/" + bad))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("초대 링크가 바뀌었거나 없는 방이에요."))
+                .andReturn();
+        assertFalse(badRes.getResponse().getContentAsString().contains(bad));
+
+        mockMvc.perform(post("/api/rooms/join/" + token))
+                .andExpect(status().isUnauthorized());
+        assertEquals(1, mapper.countMembers(roomId));
     }
 
     @Test

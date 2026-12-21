@@ -266,6 +266,22 @@ class RoomServiceImplTest {
         assertEquals("초대 링크가 바뀌었거나 없는 방이에요.", fail(() -> service.preview("nope", "rs_a")).getMessage());
     }
 
+    @Test
+    void preview_nullUserId_returnsGuestPreview() {
+        String roomId = newRoom();
+        JoinPreview forGuest = service.preview(token(roomId), null);
+        assertEquals("제주 여행", forGuest.title());
+        assertEquals("방장", forGuest.ownerName());
+        assertEquals(1, forGuest.memberCount());
+        assertFalse(forGuest.full());
+        assertFalse(forGuest.alreadyMember());
+        assertNull(forGuest.roomId());
+
+        ApiException e = fail(() -> service.preview("nope", null));
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        assertEquals("초대 링크가 바뀌었거나 없는 방이에요.", e.getMessage());
+    }
+
     // ---------- 나가기·내보내기·방장 넘기기 ----------
 
     @Test

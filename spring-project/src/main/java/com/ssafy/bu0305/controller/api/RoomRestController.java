@@ -26,7 +26,7 @@ import com.ssafy.bu0305.room.dto.UserIdRequest;
 
 import lombok.RequiredArgsConstructor;
 
-/** 여행방 : 방·멤버·초대 (전부 로그인 필요, 권한은 서비스에서 판단) */
+/** 여행방 : 방·멤버·초대 (초대 미리보기 GET을 제외한 모든 여행방 API는 로그인 필수, 권한은 서비스에서 판단) */
 @RestController
 @RequestMapping("/api/rooms")
 @RequiredArgsConstructor
@@ -69,8 +69,8 @@ public class RoomRestController {
     }
 
     @GetMapping("/join/{token}")
-    public JoinPreview preview(@LoginMember Member login, @PathVariable String token) {
-        return roomService.preview(token, login.getUserId());
+    public JoinPreview preview(@LoginMember(required = false) Member login, @PathVariable String token) {
+        return roomService.preview(token, login == null ? null : login.getUserId());
     }
 
     @PostMapping("/join/{token}")
