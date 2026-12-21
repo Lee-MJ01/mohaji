@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.controller.api;
 
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -43,7 +44,17 @@ public class AuthRestController {
         }
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
         HttpSession session = request.getSession();
+        String oldId = session.getId();
+        // 이미 다른 사용자가 로그인돼 있던 세션이면 옛 세션 ID 로 열린 여행방 실시간 연결을 먼저 끊는다
+        Member prev = (Member) session.getAttribute(SessionConst.LOGIN_MEMBER);
+        boolean switchingUser = prev != null && !Objects.equals(prev.getUserId(), member.getUserId());
+        if (switchingUser) {
+            roomSockets.closeHttpSession(oldId);
+        }
         request.changeSessionId();
+        if (!switchingUser) {
+            roomSockets.renameHttpSession(oldId, session.getId());
+        }
         session.setAttribute(SessionConst.LOGIN_MEMBER, member);
         // 로그인 전에 나눈 대화·일정 초안을 계정으로 옮긴다
         try {

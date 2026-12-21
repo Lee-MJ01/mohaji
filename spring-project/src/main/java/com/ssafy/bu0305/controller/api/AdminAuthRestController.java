@@ -15,6 +15,7 @@ import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.AdminPasswordForm;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.service.AdminService;
+import com.ssafy.bu0305.room.ws.RoomSocketRegistry;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -32,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminAuthRestController {
 
     private final AdminService adminService;
+    private final RoomSocketRegistry roomSockets;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
@@ -42,7 +44,10 @@ public class AdminAuthRestController {
         }
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
         HttpSession session = request.getSession();
+        String oldId = session.getId();
         request.changeSessionId();
+        // 같은 브라우저의 사용자 여행방 소켓이 옛 세션 ID 에 남지 않게 새 ID 로 갱신한다
+        roomSockets.renameHttpSession(oldId, session.getId());
         session.setAttribute(SessionConst.LOGIN_ADMIN, admin);
         return admin;
     }

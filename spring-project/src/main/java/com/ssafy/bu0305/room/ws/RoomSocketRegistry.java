@@ -42,7 +42,7 @@ public class RoomSocketRegistry implements RoomPresence {
 
     private static final class Conn {
         final String userId;
-        final String httpSessionId;
+        volatile String httpSessionId;
         final WebSocketSession socket;
         /** subscriptionId → roomId */
         final Map<String, String> subs = new ConcurrentHashMap<>();
@@ -159,6 +159,18 @@ public class RoomSocketRegistry implements RoomPresence {
             return;
         }
         closeWhere(c -> httpSessionId.equals(c.httpSessionId));
+    }
+
+    /** 세션 ID가 재발급될 때 기존 실시간 연결에 기록된 HTTP 세션 ID를 새 ID로 갱신한다 */
+    public void renameHttpSession(String oldId, String newId) {
+        if (oldId == null || newId == null || oldId.equals(newId)) {
+            return;
+        }
+        for (Conn c : conns.values()) {
+            if (oldId.equals(c.httpSessionId)) {
+                c.httpSessionId = newId;
+            }
+        }
     }
 
     private void closeWhere(Predicate<Conn> filter) {
