@@ -42,7 +42,8 @@ const START_CARDS = [
 const { sido, start, end, startPlan } = useStartPlan();
 const ownSidos = ref([]);
 const marqueePaused = ref(false);
-const heroWrapEl = ref(null);
+const sceneEl = ref(null);
+const marqueeEl = ref(null);
 
 const prefersReducedMotion = () => (
   typeof window !== 'undefined'
@@ -50,29 +51,67 @@ const prefersReducedMotion = () => (
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 );
 
-const isOpening = ref(!prefersReducedMotion());
+const reducedOnMount = prefersReducedMotion();
+const introActive = ref(!reducedOnMount);
+const lidOpening = ref(!reducedOnMount);
 const carDriving = ref(false);
-const inViewport = ref(true);
+const marqueeStarted = ref(false);
+const sceneVisible = ref(true);
+const marqueeVisible = ref(true);
 const tabHidden = ref(typeof document !== 'undefined' ? Boolean(document.hidden) : false);
 
-const motionPaused = computed(() => !inViewport.value || tabHidden.value);
+const scenePaused = computed(() => !sceneVisible.value || tabHidden.value);
+const marqueeOffscreen = computed(() => !marqueeVisible.value || tabHidden.value);
 const sidoList = computed(() => (props.sidos !== null ? props.sidos : ownSidos.value));
 const marqueeItems = computed(() => toMarqueeLabels(sidoList.value));
 
-let driveTimer = null;
-let openTimer = null;
+let introTimer = null;
 let observer = null;
 
-function finishOpening() {
-  isOpening.value = false;
+function clearIntroTimer() {
+  if (introTimer !== null) {
+    clearTimeout(introTimer);
+    introTimer = null;
+  }
+}
+
+function startLoops() {
   if (!prefersReducedMotion()) {
     carDriving.value = true;
+    marqueeStarted.value = true;
+  }
+}
+
+function completeIntro() {
+  clearIntroTimer();
+  lidOpening.value = false;
+  introActive.value = false;
+  startLoops();
+}
+
+function onLidOpened() {
+  if (!lidOpening.value) return;
+  clearIntroTimer();
+  lidOpening.value = false;
+  startLoops();
+  if (introActive.value) {
+    introTimer = setTimeout(completeIntro, 540);
   }
 }
 
 function onLidAnimEnd(event) {
   if (event.target !== event.currentTarget) return;
-  finishOpening();
+  onLidOpened();
+}
+
+function onPocketAnimEnd(event, key) {
+  if (key !== 'rooms' || event.target !== event.currentTarget) return;
+  completeIntro();
+}
+
+function skipIntro() {
+  if (!introActive.value && !lidOpening.value) return;
+  completeIntro();
 }
 
 function onVisibilityChange() {
@@ -85,25 +124,31 @@ onMounted(() => {
   }
 
   if (prefersReducedMotion()) {
-    isOpening.value = false;
+    clearIntroTimer();
+    lidOpening.value = false;
+    introActive.value = false;
     carDriving.value = false;
+    marqueeStarted.value = false;
   } else {
-    driveTimer = setTimeout(() => {
-      carDriving.value = true;
-    }, 960);
-    openTimer = setTimeout(() => {
-      isOpening.value = false;
-    }, 1050);
+    introTimer = setTimeout(onLidOpened, 1100);
   }
 
-  if (typeof IntersectionObserver !== 'undefined' && heroWrapEl.value) {
+  if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]) inViewport.value = entries[0].isIntersecting;
+        for (const entry of entries) {
+          const visible = entry.isIntersecting && entry.intersectionRatio >= 0.05;
+          if (entry.target === sceneEl.value) {
+            sceneVisible.value = visible;
+          } else if (entry.target === marqueeEl.value) {
+            marqueeVisible.value = visible;
+          }
+        }
       },
-      { threshold: 0.05 },
+      { threshold: [0, 0.05] },
     );
-    observer.observe(heroWrapEl.value);
+    if (sceneEl.value) observer.observe(sceneEl.value);
+    if (marqueeEl.value) observer.observe(marqueeEl.value);
   }
 
   if (typeof document !== 'undefined') {
@@ -112,8 +157,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  clearTimeout(driveTimer);
-  clearTimeout(openTimer);
+  clearIntroTimer();
   observer?.disconnect();
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -122,7 +166,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="heroWrapEl" class="hero-b-wrap" :class="{ 'motion-paused': motionPaused }">
+  <div class="hero-b-wrap" :class="{ 'is-intro': introActive }">
     <section class="hero carrier-stage">
       <div class="wrap carrier-wrap">
         <div class="carrier-case">
@@ -132,11 +176,11 @@ onBeforeUnmount(() => {
           <i class="carrier-wheel b c" aria-hidden="true"></i>
           <i class="carrier-handle" aria-hidden="true"></i>
 
-          <div class="carrier-lid" :class="{ 'is-opening': isOpening }">
+          <div class="carrier-lid" :class="{ 'is-lid-opening': lidOpening }">
             <div class="carrier-lid-flipper" @animationend="onLidAnimEnd">
               <div class="carrier-half carrier-lid-front">
-                <div class="carrier-view">
-                  <HeroJejuScene :driving="carDriving" :paused="motionPaused" />
+                <div ref="sceneEl" class="carrier-view">
+                  <HeroJejuScene :driving="carDriving" :paused="scenePaused" />
                 </div>
               </div>
               <div class="carrier-half carrier-lid-back" aria-hidden="true">
@@ -160,7 +204,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="carrier-half carrier-base">
+          <div class="carrier-half carrier-base" @focusin="skipIntro" @pointerdown="skipIntro">
             <form class="carrier-lining carrier-lined" @submit.prevent="startPlan">
               <p class="carrier-kicker">
                 <svg viewBox="0 0 44 44" aria-hidden="true">
@@ -222,13 +266,19 @@ onBeforeUnmount(() => {
           >
         </div>
 
-        <aside class="carrier-methods" aria-label="다른 방법으로 시작하기">
+        <aside
+          class="carrier-methods"
+          aria-label="다른 방법으로 시작하기"
+          @focusin="skipIntro"
+          @pointerdown="skipIntro"
+        >
           <RouterLink
             v-for="card in START_CARDS"
             :key="card.key"
             class="carrier-pocket carrier-lined polaroid-card"
             :class="card.cls"
             :to="card.to"
+            @animationend="onPocketAnimEnd($event, card.key)"
           >
             <span class="pocket-art frame">
               <img :src="card.img" alt="" width="88" height="88" loading="eager">
@@ -242,7 +292,11 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <div class="marquee" :class="{ paused: marqueePaused }">
+    <div
+      ref="marqueeEl"
+      class="marquee"
+      :class="{ paused: marqueePaused, 'is-running': marqueeStarted, 'is-offscreen': marqueeOffscreen }"
+    >
       <div class="marquee-viewport" aria-hidden="true">
         <div class="track">
           <span v-for="(name, i) in marqueeItems" :key="`${name}-${i}`">{{ name }}</span>
@@ -331,14 +385,8 @@ onBeforeUnmount(() => {
   perspective: 3200px;
   perspective-origin: 100% 50%;
 }
-.carrier-lid.is-opening {
+.carrier-lid.is-lid-opening {
   pointer-events: none;
-}
-.carrier-lid.is-opening .carrier-lid-flipper {
-  will-change: transform;
-}
-.carrier-lid:not(.is-opening) .carrier-lid-back {
-  visibility: hidden;
 }
 .carrier-lid-flipper {
   position: relative;
@@ -346,27 +394,40 @@ onBeforeUnmount(() => {
   height: 100%;
   transform-style: preserve-3d;
   transform-origin: 100% 50%;
+}
+.carrier-lid.is-lid-opening .carrier-lid-flipper {
+  will-change: transform;
   animation: carrier-lid-open 0.78s cubic-bezier(0.22, 0.9, 0.28, 1) 0.24s backwards;
 }
-.carrier-lid-front,
-.carrier-lid-back {
-  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.carrier-lid-front::before,
-.carrier-lid-back::before {
-  border-radius: 56px 30px 30px 56px;
+.carrier-lid:not(.is-lid-opening) .carrier-lid-back {
+  display: none;
 }
 .carrier-lid-front {
   height: 100%;
+  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transform: translateZ(1px);
 }
+.carrier-lid-front::before {
+  border-radius: 56px 30px 30px 56px;
+}
+/* 닫혔을 때 오른쪽 본체(48%) 폭·모서리에 정확히 맞고, 바깥 모서리(경첩 반대편)에 잠금쇠 배치 */
 .carrier-lid-back {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  left: auto;
+  width: calc(100% * 48 / 52);
+  border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
   pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transform: rotateY(180deg) translateZ(1px);
+}
+.carrier-lid-back::before {
+  border-radius: 30px 56px 56px 30px;
 }
 .lid-back-shell {
   display: flex;
@@ -375,7 +436,7 @@ onBeforeUnmount(() => {
   gap: 28px;
   width: 100%;
   height: 100%;
-  border-radius: 48px 23px 23px 48px;
+  border-radius: 23px 48px 48px 23px;
   background: linear-gradient(155deg, #4f8eff 0%, #1d56e2 48%, #123aa9 100%);
   box-shadow: inset 1px 4px 14px #0d296e66, inset -2px -3px 8px #7ab4ff38;
   position: relative;
@@ -406,7 +467,7 @@ onBeforeUnmount(() => {
 }
 .lid-back-grip {
   position: absolute;
-  left: 26px;
+  right: 26px;
   top: 34%;
   width: 10px;
   height: 32%;
@@ -417,7 +478,7 @@ onBeforeUnmount(() => {
 }
 .carrier-clasp {
   position: absolute;
-  left: -7px;
+  right: -7px;
   top: 50%;
   margin-top: -28px;
   width: 18px;
@@ -427,13 +488,15 @@ onBeforeUnmount(() => {
   border: 2.5px solid var(--navy);
   box-shadow: 0 3px 0 #102f78, inset 0 2px #fff9c4;
   z-index: 4;
-  transform-origin: 100% 50%;
+  transform-origin: 0% 50%;
+}
+.carrier-lid.is-lid-opening .carrier-clasp {
   animation: carrier-clasp-click 0.28s cubic-bezier(0.3, 1.4, 0.5, 1) 0.08s backwards;
 }
 .carrier-clasp::after {
   content: "";
   position: absolute;
-  left: 4px;
+  right: 4px;
   top: 50%;
   width: 5px;
   height: 16px;
@@ -537,7 +600,7 @@ onBeforeUnmount(() => {
   left: 7%;
   box-shadow: inset 5px 2px #0e285c;
 }
-.carrier-wheel:not(.c) {
+.is-intro .carrier-wheel:not(.c) {
   animation: carrier-left-wheel-in 0.34s var(--ease) 0.62s backwards;
 }
 .carrier-wheel.b {
@@ -558,31 +621,30 @@ onBeforeUnmount(() => {
   z-index: 6;
   pointer-events: none;
   transform-origin: 83% 24%;
-  animation: carrier-tag-swing 0.68s ease-out 0.84s backwards;
+}
+.is-intro .carrier-tag {
+  animation: carrier-tag-swing 0.64s ease-out 0.84s backwards;
 }
 
-/* 오른쪽 칸 내용 순차 등장 (폼 포인터 막지 않음) */
-.carrier-kicker {
+/* 오른쪽 칸 내용 순차 등장 (인트로 중에만 적용, 포커스 시 즉시 표시) */
+.is-intro .carrier-kicker {
   animation: carrier-item-rise 0.32s var(--ease) 0.54s backwards;
 }
-.carrier-title {
+.is-intro .carrier-title {
   animation: carrier-item-rise 0.34s var(--ease) 0.6s backwards;
 }
-.carrier-region {
+.is-intro .carrier-region {
   animation: carrier-item-rise 0.34s var(--ease) 0.66s backwards;
 }
-.carrier-dates {
+.is-intro .carrier-dates {
   animation: carrier-item-rise 0.34s var(--ease) 0.72s backwards;
 }
-.carrier-action {
+.is-intro .carrier-action {
   animation: carrier-item-rise 0.36s var(--ease) 0.78s backwards;
 }
-.carrier-lining:focus-within .carrier-kicker,
-.carrier-lining:focus-within .carrier-title,
-.carrier-lining:focus-within .carrier-region,
-.carrier-lining:focus-within .carrier-dates,
-.carrier-lining:focus-within .carrier-action {
-  animation-delay: 0s;
+.is-intro .carrier-lining:focus-within > * {
+  animation: none;
+  opacity: 1;
 }
 
 /* 머리말·제목 */
@@ -773,11 +835,17 @@ onBeforeUnmount(() => {
   min-height: 112px;
   box-shadow: 0 6px #a4c9e2, 0 12px 14px #27518820;
   transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.is-intro .carrier-pocket {
   animation: carrier-pocket-in 0.4s cubic-bezier(0.22, 1.16, 0.36, 1) backwards;
 }
-.carrier-pocket.card-1 { animation-delay: 0.88s; }
-.carrier-pocket.card-2 { animation-delay: 0.98s; }
-.carrier-pocket.card-3 { animation-delay: 1.08s; }
+.is-intro .carrier-pocket.card-1 { animation-delay: 0.88s; }
+.is-intro .carrier-pocket.card-2 { animation-delay: 0.98s; }
+.is-intro .carrier-pocket.card-3 { animation-delay: 1.08s; }
+.is-intro .carrier-pocket:focus-visible {
+  animation: none;
+  opacity: 1;
+}
 .carrier-pocket::before {
   border-radius: 14px 14px 27px 27px;
   border-color: #acc9e6;
@@ -876,12 +944,14 @@ onBeforeUnmount(() => {
   font-family: var(--disp);
   font-size: 20px;
   letter-spacing: .01em;
-  animation: marquee 28s linear 1.02s infinite;
+}
+.marquee.is-running .track {
+  animation: marquee 28s linear infinite;
 }
 .marquee:hover .track,
 .marquee:focus-within .track,
 .marquee.paused .track,
-.hero-b-wrap.motion-paused .marquee .track {
+.marquee.is-offscreen .track {
   animation-play-state: paused;
 }
 .marquee .track span::after {
@@ -927,21 +997,21 @@ onBeforeUnmount(() => {
     filter: brightness(1);
   }
   42% {
-    transform: translateX(-9px) rotate(-14deg) scale(1.12);
+    transform: translateX(9px) rotate(14deg) scale(1.12);
     filter: brightness(1.16);
   }
   74% {
-    transform: translateX(-4px) rotate(-6deg) scale(1.02);
+    transform: translateX(4px) rotate(6deg) scale(1.02);
     filter: brightness(1.04);
   }
   100% {
-    transform: translateX(-6px) rotate(-10deg) scale(1.04);
+    transform: translateX(6px) rotate(10deg) scale(1.04);
     filter: brightness(1);
   }
 }
 @keyframes carrier-lid-open {
   0% {
-    transform: rotateY(176deg);
+    transform: rotateY(178deg);
   }
   78% {
     transform: rotateY(-4.5deg);
@@ -1033,7 +1103,7 @@ onBeforeUnmount(() => {
   .carrier-lid {
     perspective: none;
   }
-  .carrier-lid-flipper {
+  .carrier-lid.is-lid-opening .carrier-lid-flipper {
     transform-style: flat;
     animation: carrier-item-rise 0.45s var(--ease) 0.08s backwards;
   }
@@ -1043,14 +1113,14 @@ onBeforeUnmount(() => {
   .carrier-lid-front {
     transform: none;
   }
-  .carrier-kicker { animation-delay: 0.16s; }
-  .carrier-title { animation-delay: 0.22s; }
-  .carrier-region { animation-delay: 0.28s; }
-  .carrier-dates { animation-delay: 0.34s; }
-  .carrier-action { animation-delay: 0.4s; }
-  .carrier-pocket.card-1 { animation-delay: 0.48s; }
-  .carrier-pocket.card-2 { animation-delay: 0.56s; }
-  .carrier-pocket.card-3 { animation-delay: 0.64s; }
+  .is-intro .carrier-kicker { animation-delay: 0.16s; }
+  .is-intro .carrier-title { animation-delay: 0.22s; }
+  .is-intro .carrier-region { animation-delay: 0.28s; }
+  .is-intro .carrier-dates { animation-delay: 0.34s; }
+  .is-intro .carrier-action { animation-delay: 0.4s; }
+  .is-intro .carrier-pocket.card-1 { animation-delay: 0.48s; }
+  .is-intro .carrier-pocket.card-2 { animation-delay: 0.56s; }
+  .is-intro .carrier-pocket.card-3 { animation-delay: 0.64s; }
   .carrier-view {
     min-height: 0;
     aspect-ratio: 1.265;

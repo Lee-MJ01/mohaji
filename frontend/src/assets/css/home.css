@@ -130,7 +130,7 @@
   position: absolute;
   left: 39%;
   width: 22%;
-  height: 15px;
+  height: 18px;
   top: -22px;
   border: 6px solid var(--edge);
   border-bottom: none;
@@ -317,24 +317,37 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-revealed {
+  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed,
+  #home .home-regions-section .pass.is-reveal-armed {
     transform-origin: 24px top;
+  }
+  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed:not(.is-revealed) {
+    opacity: .55;
+    transform: translateY(8px) rotate(-4deg);
+  }
+  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-revealed {
     animation: home-heading-swing 460ms var(--ease);
   }
 
+  #home .home-plans-section .bag-card.is-reveal-armed:not(.is-revealed) {
+    opacity: .5;
+    translate: 0 -15px;
+  }
   #home .home-plans-section .bag-card.is-revealed {
-    animation: home-bag-land 420ms var(--ease) var(--reveal-delay) backwards;
+    animation: home-bag-land 420ms var(--ease) var(--reveal-delay, 0ms) backwards;
+  }
+  #home .home-plans-section .bag-card::before {
+    transform-origin: center bottom;
   }
   #home .home-plans-section .bag-card.is-revealed::before {
-    transform-origin: center bottom;
-    animation: home-handle-swing 260ms var(--ease) calc(var(--reveal-delay) + 220ms);
+    animation: home-handle-swing 260ms var(--ease) calc(var(--reveal-delay, 0ms) + 220ms);
   }
   #home .home-plans-section .bag-card::before,
   #home .home-plans-section .bag-card .ph img {
     transition: transform var(--t-fast) var(--ease);
   }
   #home .home-plans-section .bag-card:is(:hover, :focus-visible)::before {
-    transform: translateY(-2px);
+    transform: scaleY(1.12);
   }
   #home .home-plans-section .bag-card:is(:hover, :focus-visible) .ph img {
     transform: scale(1.035);
@@ -348,13 +361,22 @@
     animation: home-panel-swap 180ms var(--ease);
   }
 
+  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed) {
+    opacity: .5;
+    translate: 0 10px;
+    rotate: -3deg;
+  }
   #home .home-regions-section .pass.is-revealed {
-    transform-origin: 24px top;
-    animation: home-tag-arrive 340ms var(--ease) var(--reveal-delay) backwards;
+    animation: home-tag-arrive 340ms var(--ease) var(--reveal-delay, 0ms) backwards;
+  }
+  #home .home-regions-section .pass.is-reveal-armed .meter span {
+    transform-origin: left center;
+  }
+  #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed) .meter span {
+    transform: scaleX(0);
   }
   #home .home-regions-section .pass.is-revealed .meter span {
-    transform-origin: left center;
-    animation: home-meter-fill 420ms var(--ease) calc(var(--reveal-delay) + 100ms) backwards;
+    animation: home-meter-fill 420ms var(--ease) calc(var(--reveal-delay, 0ms) + 100ms) backwards;
   }
   #home .home-regions-section .pass .r span {
     transition: transform var(--t-fast) var(--ease);
@@ -379,7 +401,7 @@
 
   @keyframes home-handle-swing {
     0%, 100% { rotate: 0deg; }
-    35% { rotate: -4deg; }
+    35% { rotate: -3deg; }
     68% { rotate: 2deg; }
   }
 

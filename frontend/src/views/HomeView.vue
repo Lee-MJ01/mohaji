@@ -42,13 +42,16 @@ let revealObserver;
 const vReveal = {
   mounted(el, { value }) {
     if (value === false || typeof IntersectionObserver === 'undefined') return;
+    if (!window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) return;
+
     revealObserver ??= new IntersectionObserver((entries, observer) => {
-      for (const { isIntersecting, target } of entries) {
-        if (!isIntersecting) continue;
+      for (const { isIntersecting, intersectionRatio, target } of entries) {
+        if (!isIntersecting || intersectionRatio < 0.15) continue;
         target.classList.add('is-revealed');
         observer.unobserve(target);
       }
-    });
+    }, { threshold: 0.15, rootMargin: '0px 0px -24px 0px' });
+    el.classList.add('is-reveal-armed');
     revealObserver.observe(el);
   },
   beforeUnmount(el) {
@@ -185,7 +188,7 @@ onMounted(() => {
         </div>
         <div v-else class="passes">
           <RouterLink v-for="(r, index) in popularRegions" :key="r.sidoCode" v-reveal class="pass"
-                      :style="{ '--reveal-delay': `${index * 55}ms` }"
+                      :style="{ '--reveal-delay': `${Math.min(index, 5) * 55}ms` }"
                       :to="{ path: '/attractions', query: { sidoCode: r.sidoCode } }">
             <div class="l">
               <div class="region-head">
@@ -231,12 +234,11 @@ onMounted(() => {
 }
 .ticket-head {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 10px;
 }
 .ticket-head b {
-  min-width: 0;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .ticket-badges {
@@ -244,8 +246,6 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  flex: none;
 }
 .day-pill {
   background: #eaf2ff;
