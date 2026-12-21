@@ -50,7 +50,7 @@ export const routes = [
   { path: '/qna/new', name: 'qna-new', component: () => import('@/views/qna/QnaFormView.vue'), meta: { title: '질문하기', nav: 'community', requiresAuth: true } },
   { path: '/qna/:id(\\d+)', name: 'qna-detail', component: () => import('@/views/qna/QnaDetailView.vue'), meta: { title: 'QnA', nav: 'community' } },
   { path: '/qna/:id(\\d+)/edit', name: 'qna-edit', component: () => import('@/views/qna/QnaFormView.vue'), meta: { title: '질문 수정', nav: 'community', requiresAuth: true } },
-  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '404' } },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '404', hideFooterGreeting: true } },
 ];
 
 /** 로그인 후 돌아갈 주소 : 내부 경로(/ 로 시작, // 아님)만 허용 — 오픈 리다이렉트 방지 */

@@ -1,8 +1,10 @@
 <script setup>
-import { useRoute } from 'vue-router';
+import { computed, inject } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import MascotDog from '@/components/common/MascotDog.vue';
 
-const route = useRoute();
+const route = inject(routeLocationKey, null);
+const hideGreeting = computed(() => route && (!route.matched.length || route.meta.hideFooterGreeting));
 </script>
 
 <template>
@@ -23,8 +25,8 @@ const route = useRoute();
         <RouterLink to="/qna">QnA</RouterLink>
         <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noopener">데이터 출처</a>
       </nav>
-      <span v-if="route.name !== 'not-found'" class="footer-greeting">
-        <MascotDog pose="wave" :size="40" />
+      <span class="footer-greeting" :class="{ 'footer-greeting-hidden': hideGreeting }">
+        <MascotDog pose="wave" :size="40" :animated="false" />
         뭉치랑 같이 떠나요
       </span>
       <span>© 2026 뭐하지 · SSAFY Spring PJT</span>
@@ -37,5 +39,9 @@ const route = useRoute();
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.footer-greeting-hidden {
+  visibility: hidden;
 }
 </style>

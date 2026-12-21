@@ -220,7 +220,7 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
     <div ref="logEl" class="aic-log" role="log" aria-live="polite" aria-label="대화">
       <div class="aic-row bot">
         <span class="aic-avatar" aria-hidden="true">
-          <MascotDog pose="think" :size="24" :animated="false" />
+          <MascotDog pose="think" :size="32" :animated="false" />
         </span>
         <p class="aic-bubble">어떤 여행을 하고 싶어요? 분위기나 하고 싶은 걸 편하게 말해 주세요 😊</p>
       </div>
@@ -236,13 +236,13 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
       </div>
       <div v-for="t in turns" :key="t.id" class="aic-row" :class="t.role">
         <span v-if="t.role === 'bot'" class="aic-avatar" aria-hidden="true">
-          <MascotDog pose="think" :size="24" :animated="false" />
+          <MascotDog pose="think" :size="32" :animated="false" />
         </span>
         <p class="aic-bubble">{{ t.text }}</p>
       </div>
       <div v-if="loading" class="aic-row bot">
         <span class="aic-avatar" aria-hidden="true">
-          <MascotDog pose="think" :size="24" />
+          <MascotDog pose="think" :size="32" />
         </span>
         <p class="aic-bubble typing" role="status" aria-label="AI가 고르는 중이에요"><i></i><i></i><i></i></p>
         <button type="button" class="linkish aic-cancel" @click="cancelPending">취소</button>
@@ -381,6 +381,14 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
 </template>
 
 <style scoped>
+.aic-avatar {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
 .ai-day-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .ai-day-lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
 .ai-day-btn { padding: 3px 9px; font-size: 12px; }

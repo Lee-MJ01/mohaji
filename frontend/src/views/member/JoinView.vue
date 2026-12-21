@@ -136,9 +136,4 @@ async function submit() {
 <style scoped>
 .auth-page { padding-top: 76px; }
 .auth-card { position: relative; }
-.auth-mascot {
-  position: absolute;
-  inset-inline-end: 20px;
-  bottom: calc(100% - 1px);
-}
 </style>

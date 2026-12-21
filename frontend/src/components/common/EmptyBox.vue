@@ -12,7 +12,7 @@ defineProps({
   <div class="empty">
     <div class="empty-art" aria-hidden="true">
       <MascotDog pose="sit" :size="88" :animated="false" />
-      <span v-show="em" class="em">{{ em }}</span>
+      <span v-show="em?.trim()" class="em">{{ em }}</span>
     </div>
     <b>{{ title }}</b>
     <p>{{ desc }}</p>
@@ -24,12 +24,18 @@ defineProps({
 .empty-art {
   position: relative;
   width: fit-content;
+  max-width: 100%;
   margin: 0 auto 8px;
+}
+
+.empty-art :deep(.mascot-dog) {
+  max-width: 100%;
+  height: auto;
 }
 
 .empty .empty-art .em {
   position: absolute;
-  inset-inline-start: calc(100% - 12px);
+  inset-inline-end: 2px;
   bottom: 9px;
   margin: 0;
   padding: 4px;

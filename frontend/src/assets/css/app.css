@@ -867,6 +867,13 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 /* ---------- 17. 인증 (로그인·가입) / 마이페이지 / 관리자 ---------- */
 .auth-page { display: grid; place-items: center; padding: 48px 0; }
 .auth-card { width: min(460px, 100%); background: var(--lining); border: var(--bd-case); border-radius: var(--r-hinge); box-shadow: var(--sh-case); padding: 32px 28px; }
+.auth-mascot {
+  position: absolute;
+  inset-inline-end: 20px;
+  bottom: calc(100% + 3px);
+  clip-path: inset(0 0 1px);
+  pointer-events: none;
+}
 .auth-card h1 { font-family: var(--disp); font-weight: 400; font-size: 30px; }
 .auth-card .desc { color: var(--muted); margin: 4px 0 22px; }
 .auth-form { display: grid; gap: 14px; }
