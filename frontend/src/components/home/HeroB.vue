@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { regionsApi } from '@/api/regions';
 import { toMarqueeLabels, useStartPlan } from '@/composables/useStartPlan';
-import heroJejuImg from '@/assets/home/carrier/hero-jeju.svg';
+import HeroJejuScene from './HeroJejuScene.vue';
 import luggageTagImg from '@/assets/home/carrier/luggage-tag.svg';
 import startTasteImg from '@/assets/home/carrier/start-taste.svg?no-inline';
 import startAiImg from '@/assets/home/carrier/start-ai.svg?no-inline';
@@ -42,19 +42,87 @@ const START_CARDS = [
 const { sido, start, end, startPlan } = useStartPlan();
 const ownSidos = ref([]);
 const marqueePaused = ref(false);
+const heroWrapEl = ref(null);
 
+const prefersReducedMotion = () => (
+  typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+);
+
+const isOpening = ref(!prefersReducedMotion());
+const carDriving = ref(false);
+const inViewport = ref(true);
+const tabHidden = ref(typeof document !== 'undefined' ? Boolean(document.hidden) : false);
+
+const motionPaused = computed(() => !inViewport.value || tabHidden.value);
 const sidoList = computed(() => (props.sidos !== null ? props.sidos : ownSidos.value));
 const marqueeItems = computed(() => toMarqueeLabels(sidoList.value));
+
+let driveTimer = null;
+let openTimer = null;
+let observer = null;
+
+function finishOpening() {
+  isOpening.value = false;
+  if (!prefersReducedMotion()) {
+    carDriving.value = true;
+  }
+}
+
+function onLidAnimEnd(event) {
+  if (event.target !== event.currentTarget) return;
+  finishOpening();
+}
+
+function onVisibilityChange() {
+  tabHidden.value = Boolean(document.hidden);
+}
 
 onMounted(() => {
   if (props.sidos === null) {
     regionsApi.sidos().then((s) => { ownSidos.value = s || []; }).catch(() => {});
   }
+
+  if (prefersReducedMotion()) {
+    isOpening.value = false;
+    carDriving.value = false;
+  } else {
+    driveTimer = setTimeout(() => {
+      carDriving.value = true;
+    }, 960);
+    openTimer = setTimeout(() => {
+      isOpening.value = false;
+    }, 1050);
+  }
+
+  if (typeof IntersectionObserver !== 'undefined' && heroWrapEl.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) inViewport.value = entries[0].isIntersecting;
+      },
+      { threshold: 0.05 },
+    );
+    observer.observe(heroWrapEl.value);
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(driveTimer);
+  clearTimeout(openTimer);
+  observer?.disconnect();
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  }
 });
 </script>
 
 <template>
-  <div class="hero-b-wrap">
+  <div ref="heroWrapEl" class="hero-b-wrap" :class="{ 'motion-paused': motionPaused }">
     <section class="hero carrier-stage">
       <div class="wrap carrier-wrap">
         <div class="carrier-case">
@@ -64,16 +132,31 @@ onMounted(() => {
           <i class="carrier-wheel b c" aria-hidden="true"></i>
           <i class="carrier-handle" aria-hidden="true"></i>
 
-          <div class="carrier-half carrier-lid">
-            <div class="carrier-view">
-              <img
-                class="carrier-island"
-                :src="heroJejuImg"
-                alt="한라산과 등대가 보이는 제주 해안도로, 귤을 실은 주황 자동차에서 강아지가 바람을 맞는다"
-                width="580"
-                height="460"
-                loading="eager"
-              >
+          <div class="carrier-lid" :class="{ 'is-opening': isOpening }">
+            <div class="carrier-lid-flipper" @animationend="onLidAnimEnd">
+              <div class="carrier-half carrier-lid-front">
+                <div class="carrier-view">
+                  <HeroJejuScene :driving="carDriving" :paused="motionPaused" />
+                </div>
+              </div>
+              <div class="carrier-half carrier-lid-back" aria-hidden="true">
+                <span class="lid-back-shell">
+                  <span class="lid-back-rib"></span>
+                  <span class="lid-back-rib"></span>
+                  <span class="lid-back-rib"></span>
+                  <span class="lid-back-rib"></span>
+                  <span class="lid-back-plate">
+                    <svg viewBox="0 0 44 44" aria-hidden="true">
+                      <path d="M16 13V7q0-3 3-3h6q3 0 3 3v6M11 35v5m22-5v5" stroke="#102e59" stroke-width="5" fill="none" stroke-linecap="round" />
+                      <rect x="2" y="10" width="40" height="28" rx="8" fill="#174bc4" />
+                      <path d="M11 10v28m22-28v28" stroke="#80b9ff" stroke-width="3" />
+                      <path fill="#ffdf57" d="m24 14 1 6 6 2-6 3-2 7-2-6-7-2 7-3z" />
+                    </svg>
+                  </span>
+                </span>
+                <span class="lid-back-grip"></span>
+                <span class="carrier-clasp"></span>
+              </div>
             </div>
           </div>
 
@@ -243,12 +326,125 @@ onMounted(() => {
   z-index: 2;
 }
 .carrier-lid {
-  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
+  position: relative;
+  z-index: 4;
+  perspective: 3200px;
+  perspective-origin: 100% 50%;
 }
-.carrier-lid::before {
+.carrier-lid.is-opening {
+  pointer-events: none;
+}
+.carrier-lid.is-opening .carrier-lid-flipper {
+  will-change: transform;
+}
+.carrier-lid:not(.is-opening) .carrier-lid-back {
+  visibility: hidden;
+}
+.carrier-lid-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform-origin: 100% 50%;
+  animation: carrier-lid-open 0.78s cubic-bezier(0.22, 0.9, 0.28, 1) 0.24s backwards;
+}
+.carrier-lid-front,
+.carrier-lid-back {
+  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.carrier-lid-front::before,
+.carrier-lid-back::before {
   border-radius: 56px 30px 30px 56px;
 }
+.carrier-lid-front {
+  height: 100%;
+  transform: translateZ(1px);
+}
+.carrier-lid-back {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: rotateY(180deg) translateZ(1px);
+}
+.lid-back-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  width: 100%;
+  height: 100%;
+  border-radius: 48px 23px 23px 48px;
+  background: linear-gradient(155deg, #4f8eff 0%, #1d56e2 48%, #123aa9 100%);
+  box-shadow: inset 1px 4px 14px #0d296e66, inset -2px -3px 8px #7ab4ff38;
+  position: relative;
+  overflow: hidden;
+}
+.lid-back-rib {
+  width: 18px;
+  height: 76%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(12, 36, 102, 0.34), rgba(164, 214, 255, 0.24) 55%, rgba(12, 36, 102, 0.26));
+  box-shadow: 1px 0 0 rgba(164, 214, 255, 0.24);
+}
+.lid-back-plate {
+  position: absolute;
+  width: 78px;
+  height: 78px;
+  border-radius: 22px;
+  background: linear-gradient(150deg, #f8fbff, #dce9ff);
+  border: 3px solid #132e72;
+  box-shadow: 0 6px 0 #12368e, 0 12px 18px rgba(10, 29, 76, 0.34);
+  display: grid;
+  place-items: center;
+}
+.lid-back-plate svg {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+.lid-back-grip {
+  position: absolute;
+  left: 26px;
+  top: 34%;
+  width: 10px;
+  height: 32%;
+  border-radius: 999px;
+  background: rgba(16, 46, 89, 0.32);
+  box-shadow: inset 1px 1px 3px rgba(10, 29, 76, 0.45), 1px 0 0 rgba(164, 214, 255, 0.25);
+  z-index: 3;
+}
+.carrier-clasp {
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  margin-top: -28px;
+  width: 18px;
+  height: 56px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #fff4a6, var(--go) 42%, var(--go-d));
+  border: 2.5px solid var(--navy);
+  box-shadow: 0 3px 0 #102f78, inset 0 2px #fff9c4;
+  z-index: 4;
+  transform-origin: 100% 50%;
+  animation: carrier-clasp-click 0.28s cubic-bezier(0.3, 1.4, 0.5, 1) 0.08s backwards;
+}
+.carrier-clasp::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 5px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 3px;
+  background: var(--navy);
+  opacity: 0.72;
+}
 .carrier-base {
+  position: relative;
+  z-index: 1;
   border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
 }
 .carrier-base::before {
@@ -303,7 +499,7 @@ onMounted(() => {
 /* 경첩·손잡이·받침·짐표 */
 .carrier-hinge {
   position: absolute;
-  z-index: 2;
+  z-index: 5;
   top: 19%;
   left: 52%;
   width: 46px;
@@ -341,6 +537,9 @@ onMounted(() => {
   left: 7%;
   box-shadow: inset 5px 2px #0e285c;
 }
+.carrier-wheel:not(.c) {
+  animation: carrier-left-wheel-in 0.34s var(--ease) 0.62s backwards;
+}
 .carrier-wheel.b {
   top: auto;
   bottom: -24px;
@@ -356,8 +555,34 @@ onMounted(() => {
   width: 185px;
   height: auto;
   filter: drop-shadow(2px 7px 4px #06276650);
-  z-index: 3;
+  z-index: 6;
   pointer-events: none;
+  transform-origin: 83% 24%;
+  animation: carrier-tag-swing 0.68s ease-out 0.84s backwards;
+}
+
+/* 오른쪽 칸 내용 순차 등장 (폼 포인터 막지 않음) */
+.carrier-kicker {
+  animation: carrier-item-rise 0.32s var(--ease) 0.54s backwards;
+}
+.carrier-title {
+  animation: carrier-item-rise 0.34s var(--ease) 0.6s backwards;
+}
+.carrier-region {
+  animation: carrier-item-rise 0.34s var(--ease) 0.66s backwards;
+}
+.carrier-dates {
+  animation: carrier-item-rise 0.34s var(--ease) 0.72s backwards;
+}
+.carrier-action {
+  animation: carrier-item-rise 0.36s var(--ease) 0.78s backwards;
+}
+.carrier-lining:focus-within .carrier-kicker,
+.carrier-lining:focus-within .carrier-title,
+.carrier-lining:focus-within .carrier-region,
+.carrier-lining:focus-within .carrier-dates,
+.carrier-lining:focus-within .carrier-action {
+  animation-delay: 0s;
 }
 
 /* 머리말·제목 */
@@ -548,7 +773,11 @@ onMounted(() => {
   min-height: 112px;
   box-shadow: 0 6px #a4c9e2, 0 12px 14px #27518820;
   transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  animation: carrier-pocket-in 0.4s cubic-bezier(0.22, 1.16, 0.36, 1) backwards;
 }
+.carrier-pocket.card-1 { animation-delay: 0.88s; }
+.carrier-pocket.card-2 { animation-delay: 0.98s; }
+.carrier-pocket.card-3 { animation-delay: 1.08s; }
 .carrier-pocket::before {
   border-radius: 14px 14px 27px 27px;
   border-color: #acc9e6;
@@ -574,10 +803,19 @@ onMounted(() => {
   display: block;
   filter: drop-shadow(1px 5px 3px #1b377328);
   transform: rotate(-9deg);
+  transition: transform var(--t-fast) var(--spring);
   pointer-events: none;
 }
 .carrier-pocket:nth-child(2) .pocket-art {
   transform: rotate(7deg);
+}
+.carrier-pocket:hover .pocket-art,
+.carrier-pocket:focus-visible .pocket-art {
+  transform: translateY(-3px) rotate(-14deg);
+}
+.carrier-pocket:nth-child(2):hover .pocket-art,
+.carrier-pocket:nth-child(2):focus-visible .pocket-art {
+  transform: translateY(-3px) rotate(12deg);
 }
 .pocket-art img {
   width: 100%;
@@ -638,11 +876,12 @@ onMounted(() => {
   font-family: var(--disp);
   font-size: 20px;
   letter-spacing: .01em;
-  animation: marquee 28s linear infinite;
+  animation: marquee 28s linear 1.02s infinite;
 }
 .marquee:hover .track,
 .marquee:focus-within .track,
-.marquee.paused .track {
+.marquee.paused .track,
+.hero-b-wrap.motion-paused .marquee .track {
   animation-play-state: paused;
 }
 .marquee .track span::after {
@@ -682,6 +921,95 @@ onMounted(() => {
 @keyframes marquee {
   to { transform: translateX(-50%); }
 }
+@keyframes carrier-clasp-click {
+  0% {
+    transform: translateX(0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+  42% {
+    transform: translateX(-9px) rotate(-14deg) scale(1.12);
+    filter: brightness(1.16);
+  }
+  74% {
+    transform: translateX(-4px) rotate(-6deg) scale(1.02);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: translateX(-6px) rotate(-10deg) scale(1.04);
+    filter: brightness(1);
+  }
+}
+@keyframes carrier-lid-open {
+  0% {
+    transform: rotateY(176deg);
+  }
+  78% {
+    transform: rotateY(-4.5deg);
+  }
+  91% {
+    transform: rotateY(1.4deg);
+  }
+  100% {
+    transform: rotateY(0deg);
+  }
+}
+@keyframes carrier-left-wheel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes carrier-item-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes carrier-tag-swing {
+  0% {
+    opacity: 0;
+    transform: rotate(22deg) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(-11deg) scale(1);
+  }
+  42% {
+    transform: rotate(8deg);
+  }
+  65% {
+    transform: rotate(-4.5deg);
+  }
+  84% {
+    transform: rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
+@keyframes carrier-pocket-in {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
 @media (max-width: 1190px) {
   .carrier-lining { padding: 37px 30px; }
@@ -702,6 +1030,27 @@ onMounted(() => {
     margin: auto;
     grid-template-columns: 1fr;
   }
+  .carrier-lid {
+    perspective: none;
+  }
+  .carrier-lid-flipper {
+    transform-style: flat;
+    animation: carrier-item-rise 0.45s var(--ease) 0.08s backwards;
+  }
+  .carrier-lid-back {
+    display: none;
+  }
+  .carrier-lid-front {
+    transform: none;
+  }
+  .carrier-kicker { animation-delay: 0.16s; }
+  .carrier-title { animation-delay: 0.22s; }
+  .carrier-region { animation-delay: 0.28s; }
+  .carrier-dates { animation-delay: 0.34s; }
+  .carrier-action { animation-delay: 0.4s; }
+  .carrier-pocket.card-1 { animation-delay: 0.48s; }
+  .carrier-pocket.card-2 { animation-delay: 0.56s; }
+  .carrier-pocket.card-3 { animation-delay: 0.64s; }
   .carrier-view {
     min-height: 0;
     aspect-ratio: 1.265;
@@ -745,8 +1094,28 @@ onMounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .carrier-lid-flipper,
+  .carrier-clasp,
+  .carrier-wheel:not(.c),
+  .carrier-tag,
+  .carrier-kicker,
+  .carrier-title,
+  .carrier-region,
+  .carrier-dates,
   .carrier-action,
   .carrier-pocket,
+  .marquee .track {
+    animation: none !important;
+  }
+  .carrier-lid-flipper {
+    transform: none !important;
+  }
+  .carrier-lid-back {
+    display: none !important;
+  }
+  .carrier-action,
+  .carrier-pocket,
+  .pocket-art,
   .marquee-toggle {
     transition: none;
   }
@@ -755,8 +1124,13 @@ onMounted(() => {
   .carrier-pocket:focus-visible {
     transform: none;
   }
-  .marquee .track {
-    animation: none;
+  .carrier-pocket:hover .pocket-art,
+  .carrier-pocket:focus-visible .pocket-art {
+    transform: rotate(-9deg);
+  }
+  .carrier-pocket:nth-child(2):hover .pocket-art,
+  .carrier-pocket:nth-child(2):focus-visible .pocket-art {
+    transform: rotate(7deg);
   }
 }
 </style>
