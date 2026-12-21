@@ -1,31 +1,5 @@
-/* 메인(/) 전용 스타일 - docs/mockups/c-postcard.html 의 hero·polaroid stack·badge·여행 노트 부분.
+/* 메인(/) 전용 스타일 - 홈 공통 레이아웃(첫 화면 폴라로이드 히어로는 HeroB.vue scoped).
    색·그림자·반경은 tokens.css 변수를 쓰고, 기울기는 rotate / 등장은 translate 개별 속성을 쓴다 */
-
-/* ---------- 히어로 ---------- */
-.hero { padding: 54px 0 30px; position: relative; }
-.hero-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 30px; align-items: center; }
-.hero h1 { font-family: var(--disp); font-weight: 400; font-size: clamp(40px, 5.6vw, 74px); line-height: 1.05; color: var(--ink); margin: 18px 0; letter-spacing: -.01em; }
-.hero h1 .mark::after { transform: scaleX(0); transform-origin: left; animation: mk .9s .4s var(--ease) forwards; }
-@keyframes mk { to { transform: scaleX(1); } }
-.hero h1 .wave { display: inline-block; animation: wv 2.4s ease-in-out infinite; transform-origin: 70% 70%; }
-@keyframes wv { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20% { transform: rotate(-8deg); } }
-.hero .lead { font-size: 17px; max-width: 460px; }
-.hero .lead .hand { font-size: 24px; color: var(--coral); }
-.hero .searchbar { margin-top: 26px; max-width: 620px; }
-.hero .searchbar select { max-width: 150px; }
-.hero .stickers { margin-top: 22px; }
-
-/* 폴라로이드 3장이 겹쳐 쌓인 모양 */
-.stack { position: relative; height: 520px; }
-.stack .polaroid { position: absolute; width: 62%; margin: 0; transition: rotate .6s var(--spring), scale .6s var(--spring), translate .6s var(--spring); cursor: pointer; }
-.stack .polaroid:hover { rotate: 0deg; scale: 1.05; translate: 0 -10px; z-index: 9; }
-.stack .p1 { left: 2%; top: 8%; rotate: -8deg; z-index: 1; }
-.stack .p2 { right: 0; top: 0; rotate: 6deg; z-index: 2; }
-.stack .p3 { left: 20%; top: 32%; rotate: -2deg; z-index: 3; }
-.badge-circle { position: absolute; right: 6%; bottom: 4%; z-index: 5; width: 120px; height: 120px; border-radius: 50%; background: var(--forest); color: #fff; display: grid; place-items: center; text-align: center; border: var(--bd); font-weight: 800; line-height: 1.2; }
-.badge-circle b { font-family: var(--disp); font-size: 26px; font-weight: 400; display: block; }
-.badge-circle > div { animation: spin 18s linear infinite reverse; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- 지역별 탑승권 : 코드 + 색 ---------- */
 .pass .r { padding: 0 2px; }
@@ -54,15 +28,8 @@
 .note-actions { display: flex; gap: 8px; margin: 14px 0 0 14px; flex-wrap: wrap; }
 
 @media (max-width: 1024px) {
-  .hero-grid { grid-template-columns: 1fr; }
-  .stack { height: 440px; max-width: 520px; margin: 20px auto 0; width: 100%; }
   .note { grid-template-columns: 1fr; }
   .note .map-side { border-left: 0; border-top: var(--bd); min-height: 320px; }
-}
-@media (max-width: 640px) {
-  .stack { height: 360px; }
-  .badge-circle { width: 92px; height: 92px; font-size: 12px; }
-  .hero { padding-top: 30px; }
 }
 
 /* 기울어진 흐르는 띠가 양옆으로 삐져나가 가로 스크롤이 생기지 않게 */

@@ -818,14 +818,10 @@ button.leg small { color: var(--muted); white-space: nowrap; }
 .stat b { display: block; font-family: var(--disp); font-weight: 400; font-size: 34px; color: var(--ink); }
 .stat span { color: var(--muted); font-size: 13px; }
 
-/* ---------- 18. 등장 애니메이션 / 띠 ---------- */
+/* ---------- 18. 등장 애니메이션 ---------- */
 /* 주의 : 기울기는 rotate 속성, 등장은 translate 속성 → transform 과 섞지 않는다 */
 [data-pop] { opacity: 0; translate: 0 26px; transition: opacity .7s var(--ease), translate .7s var(--spring), rotate var(--t) var(--spring), scale var(--t) var(--spring), box-shadow var(--t); }
 [data-pop].in { opacity: 1; translate: 0 0; }
-.marquee { background: var(--ink); color: var(--cream); rotate: -1.5deg; margin: 24px -20px; overflow: hidden; }
-.marquee .track { display: flex; gap: 34px; width: max-content; padding: 12px 0; font-family: var(--disp); font-size: 22px; animation: marquee 28s linear infinite; }
-.marquee .track span::after { content: "✺"; margin-left: 34px; color: var(--mustard); }
-@keyframes marquee { to { transform: translateX(-50%); } }
 
 /* ---------- 19. 반응형 ---------- */
 @media (max-width: 1024px) {
