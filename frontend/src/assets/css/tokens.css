@@ -31,7 +31,7 @@
   --coral-s: var(--case-s);
   --mustard: var(--go);     /* 강조·하이라이트 */
   --mustard-s: #FFF6CC;
-  --forest: #1F7A4D;        /* 성공·금액·확정 */
+  --forest: #185938;        /* 성공·금액·확정 (연초록 위 7:1) */
   --forest-s: #DDF3E6;
   --sky: #2F7DE1;           /* 정보 */
   --sky-s: #E3F3FA;
@@ -49,7 +49,7 @@
   --t39: #e63946; /* 음식점 */
 
   /* Day 색 (여행 계획) — 1일차부터 순서대로, 넘으면 반복 */
-  --day1: #174BC4; --day2: #FF7A3D; --day3: #1F8A6E; --day4: #7A4FD6; --day5: #E0A100;
+  --day1: #174BC4; --day2: #C2410C; --day3: #1A7A60; --day4: #7A4FD6; --day5: #A15C07; /* 흰 글자 4.5:1 이상 */
 
   /* 글꼴 */
   --font: "Noto Sans KR", "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;

@@ -241,7 +241,6 @@ async function leave() {
           {{ snap.room.title }}<span v-if="room.isManager" class="pen" aria-hidden="true">✎</span>
         </h1>
         <span class="tag" :class="{ forest: snap.room.status === 'CONFIRMED' }">
-          <span v-if="snap.room.status === 'CONFIRMED'" aria-hidden="true">✓</span>
           {{ snap.room.status === 'CONFIRMED' ? '확정' : '계획 중' }}
         </span>
         <span v-if="offline" class="conn">다시 연결하는 중…</span>
