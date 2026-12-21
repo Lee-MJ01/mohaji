@@ -45,13 +45,14 @@ const marqueePaused = ref(false);
 const sceneEl = ref(null);
 const marqueeEl = ref(null);
 
-const prefersReducedMotion = () => (
+const motionPreference = (
   typeof window !== 'undefined'
   && typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null
 );
 
-const reducedOnMount = prefersReducedMotion();
+const reducedOnMount = Boolean(motionPreference?.matches);
 const introActive = ref(!reducedOnMount);
 const lidOpening = ref(!reducedOnMount);
 const carDriving = ref(false);
@@ -76,7 +77,7 @@ function clearIntroTimer() {
 }
 
 function startLoops() {
-  if (!prefersReducedMotion()) {
+  if (!motionPreference?.matches) {
     carDriving.value = true;
     marqueeStarted.value = true;
   }
@@ -95,7 +96,7 @@ function onLidOpened() {
   lidOpening.value = false;
   startLoops();
   if (introActive.value) {
-    introTimer = setTimeout(completeIntro, 540);
+    introTimer = setTimeout(completeIntro, 660);
   }
 }
 
@@ -114,6 +115,13 @@ function skipIntro() {
   completeIntro();
 }
 
+function onMotionPreferenceChange(event) {
+  if (!event.matches || !introActive.value) return;
+  carDriving.value = false;
+  marqueeStarted.value = false;
+  completeIntro();
+}
+
 function onVisibilityChange() {
   tabHidden.value = Boolean(document.hidden);
 }
@@ -123,14 +131,11 @@ onMounted(() => {
     regionsApi.sidos().then((s) => { ownSidos.value = s || []; }).catch(() => {});
   }
 
-  if (prefersReducedMotion()) {
-    clearIntroTimer();
-    lidOpening.value = false;
-    introActive.value = false;
-    carDriving.value = false;
-    marqueeStarted.value = false;
-  } else {
-    introTimer = setTimeout(onLidOpened, 1100);
+  motionPreference?.addEventListener?.('change', onMotionPreferenceChange);
+  if (motionPreference?.matches) {
+    onMotionPreferenceChange(motionPreference);
+  } else if (lidOpening.value) {
+    introTimer = setTimeout(onLidOpened, 940);
   }
 
   if (typeof IntersectionObserver !== 'undefined') {
@@ -158,6 +163,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearIntroTimer();
+  motionPreference?.removeEventListener?.('change', onMotionPreferenceChange);
   observer?.disconnect();
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -166,7 +172,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="hero-b-wrap" :class="{ 'is-intro': introActive }">
+  <div class="hero-b-wrap" :class="{ 'is-intro': introActive, 'is-lid-opening': lidOpening }">
     <section class="hero carrier-stage">
       <div class="wrap carrier-wrap">
         <div class="carrier-case">
@@ -176,12 +182,61 @@ onBeforeUnmount(() => {
           <i class="carrier-wheel b c" aria-hidden="true"></i>
           <i class="carrier-handle" aria-hidden="true"></i>
 
-          <div class="carrier-lid" :class="{ 'is-lid-opening': lidOpening }">
+          <div class="carrier-half carrier-base">
+            <div ref="sceneEl" class="carrier-view">
+              <HeroJejuScene :driving="carDriving" :paused="scenePaused" />
+            </div>
+          </div>
+
+          <div class="carrier-lid" @focusin="skipIntro" @pointerdown="skipIntro">
             <div class="carrier-lid-flipper" @animationend="onLidAnimEnd">
               <div class="carrier-half carrier-lid-front">
-                <div ref="sceneEl" class="carrier-view">
-                  <HeroJejuScene :driving="carDriving" :paused="scenePaused" />
-                </div>
+                <form class="carrier-lining carrier-lined" @submit.prevent="startPlan">
+                  <p class="carrier-kicker">
+                    <svg viewBox="0 0 44 44" aria-hidden="true">
+                      <path d="M16 13V7q0-3 3-3h6q3 0 3 3v6M11 35v5m22-5v5" stroke="#102e59" stroke-width="5" fill="none" stroke-linecap="round" />
+                      <rect x="2" y="10" width="40" height="28" rx="8" fill="#174bc4" />
+                      <path d="M11 10v28m22-28v28" stroke="#80b9ff" stroke-width="3" />
+                      <path fill="#ffdf57" d="m24 14 1 6 6 2-6 3-2 7-2-6-7-2 7-3z" />
+                    </svg>
+                    친구와 함께 짜는 국내 여행
+                  </p>
+
+                  <h1 class="carrier-title">우리, <em>어디로</em> 갈까?</h1>
+
+                  <label class="carrier-field carrier-region">
+                    <span class="field-top">
+                      <span>지역 선택</span>
+                      <span class="field-note">지역은 나중에 골라도 돼요!</span>
+                    </span>
+                    <svg class="field-pin" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 23Q3 14 3 10a9 9 0 1 1 18 0q0 4-9 13" fill="currentColor" />
+                      <circle cx="12" cy="10" r="3.6" fill="white" />
+                    </svg>
+                    <select name="region" v-model="sido" aria-label="지역">
+                      <option value="">어느 지역? (나중에 골라도 돼요)</option>
+                      <option v-for="s in sidoList" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
+                    </select>
+                  </label>
+
+                  <div class="carrier-dates">
+                    <label class="carrier-field" for="hero-b-start-date">
+                      <span class="field-label">출발 날짜</span>
+                      <input id="hero-b-start-date" name="start-date" v-model="start" type="date">
+                    </label>
+                    <label class="carrier-field" for="hero-b-end-date">
+                      <span class="field-label">도착 날짜</span>
+                      <input id="hero-b-end-date" name="end-date" v-model="end" type="date" :min="start">
+                    </label>
+                  </div>
+
+                  <button class="carrier-action" type="submit">
+                    계획 시작
+                    <svg viewBox="0 0 28 24" aria-hidden="true">
+                      <path d="M2 12H25M16 3l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </button>
+                </form>
               </div>
               <div class="carrier-half carrier-lid-back" aria-hidden="true">
                 <span class="lid-back-shell">
@@ -202,55 +257,6 @@ onBeforeUnmount(() => {
                 <span class="carrier-clasp"></span>
               </div>
             </div>
-          </div>
-
-          <div class="carrier-half carrier-base" @focusin="skipIntro" @pointerdown="skipIntro">
-            <form class="carrier-lining carrier-lined" @submit.prevent="startPlan">
-              <p class="carrier-kicker">
-                <svg viewBox="0 0 44 44" aria-hidden="true">
-                  <path d="M16 13V7q0-3 3-3h6q3 0 3 3v6M11 35v5m22-5v5" stroke="#102e59" stroke-width="5" fill="none" stroke-linecap="round" />
-                  <rect x="2" y="10" width="40" height="28" rx="8" fill="#174bc4" />
-                  <path d="M11 10v28m22-28v28" stroke="#80b9ff" stroke-width="3" />
-                  <path fill="#ffdf57" d="m24 14 1 6 6 2-6 3-2 7-2-6-7-2 7-3z" />
-                </svg>
-                친구와 함께 짜는 국내 여행
-              </p>
-
-              <h1 class="carrier-title">우리, <em>어디로</em> 갈까?</h1>
-
-              <label class="carrier-field carrier-region">
-                <span class="field-top">
-                  <span>지역 선택</span>
-                  <span class="field-note">지역은 나중에 골라도 돼요!</span>
-                </span>
-                <svg class="field-pin" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 23Q3 14 3 10a9 9 0 1 1 18 0q0 4-9 13" fill="currentColor" />
-                  <circle cx="12" cy="10" r="3.6" fill="white" />
-                </svg>
-                <select name="region" v-model="sido" aria-label="지역">
-                  <option value="">어느 지역? (나중에 골라도 돼요)</option>
-                  <option v-for="s in sidoList" :key="s.sidoCode" :value="s.sidoCode">{{ s.sidoName }}</option>
-                </select>
-              </label>
-
-              <div class="carrier-dates">
-                <label class="carrier-field" for="hero-b-start-date">
-                  <span class="field-label">출발 날짜</span>
-                  <input id="hero-b-start-date" name="start-date" v-model="start" type="date">
-                </label>
-                <label class="carrier-field" for="hero-b-end-date">
-                  <span class="field-label">도착 날짜</span>
-                  <input id="hero-b-end-date" name="end-date" v-model="end" type="date" :min="start">
-                </label>
-              </div>
-
-              <button class="carrier-action" type="submit">
-                계획 시작
-                <svg viewBox="0 0 28 24" aria-hidden="true">
-                  <path d="M2 12H25M16 3l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </form>
           </div>
 
           <i class="carrier-hinge" aria-hidden="true"></i>
@@ -383,51 +389,46 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 4;
   perspective: 3200px;
-  perspective-origin: 100% 50%;
-}
-.carrier-lid.is-lid-opening {
-  pointer-events: none;
+  perspective-origin: 0 50%;
 }
 .carrier-lid-flipper {
   position: relative;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transform-origin: 100% 50%;
+  transform-origin: 0 50%;
 }
-.carrier-lid.is-lid-opening .carrier-lid-flipper {
+.is-lid-opening .carrier-lid-flipper {
   will-change: transform;
-  animation: carrier-lid-open 0.78s cubic-bezier(0.22, 0.9, 0.28, 1) 0.24s backwards;
+  animation: carrier-lid-open 0.64s cubic-bezier(0.22, 0.9, 0.28, 1) 0.24s backwards;
 }
-.carrier-lid:not(.is-lid-opening) .carrier-lid-back {
+.hero-b-wrap:not(.is-lid-opening) .carrier-lid-back {
   display: none;
 }
 .carrier-lid-front {
   height: 100%;
-  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
+  border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform: translateZ(1px);
 }
 .carrier-lid-front::before {
-  border-radius: 56px 30px 30px 56px;
+  border-radius: 30px 56px 56px 30px;
 }
-/* 닫혔을 때 오른쪽 본체(48%) 폭·모서리에 정확히 맞고, 바깥 모서리(경첩 반대편)에 잠금쇠 배치 */
+/* 오른쪽 칸에서 회전하는 외장은 닫혔을 때 왼쪽 본체 너비를 덮는다. */
 .carrier-lid-back {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
-  left: auto;
-  width: calc(100% * 48 / 52);
-  border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
-  pointer-events: none;
+  left: 0;
+  width: calc(100% * 52 / 48);
+  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform: rotateY(180deg) translateZ(1px);
 }
 .carrier-lid-back::before {
-  border-radius: 30px 56px 56px 30px;
+  border-radius: 56px 30px 30px 56px;
 }
 .lid-back-shell {
   display: flex;
@@ -436,7 +437,7 @@ onBeforeUnmount(() => {
   gap: 28px;
   width: 100%;
   height: 100%;
-  border-radius: 23px 48px 48px 23px;
+  border-radius: 48px 23px 23px 48px;
   background: linear-gradient(155deg, #4f8eff 0%, #1d56e2 48%, #123aa9 100%);
   box-shadow: inset 1px 4px 14px #0d296e66, inset -2px -3px 8px #7ab4ff38;
   position: relative;
@@ -467,7 +468,7 @@ onBeforeUnmount(() => {
 }
 .lid-back-grip {
   position: absolute;
-  right: 26px;
+  left: 26px;
   top: 34%;
   width: 10px;
   height: 32%;
@@ -478,7 +479,7 @@ onBeforeUnmount(() => {
 }
 .carrier-clasp {
   position: absolute;
-  right: -7px;
+  left: -7px;
   top: 50%;
   margin-top: -28px;
   width: 18px;
@@ -488,15 +489,15 @@ onBeforeUnmount(() => {
   border: 2.5px solid var(--navy);
   box-shadow: 0 3px 0 #102f78, inset 0 2px #fff9c4;
   z-index: 4;
-  transform-origin: 0% 50%;
+  transform-origin: 100% 50%;
 }
-.carrier-lid.is-lid-opening .carrier-clasp {
+.is-lid-opening .carrier-clasp {
   animation: carrier-clasp-click 0.28s cubic-bezier(0.3, 1.4, 0.5, 1) 0.08s backwards;
 }
 .carrier-clasp::after {
   content: "";
   position: absolute;
-  right: 4px;
+  left: 4px;
   top: 50%;
   width: 5px;
   height: 16px;
@@ -508,10 +509,10 @@ onBeforeUnmount(() => {
 .carrier-base {
   position: relative;
   z-index: 1;
-  border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
+  border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
 }
 .carrier-base::before {
-  border-radius: 30px 56px 56px 30px;
+  border-radius: 56px 30px 30px 56px;
 }
 
 /* 왼쪽 풍경 칸 */
@@ -600,8 +601,9 @@ onBeforeUnmount(() => {
   left: 7%;
   box-shadow: inset 5px 2px #0e285c;
 }
-.is-intro .carrier-wheel:not(.c) {
-  animation: carrier-left-wheel-in 0.34s var(--ease) 0.62s backwards;
+.is-intro .carrier-wheel.c,
+.is-intro .carrier-handle {
+  animation: carrier-right-hardware-in 0.34s var(--ease) backwards;
 }
 .carrier-wheel.b {
   top: auto;
@@ -623,24 +625,24 @@ onBeforeUnmount(() => {
   transform-origin: 83% 24%;
 }
 .is-intro .carrier-tag {
-  animation: carrier-tag-swing 0.64s ease-out 0.84s backwards;
+  animation: carrier-tag-swing 0.64s ease-out backwards;
 }
 
 /* 오른쪽 칸 내용 순차 등장 (인트로 중에만 적용, 포커스 시 즉시 표시) */
 .is-intro .carrier-kicker {
-  animation: carrier-item-rise 0.32s var(--ease) 0.54s backwards;
+  animation: carrier-item-rise 0.32s var(--ease) backwards;
 }
 .is-intro .carrier-title {
-  animation: carrier-item-rise 0.34s var(--ease) 0.6s backwards;
+  animation: carrier-item-rise 0.34s var(--ease) 0.06s backwards;
 }
 .is-intro .carrier-region {
-  animation: carrier-item-rise 0.34s var(--ease) 0.66s backwards;
+  animation: carrier-item-rise 0.34s var(--ease) 0.12s backwards;
 }
 .is-intro .carrier-dates {
-  animation: carrier-item-rise 0.34s var(--ease) 0.72s backwards;
+  animation: carrier-item-rise 0.34s var(--ease) 0.18s backwards;
 }
 .is-intro .carrier-action {
-  animation: carrier-item-rise 0.36s var(--ease) 0.78s backwards;
+  animation: carrier-item-rise 0.36s var(--ease) 0.24s backwards;
 }
 .is-intro .carrier-lining:focus-within > * {
   animation: none;
@@ -839,9 +841,22 @@ onBeforeUnmount(() => {
 .is-intro .carrier-pocket {
   animation: carrier-pocket-in 0.4s cubic-bezier(0.22, 1.16, 0.36, 1) backwards;
 }
-.is-intro .carrier-pocket.card-1 { animation-delay: 0.88s; }
-.is-intro .carrier-pocket.card-2 { animation-delay: 0.98s; }
-.is-intro .carrier-pocket.card-3 { animation-delay: 1.08s; }
+.is-intro .carrier-pocket.card-1 { animation-delay: 0.08s; }
+.is-intro .carrier-pocket.card-2 { animation-delay: 0.16s; }
+.is-intro .carrier-pocket.card-3 { animation-delay: 0.24s; }
+.is-lid-opening :is(
+  .carrier-wheel.c,
+  .carrier-handle,
+  .carrier-tag,
+  .carrier-kicker,
+  .carrier-title,
+  .carrier-region,
+  .carrier-dates,
+  .carrier-action,
+  .carrier-pocket
+) {
+  animation-play-state: paused;
+}
 .is-intro .carrier-pocket:focus-visible {
   animation: none;
   opacity: 1;
@@ -997,36 +1012,36 @@ onBeforeUnmount(() => {
     filter: brightness(1);
   }
   42% {
-    transform: translateX(9px) rotate(14deg) scale(1.12);
+    transform: translateX(-9px) rotate(-14deg) scale(1.12);
     filter: brightness(1.16);
   }
   74% {
-    transform: translateX(4px) rotate(6deg) scale(1.02);
+    transform: translateX(-4px) rotate(-6deg) scale(1.02);
     filter: brightness(1.04);
   }
   100% {
-    transform: translateX(6px) rotate(10deg) scale(1.04);
+    transform: translateX(-6px) rotate(-10deg) scale(1.04);
     filter: brightness(1);
   }
 }
 @keyframes carrier-lid-open {
   0% {
-    transform: rotateY(178deg);
+    transform: rotateY(-180deg);
   }
   78% {
-    transform: rotateY(-4.5deg);
+    transform: rotateY(4.5deg);
   }
   91% {
-    transform: rotateY(1.4deg);
+    transform: rotateY(-1.4deg);
   }
   100% {
     transform: rotateY(0deg);
   }
 }
-@keyframes carrier-left-wheel-in {
+@keyframes carrier-right-hardware-in {
   from {
     opacity: 0;
-    transform: translateX(24px) scale(0.85);
+    transform: translateX(-24px) scale(0.85);
   }
   to {
     opacity: 1;
@@ -1103,7 +1118,7 @@ onBeforeUnmount(() => {
   .carrier-lid {
     perspective: none;
   }
-  .carrier-lid.is-lid-opening .carrier-lid-flipper {
+  .is-lid-opening .carrier-lid-flipper {
     transform-style: flat;
     animation: carrier-item-rise 0.45s var(--ease) 0.08s backwards;
   }
@@ -1113,14 +1128,6 @@ onBeforeUnmount(() => {
   .carrier-lid-front {
     transform: none;
   }
-  .is-intro .carrier-kicker { animation-delay: 0.16s; }
-  .is-intro .carrier-title { animation-delay: 0.22s; }
-  .is-intro .carrier-region { animation-delay: 0.28s; }
-  .is-intro .carrier-dates { animation-delay: 0.34s; }
-  .is-intro .carrier-action { animation-delay: 0.4s; }
-  .is-intro .carrier-pocket.card-1 { animation-delay: 0.48s; }
-  .is-intro .carrier-pocket.card-2 { animation-delay: 0.56s; }
-  .is-intro .carrier-pocket.card-3 { animation-delay: 0.64s; }
   .carrier-view {
     min-height: 0;
     aspect-ratio: 1.265;
@@ -1166,7 +1173,8 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .carrier-lid-flipper,
   .carrier-clasp,
-  .carrier-wheel:not(.c),
+  .carrier-wheel.c,
+  .carrier-handle,
   .carrier-tag,
   .carrier-kicker,
   .carrier-title,
