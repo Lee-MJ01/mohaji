@@ -2,10 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const REGIONS = [
-  { id: 'jeju', title: 'JEJU', size: 86, stroke: '#1762af', sunColor: '#fff7a5' },
-  { id: 'busan', title: 'BUSAN', size: 72, stroke: '#14559e', sunColor: '#fff79b' },
-  { id: 'seoul', title: 'SEOUL', size: 74, stroke: '#29499e', sunColor: '#ffe999' },
-  { id: 'gyeongju', title: 'GYEONGJU', size: 52, stroke: '#b24926', sunColor: '#ff8d4d' },
+  { id: 'jeju', title: 'JEJU', size: 86, stroke: '#1762af', skyId: 'jeju-sky', waterId: 'jeju-sea', sunColor: '#fff7a5', foamOpacity: 1, horizonOpacity: 0.8 },
+  { id: 'busan', title: 'BUSAN', size: 72, stroke: '#14559e', skyId: 'busan-sky', waterId: 'busan-sea', sunColor: '#fff79b', foamOpacity: 1, horizonOpacity: 0.8 },
+  { id: 'seoul', title: 'SEOUL', size: 74, stroke: '#29499e', skyId: 'seoul-sky', waterId: 'seoul-river', sunColor: '#ffe999', foamOpacity: 0.42, horizonOpacity: 0.8 },
+  { id: 'gyeongju', title: 'GYEONGJU', size: 52, stroke: '#b24926', skyId: 'gyeongju-sky', waterId: 'gyeongju-field', sunColor: '#ff8d4d', foamOpacity: 0, horizonOpacity: 0 },
 ];
 
 const FIRST_HOLD_MS = 6800;
@@ -27,16 +27,26 @@ const reducedMotion = ref(readReducedMotion());
 const activeIndex = ref(0);
 const leavingIndex = ref(-1);
 const transitioning = ref(false);
-const hasCycled = ref(false);
+const cycleStep = ref(0);
+const jejuInitialVisit = ref(true);
 
 const activeRegion = computed(() => REGIONS[activeIndex.value]);
+const leavingRegion = computed(() => (
+  transitioning.value && leavingIndex.value >= 0 ? REGIONS[leavingIndex.value] : null
+));
+const baseRegion = computed(() => leavingRegion.value || activeRegion.value);
 const canCycle = computed(() => props.driving && !props.paused && !reducedMotion.value);
-const waterFoamOpacity = computed(() => {
-  const id = activeRegion.value.id;
-  if (id === 'gyeongju') return 0;
-  if (id === 'seoul') return 0.42;
-  return 1;
-});
+const foamHidden = computed(() => !transitioning.value && activeRegion.value.foamOpacity === 0);
+const foamStyle = computed(() => (
+  transitioning.value && leavingRegion.value
+    ? { '--op-from': leavingRegion.value.foamOpacity, '--op-to': activeRegion.value.foamOpacity }
+    : { opacity: activeRegion.value.foamOpacity }
+));
+const horizonStyle = computed(() => (
+  transitioning.value && leavingRegion.value
+    ? { '--op-from': leavingRegion.value.horizonOpacity, '--op-to': activeRegion.value.horizonOpacity }
+    : { opacity: activeRegion.value.horizonOpacity }
+));
 
 function regionState(index) {
   if (index === activeIndex.value) return transitioning.value ? 'entering' : 'active';
@@ -71,7 +81,7 @@ function scheduleHold(ms) {
     if (!canCycle.value) return;
     leavingIndex.value = activeIndex.value;
     activeIndex.value = (activeIndex.value + 1) % REGIONS.length;
-    hasCycled.value = true;
+    cycleStep.value += 1;
     transitioning.value = true;
     scheduleTransition(TRANSITION_MS);
   }, remainingHoldMs);
@@ -83,6 +93,9 @@ function scheduleTransition(ms) {
   timerStartedAt = Date.now();
   transTimer = setTimeout(() => {
     transTimer = null;
+    if (leavingIndex.value === 0) {
+      jejuInitialVisit.value = false;
+    }
     leavingIndex.value = -1;
     transitioning.value = false;
     remainingHoldMs = REGION_HOLD_MS;
@@ -108,7 +121,7 @@ function resetToJeju() {
   activeIndex.value = 0;
   leavingIndex.value = -1;
   transitioning.value = false;
-  hasCycled.value = false;
+  jejuInitialVisit.value = true;
   remainingHoldMs = FIRST_HOLD_MS;
   remainingTransMs = TRANSITION_MS;
 }
@@ -153,7 +166,7 @@ onBeforeUnmount(() => {
 <template>
   <svg
     class="carrier-island jeju-scene"
-    :class="[`region-${activeRegion.id}`, { 'is-driving': driving, 'is-paused': paused, 'has-cycled': hasCycled }]"
+    :class="[`region-${activeRegion.id}`, { 'is-driving': driving, 'is-paused': paused }]"
     :data-region="activeRegion.id"
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 580 460"
@@ -275,16 +288,30 @@ onBeforeUnmount(() => {
       </g>
     </defs>
 
-    <!-- 하늘 크로스페이드 (4지역 톤 부드럽게 전환) -->
+    <!-- 하늘 전환 (이전 레이어 불투명 유지 + 다음 레이어 키프레임 페이드인, paused 동기화) -->
     <g class="scene-sky-stack">
-      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'jeju' }" width="580" height="245" fill="url(#jeju-sky)" />
-      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'busan' }" width="580" height="245" fill="url(#busan-sky)" />
-      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'seoul' }" width="580" height="245" fill="url(#seoul-sky)" />
-      <rect class="scene-sky-layer" :class="{ 'is-on': activeRegion.id === 'gyeongju' }" width="580" height="245" fill="url(#gyeongju-sky)" />
+      <rect width="580" height="245" :fill="`url(#${baseRegion.skyId})`" />
+      <rect
+        v-if="transitioning"
+        :key="`sky-${cycleStep}`"
+        class="scene-layer-enter"
+        width="580"
+        height="245"
+        :fill="`url(#${activeRegion.skyId})`"
+      />
     </g>
 
-    <!-- 태양 -->
-    <circle class="scene-sun" cx="450" cy="97" r="58" :fill="activeRegion.sunColor" />
+    <!-- 태양 (이전 색 유지 + 다음 색 키프레임 페이드인) -->
+    <circle cx="450" cy="97" r="58" :fill="baseRegion.sunColor" />
+    <circle
+      v-if="transitioning"
+      :key="`sun-${cycleStep}`"
+      class="scene-layer-enter"
+      cx="450"
+      cy="97"
+      r="58"
+      :fill="activeRegion.sunColor"
+    />
     <g transform="translate(450 97)">
       <circle class="jeju-sun-ring" cx="0" cy="0" r="66" stroke="#fffcd0" fill="none" opacity=".6" stroke-width="2" stroke-dasharray="2 9" />
     </g>
@@ -297,13 +324,27 @@ onBeforeUnmount(() => {
       </g>
     </g>
 
-    <!-- 수면·들판 바탕 크로스페이드 -->
+    <!-- 수면·들판 바탕 전환 (이전 레이어 불투명 유지 + 다음 레이어 키프레임 페이드인) -->
     <g class="scene-water-stack">
-      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'jeju' }" x="-20" y="195" width="620" height="181" fill="url(#jeju-sea)" />
-      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'busan' }" x="-20" y="195" width="620" height="181" fill="url(#busan-sea)" />
-      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'seoul' }" x="-20" y="195" width="620" height="181" fill="url(#seoul-river)" />
-      <rect class="scene-water-layer" :class="{ 'is-on': activeRegion.id === 'gyeongju' }" x="-20" y="195" width="620" height="181" fill="url(#gyeongju-field)" />
-      <path class="scene-horizon" :style="{ opacity: activeRegion.id === 'gyeongju' ? 0 : 0.8 }" d="M-20 195h620" stroke="#e3ffff" stroke-width="3" />
+      <rect x="-20" y="195" width="620" height="181" :fill="`url(#${baseRegion.waterId})`" />
+      <rect
+        v-if="transitioning"
+        :key="`water-${cycleStep}`"
+        class="scene-layer-enter"
+        x="-20"
+        y="195"
+        width="620"
+        height="181"
+        :fill="`url(#${activeRegion.waterId})`"
+      />
+      <path
+        class="scene-horizon"
+        :class="{ 'is-ramping': transitioning }"
+        :style="horizonStyle"
+        d="M-20 195h620"
+        stroke="#e3ffff"
+        stroke-width="3"
+      />
     </g>
 
     <!-- === 지역별 랜드마크 (오른쪽에서 들어오고 왼쪽으로 빠지는 슬라이드 전환, 활성 지역만 렌더) === -->
@@ -312,7 +353,7 @@ onBeforeUnmount(() => {
     <g
       v-if="regionState(0)"
       class="region-backdrop region-jeju"
-      :class="`is-${regionState(0)}`"
+      :class="[`is-${regionState(0)}`, { 'is-initial-jeju': jejuInitialVisit }]"
     >
       <g class="jeju-far-parallax">
         <path d="M-24 195q59-8 90-21l37-9 53-29 32-6 30-18 33 1 11 8 32 5 49 28 31 5 57 31 190-12v12z" fill="#428cc0" />
@@ -524,8 +565,12 @@ onBeforeUnmount(() => {
       </g>
     </g>
 
-    <!-- 수면 물결 (제주·부산 바다, 서울 한강 은은하게, 경주 들판에서는 페이드 아웃) -->
-    <g class="scene-water-foam" :style="{ opacity: waterFoamOpacity }">
+    <!-- 수면 물결 (키프레임 농도 전환, 경주에서 투명 상태일 때 반복 정지) -->
+    <g
+      class="scene-water-foam"
+      :class="{ 'is-ramping': transitioning, 'is-foam-hidden': foamHidden }"
+      :style="foamStyle"
+    >
       <g class="jeju-foam-surge">
         <g class="jeju-foam-loop">
           <use href="#jeju-foam-tile" x="0" y="0" />
@@ -535,9 +580,42 @@ onBeforeUnmount(() => {
       </g>
     </g>
 
-    <!-- 지역명 스티커 레터링 (JEJU → BUSAN → SEOUL → GYEONGJU, 살짝 뒤집히며 전환) -->
+    <!-- 지역명 스티커 레터링 (이전 글자 퇴장 + 새 글자 등장 연결, paused 동기화) -->
     <g transform="translate(92 55) rotate(-10)">
-      <g :key="activeRegion.id" class="scene-sticker" :class="{ 'is-flip': hasCycled }">
+      <g
+        v-if="leavingRegion"
+        :key="`sticker-out-${cycleStep}`"
+        class="scene-sticker is-sticker-out"
+      >
+        <text
+          x="0"
+          y="67"
+          font-family="Arial Black,Arial,sans-serif"
+          font-weight="1000"
+          :font-size="leavingRegion.size"
+          letter-spacing="-4"
+          :stroke="leavingRegion.stroke"
+          stroke-linejoin="round"
+          stroke-width="11"
+          :fill="leavingRegion.stroke"
+        >{{ leavingRegion.title }}</text>
+        <text
+          x="0"
+          y="61"
+          font-family="Arial Black,Arial,sans-serif"
+          font-weight="1000"
+          :font-size="leavingRegion.size"
+          letter-spacing="-4"
+          stroke="#fffef1"
+          stroke-width="4"
+          fill="#fffef1"
+        >{{ leavingRegion.title }}</text>
+      </g>
+      <g
+        :key="transitioning ? `sticker-in-${cycleStep}` : `sticker-${activeRegion.id}`"
+        class="scene-sticker"
+        :class="{ 'is-sticker-in': transitioning }"
+      >
         <text
           x="0"
           y="67"
@@ -737,22 +815,17 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* 하늘·수면 부드러운 크로스페이드 (1.4s) */
-.scene-sky-layer,
-.scene-water-layer {
-  opacity: 0;
-  transition: opacity 1.4s ease-in-out;
+/* 하늘·수면·태양·물거품 키프레임 전환 (이전 불투명 유지 + 다음 페이드인, paused 동기화) */
+.scene-layer-enter {
+  animation: scene-fade-in 1.45s ease-in-out forwards;
 }
-.scene-sky-layer.is-on,
-.scene-water-layer.is-on {
-  opacity: 1;
+.scene-horizon.is-ramping,
+.scene-water-foam.is-ramping {
+  animation: scene-opacity-ramp 1.45s ease-in-out forwards;
 }
-.scene-sun {
-  transition: fill 1.4s ease-in-out;
-}
-.scene-water-foam,
-.scene-horizon {
-  transition: opacity 1.2s ease-in-out;
+/* 경주에서 투명한 물거품의 반복 애니메이션 정지 */
+.scene-water-foam.is-foam-hidden * {
+  animation-play-state: paused !important;
 }
 
 /* 지역 랜드마크 슬라이드 전환 (오른쪽에서 들어오고 왼쪽으로 빠짐) */
@@ -762,13 +835,20 @@ onBeforeUnmount(() => {
 .region-backdrop.is-leaving {
   animation: scene-region-out 1.45s cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
 }
-
-/* 지역명 스티커 전환 (부드럽게 살짝 뒤집히며 교체) */
-.scene-sticker {
-  transform-origin: 96px 40px;
+/* 퇴장 장식은 슬라이드 중 현재 자세로 정지 */
+.region-backdrop.is-leaving * {
+  animation-play-state: paused !important;
 }
-.scene-sticker.is-flip {
-  animation: scene-sticker-flip 0.65s cubic-bezier(0.22, 1.08, 0.34, 1) backwards;
+
+/* 지역명 스티커 전환 (이전 글자 퇴장 → 새 글자 등장 이어짐) */
+.scene-sticker {
+  transform-origin: 110px 38px;
+}
+.scene-sticker.is-sticker-out {
+  animation: scene-sticker-out 0.52s cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
+}
+.scene-sticker.is-sticker-in {
+  animation: scene-sticker-in 0.62s cubic-bezier(0.22, 1.08, 0.34, 1) 0.42s both;
 }
 
 /* 기본(열림 전) 상태 */
@@ -898,11 +978,11 @@ onBeforeUnmount(() => {
 .is-driving .jeju-speed-4 { animation: jeju-speed-flash 0.3s ease-out 0.7s 2; }
 .is-driving .jeju-speed-5 { animation: jeju-speed-flash 0.32s ease-out 0.66s 2; }
 
-/* 3~4단계 일정 속도 패럴랙스 배경 (매끄러운 추격 가속 → 연속 주행) */
-.is-driving:not(.has-cycled) .jeju-far-parallax {
+/* 3~4단계 일정 속도 패럴랙스 배경 (첫 제주 방문은 퇴장까지 위치 보존) */
+.is-driving .region-jeju.is-initial-jeju .jeju-far-parallax {
   animation: jeju-far-pan 1.7s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s forwards;
 }
-.is-driving:not(.has-cycled) .jeju-mid-parallax {
+.is-driving .region-jeju.is-initial-jeju .jeju-mid-parallax {
   animation: jeju-mid-pan 1.7s cubic-bezier(0.25, 0.72, 0.35, 1) 1.3s forwards;
 }
 .is-driving .jeju-clouds-loop {
@@ -940,6 +1020,14 @@ onBeforeUnmount(() => {
 }
 
 /* === 키프레임 === */
+@keyframes scene-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scene-opacity-ramp {
+  from { opacity: var(--op-from); }
+  to { opacity: var(--op-to); }
+}
 @keyframes scene-region-in {
   from { transform: translateX(580px); }
   to { transform: translateX(0); }
@@ -948,7 +1036,17 @@ onBeforeUnmount(() => {
   from { transform: translateX(0); }
   to { transform: translateX(-580px); }
 }
-@keyframes scene-sticker-flip {
+@keyframes scene-sticker-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.25) rotate(3deg);
+  }
+}
+@keyframes scene-sticker-in {
   0% {
     opacity: 0;
     transform: translateY(-8px) scaleY(0.25) rotate(-3deg);

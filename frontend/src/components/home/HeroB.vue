@@ -116,12 +116,18 @@ function skipIntro() {
 }
 
 function onMotionPreferenceChange(event) {
-  if (!event.matches) return;
-  clearIntroTimer();
-  lidOpening.value = false;
-  introActive.value = false;
-  carDriving.value = false;
-  marqueeStarted.value = false;
+  if (event.matches) {
+    clearIntroTimer();
+    lidOpening.value = false;
+    introActive.value = false;
+    carDriving.value = false;
+    marqueeStarted.value = false;
+    return;
+  }
+  if (!lidOpening.value) {
+    carDriving.value = true;
+    marqueeStarted.value = true;
+  }
 }
 
 function onVisibilityChange() {

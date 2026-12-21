@@ -8,7 +8,7 @@ const HEAD_LAYOUT = {
   peek: { x: 84, y: 74, tilt: 0, mouth: 'happy', tongue: false },
   sit: { x: 100, y: 68, tilt: 0, mouth: 'happy', tongue: true },
   lost: { x: 80, y: 62, tilt: -6, mouth: 'puzzled', tongue: false },
-  think: { x: 72, y: 68, tilt: 5, mouth: 'think', tongue: false },
+  think: { x: 70, y: 76, tilt: 5, mouth: 'think', tongue: false },
 };
 
 const props = defineProps({
@@ -37,10 +37,10 @@ const svgWidth = computed(() => {
   const n = Number(props.size);
   return Number.isFinite(n) && n > 0 ? n : 96;
 });
-const svgHeight = computed(() => (isPeek.value ? Math.round((svgWidth.value * 112) / 160) : svgWidth.value));
+const svgHeight = computed(() => (isPeek.value ? (svgWidth.value * 112) / 160 : svgWidth.value));
 const viewBox = computed(() => (isPeek.value ? '0 0 160 112' : '0 0 160 160'));
 const headCfg = computed(() => HEAD_LAYOUT[activePose.value]);
-const cleanLabel = computed(() => (props.label || '').trim());
+const cleanLabel = computed(() => (typeof props.label === 'string' ? props.label.trim() : ''));
 const isLabeled = computed(() => cleanLabel.value.length > 0);
 </script>
 
@@ -104,10 +104,10 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
         </g>
       </g>
 
-      <!-- pose: wave 몸통 + 흔드는 오른발 -->
+      <!-- pose: wave 몸통 + 흔드는 오른발 (목 상단이 스카프 아래 y=70까지 맞물림) -->
       <g v-if="activePose === 'wave'" class="dog-body-wave">
         <path
-          d="M52 134q-4-30 12-50l28-2q16 18 14 52q-1 9-10 9H62q-9 0-10-9z"
+          d="M52 134q-4-34 12-64h28q16 30 14 64q-1 9-10 9H62q-9 0-10-9z"
           fill="#fff8e4"
           stroke="#182849"
           stroke-width="3.2"
@@ -148,10 +148,10 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
         />
       </g>
 
-      <!-- pose: sit 앉은 몸통 -->
+      <!-- pose: sit 앉은 몸통 (목 상단이 스카프 아래 y=74까지 맞물림) -->
       <g v-else-if="activePose === 'sit'" class="dog-body-sit">
         <path
-          d="M72 134q-3-30 14-50l26-2q16 18 14 52q-1 9-10 9H82q-9 0-10-9z"
+          d="M72 134q-3-34 14-60h26q16 26 14 60q-1 9-10 9H82q-9 0-10-9z"
           fill="#fff8e4"
           stroke="#182849"
           stroke-width="3.2"
@@ -164,10 +164,10 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
         <ellipse cx="113" cy="140" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
       </g>
 
-      <!-- pose: lost 몸통 -->
+      <!-- pose: lost 몸통 (목 상단이 스카프 아래 y=68까지 맞물림) -->
       <g v-else-if="activePose === 'lost'" class="dog-body-lost">
         <path
-          d="M52 135q-4-30 12-50l28-2q16 18 14 52q-1 9-10 9H62q-9 0-10-9z"
+          d="M52 135q-4-34 12-67h28q16 33 14 67q-1 9-10 9H62q-9 0-10-9z"
           fill="#fff8e4"
           stroke="#182849"
           stroke-width="3.2"
@@ -177,17 +177,17 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
         <ellipse cx="94" cy="141" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
       </g>
 
-      <!-- pose: think 몸통 -->
+      <!-- pose: think 몸통 (목 상단이 스카프 아래 y=82까지 맞물림) -->
       <g v-else-if="activePose === 'think'" class="dog-body-think">
         <path
-          d="M46 135q-4-30 12-50l28-2q16 18 14 52q-1 9-10 9H56q-9 0-10-9z"
+          d="M44 135q-4-30 12-53h28q16 23 14 53q-1 9-10 9H54q-9 0-10-9z"
           fill="#fff8e4"
           stroke="#182849"
           stroke-width="3.2"
           stroke-linejoin="round"
         />
-        <ellipse cx="58" cy="140" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
-        <ellipse cx="84" cy="140" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
+        <ellipse cx="56" cy="140" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
+        <ellipse cx="82" cy="140" rx="10.5" ry="7" fill="#fff9df" stroke="#182849" stroke-width="3" />
       </g>
 
       <!-- === 공용 히어로 강아지 머리·귀·선글라스·스카프 (HeroJejuScene 동일 생김새) === -->
@@ -290,7 +290,7 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
       <!-- === pose: think — 턱에 댄 앞발 === -->
       <g v-if="activePose === 'think'" class="dog-think-paw">
         <path
-          d="M84 114q12-4 14-18q4-7 10-3q5 4 1 13q-6 14-21 16"
+          d="M82 118q12-4 14-18q4-7 10-3q5 4 1 13q-6 14-21 16"
           fill="#fff9df"
           stroke="#182849"
           stroke-width="3"
@@ -334,23 +334,23 @@ const isLabeled = computed(() => cleanLabel.value.length > 0);
       </g>
     </g>
 
-    <!-- === pose: think — 말풍선 점 3개 === -->
+    <!-- === pose: think — 말풍선 점 3개 (머리 회전 범위·코 위쪽으로 여유 있게 배치) === -->
     <g v-if="activePose === 'think'" class="dog-thought-bubble">
-      <circle cx="101" cy="52" r="3.4" fill="#ffffff" stroke="#182849" stroke-width="2.2" />
-      <circle cx="108" cy="44" r="4.6" fill="#ffffff" stroke="#182849" stroke-width="2.4" />
+      <circle cx="102" cy="41" r="3.2" fill="#ffffff" stroke="#182849" stroke-width="2.2" />
+      <circle cx="111" cy="34" r="4.4" fill="#ffffff" stroke="#182849" stroke-width="2.4" />
       <rect
-        x="110"
-        y="12"
+        x="112"
+        y="6"
         width="44"
-        height="28"
-        rx="14"
+        height="26"
+        rx="13"
         fill="#ffffff"
         stroke="#182849"
         stroke-width="2.8"
       />
-      <circle class="dog-dot dog-dot-1" cx="122" cy="26" r="3.2" fill="#174bc4" />
-      <circle class="dog-dot dog-dot-2" cx="132" cy="26" r="3.2" fill="#174bc4" />
-      <circle class="dog-dot dog-dot-3" cx="142" cy="26" r="3.2" fill="#ff632f" />
+      <circle class="dog-dot dog-dot-1" cx="124" cy="19" r="3.2" fill="#174bc4" />
+      <circle class="dog-dot dog-dot-2" cx="134" cy="19" r="3.2" fill="#174bc4" />
+      <circle class="dog-dot dog-dot-3" cx="144" cy="19" r="3.2" fill="#ff632f" />
     </g>
   </svg>
 </template>

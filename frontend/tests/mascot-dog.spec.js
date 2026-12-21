@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import MascotDog from '@/components/common/MascotDog.vue';
 
@@ -20,7 +20,7 @@ describe('MascotDog', () => {
 
   it.each([
     ['wave', '.dog-wave-paw', '0 0 160 160', '96'],
-    ['peek', '.dog-peek-paws', '0 0 160 112', '67'],
+    ['peek', '.dog-peek-paws', '0 0 160 112', '67.2'],
     ['sit', '.dog-prop-carrier', '0 0 160 160', '96'],
     ['lost', '.dog-prop-map', '0 0 160 160', '96'],
     ['think', '.dog-thought-bubble', '0 0 160 160', '96'],
@@ -63,7 +63,7 @@ describe('MascotDog', () => {
     expect(svg.attributes('aria-label')).toBeUndefined();
   });
 
-  it('size와 animated prop을 반영한다', () => {
+  it('size와 animated prop을 반영하고 peek 소수 높이를 유지한다', () => {
     const w = mount(MascotDog, {
       props: { pose: 'peek', size: 120, animated: false },
     });
@@ -72,5 +72,32 @@ describe('MascotDog', () => {
     expect(svg.attributes('width')).toBe('120');
     expect(svg.attributes('height')).toBe('84');
     expect(svg.classes()).not.toContain('is-animated');
+
+    const tiny = mount(MascotDog, { props: { pose: 'peek', size: 0.5 } });
+    expect(tiny.get('svg.mascot-dog').attributes('width')).toBe('0.5');
+    expect(tiny.get('svg.mascot-dog').attributes('height')).toBe('0.35');
+  });
+
+  it('잘못된 pose·size·비문자열 label이 들어와도 안전하게 폴백한다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const badPose = mount(MascotDog, { props: { pose: 'jump' } });
+      expect(badPose.get('svg.mascot-dog').attributes('data-pose')).toBe('wave');
+      expect(badPose.find('.dog-wave-paw').exists()).toBe(true);
+
+      for (const badSize of [0, -24, 'not-a-number']) {
+        const w = mount(MascotDog, { props: { size: badSize } });
+        expect(w.get('svg.mascot-dog').attributes('width')).toBe('96');
+        expect(w.get('svg.mascot-dog').attributes('height')).toBe('96');
+      }
+
+      const numLabel = mount(MascotDog, { props: { label: 123 } });
+      const svg = numLabel.get('svg.mascot-dog');
+      expect(svg.attributes('aria-hidden')).toBe('true');
+      expect(svg.attributes('role')).toBeUndefined();
+      expect(svg.attributes('aria-label')).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
