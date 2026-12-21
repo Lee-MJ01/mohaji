@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 162" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <g id="foam" fill="#f7ffff">
+      <path d="M0 0q30-6 68-1L36 2zM74 1l15-2-5 3zM19 6l30-1-8 3z"/>
+    </g>
+    <g id="bird" fill="none" stroke="#153f72" stroke-width="3.6" stroke-linecap="round">
+      <path d="M0 2q11-4 19 7 3-12 16-14"/>
+    </g>
+    <g id="citrus">
+      <circle r="19" fill="#f26a0e"/>
+      <circle cx="-2" cy="-3" r="17" fill="#ffae12"/>
+      <ellipse cx="-8" cy="-10" rx="5" ry="3" transform="rotate(-20 -8 -10)" fill="#ffe891"/>
+      <path fill="#076247" d="M0-16q13-17 29-9Q16-12 0-16"/>
+      <path stroke="#763e25" stroke-width="3" d="m0-14-4-10"/>
+    </g>
+    <g id="bush">
+      <path d="M-48 26q-4-24 16-29-4-32 28-22Q13-54 31-24q23-10 23 14 30 1 14 37z" fill="#08634d"/>
+      <path d="M-47 13q6-20 20-11-8-29 18-18 9-24 28-7 23-6 20 14L8-1-4 9l-16-2-2 8z" fill="#19a658"/>
+      <path d="M-30-5q10-2 14 8-10 3-14-8M2-18q8 0 8 9-11-1-8-9" fill="#afe23d"/>
+    </g>
+  </defs>
+  <path fill="#83dcfe" d="M0 0h360v162H0z"/>
+  <circle cx="112" cy="50" r="29" fill="#fff9a4"/>
+  <path d="M0 80h360v82H0z" fill="#00acb9"/>
+  <path d="m79 96 32-13 11-25 32-9 18 5 32-11 54 11 27-7 19 23 5 15 32 14z" fill="#295a59"/>
+  <path d="m96 89 26-31 33-11 21 4 28-11 54 11 27-8 25 36-49-12-48 5-57-8z" fill="#83bd34"/>
+  <path d="m122 79 26-10-9 18 30-14-5 12 67-8-34 13-91 4z" fill="#398567"/>
+  <path d="M0 137q100-12 182-7t178-21v53H0z" fill="#fff1c7"/>
+  <path d="M0 148q180-13 360-1v18H0z" fill="#85b930"/>
+  <use href="#bush" x="6" y="133"/>
+  <use href="#citrus" x="44" y="123"/>
+  <use href="#citrus" x="13" y="143"/>
+  <use href="#bush" x="320" y="160"/>
+  <use href="#foam" x="109" y="115"/>
+  <use href="#bird" transform="translate(296 27) scale(.62)"/>
+</svg>

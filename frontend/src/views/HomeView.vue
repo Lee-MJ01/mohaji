@@ -5,6 +5,9 @@ import { plansApi } from '@/api/plans';
 import { fmtShort } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 import HeroB from '@/components/home/HeroB.vue';
+import planBusanImg from '@/assets/home/carrier/plan-busan.svg';
+import planJejuImg from '@/assets/home/carrier/plan-jeju.svg';
+import planGyeongjuImg from '@/assets/home/carrier/plan-gyeongju.svg';
 
 // 인기 지역 (시·도 코드는 관광공사 기준)
 const POPULAR = [
@@ -15,6 +18,7 @@ const PLAN_TABS = [
   { key: 'featured', label: '⭐ 운영자 추천' },
   { key: 'popular', label: '❤️ 좋아요 많은 계획' },
 ];
+const FALLBACK_SCENES = [planBusanImg, planJejuImg, planGyeongjuImg];
 const DAY_MS = 86400000;
 
 const sidos = ref([]);
@@ -26,6 +30,10 @@ const popularRegions = ref(null);
 const brokenImages = ref(new Set());
 
 const dayCount = (p) => Math.round((new Date(p.endDate) - new Date(p.startDate)) / DAY_MS) + 1;
+const durationLabel = (p) => {
+  const days = dayCount(p);
+  return days <= 1 ? '당일' : `${days - 1}박 ${days}일`;
+};
 
 async function loadPlans() {
   try {
@@ -74,7 +82,7 @@ onMounted(() => {
     <HeroB :sidos="sidos" />
 
     <!-- 2. 예시 계획 -->
-    <section class="section">
+    <section class="section home-plans-section">
       <div class="wrap">
         <div class="section-head"><h2 class="title"><span class="hand">다른 여행자들의 계획</span>이렇게 떠나 보세요</h2></div>
         <div v-if="showcase" class="stickers plan-tabs" role="tablist" aria-label="예시 계획" @keydown="moveTab">
@@ -85,7 +93,7 @@ onMounted(() => {
         </div>
         <h3 v-else-if="recentPlans?.length" class="recent-plans">최근 인기 계획</h3>
         <div v-if="!plans" class="tickets">
-          <div v-for="n in 3" :key="n" class="sk-card skeleton" style="height:150px"></div>
+          <div v-for="n in 3" :key="n" class="sk-card skeleton bag-skeleton"></div>
         </div>
         <template v-else>
           <div v-if="showcase" :id="`showcase-panel-${planTab === 'featured' ? 'popular' : 'featured'}`" role="tabpanel"
@@ -97,22 +105,27 @@ onMounted(() => {
               <RouterLink v-if="!showcase" class="link-arrow" to="/ai">AI 도우미로 만들어 보기</RouterLink>
             </EmptyBox>
             <div v-else class="tickets">
-              <RouterLink v-for="p in plans" :key="p.planId" class="ticket" :to="`/plans/${p.planId}`">
+              <RouterLink v-for="(p, idx) in plans" :key="p.planId" class="ticket bag-card" :to="`/plans/${p.planId}`">
                 <div class="ph">
                   <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" alt=""
-                       loading="lazy" width="140" height="100" @error="brokenImages.add(p.thumbnail)">
-                  <div v-else class="noimg" aria-hidden="true">🧳</div>
+                       loading="lazy" width="360" height="162" @error="brokenImages.add(p.thumbnail)">
+                  <div v-else class="noimg" aria-hidden="true">
+                    <img :src="FALLBACK_SCENES[idx % FALLBACK_SCENES.length]" alt="" loading="lazy" width="360" height="162">
+                  </div>
                 </div>
                 <div class="bd">
                   <div class="ticket-head">
                     <b>{{ p.title }}</b>
-                    <span v-if="showcase && planTab === 'featured'" class="tag">운영자 추천</span>
-                    <span v-else-if="showcase" class="tag">❤️ {{ p.likeCount }}</span>
+                    <div class="ticket-badges">
+                      <span class="day-pill">{{ durationLabel(p) }}</span>
+                      <span v-if="showcase && planTab === 'featured'" class="tag">운영자 추천</span>
+                      <span v-else-if="showcase" class="tag">❤️ {{ p.likeCount }}</span>
+                    </div>
                   </div>
                   <div class="meta">
-                    <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }} ({{ dayCount(p) }}일)</span>
                     <span v-if="p.sidoName">📍 {{ p.sidoName }}</span>
                     <span v-else-if="p.itemCount != null">📍 {{ p.itemCount }}곳</span>
+                    <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }} ({{ dayCount(p) }}일)</span>
                   </div>
                   <p v-if="p.featuredNote" class="featured-note">“{{ p.featuredNote }}”</p>
                 </div>
@@ -124,7 +137,7 @@ onMounted(() => {
     </section>
 
     <!-- 3. 인기 지역 -->
-    <section class="section" style="padding-top:0">
+    <section class="section home-regions-section">
       <div class="wrap">
         <div class="section-head"><h2 class="title"><span class="hand">요즘 많이 찾는 곳</span>인기 지역</h2>
           <RouterLink class="link-arrow" to="/attractions">전체 보기 →</RouterLink></div>
@@ -157,25 +170,108 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.plan-tabs, .recent-plans { margin: 0 0 16px; }
-.ticket .bd { min-width: 0; }
-.ticket-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.ticket-head b { min-width: 0; overflow-wrap: anywhere; }
-.ticket-head .tag { flex: none; }
-.featured-note { margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.region-intro { margin: 0 0 16px; }
-.passes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.region-skeleton { min-height: 94px; border-radius: 16px; }
-.pass { grid-template-columns: minmax(0, 1fr) 36px; }
-.pass .r { writing-mode: horizontal-tb; letter-spacing: 0; font-size: 16px; }
-.region-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.rank { font-weight: 800; color: var(--muted); }
-.rank.top { color: var(--danger); }
-.flames { margin-left: auto; font-size: 13px; }
-.pass small { display: block; margin-top: 5px; letter-spacing: 0; }
-.meter { height: 8px; margin-top: 8px; border: 1px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--cream); }
-.meter span { display: block; height: 100%; background: var(--coral); }
-@media (max-width: 640px) {
-  .passes { grid-template-columns: minmax(0, 1fr); }
+.plan-tabs {
+  margin: 0 0 24px;
+  padding-bottom: 16px;
+  border-bottom: 2px dashed #baccdf;
+  gap: 8px;
+}
+.recent-plans {
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy-2);
+}
+.bag-skeleton {
+  height: 280px;
+  border-radius: 32px;
+}
+.ticket .bd {
+  min-width: 0;
+}
+.ticket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ticket-head b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ticket-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: none;
+}
+.day-pill {
+  background: #eaf2ff;
+  border-radius: 10px;
+  color: #1747ac;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.featured-note {
+  margin: 4px 0 0;
+  color: var(--navy-2);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.region-intro {
+  margin: -10px 0 24px;
+  font-size: 15px;
+  color: var(--navy-2);
+}
+.region-skeleton {
+  min-height: 104px;
+  border-radius: 20px;
+}
+.region-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--case-s);
+  color: var(--case);
+  font-size: 13px;
+  font-weight: 800;
+}
+.rank.top {
+  background: var(--go);
+  color: var(--navy);
+}
+.flames {
+  margin-left: auto;
+  font-size: 13px;
+}
+.meter {
+  height: 8px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e4efff;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3673ed, var(--case));
 }
 </style>

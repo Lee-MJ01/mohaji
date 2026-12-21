@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 162" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <g id="bush">
+      <path d="M-48 26q-4-24 16-29-4-32 28-22Q13-54 31-24q23-10 23 14 30 1 14 37z" fill="#08634d"/>
+      <path d="M-47 13q6-20 20-11-8-29 18-18 9-24 28-7 23-6 20 14L8-1-4 9l-16-2-2 8z" fill="#19a658"/>
+      <path d="M-30-5q10-2 14 8-10 3-14-8M2-18q8 0 8 9-11-1-8-9" fill="#afe23d"/>
+    </g>
+    <g id="flower">
+      <path d="M0-4C-13-15-19 2-7 3-21 10-4 20 0 8 6 22 20 8 8 4 23-1 10-14 4-6 7-20-10-19 0-4" fill="#fff8d7"/>
+      <circle r="4" fill="#ffb300"/>
+    </g>
+  </defs>
+  <path fill="#ffeaba" d="M0 0h360v162H0z"/>
+  <circle cx="263" cy="44" r="32" fill="#ff9251"/>
+  <path d="M0 112V85l48-26 38 12 38-24 65 39 32-11 55 12 84-47v80z" fill="#7ea697"/>
+  <path d="M0 126Q65 9 160 107q60-60 126 0 39-26 74-17v72H0z" fill="#82ba4b"/>
+  <path d="M0 153q91-58 188-29t172-15v53H0z" fill="#c6db59"/>
+  <path fill="#bd8854" d="M163 130q17-42 11-85h29q-5 44 14 85z"/>
+  <path d="M171 42h36m-39 6h43m-38 12h32m-32 14h31m-33 13h34m-36 14h42m-44 14h48m-57 16h64" fill="none" stroke="#f7d499" stroke-width="5"/>
+  <path fill="#4e422e" d="M183 74h12v16h-12z"/>
+  <use href="#bush" x="343" y="139"/>
+  <use href="#bush" transform="translate(20 143) scale(1.4)"/>
+  <use href="#flower" x="58" y="142"/>
+</svg>
