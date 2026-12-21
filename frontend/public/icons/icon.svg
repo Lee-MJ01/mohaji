@@ -1,16 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- 뭐하지 로고: 기울어진 엽서 위의 물음표, 물음표 점은 지도 핀 -->
-  <rect width="512" height="512" rx="96" fill="#fff8ee"/>
-  <g transform="rotate(-6 256 256)">
-    <rect x="72" y="88" width="368" height="336" rx="44" fill="#ffc93c" stroke="#2b2118" stroke-width="24"/>
-    <!-- 우표 -->
-    <rect x="352" y="124" width="56" height="64" rx="8" fill="#fff8ee" stroke="#2b2118" stroke-width="12" stroke-dasharray="10 8"/>
-    <!-- 물음표 -->
-    <path d="M178 196 C178 146 214 128 252 128 C292 128 326 152 326 192 C326 232 290 244 268 258 C254 266 250 272 250 282"
-          fill="none" stroke="#2b2118" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- 지도 핀 (물음표의 점) -->
-    <path d="M250 406 C236 390 216 368 216 350 A34 34 0 0 1 284 350 C284 368 264 390 250 406 Z"
-          fill="#ff6f59" stroke="#2b2118" stroke-width="14" stroke-linejoin="round"/>
-    <circle cx="250" cy="350" r="11" fill="#fff8ee" stroke="#2b2118" stroke-width="8"/>
-  </g>
+  <!-- 뭐하지 로고: 여행을 담는 캐리어 (파란 케이스 + 노란 별, 작은 크기에서도 보이게 굵게) -->
+  <rect width="512" height="512" rx="112" fill="#D4F1F8"/>
+  <!-- 손잡이 -->
+  <path d="M196 140V100q0-30 30-30h60q30 0 30 30v40" fill="none" stroke="#102E59" stroke-width="40" stroke-linecap="round"/>
+  <!-- 바퀴 -->
+  <path d="M150 420v30M362 420v30" stroke="#102E59" stroke-width="40" stroke-linecap="round"/>
+  <!-- 케이스 -->
+  <rect x="56" y="126" width="400" height="300" rx="72" fill="#174BC4"/>
+  <rect x="56" y="126" width="400" height="300" rx="72" fill="none" stroke="#0F3A9E" stroke-width="12"/>
+  <!-- 벨트 -->
+  <path d="M150 134v284M362 134v284" stroke="#DCE7FF" stroke-width="22"/>
+  <!-- 별(출발) -->
+  <path d="M256 186l17 58 58 18-58 18-17 60-17-60-58-18 58-18z" fill="#FFDF57" stroke="#102E59" stroke-width="10" stroke-linejoin="round"/>
 </svg>

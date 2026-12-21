@@ -5,8 +5,8 @@
   "start_url": "/plans",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fff8ee",
-  "theme_color": "#ffc93c",
+  "background_color": "#D4F1F8",
+  "theme_color": "#174BC4",
   "lang": "ko",
   "icons": [
     {

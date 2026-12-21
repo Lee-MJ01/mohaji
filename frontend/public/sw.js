@@ -6,7 +6,7 @@
  * 3) 로그아웃 메시지(CLEAR_PLAN_CACHE)를 받으면 캐시된 내 계획 API 응답을 모두 비운다.
  */
 
-const SHELL_CACHE = 'enjoytrip-shell-v2'; // v2: 뭐하지 로고·아이콘으로 바뀜
+const SHELL_CACHE = 'enjoytrip-shell-v3'; // v3: 캐리어 로고·아이콘으로 바뀜
 const PLAN_API_CACHE = 'enjoytrip-plan-api-v1';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, PLAN_API_CACHE]);
 
