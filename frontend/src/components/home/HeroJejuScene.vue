@@ -70,23 +70,31 @@ defineProps({
         <use href="#jeju-foam" transform="translate(299 225) scale(.42)" />
         <use href="#jeju-foam" transform="translate(88 257) scale(.64)" />
       </g>
+      <path id="jeju-dash-unit" d="M-10 449l175-28.6" stroke="#fffbe1" stroke-width="7" fill="none" />
       <g id="jeju-roadside-tile">
         <path d="M34 318v27M114 309v28M245 295v26M375 278v26M505 261v25M550 254v26" stroke="#fcf4d5" stroke-width="9" />
-        <use href="#jeju-bush" transform="translate(547 239) scale(1.1)" />
+        <use href="#jeju-bush" transform="translate(547 239) scale(1.15)" />
+        <use href="#jeju-citrus" transform="translate(526 236) scale(.86)" />
+        <use href="#jeju-citrus" transform="translate(556 252) scale(.82)" />
+        <use href="#jeju-flower" transform="translate(504 252) scale(.86)" />
         <use href="#jeju-bush" x="31" y="311" />
         <use href="#jeju-bush" transform="translate(8 279) scale(.75)" />
+        <use href="#jeju-citrus" transform="translate(24 304) scale(.86)" />
+        <use href="#jeju-citrus" transform="translate(52 318) scale(.78)" />
+        <use href="#jeju-flower" transform="translate(68 328) scale(.84)" />
       </g>
+      <!-- 차 바퀴 아래쪽(y >= 440)에만 놓이는 낮은 전경 풀·꽃 -->
       <g id="jeju-fg-tile">
-        <use href="#jeju-bush" transform="translate(535 414) scale(1.7)" />
-        <use href="#jeju-bush" transform="translate(441 459) scale(1.5)" />
-        <use href="#jeju-bush" transform="translate(23 420) scale(2)" />
-        <use href="#jeju-citrus" x="522" y="394" />
-        <use href="#jeju-citrus" x="554" y="421" />
-        <use href="#jeju-citrus" x="473" y="444" />
-        <use href="#jeju-citrus" x="50" y="406" />
-        <use href="#jeju-flower" x="495" y="412" />
-        <use href="#jeju-flower" x="418" y="444" />
-        <use href="#jeju-flower" x="83" y="433" />
+        <path d="M-10 468q12-26 36-20 18-16 42-4 20-12 40 8 16-8 26 16z" fill="#08634d" />
+        <path d="M-4 468q14-18 32-12 18-12 38-2 16-8 34 14z" fill="#19a658" />
+        <path d="M388 468q14-22 36-18 22-18 50-4 22-16 46 2 20-10 38 20z" fill="#08634d" />
+        <path d="M398 468q16-14 34-10 20-14 44-2 18-12 40 2 14-6 28 10z" fill="#19a658" />
+        <path d="M22 456q10-4 16 4-10 2-16-4M452 454q10-4 16 4-10 2-16-4" fill="#afe23d" />
+        <use href="#jeju-flower" transform="translate(54 452) scale(.68)" />
+        <use href="#jeju-flower" transform="translate(102 454) scale(.62)" />
+        <use href="#jeju-flower" transform="translate(424 452) scale(.68)" />
+        <use href="#jeju-flower" transform="translate(494 450) scale(.68)" />
+        <use href="#jeju-flower" transform="translate(542 453) scale(.64)" />
       </g>
     </defs>
 
@@ -138,7 +146,7 @@ defineProps({
         <path fill="#e3c38c" d="M5 24h6l12 62H9z" />
         <path fill="#e7352c" d="M-10 27h22l3 17h-27zM-15 63h34l4 21h-39zM-15 11 0 0l16 11z" />
         <path fill="#193d58" d="M-9 11h19v14H-9zM-18 22h36v5h-36zM-5 49h5v8h-5z" />
-        <path class="jeju-lantern-glass" fill="#ffdd5f" d="M-6 13h8v8h-8z" />
+        <path fill="#ffdd5f" d="M-6 13h8v8h-8z" />
         <path d="M0 2V-8" stroke="#143d5c" stroke-width="3" />
       </g>
 
@@ -212,14 +220,14 @@ defineProps({
     <path d="m0 355 580-77v182H0" fill="#53769a" />
     <path d="m0 367 580-80" stroke="#fffbe1" stroke-width="7" />
 
-    <!-- 도로 중앙 점선 (transform 기반 기울기 일치 순환, 주기 408px, 추격 가속 포함 5토막 커버) -->
+    <!-- 도로 중앙 점선 (원형 + translate(408, -66.64) 정수 배수 배치, 이동량과 일치) -->
     <g class="jeju-dash-surge">
-      <g class="jeju-dash-loop" stroke="#fffbe1" stroke-width="7" fill="none">
-        <path d="M-10 449l175-28.6" />
-        <path d="M398 382.4l175-28.6" />
-        <path class="jeju-tile-clone" d="M806 315.7l175-28.6" />
-        <path class="jeju-tile-clone" d="M1214 249.1l175-28.6" />
-        <path class="jeju-tile-clone" d="M1622 182.4l175-28.6" />
+      <g class="jeju-dash-loop">
+        <use href="#jeju-dash-unit" />
+        <use href="#jeju-dash-unit" transform="translate(408 -66.64)" />
+        <use class="jeju-tile-clone" href="#jeju-dash-unit" transform="translate(816 -133.28)" />
+        <use class="jeju-tile-clone" href="#jeju-dash-unit" transform="translate(1224 -199.92)" />
+        <use class="jeju-tile-clone" href="#jeju-dash-unit" transform="translate(1632 -266.56)" />
       </g>
     </g>
 
@@ -361,7 +369,7 @@ defineProps({
       </g>
     </g>
 
-    <!-- 전경 덤불·귤·꽃 (가장 빠른 패럴랙스 순환, 주기 680px, 추격 가속 포함 3벌 커버) -->
+    <!-- 전경 낮은 풀·꽃 (차 바퀴 아래쪽만 지나며 가장 빠른 패럴랙스 순환, 주기 680px) -->
     <g class="jeju-fg-surge">
       <g class="jeju-fg-loop">
         <use href="#jeju-fg-tile" x="0" y="0" />
@@ -407,9 +415,6 @@ defineProps({
 }
 .is-driving .jeju-lighthouse-beam {
   animation: jeju-beacon-pulse 3.6s ease-in-out 0.6s infinite;
-}
-.is-driving .jeju-lantern-glass {
-  animation: jeju-lantern-glow 3.6s ease-in-out 0.6s infinite;
 }
 .is-driving .jeju-boat {
   transform-origin: 318px 244px;
@@ -486,21 +491,21 @@ defineProps({
   animation: jeju-exhaust-pop 0.84s ease-out 0.6s infinite;
 }
 
-/* 2~3단계 속도선 (급출발·카메라 추격 때만 잠깐) */
+/* 2단계 급출발 속도선 (차가 오른쪽 화면 밖으로 빠져나가는 ~1.30s까지 모두 종료) */
 .is-driving .jeju-speed-1 {
-  animation: jeju-speed-flash 0.42s ease-out 0.62s 3;
+  animation: jeju-speed-flash 0.34s ease-out 0.56s 2;
 }
 .is-driving .jeju-speed-2 {
-  animation: jeju-speed-flash 0.38s ease-out 0.76s 3;
+  animation: jeju-speed-flash 0.32s ease-out 0.64s 2;
 }
 .is-driving .jeju-speed-3 {
-  animation: jeju-speed-flash 0.44s ease-out 0.68s 3;
+  animation: jeju-speed-flash 0.35s ease-out 0.58s 2;
 }
 .is-driving .jeju-speed-4 {
-  animation: jeju-speed-flash 0.36s ease-out 0.9s 3;
+  animation: jeju-speed-flash 0.3s ease-out 0.7s 2;
 }
 .is-driving .jeju-speed-5 {
-  animation: jeju-speed-flash 0.4s ease-out 0.82s 3;
+  animation: jeju-speed-flash 0.32s ease-out 0.66s 2;
 }
 
 /* 3~4단계 패럴랙스 배경 (1.30s 차가 화면 밖으로 나간 직후 카메라 추격 시작 → 무한 주행 루프) */
@@ -564,10 +569,6 @@ defineProps({
 @keyframes jeju-beacon-pulse {
   0%, 100% { opacity: 0.14; }
   48%, 55% { opacity: 0.86; }
-}
-@keyframes jeju-lantern-glow {
-  0%, 100% { fill: #ffdd5f; }
-  50% { fill: #fff7b8; }
 }
 @keyframes jeju-boat-bob {
   from { transform: translateY(0) rotate(-1.2deg); }

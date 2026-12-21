@@ -96,7 +96,7 @@ function onLidOpened() {
   lidOpening.value = false;
   startLoops();
   if (introActive.value) {
-    introTimer = setTimeout(completeIntro, 660);
+    introTimer = setTimeout(completeIntro, 1000);
   }
 }
 
@@ -106,7 +106,7 @@ function onLidAnimEnd(event) {
 }
 
 function onPocketAnimEnd(event, key) {
-  if (key !== 'rooms' || event.target !== event.currentTarget) return;
+  if (!introActive.value || key !== 'rooms' || event.target !== event.currentTarget) return;
   completeIntro();
 }
 
@@ -116,10 +116,12 @@ function skipIntro() {
 }
 
 function onMotionPreferenceChange(event) {
-  if (!event.matches || !introActive.value) return;
+  if (!event.matches) return;
+  clearIntroTimer();
+  lidOpening.value = false;
+  introActive.value = false;
   carDriving.value = false;
   marqueeStarted.value = false;
-  completeIntro();
 }
 
 function onVisibilityChange() {
@@ -135,7 +137,7 @@ onMounted(() => {
   if (motionPreference?.matches) {
     onMotionPreferenceChange(motionPreference);
   } else if (lidOpening.value) {
-    introTimer = setTimeout(onLidOpened, 940);
+    introTimer = setTimeout(onLidOpened, 1200);
   }
 
   if (typeof IntersectionObserver !== 'undefined') {
@@ -388,44 +390,28 @@ onBeforeUnmount(() => {
 .carrier-lid {
   position: relative;
   z-index: 4;
-  perspective: 3200px;
-  perspective-origin: 0 50%;
 }
 .carrier-lid-flipper {
   position: relative;
   width: 100%;
   height: 100%;
-  transform-style: preserve-3d;
-  transform-origin: 0 50%;
-}
-.is-lid-opening .carrier-lid-flipper {
-  will-change: transform;
-  animation: carrier-lid-open 0.64s cubic-bezier(0.22, 0.9, 0.28, 1) 0.24s backwards;
-}
-.hero-b-wrap:not(.is-lid-opening) .carrier-lid-back {
-  display: none;
 }
 .carrier-lid-front {
   height: 100%;
   border-radius: var(--r-hinge) var(--r-case) var(--r-case) var(--r-hinge);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform: translateZ(1px);
 }
 .carrier-lid-front::before {
   border-radius: 30px 56px 56px 30px;
 }
 /* 오른쪽 칸에서 회전하는 외장은 닫혔을 때 왼쪽 본체 너비를 덮는다. */
 .carrier-lid-back {
+  display: none;
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
   width: calc(100% * 52 / 48);
   border-radius: var(--r-case) var(--r-hinge) var(--r-hinge) var(--r-case);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform: rotateY(180deg) translateZ(1px);
 }
 .carrier-lid-back::before {
   border-radius: 56px 30px 30px 56px;
@@ -628,25 +614,54 @@ onBeforeUnmount(() => {
   animation: carrier-tag-swing 0.64s ease-out backwards;
 }
 
-/* 오른쪽 칸 내용 순차 등장 (인트로 중에만 적용, 포커스 시 즉시 표시) */
-.is-intro .carrier-kicker {
-  animation: carrier-item-rise 0.32s var(--ease) backwards;
-}
-.is-intro .carrier-title {
-  animation: carrier-item-rise 0.34s var(--ease) 0.06s backwards;
-}
-.is-intro .carrier-region {
-  animation: carrier-item-rise 0.34s var(--ease) 0.12s backwards;
-}
-.is-intro .carrier-dates {
-  animation: carrier-item-rise 0.34s var(--ease) 0.18s backwards;
-}
-.is-intro .carrier-action {
-  animation: carrier-item-rise 0.36s var(--ease) 0.24s backwards;
-}
-.is-intro .carrier-lining:focus-within > * {
-  animation: none;
-  opacity: 1;
+@media (width > 980px) and (prefers-reduced-motion: no-preference) {
+  .carrier-lid {
+    --lid-open-delay: 0.24s;
+    --lid-open-duration: 0.64s;
+    /* 뚜껑이 -90도에 도달하는 중간 키프레임에 맞춰 폼을 드러낸다. */
+    --form-reveal-delay: calc(var(--lid-open-delay) + var(--lid-open-duration) / 2);
+  }
+  .is-lid-opening .carrier-lid {
+    perspective: 3200px;
+    perspective-origin: 0 50%;
+  }
+  .is-lid-opening .carrier-lid-flipper {
+    transform-style: preserve-3d;
+    transform-origin: 0 50%;
+    will-change: transform;
+    animation: carrier-lid-open var(--lid-open-duration) cubic-bezier(0.22, 0.9, 0.28, 1)
+      var(--lid-open-delay) backwards;
+  }
+  .is-lid-opening :is(.carrier-lid-front, .carrier-lid-back) {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .is-lid-opening .carrier-lid-front {
+    transform: translateZ(1px);
+  }
+  .is-lid-opening .carrier-lid-back {
+    display: block;
+    transform: rotateY(180deg) translateZ(1px);
+  }
+  .is-intro .carrier-kicker {
+    animation: carrier-item-rise 0.32s var(--ease) var(--form-reveal-delay) backwards;
+  }
+  .is-intro .carrier-title {
+    animation: carrier-item-rise 0.34s var(--ease) calc(var(--form-reveal-delay) + 0.06s) backwards;
+  }
+  .is-intro .carrier-region {
+    animation: carrier-item-rise 0.34s var(--ease) calc(var(--form-reveal-delay) + 0.12s) backwards;
+  }
+  .is-intro .carrier-dates {
+    animation: carrier-item-rise 0.34s var(--ease) calc(var(--form-reveal-delay) + 0.18s) backwards;
+  }
+  .is-intro .carrier-action {
+    animation: carrier-item-rise 0.36s var(--ease) calc(var(--form-reveal-delay) + 0.24s) backwards;
+  }
+  .is-intro .carrier-lining:focus-within > * {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 /* 머리말·제목 */
@@ -848,11 +863,6 @@ onBeforeUnmount(() => {
   .carrier-wheel.c,
   .carrier-handle,
   .carrier-tag,
-  .carrier-kicker,
-  .carrier-title,
-  .carrier-region,
-  .carrier-dates,
-  .carrier-action,
   .carrier-pocket
 ) {
   animation-play-state: paused;
@@ -1028,6 +1038,9 @@ onBeforeUnmount(() => {
   0% {
     transform: rotateY(-180deg);
   }
+  50% {
+    transform: rotateY(-90deg);
+  }
   78% {
     transform: rotateY(4.5deg);
   }
@@ -1115,18 +1128,8 @@ onBeforeUnmount(() => {
     margin: auto;
     grid-template-columns: 1fr;
   }
-  .carrier-lid {
-    perspective: none;
-  }
   .is-lid-opening .carrier-lid-flipper {
-    transform-style: flat;
     animation: carrier-item-rise 0.45s var(--ease) 0.08s backwards;
-  }
-  .carrier-lid-back {
-    display: none;
-  }
-  .carrier-lid-front {
-    transform: none;
   }
   .carrier-view {
     min-height: 0;
