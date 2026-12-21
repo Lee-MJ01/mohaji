@@ -127,7 +127,7 @@ onMounted(() => {
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 7V3h6v4M6 18v3m12-3v3" fill="none" stroke="var(--navy)" stroke-width="3" stroke-linecap="round"/>
                 <rect x="1" y="5" width="22" height="15" rx="4" fill="currentColor"/>
-                <path d="M6 5v15M18 5v15" stroke="#80b9ff" stroke-width="2"/>
+                <path d="M6 5v15M18 5v15" stroke="var(--case-s)" stroke-width="2"/>
                 <path d="m12 8 1 3 3 1-3 1-1 4-1-4-3-1 3-1z" fill="var(--go)"/>
               </svg>
               다른 여행자들의 계획
@@ -195,7 +195,7 @@ onMounted(() => {
           <h2 v-reveal class="title">
             <span class="hand">
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <ellipse cx="12" cy="21" rx="9" ry="2" fill="#80b9ff"/>
+                <ellipse cx="12" cy="21" rx="9" ry="2" fill="var(--case-s)"/>
                 <path d="M12 22S3 15 3 10a9 9 0 1 1 18 0c0 5-9 12-9 12Z" fill="currentColor"/>
                 <circle cx="12" cy="10" r="4" fill="var(--go)"/>
               </svg>
@@ -249,7 +249,7 @@ onMounted(() => {
 }
 .bag-skeleton {
   height: 280px;
-  border-radius: 32px;
+  border-radius: var(--r-hinge);
 }
 .ticket .bd {
   min-width: 0;
@@ -294,9 +294,12 @@ onMounted(() => {
 }
 .region-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   align-items: center;
+}
+.rank, .flames {
+  flex: none;
 }
 .rank {
   display: inline-grid;
