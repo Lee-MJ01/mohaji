@@ -291,7 +291,7 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 }
 .ai-swap-close:hover { color: var(--ink); }
 .ai-swap-msg { margin: 0; font-size: 13px; }
-.ai-swap-err { margin: 0; font-size: 13px; color: var(--coral); font-weight: 700; }
+.ai-swap-err { margin: 0; font-size: 13px; color: var(--danger); font-weight: 700; }
 .ai-swap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ai-swap-cand {
   display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--white);

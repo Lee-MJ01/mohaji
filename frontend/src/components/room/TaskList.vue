@@ -150,5 +150,5 @@ async function applyTemplate(selected) {
 .mid { flex: 1; min-width: 140px; display: grid; }
 .ttl { font-weight: 700; overflow-wrap: anywhere; }
 .done .ttl { text-decoration: line-through; color: var(--muted); }
-.select.sm { width: 130px; height: 34px; font-size: 13px; }
+.select.sm { width: 130px; height: 34px; }
 </style>

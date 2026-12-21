@@ -438,7 +438,7 @@ async function remove(w) {
 .searchbar { box-shadow: none; padding: 4px; }
 .wish-search { display: grid; gap: 8px; }
 .wish-filters { display: flex; gap: 8px; flex-wrap: wrap; }
-.wish-filters .select { width: auto; min-width: 120px; height: 36px; font-size: 13.5px; }
+.wish-filters .select { width: auto; min-width: 120px; height: 36px; }
 .kakao-box { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
 .kakao-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
 .kakao-btns { display: inline-flex; gap: 4px; flex: none; flex-wrap: wrap; }

@@ -284,7 +284,7 @@ function addToPlan(it) {
 .memo-form { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .memo-form .input { flex: 1; height: 32px; min-width: 120px; }
 .bm-acts { grid-area: acts; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 6px; border-top: 1px dashed var(--line); }
-.bm-move { height: 30px; width: auto; max-width: 120px; font-size: 12px; padding: 0 6px; }
+.bm-move { height: 30px; width: auto; max-width: 120px; padding: 0 6px; }
 @media (max-width: 820px) {
   .bm-layout { grid-template-columns: 1fr; }
 }

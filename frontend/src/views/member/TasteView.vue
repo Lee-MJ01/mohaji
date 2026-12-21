@@ -225,6 +225,9 @@ async function reset() {
 .track { position: relative; height: 10px; margin-top: 6px; border: var(--bd); border-radius: 999px; background: linear-gradient(90deg, var(--sky-s), var(--white) 50%, var(--case-s)); }
 .dot { position: absolute; top: 50%; width: 20px; height: 20px; border: var(--bd); border-radius: 50%; background: var(--mustard); transform: translate(-50%, -50%); }
 .result-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+@media (prefers-reduced-motion: reduce) {
+  .pick:hover:not(:disabled) { translate: none; }
+}
 @media (max-width: 560px) {
   .vs { grid-template-columns: 1fr; }
   .vs-mark { justify-self: center; }

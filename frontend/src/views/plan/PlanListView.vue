@@ -59,12 +59,12 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           <span class="hand">{{ isMine() ? '떠날 날을 세어 봐요' : '다른 여행자의 일정' }}</span>{{ isMine() ? '내 여행 계획' : '공개된 여행 계획' }}
         </h1>
       </div>
-      <RouterLink class="btn btn-coral" to="/plans/new">+ 새 여행 계획</RouterLink>
+      <RouterLink class="btn btn-yellow" to="/plans/new">+ 새 여행 계획</RouterLink>
     </div>
     <div class="stickers" style="margin-bottom:22px">
       <button class="sticker" :class="{ on: isMine() }" type="button" @click="setTab('mine')">내 계획</button>
       <button class="sticker" :class="{ on: !isMine() }" type="button" @click="setTab('public')">공개된 계획 둘러보기</button>
-      <select v-if="!isMine()" name="sort" class="select" aria-label="정렬" style="height:36px;width:auto;margin-left:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
+      <select v-if="!isMine()" name="sort" class="select compact" aria-label="정렬" style="width:auto;margin-left:auto" :value="query.sort" @change="apply({ sort: $event.target.value, page: 1 })">
         <option value="latest">최신순</option><option value="views">많이 본 순</option><option value="likes">좋아요순</option>
       </select>
     </div>
@@ -73,7 +73,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
       <template v-if="!items && !error"><div v-for="n in 4" :key="n" class="sk-card skeleton" style="height:150px"></div></template>
       <EmptyBox v-else-if="error" em="😢" title="목록을 불러오지 못했어요" :desc="error" />
       <EmptyBox v-else-if="!items.length && isMine()" em="🧳" title="아직 여행 계획이 없어요" desc="관광지를 담아 첫 번째 계획을 만들어 보세요.">
-        <RouterLink class="btn btn-coral" to="/plans/new">+ 첫 계획 만들기</RouterLink>
+        <RouterLink class="btn btn-yellow" to="/plans/new">+ 첫 계획 만들기</RouterLink>
       </EmptyBox>
       <EmptyBox v-else-if="!items.length" em="🔎" title="공개된 계획이 아직 없어요" desc="내 계획을 공개로 바꿔 먼저 공유해 보세요." />
       <RouterLink v-for="p in items || []" v-else :key="p.planId" class="ticket" :to="`/plans/${p.planId}`" data-pop>

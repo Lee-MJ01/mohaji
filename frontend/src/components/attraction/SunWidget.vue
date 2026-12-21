@@ -35,9 +35,9 @@ const sunPos = computed(() => {
     <div v-else-if="!s"><div class="skeleton sk-line" style="height:90px"></div></div>
     <template v-else>
       <svg viewBox="0 0 300 90" role="img" aria-label="오늘의 해 위치">
-        <path d="M15 80 Q150 -30 285 80" fill="none" stroke="#2b2118" stroke-width="2" stroke-dasharray="5 6" />
-        <line x1="0" y1="80" x2="300" y2="80" stroke="#2b2118" stroke-width="2" />
-        <circle :cx="sunPos.x" :cy="sunPos.y" r="10" fill="#ffc93c" stroke="#2b2118" stroke-width="2" />
+        <path d="M15 80 Q150 -30 285 80" fill="none" stroke="var(--navy)" stroke-width="2" stroke-dasharray="5 6" />
+        <line x1="0" y1="80" x2="300" y2="80" stroke="var(--navy)" stroke-width="2" />
+        <circle :cx="sunPos.x" :cy="sunPos.y" r="10" fill="var(--go)" stroke="var(--navy)" stroke-width="2" />
       </svg>
       <div class="times">
         <span>🌅 {{ s.sunrise }}</span>

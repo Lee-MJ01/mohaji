@@ -80,7 +80,7 @@ async function logout() {
           <span class="hello"><b>{{ auth.user.userName }}</b> 님</span>
           <NotificationBell />
           <RouterLink class="btn btn-sm" to="/members/mypage">내 정보</RouterLink>
-          <a class="btn btn-sm btn-coral user-desktop-only" href="#" @click.prevent="logout">로그아웃</a>
+          <a class="btn btn-sm btn-ghost user-desktop-only" href="#" @click.prevent="logout">로그아웃</a>
         </template>
         <button class="menu-toggle" type="button" aria-label="메뉴 열기" @click="drawer = true">☰</button>
       </div>

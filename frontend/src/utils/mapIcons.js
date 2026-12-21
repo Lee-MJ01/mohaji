@@ -16,7 +16,7 @@ export function pinIcon(type, active = false) {
 
 /** 번호 핀 (여행 계획) */
 export function numIcon(n, color, custom = false) {
-  const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : '#ff6f59';
+  const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : 'var(--case)';
   return L.divIcon({
     className: '', iconSize: [30, 30], iconAnchor: [15, 15],
     html: `<div class="pin-num${custom ? ' custom' : ''}" style="--c:${safe}">${num(n)}</div>`,

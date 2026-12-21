@@ -366,5 +366,5 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
 <style scoped>
 .map-notice { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 90px); padding: 6px 12px; border-radius: 999px; background: var(--white); border: var(--bd); box-shadow: var(--sh-sm); font-size: 12.5px; font-weight: 700; text-align: center; }
 .result-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sort-select { width: auto; height: 34px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
+.sort-select { width: auto; height: 34px; padding: 0 10px; }
 </style>

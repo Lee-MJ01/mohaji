@@ -605,7 +605,7 @@ async function copySettlement() {
 .bal-chip { background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 2px; }
 .bal-val { font-size: 13px; font-weight: 800; }
 .bal-val.plus { color: var(--forest); }
-.bal-val.minus { color: var(--coral); }
+.bal-val.minus { color: var(--danger); }
 .bal-val.even { color: var(--muted); }
 .exp-list { list-style: none; padding: 0 0 6px; margin: 0; display: grid; gap: 14px; }
 .exp-item { border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--white); box-shadow: var(--ledge); display: grid; gap: 6px; }

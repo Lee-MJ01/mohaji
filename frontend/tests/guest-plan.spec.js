@@ -112,7 +112,8 @@ describe('새 계획 편집 (비로그인)', () => {
     useAuthStore().user = null;
     const w = await mountEditor();
     await w.find('.title-input').setValue('내 여행');
-    await w.find('.planner-foot .btn-forest').trigger('click');
+    const saveButton = w.findAll('.planner-foot button').find((button) => button.text() === '저장');
+    await saveButton.trigger('click');
     await flushPromises();
     expect(plansApi.create).not.toHaveBeenCalled();
     expect(readSnapshot().title).toBe('내 여행');

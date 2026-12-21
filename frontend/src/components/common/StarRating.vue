@@ -34,5 +34,8 @@ function pick(n) {
 .star.on { color: #ff9f1c; }
 button.star { border: 0; background: none; padding: 2px; cursor: pointer; font-size: 26px; transition: transform var(--t); }
 button.star:hover { transform: scale(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  button.star:hover { transform: none; }
+}
 button.star:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 </style>

@@ -1476,7 +1476,7 @@ async function startOver() {
           </span>
           <button v-if="!roomSnapshot && !state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>
-          <button v-if="!roomSnapshot" class="btn btn-forest btn-sm" type="button" :disabled="saving" @click="save()">저장</button>
+          <button v-if="!roomSnapshot" class="btn btn-coral btn-sm" type="button" :disabled="saving" @click="save()">저장</button>
         </div>
       </aside>
       <!-- 목록·지도 경계 : 끌어서 비율 조절, 두 번 눌러 기본, 접혔을 때는 눌러서 펼치기 -->
