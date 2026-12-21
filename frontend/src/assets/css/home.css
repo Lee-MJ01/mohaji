@@ -316,6 +316,96 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-revealed {
+    transform-origin: 24px top;
+    animation: home-heading-swing 460ms var(--ease);
+  }
+
+  #home .home-plans-section .bag-card.is-revealed {
+    animation: home-bag-land 420ms var(--ease) var(--reveal-delay) backwards;
+  }
+  #home .home-plans-section .bag-card.is-revealed::before {
+    transform-origin: center bottom;
+    animation: home-handle-swing 260ms var(--ease) calc(var(--reveal-delay) + 220ms);
+  }
+  #home .home-plans-section .bag-card::before,
+  #home .home-plans-section .bag-card .ph img {
+    transition: transform var(--t-fast) var(--ease);
+  }
+  #home .home-plans-section .bag-card:is(:hover, :focus-visible)::before {
+    transform: translateY(-2px);
+  }
+  #home .home-plans-section .bag-card:is(:hover, :focus-visible) .ph img {
+    transform: scale(1.035);
+  }
+
+  #home .home-plans-section .plan-tabs.has-tab-change .sticker.on {
+    transform-origin: 20% top;
+    animation: home-tab-swing 240ms var(--ease);
+  }
+  #home .home-plans-section .plan-panel-swap {
+    animation: home-panel-swap 180ms var(--ease);
+  }
+
+  #home .home-regions-section .pass.is-revealed {
+    transform-origin: 24px top;
+    animation: home-tag-arrive 340ms var(--ease) var(--reveal-delay) backwards;
+  }
+  #home .home-regions-section .pass.is-revealed .meter span {
+    transform-origin: left center;
+    animation: home-meter-fill 420ms var(--ease) calc(var(--reveal-delay) + 100ms) backwards;
+  }
+  #home .home-regions-section .pass .r span {
+    transition: transform var(--t-fast) var(--ease);
+  }
+  #home .home-regions-section .pass:is(:hover, :focus-visible) .r span {
+    transform: translateX(3px);
+  }
+
+  @keyframes home-heading-swing {
+    from { opacity: .55; transform: translateY(8px) rotate(-4deg); }
+    55% { opacity: 1; transform: rotate(1.5deg); }
+    78% { transform: rotate(-.5deg); }
+    to { transform: none; }
+  }
+
+  @keyframes home-bag-land {
+    from { opacity: .5; translate: 0 -15px; }
+    58% { opacity: 1; translate: 0 2px; }
+    78% { translate: 0 -2px; }
+    to { translate: 0 0; }
+  }
+
+  @keyframes home-handle-swing {
+    0%, 100% { rotate: 0deg; }
+    35% { rotate: -4deg; }
+    68% { rotate: 2deg; }
+  }
+
+  @keyframes home-tab-swing {
+    0%, 100% { rotate: 0deg; }
+    35% { rotate: -3deg; }
+    68% { rotate: 1deg; }
+  }
+
+  @keyframes home-panel-swap {
+    from { opacity: .55; translate: 0 6px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+
+  @keyframes home-tag-arrive {
+    from { opacity: .5; translate: 0 10px; rotate: -3deg; }
+    65% { opacity: 1; translate: 0 0; rotate: 1deg; }
+    to { translate: 0 0; rotate: 0deg; }
+  }
+
+  @keyframes home-meter-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #home .section-head .link-arrow,
   #home .plan-tabs .sticker,

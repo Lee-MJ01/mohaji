@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { regionsApi } from '@/api/regions';
 import { plansApi } from '@/api/plans';
 import { fmtShort } from '@/utils/format';
@@ -33,9 +33,29 @@ const sidos = ref([]);
 const showcase = ref(null);
 const recentPlans = ref(null);
 const planTab = ref('featured');
+const hasChangedPlanTab = ref(false);
 const plans = computed(() => showcase.value ? showcase.value[planTab.value] : recentPlans.value);
 const popularRegions = ref(null);
 const brokenImages = ref(new Set());
+
+let revealObserver;
+const vReveal = {
+  mounted(el, { value }) {
+    if (value === false || typeof IntersectionObserver === 'undefined') return;
+    revealObserver ??= new IntersectionObserver((entries, observer) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        target.classList.add('is-revealed');
+        observer.unobserve(target);
+      }
+    });
+    revealObserver.observe(el);
+  },
+  beforeUnmount(el) {
+    revealObserver?.unobserve(el);
+  },
+};
+onUnmounted(() => revealObserver?.disconnect());
 
 const dayCount = (p) => Math.round((new Date(p.endDate) - new Date(p.startDate)) / DAY_MS) + 1;
 const durationLabel = (p) => {
@@ -60,12 +80,18 @@ async function loadPlans() {
   }
 }
 
+function selectPlanTab(key) {
+  if (key === planTab.value) return;
+  hasChangedPlanTab.value = true;
+  planTab.value = key;
+}
+
 function moveTab(event) {
   const index = PLAN_TABS.findIndex(({ key }) => key === planTab.value);
   const nextIndex = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
   if (nextIndex === undefined) return;
   event.preventDefault();
-  planTab.value = PLAN_TABS[nextIndex].key;
+  selectPlanTab(PLAN_TABS[nextIndex].key);
   document.getElementById(`showcase-${planTab.value}`)?.focus();
 }
 
@@ -92,12 +118,13 @@ onMounted(() => {
     <!-- 2. 예시 계획 -->
     <section class="section home-plans-section">
       <div class="wrap">
-        <div class="section-head"><h2 class="title"><span class="hand">다른 여행자들의 계획</span>이렇게 떠나 보세요</h2></div>
-        <div v-if="showcase" class="stickers plan-tabs" role="tablist" aria-label="예시 계획" @keydown="moveTab">
+        <div class="section-head"><h2 v-reveal class="title"><span class="hand">다른 여행자들의 계획</span>이렇게 떠나 보세요</h2></div>
+        <div v-if="showcase" class="stickers plan-tabs" :class="{ 'has-tab-change': hasChangedPlanTab }"
+             role="tablist" aria-label="예시 계획" @keydown="moveTab">
           <button v-for="tab in PLAN_TABS" :id="`showcase-${tab.key}`" :key="tab.key" type="button" role="tab"
                   class="sticker" :class="{ on: planTab === tab.key }" :aria-selected="planTab === tab.key"
                   :aria-controls="`showcase-panel-${tab.key}`" :tabindex="planTab === tab.key ? 0 : -1"
-                  @click="planTab = tab.key">{{ tab.label }}</button>
+                  @click="selectPlanTab(tab.key)">{{ tab.label }}</button>
         </div>
         <h3 v-else-if="recentPlans?.length" class="recent-plans">최근 인기 계획</h3>
         <div v-if="!plans" class="tickets">
@@ -106,14 +133,17 @@ onMounted(() => {
         <template v-else>
           <div v-if="showcase" :id="`showcase-panel-${planTab === 'featured' ? 'popular' : 'featured'}`" role="tabpanel"
                :aria-labelledby="`showcase-${planTab === 'featured' ? 'popular' : 'featured'}`" hidden></div>
-          <div :id="showcase ? `showcase-panel-${planTab}` : undefined" :role="showcase ? 'tabpanel' : undefined"
+          <div :key="planTab" :id="showcase ? `showcase-panel-${planTab}` : undefined"
+               :class="{ 'plan-panel-swap': hasChangedPlanTab }" :role="showcase ? 'tabpanel' : undefined"
                :aria-labelledby="showcase ? `showcase-${planTab}` : undefined" :tabindex="showcase && !plans.length ? 0 : undefined">
             <EmptyBox v-if="!plans.length" em="🧳" :title="showcase
               ? (planTab === 'featured' ? '아직 운영자 추천이 없어요' : '아직 좋아요를 받은 계획이 없어요') : '아직 공개된 계획이 없어요'">
               <RouterLink v-if="!showcase" class="link-arrow" to="/ai">AI 도우미로 만들어 보기</RouterLink>
             </EmptyBox>
             <div v-else class="tickets">
-              <RouterLink v-for="p in plans" :key="p.planId" class="ticket bag-card" :to="`/plans/${p.planId}`">
+              <RouterLink v-for="(p, index) in plans" :key="p.planId" v-reveal="!hasChangedPlanTab"
+                          class="ticket bag-card" :style="{ '--reveal-delay': `${Math.min(index, 5) * 55}ms` }"
+                          :to="`/plans/${p.planId}`">
                 <div class="ph">
                   <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" alt=""
                        loading="lazy" width="360" height="162" @error="brokenImages.add(p.thumbnail)">
@@ -147,14 +177,16 @@ onMounted(() => {
     <!-- 3. 인기 지역 -->
     <section class="section home-regions-section">
       <div class="wrap">
-        <div class="section-head"><h2 class="title"><span class="hand">요즘 많이 찾는 곳</span>인기 지역</h2>
+        <div class="section-head"><h2 v-reveal class="title"><span class="hand">요즘 많이 찾는 곳</span>인기 지역</h2>
           <RouterLink class="link-arrow" to="/attractions">전체 보기 →</RouterLink></div>
         <p class="muted region-intro">최근 30일 동안 계획에 담기고, AI에게 물어보고, 많이 찾아본 지역이에요.</p>
         <div v-if="!popularRegions" class="passes" aria-label="인기 지역을 불러오는 중" aria-busy="true">
           <div v-for="n in 6" :key="n" class="skeleton region-skeleton"></div>
         </div>
         <div v-else class="passes">
-          <RouterLink v-for="r in popularRegions" :key="r.sidoCode" class="pass" :to="{ path: '/attractions', query: { sidoCode: r.sidoCode } }">
+          <RouterLink v-for="(r, index) in popularRegions" :key="r.sidoCode" v-reveal class="pass"
+                      :style="{ '--reveal-delay': `${index * 55}ms` }"
+                      :to="{ path: '/attractions', query: { sidoCode: r.sidoCode } }">
             <div class="l">
               <div class="region-head">
                 <span class="rank" :class="{ top: r.rank <= 3 }" :aria-label="`${r.rank}위`">{{ r.rank }}</span>
@@ -169,7 +201,7 @@ onMounted(() => {
                 <small>{{ interestText(r.counts) }}</small>
               </template>
             </div>
-            <div class="r" aria-hidden="true">→</div>
+            <div class="r" aria-hidden="true"><span>→</span></div>
           </RouterLink>
         </div>
       </div>
