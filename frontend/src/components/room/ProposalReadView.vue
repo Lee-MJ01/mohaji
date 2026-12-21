@@ -84,27 +84,28 @@ watch([days, curDay], () => nextTick(() => map.whenReady(draw)), { immediate: tr
 </template>
 
 <style scoped>
-.pr-read { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 0; margin-top: 12px; background: var(--white); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--sh); overflow: hidden; height: min(640px, calc(100vh - 220px)); min-height: 420px; }
-.pr-list { overflow: auto; padding: 14px; border-right: var(--bd); }
+.pr-read { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 0; margin-top: 16px; background: var(--lining); border: var(--bd-case); border-radius: var(--r-xl); box-shadow: var(--ledge); overflow: hidden; height: min(640px, calc(100vh - 220px)); min-height: 420px; }
+.pr-list { overflow: auto; padding: 14px; border-right: 2px solid var(--case); }
 .pr-map { position: relative; min-height: 0; }
 .pr-map > .map { position: absolute; inset: 0; }
 .pr-days { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.pr-days button { border: 2px solid var(--ink); background: var(--paper); border-radius: 999px; padding: 3px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
-.pr-days button.on { background: var(--c, var(--ink)); color: var(--white); }
+.pr-days button { border: 1.5px solid var(--line); border-bottom: 2px solid var(--c, var(--line)); background: var(--white); color: var(--navy); border-radius: var(--r-btn); padding: 4px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.pr-days button:hover { border-color: var(--case); }
+.pr-days button.on { background: var(--case); border-color: var(--case); color: var(--white); }
 .pr-day + .pr-day { margin-top: 14px; }
 .pr-day h4 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 6px; }
 .pr-day h4 i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .pr-day h4 small { color: var(--navy-2); font-weight: 500; }
-.pr-day ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.pr-day li { display: grid; grid-template-columns: 26px 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid var(--ink); border-radius: var(--r-md, 12px); background: var(--paper); }
-.pr-day .n { font-weight: 800; color: var(--c); text-align: center; }
-.pr-day img, .pr-day .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--ink); display: grid; place-items: center; background: var(--cream); }
+.pr-day ol { list-style: none; margin: 0; padding: 0 0 6px; display: grid; gap: 12px; }
+.pr-day li { display: grid; grid-template-columns: 26px 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: var(--r); background: var(--white); box-shadow: var(--ledge); }
+.pr-day .n { font-weight: 800; color: color-mix(in srgb, var(--c, var(--case)) 55%, var(--navy)); text-align: center; }
+.pr-day img, .pr-day .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line); display: grid; place-items: center; background: var(--case-s); }
 .pr-day .nm { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-day .tag { margin-left: 6px; font-size: 11px; font-weight: 600; border: 1px dashed var(--ink); border-radius: 999px; padding: 0 6px; }
+.pr-day .tag { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; }
 .pr-empty { font-size: 13px; padding: 4px 2px; }
 @media (max-width: 767px) {
   .pr-read { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .pr-map { height: 320px; order: -1; border-bottom: var(--bd); }
+  .pr-map { height: 320px; order: -1; border-bottom: 2px solid var(--case); }
   .pr-list { border-right: 0; max-height: none; }
 }
 </style>

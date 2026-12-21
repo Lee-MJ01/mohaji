@@ -130,7 +130,7 @@ onMounted(() => {
 
       <ul class="people">
         <li v-for="m in summary.members" :key="m.userId" :class="{ wait: !m.done }">
-          <span class="avatar" :style="m.done ? { background: avatarColor(m.userId || m.userName) } : {}">{{ initial(m.userName) }}</span>
+          <span class="avatar" :style="m.done ? { background: avatarColor(m.userId || m.userName) } : {}" aria-hidden="true">{{ Array.from(initial(m.userName))[0] }}</span>
           <span><b>{{ m.userName }}</b><small>{{ m.done ? m.typeName : '아직 안 했어요' }}</small></span>
         </li>
       </ul>
@@ -220,12 +220,11 @@ onMounted(() => {
 .head > div { display: grid; gap: 4px; }
 .type { font-family: var(--disp); font-weight: 400; font-size: 26px; color: var(--ink); }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.people { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.people li { display: flex; align-items: center; gap: 8px; }
+.people { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.people li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; max-width: 100%; border: 1.5px solid var(--line); border-radius: 999px; background: var(--white); overflow-wrap: anywhere; }
 .people li > span:last-child { display: grid; font-size: 14px; }
 .people small { color: var(--muted); font-size: 12px; }
-.people li.wait .avatar { background: var(--white); }
-.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mustard); border: var(--bd); font-weight: 800; font-size: 11.5px; color: var(--ink); letter-spacing: -0.02em; }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--case-s); font-weight: 800; font-size: 14px; color: var(--navy); }
 .axes { display: grid; gap: 18px; }
 .axis-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); gap: 8px; }
 .state { color: var(--ink); font-weight: 700; font-size: 13px; }
@@ -245,7 +244,7 @@ onMounted(() => {
 .rec-list img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: var(--bd); flex: none; }
 .rec-body { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .rec-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-steps { list-style: none; margin: 0; padding: 14px 16px; display: grid; gap: 10px; background: var(--cream); border: 1.5px dashed var(--ink); border-radius: var(--r); }
+.ai-steps { list-style: none; margin: 0; padding: 14px 16px; display: grid; gap: 10px; background: var(--lining); border: 1.5px dashed var(--line); border-radius: var(--r); }
 .ai-steps li { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; color: var(--muted); }
 .ai-steps li.now { color: var(--ink); }
 .ai-steps li.done { color: var(--forest); }
@@ -259,9 +258,9 @@ onMounted(() => {
   background-image: linear-gradient(var(--white), var(--white)), linear-gradient(120deg, var(--coral), var(--mustard), var(--forest)); background-origin: border-box; background-clip: padding-box, border-box; display: grid; gap: 6px; }
 .ai-card p { margin: 0; font-size: 15px; line-height: 1.55; }
 .ai-badge { justify-self: start; padding: 1px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; }
-.ai-badge.plain { background: var(--mustard-s); color: var(--ink); border: 1.5px solid var(--ink); }
+.ai-badge.plain { background: var(--case-s); color: var(--case-d); }
 .ai-reason { margin: 2px 0 0; font-size: 13.5px; color: var(--ink); }
-.sido-name { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: var(--sky-s); border: 1px solid var(--ink); color: var(--ink); font-size: 11.5px; font-weight: 700; }
+.sido-name { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 8px; background: var(--case-s); color: var(--case-d); font-size: 11.5px; font-weight: 700; }
 .empty-note { text-align: center; padding: 20px; }
 .note { text-align: center; }
 </style>

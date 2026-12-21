@@ -123,8 +123,8 @@ const nameOf = (m) => m.userName || '탈퇴한 회원';
 </template>
 
 <style scoped>
-.chat { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-sm); overflow: hidden; }
-.chat-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: var(--bd); background: var(--mustard-s); }
+.chat { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--lining); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--ledge); overflow: hidden; }
+.chat-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1.5px dashed var(--line); background: var(--case-s); }
 .close { display: none; }
 .msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
 .empty { margin: auto; color: var(--muted); font-size: 14px; text-align: center; }
@@ -136,8 +136,8 @@ const nameOf = (m) => m.userName || '탈퇴한 회원';
 .who { font-size: 12px; font-weight: 700; color: var(--muted); }
 .bubble-row { display: flex; align-items: flex-end; gap: 6px; }
 .msg.mine .bubble-row { flex-direction: row-reverse; }
-.bubble { background: var(--white); border: 1.5px solid var(--ink); border-radius: 14px; padding: 6px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg.mine .bubble { background: var(--mustard-s); }
+.bubble { background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r); padding: 6px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.mine .bubble { background: var(--case-s); }
 .at { font-size: 11px; color: var(--muted); flex: none; }
 .compose { border-top: var(--bd); padding: 10px; display: grid; gap: 6px; background: var(--white); }
 .compose .textarea { min-height: 0; height: 56px; resize: none; padding: 8px 12px; }

@@ -421,7 +421,7 @@ async function remove(w) {
             >👍 {{ w.likeCount }}</button>
             <div class="act-right">
               <button class="btn btn-sm btn-ghost" type="button" @click="startEditMemo(w)">{{ w.memo ? '메모 수정' : '+ 메모' }}</button>
-              <button class="btn btn-sm btn-ghost" type="button" @click="remove(w)">빼기</button>
+              <button class="btn btn-sm btn-danger" type="button" @click="remove(w)">빼기</button>
             </div>
           </div>
         </article>
@@ -432,7 +432,7 @@ async function remove(w) {
 
 <style scoped>
 .wb { display: grid; gap: 16px; }
-.box { background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 14px 16px; display: grid; gap: 10px; box-shadow: var(--sh-sm); }
+.box { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); padding: 16px; display: grid; gap: 12px; box-shadow: var(--ledge); }
 .box h3 { font-size: 16px; }
 .head { display: flex; align-items: center; gap: 10px; }
 .searchbar { box-shadow: none; padding: 4px; }
@@ -449,14 +449,14 @@ async function remove(w) {
 .results.loading { opacity: .6; transition: opacity .15s; }
 .box :deep(.pager) { margin: 4px 0 0; }
 .box :deep(.pager.disabled) { opacity: .5; pointer-events: none; }
-.results li { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; }
+.results li { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1.5px solid var(--line); border-radius: var(--r); background: var(--white); }
 .results img, .results .ph { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; background: var(--cream); display: grid; place-items: center; font-size: 24px; }
 .info { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .info b, .info .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .memo-row { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
 .memo-row .input { height: 34px; flex: 1; min-width: 140px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-.wish { display: grid; grid-template-columns: 84px 1fr; grid-template-areas: 'pic body' 'acts acts'; gap: 10px; border: var(--bd); border-radius: var(--r); padding: 10px; background: var(--paper); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 16px; padding-bottom: 6px; }
+.wish { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: 'pic body' 'acts acts'; gap: 10px; border: var(--bd); border-radius: var(--r-lg); padding: 12px; background: var(--white); box-shadow: var(--ledge); }
 .pic { grid-area: pic; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--cream); display: grid; place-items: center; font-size: 30px; }
 .pic img { width: 100%; height: 100%; object-fit: cover; }
 .body { grid-area: body; display: grid; gap: 2px; align-content: start; min-width: 0; }
@@ -465,7 +465,8 @@ async function remove(w) {
 .addr { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memo { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 .by { font-size: 12px; }
-.acts { grid-area: acts; display: flex; justify-content: space-between; align-items: center; }
-.like { border: var(--bd); border-radius: 999px; background: var(--white); padding: 3px 14px; font-weight: 800; cursor: pointer; }
-.like.on { background: var(--mustard); }
+.acts { grid-area: acts; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.like { border: 1.5px solid var(--case); border-radius: var(--r-btn); background: var(--white); color: var(--case); padding: 5px 12px; font-weight: 800; cursor: pointer; }
+.like:hover { background: var(--case-s); }
+.like.on { background: var(--case); color: var(--white); }
 </style>

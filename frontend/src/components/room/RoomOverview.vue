@@ -128,21 +128,21 @@ async function decide(req, approve) {
 
 <style scoped>
 .ov { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.card { background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-sm); padding: 16px; display: grid; gap: 8px; align-content: start; }
+.card { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: grid; gap: 8px; align-content: start; }
 .card.wide { grid-column: 1 / -1; }
 .card h3 { font-size: 16px; }
 .card .btn { justify-self: start; }
-.perm-box { background: var(--mustard-s); }
+.perm-box { border-inline-start: 4px solid var(--go-d); }
 .perm-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.perm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--white); border: 1.5px solid var(--ink); border-radius: var(--r); padding: 10px 12px; }
+.perm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
 .perm-text { font-size: 14px; }
 .perm-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .big { font-family: var(--disp); font-size: 28px; color: var(--ink); line-height: 1.2; }
 .big small { font-size: 16px; margin-left: 2px; }
 .sub { font-size: 14px; }
-.chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 999px; background: var(--forest-s); border: 1.5px solid var(--ink); font-weight: 700; font-size: 13px; }
+.chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 8px; background: var(--case-s); color: var(--case-d); font-weight: 700; font-size: 13px; }
 .top { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-.soon { background: var(--cream); border-style: dashed; box-shadow: none; }
-.confirmed { background: var(--forest-s); box-shadow: var(--ledge); }
+.soon { border-style: dashed; box-shadow: none; }
+.confirmed { border-inline-start: 4px solid var(--forest); }
 @media (max-width: 640px) { .ov { grid-template-columns: 1fr; } }
 </style>

@@ -82,7 +82,10 @@ const confirmed = (r) => r.status === 'CONFIRMED';
     <div v-else class="room-grid">
       <RouterLink v-for="r in rooms" :key="r.roomId" class="room-card" :to="`/rooms/${r.roomId}`">
         <div class="top">
-          <span class="tag" :class="confirmed(r) ? 'forest' : ''">{{ confirmed(r) ? '확정' : '계획 중' }}</span>
+          <span class="tag" :class="{ forest: confirmed(r) }">
+            <span v-if="confirmed(r)" aria-hidden="true">✓</span>
+            {{ confirmed(r) ? '확정' : '계획 중' }}
+          </span>
           <span v-if="r.hasNews" class="news-dot" title="새 소식이 있어요"><span class="sr-only">새 소식이 있어요</span></span>
         </div>
         <b>{{ r.title }}</b>
@@ -115,12 +118,13 @@ const confirmed = (r) => r.status === 'CONFIRMED';
 
 <style scoped>
 .head-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.room-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
-.room-card { display: grid; gap: 8px; padding: 18px 20px; background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); transition: translate var(--t) var(--spring); }
-.room-card:hover { translate: 0 -4px; }
-.room-card .top { display: flex; justify-content: space-between; align-items: center; }
+.room-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.room-card { display: grid; gap: 8px; padding: 18px 20px; background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); transition: translate var(--t-fast) var(--ease), border-color var(--t-fast); }
+.room-card:hover { border-color: var(--case); }
+.room-card .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
 .room-card b { font-family: var(--disp); font-weight: 400; font-size: 22px; color: var(--ink); overflow-wrap: anywhere; }
 .room-card .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
-.news-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--coral); border: 2px solid var(--ink); }
+.news-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--case); border: 2px solid var(--case-s); }
+@media (prefers-reduced-motion: no-preference) { .room-card:hover { translate: 0 var(--lift); } }
 @media (max-width: 720px) { .room-grid { grid-template-columns: 1fr; } }
 </style>

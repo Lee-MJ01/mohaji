@@ -84,14 +84,14 @@ const guide = computed(() => {
 </template>
 
 <style scoped>
-.stage { background: var(--white); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh-sm); padding: 14px 18px; display: grid; gap: 10px; margin: 4px 0 6px; }
+.stage { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 14px 18px; display: grid; gap: 10px; margin: 4px 0 10px; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .step { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--muted); font-weight: 700; font-size: 14px; }
-.dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--cream); border: 1.5px solid currentColor; font-size: 12px; flex: none; }
+.dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--white); border: 1.5px solid var(--line); font-size: 12px; flex: none; }
 .step.done { color: var(--forest); background: var(--forest-s); border-color: var(--forest); }
 .step.done .dot { background: var(--forest); color: #fff; border-color: var(--forest); }
-.step.now { color: var(--ink); background: var(--mustard-s); border-color: var(--ink); }
-.step.now .dot { background: var(--mustard); color: var(--ink); border-color: var(--ink); }
+.step.now:not(.done) { color: var(--case-d); background: var(--case-s); border-color: var(--case); }
+.step.now:not(.done) .dot { background: var(--case); color: var(--white); border-color: var(--case); }
 .next { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .txt { margin: 0; font-size: 14px; }
 .txt b { margin-right: 6px; }

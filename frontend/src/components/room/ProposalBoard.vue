@@ -120,7 +120,10 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
         <button type="button" class="btn btn-sm" @click="selected = null">← 계획안 목록</button>
         <div class="pb-bar-title">
           <b>{{ current.title }}</b>
-          <span class="tag" :class="planning ? 'tag-edit' : 'tag-ok'">{{ planning ? '함께 편집 중' : '확정' }}</span>
+          <span class="tag" :class="{ forest: !planning }">
+            <span v-if="!planning" aria-hidden="true">✓</span>
+            {{ planning ? '함께 편집 중' : '확정' }}
+          </span>
         </div>
         <span v-if="viewers[current.proposalId]" class="pb-viewers" :title="viewers[current.proposalId].join(', ') + '님도 이 안을 보고 있어요'">
           👀 {{ viewers[current.proposalId].join(', ') }}님도 보는 중
@@ -179,7 +182,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
         >
           <header>
             <h3>{{ p.title }}</h3>
-            <span v-if="p.proposalId === board.confirmedProposalId" class="tag tag-ok">확정</span>
+            <span v-if="p.proposalId === board.confirmedProposalId" class="tag forest"><span aria-hidden="true">✓</span> 확정</span>
             <span v-else-if="planning && p.votes && p.votes === topVotes" class="tag">1위</span>
           </header>
           <p class="pb-meta"><template v-if="p.createdByName">{{ p.createdByName }} · </template>{{ p.dayCount }}일 · 장소 {{ p.placeCount ?? 0 }}곳 · {{ costText(p) }}<template v-if="budget != null"> · 1인 예산 {{ won(budget) }}</template></p>
@@ -198,7 +201,7 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
                 @click="p.myVote ? act('delete', '/vote') : act('put', '/vote', { proposalId: p.proposalId })"
               >{{ p.myVote ? '✓ 투표 취소' : '👍 투표' }}</button>
               <button v-if="canManage" type="button" class="btn btn-sm btn-forest" :disabled="busy" @click="confirmProposal(p)">확정</button>
-              <button type="button" class="btn btn-sm pb-del" :disabled="busy" :aria-label="`${p.title} 삭제`" title="계획안 삭제" @click="removeProposal(p)">🗑</button>
+              <button type="button" class="btn btn-sm btn-danger pb-del" :disabled="busy" :aria-label="`${p.title} 삭제`" title="계획안 삭제" @click="removeProposal(p)">🗑</button>
             </template>
           </div>
         </article>
@@ -214,8 +217,8 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 
 <style scoped>
 .pb { margin-top: 12px; display: grid; gap: 14px; }
-.pb-error { background: var(--coral-s); border: 2px solid var(--coral); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
-.pb-new { background: var(--white); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--sh); padding: 16px; display: grid; gap: 10px; }
+.pb-error { background: color-mix(in srgb, var(--risk) 8%, var(--white)); border: 1.5px solid var(--risk); color: var(--risk); border-radius: var(--r); padding: 8px 12px; font-size: 14px; }
+.pb-new { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: grid; gap: 10px; }
 .pb-create { display: flex; gap: 8px; }
 .pb-create .input { flex: 1; min-width: 0; }
 .pb-more { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; font-size: 14px; }
@@ -223,30 +226,28 @@ const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCos
 .pb-copy { display: flex; gap: 6px; margin-top: 8px; }
 .pb-copy .select { height: 34px; min-width: 200px; }
 .pb-ai { font-weight: 700; color: var(--ink); }
-.pb-empty { text-align: center; padding: 28px 16px; border: 2px dashed var(--ink); border-radius: var(--r-xl); background: var(--cream); display: grid; gap: 4px; }
+.pb-empty { text-align: center; padding: 28px 16px; border: 2px dashed var(--line); border-radius: var(--r-xl); background: var(--lining); display: grid; gap: 4px; }
 .pb-empty .em { font-size: 32px; }
-.pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.pb-card { background: var(--white); border: var(--bd); border-radius: var(--r-lg, 16px); box-shadow: var(--sh-sm); padding: 14px; display: grid; gap: 8px; align-content: start; }
-.pb-card.win { background: var(--forest-s); box-shadow: var(--ledge); }
+.pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.pb-card { background: var(--lining); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--ledge); padding: 14px; display: grid; gap: 8px; align-content: start; }
+.pb-card.win { border-color: var(--forest); }
 .pb-card header { display: flex; align-items: center; gap: 6px; }
 .pb-card h3 { font-size: 17px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-meta { font-size: 13px; color: var(--navy-2); }
 .pb-votes { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
-.pb-votes .bar { flex: 1; height: 10px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--paper); }
-.pb-votes .bar i { display: block; height: 100%; background: var(--mustard); }
-.pb-card.mine .pb-votes .bar i { background: var(--coral); }
+.pb-votes .bar { flex: 1; height: 10px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--white); }
+.pb-votes .bar i { display: block; height: 100%; background: var(--sky); }
+.pb-card.mine .pb-votes .bar i { background: var(--case); }
 .pb-viewers { font-size: 12px; font-weight: 700; color: var(--coral); }
 .pb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .pb-del { margin-left: auto; padding: 0 10px; }
 .pb-hint { font-size: 12px; text-align: center; }
 .pb-nudge { justify-self: center; }
-.tag-ok { background: var(--forest); color: #fff; }
-.tag-edit { background: var(--coral-s); }
-.pb-confirmed { background: var(--forest-s); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pb-confirmed { background: var(--lining); border: var(--bd); border-inline-start-color: var(--forest); border-inline-start-width: 4px; border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pb-kicker { font-size: 13px; font-weight: 700; color: var(--forest); }
 .pb-confirmed h3 { margin: 2px 0; font-size: 20px; }
 .pb-confirmed .muted { font-size: 13px; }
-.pb-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--white); border: var(--bd); border-radius: var(--r-lg, 16px); padding: 8px 12px; box-shadow: var(--sh-sm); }
+.pb-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--lining); border: var(--bd); border-radius: var(--r-lg); padding: 8px 12px; box-shadow: var(--ledge); }
 .pb-bar-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pb-bar-title b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-bar .pb-viewers { margin-left: auto; }

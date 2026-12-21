@@ -130,22 +130,23 @@ async function applyTemplate(selected) {
           <option value="">담당자 없음</option>
           <option v-for="m in members" :key="m.userId" :value="m.userId">{{ m.userName }}</option>
         </select>
-        <button class="btn btn-sm btn-ghost" type="button" :aria-label="`${t.title} 지우기`" @click="remove(t)">지우기</button>
+        <button class="btn btn-sm btn-danger" type="button" :aria-label="`${t.title} 지우기`" @click="remove(t)">지우기</button>
       </li>
     </ul>
   </div>
 </template>
 
 <style scoped>
-.tl { display: grid; gap: 12px; }
+.tl { display: grid; gap: 14px; padding: 16px; background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); }
 .add { display: flex; gap: 8px; flex-wrap: wrap; }
 .add .input { flex: 1 1 220px; }
 .add .select { width: 150px; }
 .sum { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; flex-wrap: wrap; }
 .tpl-toggle { margin-left: auto; }
-.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.list li { display: flex; align-items: center; gap: 10px; background: var(--white); border: var(--bd); border-radius: var(--r); padding: 8px 12px; flex-wrap: wrap; }
-.chk { width: 20px; height: 20px; accent-color: var(--coral); flex: none; }
+.list { list-style: none; margin: 0; padding: 0 0 6px; display: grid; gap: 14px; }
+.list:empty { display: none; }
+.list li { display: flex; align-items: center; gap: 10px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--ledge); padding: 8px 12px; flex-wrap: wrap; }
+.chk { width: 20px; height: 20px; accent-color: var(--case); flex: none; }
 .mid { flex: 1; min-width: 140px; display: grid; }
 .ttl { font-weight: 700; overflow-wrap: anywhere; }
 .done .ttl { text-decoration: line-through; color: var(--muted); }

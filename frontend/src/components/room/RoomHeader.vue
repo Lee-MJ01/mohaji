@@ -240,7 +240,8 @@ async function leave() {
         <h1 v-else class="title" :class="{ editable: room.isManager }" :title="room.isManager ? '눌러서 이름 바꾸기' : ''" @click="startEdit">
           {{ snap.room.title }}<span v-if="room.isManager" class="pen" aria-hidden="true">✎</span>
         </h1>
-        <span class="tag" :class="snap.room.status === 'CONFIRMED' ? 'forest' : 'plain'">
+        <span class="tag" :class="{ forest: snap.room.status === 'CONFIRMED' }">
+          <span v-if="snap.room.status === 'CONFIRMED'" aria-hidden="true">✓</span>
           {{ snap.room.status === 'CONFIRMED' ? '확정' : '계획 중' }}
         </span>
         <span v-if="offline" class="conn">다시 연결하는 중…</span>
@@ -248,7 +249,7 @@ async function leave() {
       </div>
 
       <div class="rh-actions">
-        <button class="btn btn-sm btn-yellow" type="button" @click="copyLink">🔗 링크 복사</button>
+        <button class="btn btn-sm" type="button" @click="copyLink">🔗 링크 복사</button>
         <button class="btn btn-sm" type="button" @click="openInvite">👥 친구 초대</button>
         <div v-if="room.isManager" class="menu-wrap">
           <button
@@ -274,11 +275,11 @@ async function leave() {
 
     <ul class="faces" aria-label="함께하는 사람">
       <li v-for="m in snap.members" :key="m.userId" :title="m.online ? '지금 보고 있어요' : '지금은 자리에 없어요'">
-        <span class="avatar" :class="{ on: m.online }" :style="{ background: avatarColor(m.userId || m.userName) }">{{ avatarLabel(m.userName) }}</span>
+        <span class="avatar" :class="{ on: m.online }" :style="{ background: avatarColor(m.userId || m.userName) }" aria-hidden="true">{{ Array.from(avatarLabel(m.userName))[0] }}</span>
         <span class="nm">
           {{ m.userName }}
-          <span v-if="m.role === 'OWNER'" class="role-badge owner" title="방장">👑 방장</span>
-          <span v-else-if="m.role === 'MANAGER'" class="role-badge manager" title="공동 방장">⭐ 공동 방장</span>
+          <span v-if="m.role === 'OWNER'" class="role-badge owner" title="방장"><span aria-hidden="true">★</span> 방장</span>
+          <span v-else-if="m.role === 'MANAGER'" class="role-badge manager" title="공동 방장"><span aria-hidden="true">★</span> 공동 방장</span>
         </span>
       </li>
     </ul>
@@ -338,14 +339,15 @@ async function leave() {
 .menu-back { position: fixed; inset: 0; z-index: 20; }
 .menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 200px; display: grid; padding: 6px; background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-sm); }
 .menu-panel button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
-.menu-panel button:hover:not(:disabled) { background: var(--mustard-s); }
+.menu-panel button:hover:not(:disabled) { background: var(--case-s); }
 .menu-panel button:disabled { color: var(--muted); cursor: default; }
-.menu-panel .danger { color: var(--danger); }
-.faces { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; margin: 0; }
-.faces li { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.menu-panel button.danger { background: var(--risk); color: var(--white); margin-top: 4px; }
+.menu-panel button.danger:hover { background: color-mix(in srgb, var(--risk) 85%, var(--navy)); }
+.faces { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.faces li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; max-width: 100%; border: 1.5px solid var(--line); border-radius: 999px; background: var(--white); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .nm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.role-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); background: var(--mustard-s); }
-.role-badge.manager { background: var(--forest-s); }
-.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mustard); border: var(--bd); position: relative; font-size: 12px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.role-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800; color: var(--navy); background: var(--mustard-s); }
+.role-badge.owner { background: var(--go); }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--go); position: relative; font-size: 14px; font-weight: 800; color: var(--navy); }
 .avatar.on::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--forest); border: 2px solid var(--white); }
 </style>

@@ -186,8 +186,10 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
 <style scoped>
 .room-page { padding-bottom: 60px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.tabs { margin-top: 12px; }
-.soon { background: var(--cream); border: 2px dashed var(--ink); border-radius: var(--r-lg); padding: 28px 20px; text-align: center; display: grid; gap: 6px; }
+.room-tabs { margin-top: 12px; background: var(--white); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+@media (min-width: 768px) {
+  .room-tabs { padding: 10px 12px 12px; }
+}
 .chat-col { position: sticky; top: calc(var(--header-h, 72px) + 24px); height: calc(100vh - var(--header-h, 72px) - 56px); min-height: 360px; }
 .chat-fab, .chat-back { display: none; }
 

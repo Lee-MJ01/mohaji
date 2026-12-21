@@ -501,12 +501,12 @@ async function copySettlement() {
         <div v-if="summary.transfers.length" class="transfers">
           <div v-for="(t, i) in summary.transfers" :key="i" class="transfer-row">
             <span class="person">
-              <span class="av" :style="{ background: avatarColor(t.fromUserId || t.fromUserName) }">{{ avatarLabel(t.fromUserName) }}</span>
+              <span class="av" :style="{ background: avatarColor(t.fromUserId || t.fromUserName) }" aria-hidden="true">{{ Array.from(avatarLabel(t.fromUserName))[0] }}</span>
               <b>{{ t.fromUserName }}</b>
             </span>
             <span class="arrow" aria-hidden="true">→</span>
             <span class="person">
-              <span class="av" :style="{ background: avatarColor(t.toUserId || t.toUserName) }">{{ avatarLabel(t.toUserName) }}</span>
+              <span class="av" :style="{ background: avatarColor(t.toUserId || t.toUserName) }" aria-hidden="true">{{ Array.from(avatarLabel(t.toUserName))[0] }}</span>
               <b>{{ t.toUserName }}</b>
             </span>
             <strong class="amt">{{ t.amount.toLocaleString('ko-KR') }}원</strong>
@@ -550,7 +550,7 @@ async function copySettlement() {
             </div>
             <div class="exp-acts">
               <button class="btn btn-sm btn-ghost" type="button" @click="openEdit(exp)">수정</button>
-              <button class="btn btn-sm btn-ghost" type="button" @click="remove(exp)">삭제</button>
+              <button class="btn btn-sm btn-danger" type="button" @click="remove(exp)">삭제</button>
             </div>
           </div>
         </li>
@@ -568,11 +568,11 @@ async function copySettlement() {
 
 <style scoped>
 .eb { display: grid; gap: 16px; }
-.box { background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 14px 16px; display: grid; gap: 10px; box-shadow: var(--sh-sm); }
+.box { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); padding: 16px; display: grid; gap: 12px; box-shadow: var(--ledge); }
 .box h3 { font-size: 16px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stat { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
+.stat { background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
 .stat span { font-size: 12px; }
 .stat b { font-size: 18px; color: var(--ink); }
 .budget-note { font-size: 13.5px; font-weight: 700; padding: 6px 10px; border-radius: var(--r); }
@@ -596,19 +596,19 @@ async function copySettlement() {
 .err-txt { color: var(--danger); font-weight: 700; }
 .form-acts { display: flex; justify-content: flex-end; gap: 8px; }
 .transfers { display: grid; gap: 8px; }
-.transfer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--mustard-s); border: 1.5px solid var(--ink); border-radius: var(--r); padding: 10px 12px; }
-.person { display: inline-flex; align-items: center; gap: 6px; }
-.av { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--ink); display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--ink); }
+.transfer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--case-s); border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+.person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--white); overflow-wrap: anywhere; }
+.av { width: 26px; height: 26px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--navy); }
 .arrow { font-weight: 800; color: var(--coral); }
 .transfer-row .amt { margin-left: auto; font-size: 16px; color: var(--ink); }
 .balances { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.bal-chip { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 2px; }
+.bal-chip { background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 2px; }
 .bal-val { font-size: 13px; font-weight: 800; }
 .bal-val.plus { color: var(--forest); }
 .bal-val.minus { color: var(--coral); }
 .bal-val.even { color: var(--muted); }
-.exp-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.exp-item { border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--paper); display: grid; gap: 6px; }
+.exp-list { list-style: none; padding: 0 0 6px; margin: 0; display: grid; gap: 14px; }
+.exp-item { border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--white); box-shadow: var(--ledge); display: grid; gap: 6px; }
 .exp-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cat-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--cream); border: 1px solid var(--line); }
 .exp-title { font-size: 15px; }
@@ -631,7 +631,7 @@ async function copySettlement() {
 .flash { animation: eb-flash 3s ease-out; }
 @keyframes eb-flash { 0%, 60% { background: var(--mustard-s); box-shadow: 0 0 0 3px var(--mustard-s); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .receipt-btn { border: 0; background: transparent; cursor: pointer; font-size: 16px; padding: 0 2px; line-height: 1; }
-.lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; padding: 20px; }
+.lightbox { position: fixed; inset: 0; z-index: 1000; background: color-mix(in srgb, var(--navy) 60%, transparent); display: grid; place-items: center; padding: 20px; }
 .lightbox-card { background: var(--white); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 10px; justify-items: center; max-width: 92vw; max-height: 92vh; }
 .lightbox-img { max-width: 100%; max-height: calc(92vh - 90px); width: auto; height: auto; object-fit: contain; }
 @media (max-width: 640px) {

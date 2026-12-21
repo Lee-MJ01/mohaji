@@ -325,18 +325,19 @@ const tripText = computed(() => (r.value.tripStart
 
 <style scoped>
 .dp { display: grid; gap: 14px; }
-.box { background: var(--white); border: var(--bd); border-radius: var(--r-lg); padding: 14px 16px; display: grid; gap: 8px; box-shadow: var(--sh-sm); }
+.box { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); padding: 16px; display: grid; gap: 10px; box-shadow: var(--ledge); }
 .box-head { display: flex; align-items: center; gap: 10px; }
 .box h3 { font-size: 16px; }
 .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .big { font-family: var(--disp); font-weight: 400; font-size: 22px; }
 .win-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-.win-form label { display: grid; gap: 4px; font-weight: 700; font-size: 13px; }
+.win-form label { display: grid; gap: 4px; color: var(--navy-2); font-weight: 700; font-size: 13px; }
 .win-form .input { height: 38px; width: 160px; }
 .win-form .hint { flex-basis: 100%; }
 .modes { display: flex; gap: 8px; flex-wrap: wrap; }
-.mode { border: var(--bd); border-radius: 999px; background: var(--white); padding: 6px 16px; font-weight: 700; cursor: pointer; }
-.mode.on { background: var(--mustard); }
+.mode { border: 1.5px solid var(--case); border-radius: var(--r-btn); background: var(--white); color: var(--case); padding: 6px 16px; font-weight: 700; cursor: pointer; }
+.mode:hover { background: var(--case-s); }
+.mode.on { background: var(--case); color: var(--white); }
 .guide { color: var(--muted); font-size: 14px; }
 .cal-wrap { display: flex; gap: 18px; flex-wrap: wrap; user-select: none; -webkit-user-select: none; }
 .cal-wrap.no-scroll { touch-action: none; }
@@ -352,8 +353,9 @@ const tripText = computed(() => (r.value.tripStart
 .cell.l1 { background: #eaf6ee; } .cell.l2 { background: #c8e9d4; } .cell.l3 { background: #97d3b0; } .cell.l4 { background: #5fb487; }
 .cell.mine { border-color: var(--forest); border-width: 2px; }
 .cell.trip { outline: 3px solid var(--coral); outline-offset: -2px; }
-.cell.pick { background: var(--mustard); border-color: var(--ink); }
-.cell:hover:not(.blank) { border-color: var(--ink); }
+.cell.pick { background: var(--go); border-color: var(--case); }
+.cell:hover:not(.blank) { border-color: var(--case); }
+.cell.trip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .hover-line { min-height: 1.6em; font-size: 14px; }
 .legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .legend .key { margin-left: 12px; display: inline-flex; align-items: center; gap: 4px; }
@@ -361,9 +363,9 @@ const tripText = computed(() => (r.value.tripStart
 .sw.l1 { background: #eaf6ee; } .sw.l2 { background: #c8e9d4; } .sw.l3 { background: #97d3b0; } .sw.l4 { background: #5fb487; }
 .mine-sw { border: 2px solid var(--forest); color: var(--forest); background: var(--paper); }
 .trip-sw { outline: 2px solid var(--coral); outline-offset: -2px; background: var(--paper); }
-.chip { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--forest-s); border: 1.5px solid var(--ink); font-weight: 700; font-size: 13px; }
+.chip { display: inline-block; padding: 1px 10px; border-radius: 8px; background: var(--case-s); color: var(--case-d); font-weight: 700; font-size: 13px; }
 .best { gap: 6px; }
 .dates-who { justify-self: start; }
-.pick-day { margin-left: 6px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--mustard); font-weight: 700; font-size: 12px; cursor: pointer; }
-.pick-day:hover { background: var(--mustard-s); }
+.pick-day { margin-left: 6px; padding: 0 8px; border: 1.5px solid var(--case); border-radius: var(--r-btn); background: var(--white); color: var(--case); font-weight: 700; font-size: 12px; cursor: pointer; }
+.pick-day:hover { background: var(--case-s); }
 </style>

@@ -113,6 +113,7 @@ async function join() {
 
 <style scoped>
 .join-page { padding: 60px 0; max-width: 560px; }
+.join-page :deep(.empty) { border: var(--bd); box-shadow: var(--ledge); }
 .empty b { overflow-wrap: anywhere; }
 .empty .join-count { margin-bottom: 4px; }
 .join-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
