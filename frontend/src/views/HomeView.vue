@@ -19,6 +19,14 @@ const PLAN_TABS = [
   { key: 'popular', label: '❤️ 좋아요 많은 계획' },
 ];
 const FALLBACK_SCENES = [planBusanImg, planJejuImg, planGyeongjuImg];
+// 대표 사진이 없을 때: 지역이 맞는 그림이 있으면 그것, 없으면 계획 번호로 고정 배정(탭을 바꿔도 같은 그림)
+function fallbackScene(p) {
+  const name = p.sidoName || '';
+  if (name.includes('부산')) return planBusanImg;
+  if (name.includes('제주')) return planJejuImg;
+  if (name.includes('경북') || name.includes('경상북')) return planGyeongjuImg;
+  return FALLBACK_SCENES[Math.abs(Number(p.planId) || 0) % FALLBACK_SCENES.length];
+}
 const DAY_MS = 86400000;
 
 const sidos = ref([]);
@@ -105,12 +113,12 @@ onMounted(() => {
               <RouterLink v-if="!showcase" class="link-arrow" to="/ai">AI 도우미로 만들어 보기</RouterLink>
             </EmptyBox>
             <div v-else class="tickets">
-              <RouterLink v-for="(p, idx) in plans" :key="p.planId" class="ticket bag-card" :to="`/plans/${p.planId}`">
+              <RouterLink v-for="p in plans" :key="p.planId" class="ticket bag-card" :to="`/plans/${p.planId}`">
                 <div class="ph">
                   <img v-if="p.thumbnail && !brokenImages.has(p.thumbnail)" :src="p.thumbnail" alt=""
                        loading="lazy" width="360" height="162" @error="brokenImages.add(p.thumbnail)">
                   <div v-else class="noimg" aria-hidden="true">
-                    <img :src="FALLBACK_SCENES[idx % FALLBACK_SCENES.length]" alt="" loading="lazy" width="360" height="162">
+                    <img :src="fallbackScene(p)" alt="" loading="lazy" width="360" height="162">
                   </div>
                 </div>
                 <div class="bd">

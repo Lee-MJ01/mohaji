@@ -399,7 +399,7 @@ onMounted(() => {
   background: var(--white);
   border-radius: var(--r-input);
   box-shadow: 0 3px 0 #d7e2f1;
-  border: 1.5px solid #9db5d4;
+  border: 1.5px solid #6F8FC4; /* 흰 면·안감 대비 3:1 이상 */
   padding: 10px 17px;
   position: relative;
 }
@@ -504,7 +504,7 @@ onMounted(() => {
   background: var(--go);
   color: var(--navy);
   border: 0;
-  border-radius: var(--r-input);
+  border-radius: var(--r-btn);
   font-family: var(--disp);
   font-weight: 400;
   font-size: 24px;
