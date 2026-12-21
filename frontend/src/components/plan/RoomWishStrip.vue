@@ -47,18 +47,18 @@ const left = computed(() => props.wishes.filter((w) => !isAdded(w)).length);
 </template>
 
 <style scoped>
-.wish-strip { border-bottom: 1px dashed var(--line); padding: 6px 10px; }
-.ws-head { width: 100%; display: flex; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.wish-strip { border-bottom: 1.5px dashed var(--line); padding: 6px 10px; background: var(--lining); }
+.ws-head { width: 100%; display: flex; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; font-size: 13px; font-weight: 700; color: var(--navy); cursor: pointer; text-align: left; }
 .ws-head .muted { font-weight: 500; }
-.ws-arrow { margin-left: auto; }
+.ws-arrow { margin-left: auto; color: var(--case); }
 .ws-none { font-size: 12px; padding: 2px 0 6px; }
 .ws-list { list-style: none; margin: 0; padding: 0 0 4px; display: grid; gap: 4px; max-height: 168px; overflow: auto; }
 .ws-list li { display: flex; align-items: center; gap: 6px; }
 .ws-list li.added { opacity: .6; }
-.ws-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; }
-.ws-name img, .ws-name .ph { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; border: 1.5px solid var(--ink); flex: none; display: grid; place-items: center; font-size: 13px; background: var(--cream); }
+.ws-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; color: var(--navy); }
+.ws-name img, .ws-name .ph { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; border: 1.5px solid var(--line); flex: none; display: grid; place-items: center; font-size: 13px; background: var(--case-s); }
 .ws-name .t { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-name .lk { font-size: 11px; color: var(--coral); flex: none; }
+.ws-name .lk { font-size: 11px; color: var(--case); font-weight: 700; flex: none; }
 .ws-add { flex: none; min-width: 32px; padding: 0 8px; height: 28px; }
-.ws-done { flex: none; width: 32px; text-align: center; font-weight: 800; color: var(--forest, #2f7d4f); }
+.ws-done { flex: none; width: 32px; text-align: center; font-weight: 800; color: var(--forest); }
 </style>

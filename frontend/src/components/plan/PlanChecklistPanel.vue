@@ -168,23 +168,24 @@ async function removeItem(it) {
 <style scoped>
 .plan-checklist { margin-top: 18px; display: grid; gap: 10px; }
 .pc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.pc-head h2 { margin: 0; font-size: 18px; }
+.pc-head h2 { margin: 0; font-family: var(--disp); font-weight: 400; font-size: 20px; color: var(--navy); }
 .pc-sub { margin: 2px 0 0; font-size: 13px; }
 .pc-note { margin: 0; font-size: 13px; }
 .pc-bar { height: 8px; }
 .pc-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .pc-add .input { flex: 1 1 220px; }
-.pc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .pc-list li {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--white);
+  padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--white);
+  box-shadow: 0 3px 0 #d7e2f1;
 }
 .pc-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
-.pc-chk { width: 18px; height: 18px; accent-color: var(--coral); flex: none; }
+.pc-chk { width: 18px; height: 18px; accent-color: var(--case); flex: none; }
 .pc-cat {
-  font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
-  background: var(--paper); border: 1px solid var(--line); color: var(--muted); flex: none;
+  font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  background: var(--case-s); border: 1px solid transparent; color: var(--case-d); flex: none;
 }
-.pc-ttl { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
-.pc-list li.done .pc-ttl { text-decoration: line-through; color: var(--muted); }
+.pc-ttl { font-weight: 700; font-size: 14px; color: var(--navy); overflow-wrap: anywhere; }
+.pc-list li.done .pc-ttl { text-decoration: line-through; color: var(--navy-2); }
 </style>

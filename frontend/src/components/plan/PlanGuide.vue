@@ -109,11 +109,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* 말풍선만 클릭을 받고 나머지 화면은 그대로 쓸 수 있다. 지도 확대 버튼(1000) 위, 머리 줄·창(2000~) 아래 */
-.plan-guide { position: fixed; z-index: 1100; width: 260px; padding: 12px 14px; border: var(--bd, 2px solid #2b2118); border-radius: 14px; background: #fffdf5; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); font-size: 14px; display: grid; gap: 4px; }
-.plan-guide p { margin: 0; color: var(--muted, #6b5d4f); font-size: 13px; }
-.pg-step { color: var(--muted, #6b5d4f); }
-.pg-acts { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
-.pg-close { border: 0; background: none; color: var(--muted, #6b5d4f); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
+.plan-guide { position: fixed; z-index: 1100; width: 260px; padding: 14px 16px; border: 2px solid var(--case); border-radius: 18px; background: var(--white); color: var(--navy); box-shadow: 0 5px 0 #c3d7f1, 0 12px 24px rgb(22 73 152 / 18%); font-size: 14px; display: grid; gap: 4px; }
+.plan-guide p { margin: 0; color: var(--navy-2); font-size: 13px; }
+.pg-step { color: var(--case); font-weight: 800; }
+.pg-acts { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 6px; }
+.pg-close { border: 0; background: none; color: var(--navy-2); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
 @media (max-width: 760px) {
   .plan-guide { left: 12px; right: 12px; top: 64px; bottom: auto; width: auto; }
 }

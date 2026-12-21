@@ -898,7 +898,7 @@ function previewRoute(path) {
   if (!previewLayer) return;
   previewLayer.clearLayers();
   if (path?.length > 1) {
-    L.polyline(path, { color: '#2b2118', weight: 8, opacity: 0.45 }).addTo(previewLayer);
+    L.polyline(path, { color: '#102E59', weight: 8, opacity: 0.45 }).addTo(previewLayer);
     moveMap(() => map.fitTo(path, { padding: [80, 80], maxZoom: 15 }));
   }
 }

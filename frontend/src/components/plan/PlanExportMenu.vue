@@ -171,15 +171,16 @@ onBeforeUnmount(() => {
 .export-wrap { position: relative; display: inline-block; }
 .export-menu {
   position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; z-index: 1200;
-  background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh-lg);
+  background: var(--white); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh);
   padding: 6px; display: grid; gap: 2px;
 }
 .export-menu button {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  border: 0; background: none; padding: 8px 10px; border-radius: 8px;
-  font-size: 13.5px; font-weight: 700; color: var(--ink); cursor: pointer;
+  border: 0; background: none; padding: 8px 10px; border-radius: 10px;
+  font-size: 13.5px; font-weight: 700; color: var(--navy); cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
-.export-menu button:hover:not(:disabled) { background: var(--yellow); }
+.export-menu button:hover:not(:disabled) { background: var(--case-s); color: var(--case); }
 .export-menu button:disabled { opacity: .6; cursor: wait; }
-.export-sep { border: 0; border-top: 1px dashed var(--line); margin: 4px 6px; }
+.export-sep { border: 0; border-top: 1.5px dashed var(--line); margin: 4px 6px; }
 </style>

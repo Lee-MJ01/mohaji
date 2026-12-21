@@ -150,9 +150,9 @@ useSortable(listEl, {
 
 <style scoped>
 .blocks.drop-ready {
-  outline: 2px dashed var(--forest);
+  outline: 2px dashed var(--case);
   outline-offset: -2px;
-  border-radius: 12px;
-  background: var(--forest-s);
+  border-radius: 14px;
+  background: var(--case-s);
 }
 </style>

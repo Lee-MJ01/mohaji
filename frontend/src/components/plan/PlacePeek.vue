@@ -119,22 +119,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </template>
 
 <style scoped>
-.place-peek { position: absolute; z-index: 650; top: 14px; left: 408px; right: 100px; max-width: 380px; max-height: calc(100% - 28px); display: flex; flex-direction: column; background: var(--paper); border: var(--bd); border-radius: var(--r-lg); box-shadow: var(--sh); overflow: hidden; }
-.pp-head { display: flex; gap: 8px; align-items: flex-start; padding: 12px 12px 8px 14px; border-bottom: 1px dashed var(--line); }
+.place-peek { position: absolute; z-index: 650; top: 14px; left: 408px; right: 100px; max-width: 380px; max-height: calc(100% - 28px); display: flex; flex-direction: column; background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--sh-case); overflow: hidden; }
+.pp-head { display: flex; gap: 8px; align-items: flex-start; padding: 12px 12px 10px 14px; background: var(--white); border-bottom: 1.5px dashed var(--line); }
 .pp-title { flex: 1; min-width: 0; }
-.pp-title h3 { font-size: 17px; line-height: 1.3; margin: 6px 0 2px; word-break: keep-all; }
+.pp-title h3 { font-family: var(--disp); font-weight: 400; font-size: 19px; line-height: 1.25; margin: 6px 0 2px; color: var(--navy); word-break: keep-all; }
 .pp-title p { font-size: 12.5px; }
-.pp-review { display: inline-block; margin-top: 4px; font-size: 12.5px; font-weight: 700; color: #b86e00; text-decoration: underline; }
-.pp-close { flex: none; width: 32px; height: 32px; border: var(--bd); border-radius: 50%; background: var(--white); font-size: 20px; line-height: 1; cursor: pointer; }
+.pp-review { display: inline-block; margin-top: 4px; font-size: 12.5px; font-weight: 700; color: var(--case); text-decoration: underline; }
+.pp-close { flex: none; width: 32px; height: 32px; border: 1.5px solid var(--line); border-radius: 50%; background: var(--white); color: var(--navy); font-size: 20px; line-height: 1; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
+.pp-close:hover { background: var(--case-s); border-color: var(--case); color: var(--case); }
 /* 칸 폭을 패널 폭에 묶는다 : 기본(auto) 이면 사진·날씨 위젯의 최소 폭만큼 넓어져 오른쪽이 잘리고 가로 스크롤이 생긴다 */
 .pp-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }
 .pp-body > * { min-width: 0; max-width: 100%; }
 .pp-body :deep(img) { max-width: 100%; }
 .pp-error { font-size: 13px; }
-.pp-hours { display: grid; gap: 4px; padding: 8px 10px; background: var(--white); border: 1px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--ink); }
+.pp-hours { display: grid; gap: 4px; padding: 8px 10px; background: var(--white); border: 1.5px dashed var(--line); border-radius: 12px; font-size: 12.5px; color: var(--navy); }
 .pp-overview p { font-size: 13.5px; line-height: 1.6; white-space: pre-line; }
 .pp-overview p.clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px dashed var(--line); }
+.pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: var(--white); border-top: 1.5px dashed var(--line); }
 /* 상세 화면용 위젯을 좁은 패널에 맞춘다 */
 .pp-body :deep(.panel) { padding: 14px; box-shadow: var(--sh-sm); }
 .pp-body :deep(.panel + .panel) { margin-top: 0; }
@@ -146,12 +147,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .pp-back { display: none; }
 @media (min-width: 1101px) {
   .place-peek.docked { position: relative; top: auto; left: auto; right: auto; width: 100%; max-width: none; height: 100%; max-height: 100%; }
-  .place-peek.docked .pp-back { display: block; flex: none; text-align: left; border: 0; border-bottom: 1px dashed var(--line); background: var(--mustard-s); padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
-  .place-peek.docked .pp-back:hover { background: var(--mustard); }
+  .place-peek.docked .pp-back { display: block; flex: none; text-align: left; border: 0; border-bottom: 1.5px dashed var(--line); background: var(--case-s); color: var(--case-d); padding: 9px 14px; font-size: 13px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast); }
+  .place-peek.docked .pp-back:hover { background: var(--case); color: var(--white); }
 }
 /* 1100px 이하는 편집 패널이 지도 아래로 겹쳐 올라오므로 화면 아래 시트로 띄운다 */
 @media (max-width: 1100px) {
   .place-peek { position: fixed; z-index: 1100; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 70vh; border-radius: 20px 20px 0 0; border-bottom: 0; }
 }
-@media (min-width: 761px) and (max-width: 1100px) { .place-peek { left: auto; right: 16px; width: 400px; bottom: 16px; border-bottom: var(--bd); border-radius: var(--r-lg); } }
+@media (min-width: 761px) and (max-width: 1100px) { .place-peek { left: auto; right: 16px; width: 400px; bottom: 16px; border-bottom: var(--bd); border-radius: var(--r-xl); } }
 </style>
