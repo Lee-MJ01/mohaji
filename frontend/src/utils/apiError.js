@@ -13,10 +13,16 @@ export function requireLogin(message = '로그인하면 쓸 수 있어요. 로�
   return false;
 }
 
-/** 오류 공통 처리 : 401 이면 로그인 화면(redirect 포함), 그 밖에는 토스트 */
-export function handleApiError(e) {
+/** 오류 공통 처리 : 401 이면 로그인 상태에선 세션 만료 강제 전환, 비로그인이면 로그인 화면(redirect 포함), 그 밖에는 토스트 */
+export function handleApiError(e, options) {
   if (e && e.status === 401) {
-    router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } });
+    const targetRouter = options?.router ?? router;
+    const auth = useAuthStore();
+    if (auth.isLoggedIn) {
+      Promise.resolve(auth.expireSession(targetRouter, options)).catch(() => {});
+    } else {
+      targetRouter.push({ name: 'login', query: { redirect: targetRouter.currentRoute.value.fullPath } });
+    }
     return;
   }
   useToastStore().show((e && e.message) || '문제가 생겼어요.', 'err');

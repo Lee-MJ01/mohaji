@@ -18,6 +18,7 @@ import { useRouteLegs } from '@/composables/useRouteLegs';
 import { useSplitLayout } from '@/composables/useSplitLayout';
 import { clearSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
 import { handleApiError } from '@/utils/apiError';
+import { isAuthReloading } from '@/utils/authSync';
 import { numIcon, evIcon, pinIcon, stationIcon, homeIcon, parkingIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
@@ -1271,7 +1272,7 @@ onBeforeRouteLeave(async () => {
   if (!dirty.value) return true;
   return confirm.ask({ title: '저장하지 않고 나갈까요?', message: '바꾼 내용이 사라져요.', okText: '나가기', danger: true });
 });
-const beforeUnload = (e) => { if (dirty.value) { e.preventDefault(); e.returnValue = ''; } };
+const beforeUnload = (e) => { if (isAuthReloading()) return; if (dirty.value) { e.preventDefault(); e.returnValue = ''; } };
 
 // ---------------- 초기화 ----------------
 onMounted(async () => {

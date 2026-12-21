@@ -35,6 +35,33 @@ describe('라우터 가드', () => {
     expect(authApi.session).toHaveBeenCalledTimes(1);
     expect(useAuthStore().loaded).toBe(true);
   });
+
+  it('이미 로그인한 상태로 login 화면에 가면 safeRedirect 경로로 보낸다', async () => {
+    authApi.session.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
+    const r1 = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login?redirect=/plans', query: { redirect: '/plans' } });
+    expect(r1).toBe('/plans');
+
+    const r2 = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login', query: {} });
+    expect(r2).toBe('/');
+
+    const r3 = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login', query: { redirect: '//evil.com' } });
+    expect(r3).toBe('/');
+  });
+
+  it('로그인 상태에서 redirect가 로그인 경로 자신이면 / 로 보낸다 (무한 이동 방지)', async () => {
+    authApi.session.mockResolvedValue({ userId: 'ssafy', role: 'USER' });
+    const r1 = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login', query: { redirect: '/members/login' } });
+    expect(r1).toBe('/');
+
+    const r2 = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login', query: { redirect: '/members/login?redirect=/plans' } });
+    expect(r2).toBe('/');
+  });
+
+  it('비로그인 상태에서는 login 화면을 통과시킨다', async () => {
+    authApi.session.mockResolvedValue(null);
+    const r = await authGuard({ name: 'login', meta: {}, fullPath: '/members/login', query: { redirect: '/plans' } });
+    expect(r).toBe(true);
+  });
 });
 
 describe('safeRedirect (오픈 리다이렉트 방지)', () => {

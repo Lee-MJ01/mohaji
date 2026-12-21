@@ -65,6 +65,11 @@ export async function authGuard(to) {
   if (to.meta.requiresAuth && !auth.user) {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
+  if (to.name === 'login' && auth.user) {
+    const rawRedirect = Array.isArray(to.query?.redirect) ? to.query.redirect[0] : to.query?.redirect;
+    const target = safeRedirect(rawRedirect);
+    return target.startsWith('/members/login') ? '/' : target;
+  }
   return true;
 }
 
