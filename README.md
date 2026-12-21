@@ -4,6 +4,8 @@
 
 ![뭐하지 홈](spring-project/docs/screenshots/final/01-home.jpg)
 
+홈은 ‘여행을 담는 캐리어’를 주제로 구성했습니다. 캐리어가 펼쳐지면 뭉치가 탄 차가 출발하고 제주·부산·서울·경주 배경이 차례로 바뀝니다. 노란 잠금쇠 버튼으로 계획을 시작하며, 아래쪽에서 가방 모양 계획 카드와 지역 짐표를 볼 수 있습니다.
+
 ## 한눈에 보기
 
 | 기능 | 할 수 있는 일 |
@@ -21,8 +23,8 @@
 
 | 화면 | 화면 |
 | --- | --- |
-| ![홈](spring-project/docs/screenshots/final/01-home.jpg)<br>**홈** · 지역·날짜 선택과 여행을 시작하는 세 가지 방법 | ![여행지 찾기](spring-project/docs/screenshots/final/s05-attractions.jpg)<br>**여행지 찾기** · 조건을 바꾸며 목록과 지도를 함께 탐색 |
-| ![계획 편집기](spring-project/docs/screenshots/final/s02-plan-editor.jpg)<br>**계획 편집기** · 날짜별 장소와 방문 순서 조정 | ![계획 보기](spring-project/docs/screenshots/final/s02-plan-view.jpg)<br>**계획 보기** · 저장한 일정과 동선 확인 |
+| ![홈](spring-project/docs/screenshots/final/01-home.jpg)<br>**홈** · 펼친 캐리어의 계획 시작 폼과 취향 게임·AI에게 묻기·친구와 여행방 포켓 카드 | ![여행지 찾기](spring-project/docs/screenshots/final/s05-attractions.jpg)<br>**여행지 찾기** · 조건을 바꾸며 목록과 지도를 함께 탐색 |
+| ![계획 편집기](spring-project/docs/screenshots/final/s02-plan-editor.jpg)<br>**계획 편집기** · 작은 캐리어로 묶은 날짜별 장소와 방문 순서 조정 | ![계획 보기](spring-project/docs/screenshots/final/s02-plan-view.jpg)<br>**계획 보기** · 저장한 일정과 동선 확인 |
 | ![AI 도우미 시작](spring-project/docs/screenshots/final/s03-ai-start.jpg)<br>**AI 도우미 시작** · 대화 또는 양식으로 여행 조건 입력 | ![AI 일정 초안](spring-project/docs/screenshots/final/s03-ai-draft.jpg)<br>**AI 일정 초안** · 날짜별 코스와 추천 이유 검토 |
 | ![여행방 한눈에](spring-project/docs/screenshots/final/s04-room.jpg)<br>**여행방 한눈에** · 현재 단계와 다음 할 일 확인 | ![여행방 찜](spring-project/docs/screenshots/final/05-room-wishes.jpg)<br>**여행방 찜** · 장소를 찾아 담고 10개씩 모아 보기 |
 | ![계획안 투표](spring-project/docs/screenshots/final/s04b-room-proposals.jpg)<br>**계획안 투표** · 후보 일정 비교와 투표 | ![계획안 확정](spring-project/docs/screenshots/final/s09-room-confirm.jpg)<br>**계획안 확정** · 최종 일정 확인과 확정 |
@@ -191,7 +193,7 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 | 대상 | 실행 위치 | 명령 | 규모 |
 | --- | --- | --- | --- |
 | 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 960건 (건너뜀 3건 포함) |
-| 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 64개 파일, 490건 |
+| 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 65개 파일, 500건 통과 (2026-12-22) |
 
 백엔드 통합 테스트에는 `00`~`36`을 적용한 MySQL 테스트 DB가 필요합니다. 기본 DB 대신 테스트 DB를 사용하려면 환경변수 `SPRING_DATASOURCE_URL`로 JDBC URL을 지정합니다.
 

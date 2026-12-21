@@ -1,7 +1,9 @@
-# EnjoyTrip 디자인 시스템 (Figma)
+# 뭐하지 디자인 시스템
 
 화면 설계 원본 파일: https://www.figma.com/design/mk8SI0fMG5J0dMM7AVihkw
-기준일: 2026-12-02 (9단계 UX 반영). 코드 원본은 `frontend/src/assets/css/tokens.css`, `app.css`.
+코드 기준일은 2026-12-22다. ‘여행을 담는 캐리어’는 파란 틀, 도트 안감, 두 칸을 잇는 경첩과 노란 잠금쇠로 구성한다. 홈은 포켓 시작 카드, 손잡이와 바퀴가 달린 가방 계획 카드, 순위 도장과 인기도 막대가 있는 지역 짐표를 사용한다. 뭉치는 빈 상태·404·로그인·회원가입·AI 패널·푸터에 배치한다.
+
+1·3~5절의 Figma 구성은 2026-12-02 화면 설계 기록이며, 2절은 2026-12-22 코드 토큰이다.
 
 ## 1. 페이지 구성
 
@@ -13,63 +15,92 @@ Figma Starter 요금제는 페이지를 3개까지만 만들 수 있어, 번호 
 | `01·02 Foundations & Components` | 섹션 `01 Foundations`(색·글꼴·반경·그림자·간격 견본), 섹션 `02 Components`(컴포넌트 19종) |
 | `03·04 Screens (Desktop 1280 / Mobile 375)` | 섹션 `03 Screens — Desktop 1280`(5화면), 섹션 `04 Screens — Mobile 375`(2화면) + 프레임 `Add to itinerary — Mobile 375` |
 
-## 2. 토큰 표 (CSS 변수 → Figma 변수 → 값)
+## 2. 코드 토큰 표
 
-Figma 컬렉션: `EnjoyTrip/Color`(모드 Light), `EnjoyTrip/Size`(모드 Base). 변수 코드 구문(WEB)에 CSS 변수 이름을 넣어 두었다.
+캐리어 코드에서 사용하는 값이다. Figma 변수 이름은 기존 `EnjoyTrip/Color`와 `EnjoyTrip/Size` 컬렉션의 코드 구문(WEB)에서 확인할 수 있다.
 
 ### 색
 
-| CSS 변수 | Figma 변수 | 값 |
+| CSS 변수 | 용도 | 값 |
 |---|---|---|
-| `--cream` | `bg/cream` | #FFF8EE |
-| `--paper` | `bg/paper` | #FFFDF8 |
-| `--white` | `bg/white` | #FFFFFF |
-| `--dot` | `bg/dot` | #EAD9C2 |
-| `--ink` | `text/ink` | #2B2118 |
-| `--text` | `text/body` | #4D4238 |
-| `--muted` | `text/muted` | #9A8C7E |
-| `--white` (글자) | `text/on-accent` | #FFFFFF |
-| `--ink` (테두리) | `border/ink` | #2B2118 |
-| `--line` | `border/line` | #EFE3D2 |
-| `--coral` | `accent/coral` | #FF6F59 |
-| `--coral-d` | `accent/coral-dark` | #E8543E |
-| `--coral-s` | `accent/coral-soft` | #FFE3DC |
-| `--mustard` | `accent/yellow` | #FFC93C |
-| `--mustard-s` | `accent/yellow-soft` | #FFF6C7 |
-| `--forest` | `accent/forest` | #2D6A4F |
-| `--forest-s` | `accent/forest-soft` | #DFF3E8 |
-| `--sky` | `accent/sky` | #3A86FF |
-| `--sky-s` | `accent/sky-soft` | #E3F3FA |
-| `--plum` | `accent/plum` | #9D4EDD |
-| `--danger` | `status/danger` | #D6452F |
-| `--day1` ~ `--day5` | `day/1` ~ `day/5` | #FF6F59 · #3A86FF · #2D6A4F · #9D4EDD · #FF9F1C |
-| (home.css 인기 지역 띠) | `pass/blue` · `pass/pink` · `pass/green` | #8ECAE6 · #FF9F8F · #95D5B2 |
+| `--sky-bg` | 페이지 바탕 | `#D4F1F8` |
+| `--lining` | 도트 안감과 카드 바탕 | `#F8FBFF` |
+| `--navy` | 제목·본문 | `#102E59` |
+| `--navy-2` | 보조문 | `#435A74` |
+| `--case` | 캐리어 틀·주 행동 | `#174BC4` |
+| `--case-d` | 눌림·진한 테두리 | `#0F3A9E` |
+| `--case-s` | 선택 배경·계획 중 배지 | `#DCE7FF` |
+| `--go` | 노란 잠금쇠 | `#FFDF57` |
+| `--go-d` | 잠금쇠 아래턱 | `#E8B92A` |
+| `--risk` | 위험 동작 | `#B52339` |
+| `--white` | 흰색 | `#ffffff` |
+| `--dot` | 점 패턴 | `#BFE3EE` |
+| `--line` | 구분선 | `#C9DAF0` |
+| `--mustard-s` | 연한 노랑 | `#FFF6CC` |
+| `--forest` | 성공·금액·확정 | `#185938` |
+| `--forest-s` | 연한 초록 | `#DDF3E6` |
+| `--sky` | 정보 | `#2F7DE1` |
+| `--sky-s` | 연한 파랑 | `#E3F3FA` |
+| `--plum` | 보라 | `#7A4FD6` |
+| `--focus` | 포커스 외곽선 | `#7A4FD6` |
+| `--day1` | 여행 계획 1일차 | `#174BC4` |
+| `--day2` | 여행 계획 2일차 | `#C2410C` |
+| `--day3` | 여행 계획 3일차 | `#1A7A60` |
+| `--day4` | 여행 계획 4일차 | `#7A4FD6` |
+| `--day5` | 여행 계획 5일차 | `#A15C07` |
+| `--t12` | 관광지 | `#ff6f59` |
+| `--t14` | 문화시설 | `#9d4edd` |
+| `--t15` | 축제·공연 | `#ff9f1c` |
+| `--t25` | 여행코스 | `#3a86ff` |
+| `--t28` | 레포츠 | `#2d6a4f` |
+| `--t32` | 숙박 | `#8d5a3b` |
+| `--t38` | 쇼핑 | `#e05297` |
+| `--t39` | 음식점 | `#e63946` |
 
-콘텐츠 유형 색(`--t12` ~ `--t39`)은 지도 핀·배지용이라 아직 Figma 변수로 옮기지 않았다.
+기존 변수도 캐리어 토큰을 참조한다. `--cream`은 `var(--sky-bg)`, `--paper`는 `var(--lining)`, `--ink`·`--text`는 `var(--navy)`, `--muted`는 `var(--navy-2)`다. `--coral`·`--coral-d`·`--coral-s`는 각각 `var(--case)`·`var(--case-d)`·`var(--case-s)`다. `--mustard`는 `var(--go)`, `--danger`는 `var(--risk)`다.
 
 ### 크기
 
-| CSS 변수 | Figma 변수 | 값 |
+| CSS 변수 | 용도 | 값 |
 |---|---|---|
-| `--r-sm` | `radius/sm` | 10 |
-| (버튼·입력 12px) | `radius/btn` | 12 |
-| `--r` | `radius/md` | 14 |
-| `--r-lg` | `radius/lg` | 18 |
-| `--r-xl` | `radius/xl` | 24 |
-| (999px) | `radius/pill` | 999 |
-| `--bd` (2px) | `border/width` | 2 |
-| (CSS에서 쓰는 간격) | `space/2xs` `xs` `sm` `md` `lg` `xl` | 4 · 8 · 12 · 16 · 24 · 32 |
+| `--r-case` | 캐리어 바깥 반경 | `64px` |
+| `--r-hinge` | 경첩 쪽 반경 | `37px` |
+| `--r-input` | 입력 반경 | `16px` |
+| `--r-btn` | 버튼 반경 | `13px` |
+| `--r-sm` | 작은 반경 | `10px` |
+| `--r` | 기본 반경 | `16px` |
+| `--r-lg` | 큰 반경 | `20px` |
+| `--r-xl` | 가장 큰 공통 반경 | `28px` |
+| `--bd` | 기본 테두리 | `2px solid var(--line)` |
+| `--bd-case` | 캐리어 테두리 | `4px solid var(--case)` |
+| `--wrap` | 콘텐츠 너비 | `1180px` |
+| `--header-h` | 헤더 높이 | `76px` |
 
 ### 글자·그림자 스타일
 
-| CSS | Figma 스타일 | 값 |
+| CSS 변수 | 용도 | 값 |
 |---|---|---|
-| `--disp` (Black Han Sans) 큰 제목 | `Display/XL` · `Display` · `H1` · `H2` · `Title/Card` | 72 · 44 · 32 · 24 · 20 |
-| `--font` 본문 | `Body` · `Body/Bold` · `Label` · `Caption` | Noto Sans KR 15 · 15 Bold · 14 Bold · 12 Medium |
-| `--hand` (Gaegu) 손글씨 | `Hand` · `Hand/Small` | Gaegu Bold 24 · 17 |
-| `--sh-sm` / `--sh` / `--sh-lg` | `Shadow/sm` · `Shadow/md` · `Shadow/lg` | 오프셋 3 · 5 · 8px, 번짐 0, 색 #2B2118 |
+| `--disp` | 로고·짧은 제목 | `"Black Han Sans", var(--font)` |
+| `--font` | 본문 | `"Noto Sans KR", "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif` |
+| `--hand` | 기존 제목 스타일 | `var(--disp)` |
+| `--sh-case` | 캐리어 본체 그림자 | `0 21px 14px #16499836` |
+| `--ledge` | 포켓 턱 | `0 6px 0 #B9CCEA` |
+| `--sh-sm` | 작은 그림자 | `0 4px 0 #B9CCEA` |
+| `--sh` | 기본 그림자 | `0 6px 0 #B9CCEA, 0 10px 18px #16499822` |
+| `--sh-lg` | 큰 그림자 | `var(--sh-case)` |
 
-참고: 앱 본문 글꼴은 Pretendard인데 Figma 환경에 없어서 한글이 되는 Noto Sans KR로 대신했다. 이펙트 스타일은 색을 변수에 묶을 수 없어 #2B2118을 직접 쓴다.
+### 모션
+
+| CSS 변수 | 용도 | 값 |
+|---|---|---|
+| `--t-fast` | 버튼·포켓 전환 | `.18s` |
+| `--t` | 기본 전환 | `.3s` |
+| `--t-slow` | 느린 전환 | `.6s` |
+| `--lift` | 위로 움직이는 최대 거리 | `-3px` |
+| `--ease` | 기본 속도 곡선 | `cubic-bezier(.2, .8, .2, 1)` |
+| `--spring` | 탄성 속도 곡선 | `cubic-bezier(.34, 1.56, .64, 1)` |
+
+홈의 주요 입력과 버튼에는 `:focus-visible` 포커스 표시를 적용한다. 히어로 주행과 배경 순환은 화면에서 벗어나거나 탭이 숨겨지면 멈춘다. `prefers-reduced-motion: reduce`에서는 홈에 열린 캐리어와 정지된 제주 장면을 표시하고 홈 카드의 등장 효과와 뭉치의 움직임을 끈다.
 
 ## 3. 컴포넌트 (섹션 `02 Components`)
 
