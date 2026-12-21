@@ -1,3 +1,10 @@
+<script setup>
+import { useRoute } from 'vue-router';
+import MascotDog from '@/components/common/MascotDog.vue';
+
+const route = useRoute();
+</script>
+
 <template>
   <footer class="site-footer">
     <div class="wrap">
@@ -16,7 +23,19 @@
         <RouterLink to="/qna">QnA</RouterLink>
         <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noopener">데이터 출처</a>
       </nav>
+      <span v-if="route.name !== 'not-found'" class="footer-greeting">
+        <MascotDog pose="wave" :size="40" />
+        뭉치랑 같이 떠나요
+      </span>
       <span>© 2026 뭐하지 · SSAFY Spring PJT</span>
     </div>
   </footer>
 </template>
+
+<style scoped>
+.footer-greeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>

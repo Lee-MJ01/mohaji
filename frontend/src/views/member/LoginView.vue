@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { safeRedirect } from '@/router';
 import { isPlanCopyPath } from '@/utils/planCopy';
+import MascotDog from '@/components/common/MascotDog.vue';
 
 const route = useRoute();
 const redirectNotice = computed(() => {
@@ -54,6 +55,7 @@ async function submit() {
 <template>
   <main class="wrap auth-page">
     <div class="auth-card">
+      <MascotDog class="auth-mascot" pose="peek" :size="96" />
       <h1>다시 만나서 <span class="mark">반가워요</span></h1>
       <p class="desc">뭐하지 계정으로 로그인해 주세요.</p>
       <p v-if="redirectNotice" class="desc">{{ redirectNotice }}</p>
@@ -78,3 +80,13 @@ async function submit() {
     </div>
   </main>
 </template>
+
+<style scoped>
+.auth-page { padding-top: 76px; }
+.auth-card { position: relative; }
+.auth-mascot {
+  position: absolute;
+  inset-inline-end: 20px;
+  bottom: calc(100% - 1px);
+}
+</style>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
 import { aiApi } from '@/api/ai';
 import { useDraggable } from '@/composables/useDraggable';
+import MascotDog from '@/components/common/MascotDog.vue';
 
 const props = defineProps({
   page: { type: String, required: true },
@@ -218,7 +219,9 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
     </header>
     <div ref="logEl" class="aic-log" role="log" aria-live="polite" aria-label="대화">
       <div class="aic-row bot">
-        <span class="aic-avatar" aria-hidden="true">✨</span>
+        <span class="aic-avatar" aria-hidden="true">
+          <MascotDog pose="think" :size="24" :animated="false" />
+        </span>
         <p class="aic-bubble">어떤 여행을 하고 싶어요? 분위기나 하고 싶은 걸 편하게 말해 주세요 😊</p>
       </div>
       <div v-if="chips.length" class="aic-row bot">
@@ -232,11 +235,15 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
         </div>
       </div>
       <div v-for="t in turns" :key="t.id" class="aic-row" :class="t.role">
-        <span v-if="t.role === 'bot'" class="aic-avatar" aria-hidden="true">✨</span>
+        <span v-if="t.role === 'bot'" class="aic-avatar" aria-hidden="true">
+          <MascotDog pose="think" :size="24" :animated="false" />
+        </span>
         <p class="aic-bubble">{{ t.text }}</p>
       </div>
       <div v-if="loading" class="aic-row bot">
-        <span class="aic-avatar" aria-hidden="true">✨</span>
+        <span class="aic-avatar" aria-hidden="true">
+          <MascotDog pose="think" :size="24" />
+        </span>
         <p class="aic-bubble typing" role="status" aria-label="AI가 고르는 중이에요"><i></i><i></i><i></i></p>
         <button type="button" class="linkish aic-cancel" @click="cancelPending">취소</button>
       </div>

@@ -1,5 +1,6 @@
 <script setup>
 import { useRouter } from 'vue-router';
+import MascotDog from '@/components/common/MascotDog.vue';
 
 const router = useRouter();
 </script>
@@ -7,9 +8,9 @@ const router = useRouter();
 <template>
   <main class="wrap error-page">
     <div class="empty">
-      <span class="em">🧭</span>
+      <MascotDog pose="lost" :size="144" />
       <span class="hand big-code">404</span>
-      <b>길을 잃었어요</b>
+      <b>뭉치도 길을 잃었어요</b>
       <p>찾으시는 페이지가 없거나 주소가 바뀌었어요.</p>
       <div style="display:flex;gap:8px;justify-content:center">
         <button type="button" class="btn" @click="router.back()">이전으로</button>

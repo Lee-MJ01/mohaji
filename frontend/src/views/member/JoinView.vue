@@ -9,6 +9,7 @@ import { useDebounce } from '@/composables/useDebounce';
 import { validEmail, validPassword, ID_RULE } from '@/utils/validate';
 import RegionSelect from '@/components/common/RegionSelect.vue';
 import EmailInput from '@/components/common/EmailInput.vue';
+import MascotDog from '@/components/common/MascotDog.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -92,6 +93,7 @@ async function submit() {
 <template>
   <main class="wrap auth-page">
     <div class="auth-card" style="width:min(560px,100%)">
+      <MascotDog class="auth-mascot" pose="peek" :size="96" />
       <h1>함께 <span class="mark">떠나 볼까요?</span></h1>
       <p class="desc">몇 가지만 입력하면 바로 시작할 수 있어요.</p>
       <form class="auth-form" novalidate @submit.prevent="submit">
@@ -130,3 +132,13 @@ async function submit() {
     </div>
   </main>
 </template>
+
+<style scoped>
+.auth-page { padding-top: 76px; }
+.auth-card { position: relative; }
+.auth-mascot {
+  position: absolute;
+  inset-inline-end: 20px;
+  bottom: calc(100% - 1px);
+}
+</style>
