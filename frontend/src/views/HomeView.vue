@@ -120,8 +120,19 @@ onMounted(() => {
 
     <!-- 2. 예시 계획 -->
     <section class="section home-plans-section">
-      <div class="wrap">
-        <div class="section-head"><h2 v-reveal class="title"><span class="hand">다른 여행자들의 계획</span>이렇게 떠나 보세요</h2></div>
+      <div class="wrap home-case">
+        <div class="section-head">
+          <h2 v-reveal class="title">
+            <span class="hand">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 7V3h6v4M6 18v3m12-3v3" fill="none" stroke="var(--navy)" stroke-width="3" stroke-linecap="round"/>
+                <rect x="1" y="5" width="22" height="15" rx="4" fill="currentColor"/>
+                <path d="M6 5v15M18 5v15" stroke="#80b9ff" stroke-width="2"/>
+                <path d="m12 8 1 3 3 1-3 1-1 4-1-4-3-1 3-1z" fill="var(--go)"/>
+              </svg>
+              다른 여행자들의 계획
+            </span>이렇게 떠나 보세요</h2>
+        </div>
         <div v-if="showcase" class="stickers plan-tabs" :class="{ 'has-tab-change': hasChangedPlanTab }"
              role="tablist" aria-label="예시 계획" @keydown="moveTab">
           <button v-for="tab in PLAN_TABS" :id="`showcase-${tab.key}`" :key="tab.key" type="button" role="tab"
@@ -179,8 +190,17 @@ onMounted(() => {
 
     <!-- 3. 인기 지역 -->
     <section class="section home-regions-section">
-      <div class="wrap regions-case">
-        <div class="section-head"><h2 v-reveal class="title"><span class="hand">요즘 많이 찾는 곳</span>인기 지역</h2>
+      <div class="wrap home-case regions-case">
+        <div class="section-head">
+          <h2 v-reveal class="title">
+            <span class="hand">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <ellipse cx="12" cy="21" rx="9" ry="2" fill="#80b9ff"/>
+                <path d="M12 22S3 15 3 10a9 9 0 1 1 18 0c0 5-9 12-9 12Z" fill="currentColor"/>
+                <circle cx="12" cy="10" r="4" fill="var(--go)"/>
+              </svg>
+              요즘 많이 찾는 곳
+            </span>인기 지역</h2>
           <RouterLink class="link-arrow" to="/attractions">전체 보기 →</RouterLink></div>
         <p class="muted region-intro">최근 30일 동안 계획에 담기고, AI에게 물어보고, 많이 찾아본 지역이에요.</p>
         <div v-if="!popularRegions" class="passes" aria-label="인기 지역을 불러오는 중" aria-busy="true">
@@ -218,10 +238,8 @@ onMounted(() => {
 
 <style scoped>
 .plan-tabs {
-  margin: 0 0 24px;
-  padding-bottom: 16px;
-  border-bottom: 2px dashed #baccdf;
-  gap: 8px;
+  margin: 0 0 30px;
+  gap: 12px;
 }
 .recent-plans {
   margin: 0 0 18px;
@@ -252,9 +270,9 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 .day-pill {
-  background: #eaf2ff;
+  background: var(--case-s);
   border-radius: 10px;
-  color: #1747ac;
+  color: var(--case-d);
   padding: 5px 10px;
   font-size: 13px;
   font-weight: 800;

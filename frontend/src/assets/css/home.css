@@ -3,7 +3,11 @@
 
 #home {
   overflow-x: clip;
-  background: #f7fbff;
+  background:
+    linear-gradient(124deg, #ffffff50 10%, transparent 10% 26%, #ffffff36 26% 38%, transparent 38%),
+    linear-gradient(#ffffff61 1px, transparent 1px) 50% 0 / 46px 46px,
+    linear-gradient(90deg, #ffffff61 1px, transparent 1px) 50% 0 / 46px 46px,
+    var(--sky-bg);
 }
 
 #home .wrap {
@@ -11,14 +15,60 @@
   margin-inline: auto;
 }
 
-/* 홈 섹션 배경 리듬: 공개 계획(#f7fbff) → 인기 지역(#e5effe) */
+/* 위아래로 펼친 두 칸. 경첩은 두 테두리에 걸친다. */
 #home .home-plans-section {
-  background: #f7fbff;
-  padding: 68px 0 72px;
+  padding: 64px 0 0;
 }
 #home .home-regions-section {
-  background: #e5effe;
-  padding: 64px 0 76px;
+  padding: 30px 0 80px;
+}
+#home .home-case {
+  --outer: var(--r-case);
+  --joint: var(--r-hinge);
+  position: relative;
+  padding: clamp(32px, 4vw, 52px);
+  border: var(--bd-case);
+  border-width: 15px;
+  border-radius: var(--outer) var(--outer) var(--joint) var(--joint);
+  background:
+    radial-gradient(#d8e4f3 1px, transparent 1.2px) 0 0 / 8px 8px,
+    var(--lining);
+  background-clip: padding-box;
+  box-shadow: inset 0 4px 9px #30509645, 0 7px var(--case-d), 0 10px #102f78, var(--sh-case);
+}
+#home .regions-case {
+  border-radius: var(--joint) var(--joint) var(--outer) var(--outer);
+}
+#home .home-case::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 2px dashed #b2c9e1;
+  border-radius: calc(var(--outer) - 22px) calc(var(--outer) - 22px) var(--r-input) var(--r-input);
+  pointer-events: none;
+}
+#home .regions-case::before {
+  transform: rotate(180deg);
+}
+#home .home-case::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  width: 76px;
+  height: 56px;
+  border: 3px solid #132e72;
+  border-radius: 9px;
+  background: linear-gradient(#153a94, #3673ed 20%, #163995 44%, #183674 53%, #588dfe 56%, #2149aa);
+  box-shadow: 0 5px 4px #14358066;
+  pointer-events: none;
+}
+#home .home-plans-section .home-case::after {
+  bottom: -58px;
+  left: 18%;
+}
+#home .regions-case::after {
+  top: -58px;
+  right: 18%;
 }
 
 /* 홈 섹션 제목 — 옛 손글씨 기울임 제거, Black Han Sans + 파란 머리말 */
@@ -29,20 +79,28 @@
 #home .section-head .title {
   font-family: var(--disp);
   font-weight: 400;
-  font-size: clamp(28px, 3vw, 36px);
-  letter-spacing: -.05em;
+  font-size: clamp(32px, 3.6vw, 53px);
+  letter-spacing: -.055em;
   color: var(--navy);
-  line-height: 1.2;
+  line-height: 1.15;
+  -webkit-text-stroke: 1px;
 }
 #home .section-head .title .hand {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-text-stroke: 0;
   font-family: var(--font);
   font-weight: 800;
-  font-size: 14px;
-  letter-spacing: -.02em;
+  font-size: 15px;
+  letter-spacing: -.03em;
   color: var(--case);
   transform: none;
-  margin-bottom: 6px;
+  margin-bottom: 12px;
+}
+#home .section-head .hand svg {
+  width: 24px;
+  height: 24px;
 }
 #home .section-head .link-arrow {
   color: var(--case);
@@ -61,32 +119,27 @@
   border-radius: 6px;
 }
 
-/* 예시 계획 탭 — 수납 칸 이름표 스타일 */
+/* 폼 입력 칸과 출발 버튼 */
 #home .plan-tabs .sticker {
-  border: 0;
-  border-radius: 14px;
+  border: 2px solid var(--case);
+  border-radius: var(--r-btn);
   padding: 10px 20px;
-  font-weight: 700;
-  font-size: 15px;
-  background: transparent;
-  color: var(--navy-2);
-  transform: none;
-  box-shadow: none;
-  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-#home .plan-tabs .sticker:nth-child(odd),
-#home .plan-tabs .sticker:nth-child(even) {
-  transform: none;
+  font-weight: 800;
+  font-size: 16px;
+  background: var(--white);
+  color: var(--case);
+  box-shadow: var(--sh-sm);
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 #home .plan-tabs .sticker:hover {
   transform: translateY(var(--lift));
   background: var(--case-s);
-  color: var(--case);
 }
 #home .plan-tabs .sticker.on {
-  background: var(--case);
-  color: var(--white);
-  transform: none;
+  background: var(--go);
+  border-color: transparent;
+  color: var(--navy);
+  box-shadow: 0 5px var(--go-d), inset 0 2px #fff6a3;
 }
 #home .plan-tabs .sticker:focus-visible {
   outline: 3px solid var(--focus);
@@ -97,33 +150,31 @@
 #home .tickets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-  padding-top: 22px;
+  gap: 54px 24px;
+  padding: 24px 0 14px;
 }
 #home .ticket {
-  --shell: #2765df;
-  --edge: #19459f;
   display: flex;
   flex-direction: column;
   position: relative;
-  border: 8px solid var(--shell);
-  border-radius: 32px;
-  background: var(--white);
-  overflow: visible;
-  box-shadow: 0 5px var(--edge), 0 14px 20px #1633651c;
-  transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  border: var(--bd-case);
+  border-width: 8px;
+  border-radius: var(--r-hinge);
+  background: var(--lining);
+  box-shadow: 0 5px var(--case-d), 0 8px #102f78, 0 15px 14px #16499836;
+  transition: transform var(--t-fast) var(--ease);
 }
-#home .ticket:nth-child(3n+1) {
-  --shell: #2765df;
-  --edge: #19459f;
-}
-#home .ticket:nth-child(3n+2) {
-  --shell: #119378;
-  --edge: #0c675e;
-}
-#home .ticket:nth-child(3n) {
-  --shell: #ff894e;
-  --edge: #b55027;
+#home .ticket::after {
+  content: "";
+  position: absolute;
+  bottom: -22px;
+  left: 12%;
+  width: 76%;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #183261, #3e5788 65%, #142d5a 66%) left / 22px 100% no-repeat,
+              linear-gradient(90deg, #183261, #3e5788 65%, #142d5a 66%) right / 22px 100% no-repeat;
+  pointer-events: none;
 }
 #home .ticket::before {
   content: "";
@@ -131,29 +182,28 @@
   left: 39%;
   width: 22%;
   height: 18px;
-  top: -22px;
-  border: 6px solid var(--edge);
+  top: -26px;
+  border: 7px solid var(--navy);
   border-bottom: none;
   border-radius: 12px 12px 0 0;
   pointer-events: none;
 }
 #home .ticket:hover {
-  translate: none;
-  rotate: 0deg;
   transform: translateY(var(--lift));
-  box-shadow: 0 8px var(--edge), 0 18px 24px #16336524;
 }
 #home .ticket:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 6px;
-  translate: none;
-  rotate: 0deg;
   transform: translateY(var(--lift));
 }
 
 #home .ticket .ph {
-  border-right: 0;
-  border-radius: 24px 24px 0 0;
+  position: relative;
+  flex: none;
+  margin: 10px 10px 0;
+  border: 3px solid var(--case-s);
+  border-radius: 21px;
+  box-shadow: 0 2px #b9ccea;
   overflow: hidden;
   aspect-ratio: 360 / 162;
   background: var(--sky-bg);
@@ -170,11 +220,15 @@
   padding: 0;
   background: var(--sky-bg);
 }
-#home .ticket .ph .noimg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+#home .ticket .ph > img {
+  filter: saturate(1.15) contrast(.94) brightness(1.05);
+}
+#home .ticket .ph:has(> img)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(145deg, #ffdf571a, #174bc41a);
+  pointer-events: none;
 }
 
 #home .ticket .bd {
@@ -194,8 +248,8 @@
   -webkit-text-stroke: .5px;
 }
 #home .ticket .tag {
-  background: #eaf2ff;
-  color: #1747ac;
+  background: var(--mustard-s);
+  color: var(--navy);
   border: 0;
   border-radius: 10px;
   padding: 5px 10px;
@@ -226,29 +280,7 @@
   color: var(--navy);
 }
 
-/* 인기 지역 — 캐리어 안감과 짐표 */
-#home .regions-case {
-  position: relative;
-  padding: clamp(26px, 4vw, 52px);
-  border: var(--bd-case);
-  border-radius: var(--r-hinge);
-  background:
-    radial-gradient(circle at top left, var(--case-d) 42px, transparent 43px),
-    radial-gradient(circle at top right, var(--case-d) 42px, transparent 43px),
-    radial-gradient(circle at bottom left, var(--case-d) 42px, transparent 43px),
-    radial-gradient(circle at bottom right, var(--case-d) 42px, transparent 43px),
-    radial-gradient(var(--line) 1px, transparent 1.2px) 0 0 / 8px 8px,
-    var(--lining);
-  box-shadow: var(--sh-case);
-}
-#home .regions-case::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border: 2px dashed var(--case);
-  border-radius: calc(var(--r-hinge) - 8px);
-  pointer-events: none;
-}
+/* 인기 지역 — 짐표 */
 #home .passes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -291,17 +323,29 @@
   border: 0;
   border-radius: var(--r-btn);
   overflow: visible;
+  filter: drop-shadow(var(--ledge));
 }
 #home .region-tag-face {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px;
   width: 100%;
   min-height: 124px;
   background: var(--white);
-  border: 1px solid var(--line);
+  border: 2px solid var(--case);
   border-radius: var(--r-btn) 0 var(--r-btn) var(--r-btn);
   clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
   box-shadow: inset 0 -4px 0 var(--case-s);
+}
+#home .pass .region-tag-face::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: -7px;
+  width: 34px;
+  height: 2px;
+  background: var(--case);
+  transform: rotate(45deg);
 }
 #home .pass:hover {
   transform: none;
@@ -331,8 +375,8 @@
   color: var(--navy-2);
 }
 #home .pass .r {
-  border-left: 1px dashed var(--line);
-  background: var(--c, var(--case-s));
+  border-left: 2px dashed var(--case);
+  background: var(--go);
   color: var(--case);
   writing-mode: horizontal-tb;
   letter-spacing: 0;
@@ -351,7 +395,6 @@
     grid-template-columns: 1fr;
     max-width: 610px;
     margin-inline: auto;
-    gap: 38px;
   }
   #home .passes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -362,9 +405,26 @@
   #home .wrap {
     width: 94%;
   }
-  #home .home-plans-section,
+  #home .home-plans-section {
+    padding-top: 30px;
+  }
   #home .home-regions-section {
-    padding: 48px 0 56px;
+    padding-bottom: 56px;
+  }
+  #home .home-case {
+    --outer: 38px;
+    padding-inline: 16px;
+    border-width: 8px;
+  }
+  #home .home-case::after {
+    width: 44px;
+    height: 42px;
+  }
+  #home .home-plans-section .home-case::after {
+    bottom: -44px;
+  }
+  #home .regions-case::after {
+    top: -44px;
   }
   #home .passes {
     grid-template-columns: minmax(0, 1fr);
@@ -376,19 +436,19 @@
     transform-origin: 24px top;
   }
   #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-reveal-armed:not(.is-revealed) {
-    opacity: .55;
+    opacity: .9;
     transform: translateY(8px) rotate(-4deg);
   }
   #home :is(.home-plans-section, .home-regions-section) .section-head .title.is-revealed {
-    animation: home-heading-swing 460ms var(--ease);
+    animation: home-heading-swing 320ms var(--ease);
   }
 
   #home .home-plans-section .bag-card.is-reveal-armed:not(.is-revealed) {
-    opacity: .5;
+    opacity: .9;
     translate: 0 -15px;
   }
   #home .home-plans-section .bag-card.is-revealed {
-    animation: home-bag-land 420ms var(--ease) var(--reveal-delay, 0ms) backwards;
+    animation: home-bag-land 300ms var(--ease) var(--reveal-delay, 0ms) backwards;
   }
   #home .home-plans-section .bag-card::before {
     transform-origin: center bottom;
@@ -423,11 +483,11 @@
     rotate: 2deg;
   }
   #home .home-regions-section .pass.is-reveal-armed:not(.is-revealed, :focus-visible) {
-    opacity: .5;
+    opacity: .9;
     transform: translateY(-10px) rotate(-4deg);
   }
   #home .home-regions-section .pass.is-revealed:not(:focus-visible) {
-    animation: home-tag-arrive 460ms var(--ease) var(--reveal-delay, 0ms) backwards;
+    animation: home-tag-arrive 320ms var(--ease) var(--reveal-delay, 0ms) backwards;
   }
   #home .home-regions-section .pass.is-reveal-armed .meter span {
     transform-origin: left center;
@@ -446,14 +506,14 @@
   }
 
   @keyframes home-heading-swing {
-    from { opacity: .55; transform: translateY(8px) rotate(-4deg); }
+    from { opacity: .9; transform: translateY(8px) rotate(-4deg); }
     55% { opacity: 1; transform: rotate(1.5deg); }
     78% { transform: rotate(-.5deg); }
     to { transform: none; }
   }
 
   @keyframes home-bag-land {
-    from { opacity: .5; translate: 0 -15px; }
+    from { opacity: .9; translate: 0 -15px; }
     58% { opacity: 1; translate: 0 2px; }
     78% { translate: 0 -2px; }
     to { translate: 0 0; }
@@ -472,12 +532,12 @@
   }
 
   @keyframes home-panel-swap {
-    from { opacity: .55; translate: 0 6px; }
+    from { opacity: .9; translate: 0 6px; }
     to { opacity: 1; translate: 0 0; }
   }
 
   @keyframes home-tag-arrive {
-    from { opacity: .5; transform: translateY(-10px) rotate(-4deg); }
+    from { opacity: .9; transform: translateY(-10px) rotate(-4deg); }
     55% { opacity: 1; transform: translateY(1px) rotate(2deg); }
     78% { transform: rotate(-.7deg); }
     to { transform: none; }
@@ -490,6 +550,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #home .bag-skeleton::after,
   #home .region-skeleton::after {
     animation: none;
   }
