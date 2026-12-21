@@ -121,7 +121,7 @@ Figma Starter 요금제는 페이지를 3개까지만 만들 수 있어, 번호 
 | `SearchResultItem` | 검색 결과 한 줄(＋ 담기) | - |
 | `SearchDock` | 지도 위 장소 검색 도크 | - |
 | `DayStop` | 날짜 칸 안 일정 한 줄 | Day=1~3 |
-| `PlaceCard` | 여행지 엽서 카드 | - |
+| `PlaceCard` | 여행지 카드(12월 2일 Figma 시안) | - |
 | `PlacePeek` | 장소 정보 패널(모바일은 바텀시트) | - |
 | `GuideBubble` | 처음 사용 안내 말풍선(1/3, 다음/닫기) | - |
 | `DraftCard` | AI 일정 초안 요약 카드 | - |
