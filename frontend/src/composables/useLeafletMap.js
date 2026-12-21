@@ -112,7 +112,7 @@ export function useLeafletMap(elRef, { center = [36.35, 127.8], zoom = 7 } = {})
         if (skip?.(p) || p.lat == null || p.lng == null) return;
         const c = L.circleMarker([p.lat, p.lng], {
           renderer: pointRenderer, radius, weight: 1.5, color: '#2b2118',
-          fillColor: colorOf ? colorOf(p) : '#ff6f59', fillOpacity: 0.9,
+          fillColor: colorOf ? colorOf(p) : '#174BC4', fillOpacity: 0.9,
         });
         if (tooltipOf) c.bindTooltip(tooltipOf(p), { direction: 'top', offset: [0, -4] });
         if (onClick) c.on('click', () => onClick(p, c));
