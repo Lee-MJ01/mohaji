@@ -160,12 +160,121 @@
   outline-offset: 3px;
 }
 
-/* 공개 계획 목록 — 손잡이 달린 가방 카드 3열 */
+/* 예시 계획 탭/폴백 제목 + 가로 레일 이동 버튼(활성 tabpanel 안 버튼을 상단 같은 줄에 배치) */
+#home .plans-board--rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+#home .plans-board--rail > .plan-tabs,
+#home .plans-board--rail > .recent-plans {
+  margin: 0;
+}
+#home .plans-board--rail > .plans-panel {
+  display: contents;
+}
+#home .plans-board--rail .plans-panel-body {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: 14px;
+}
+#home .rail-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+#home .rail-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--navy);
+  border-radius: var(--r-btn);
+  background: var(--white);
+  color: var(--navy);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: var(--sh-sm);
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+#home .rail-btn:hover:not([aria-disabled="true"]) {
+  transform: translateY(var(--lift));
+  background: var(--go);
+}
+#home .rail-btn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+#home .rail-btn[aria-disabled="true"] {
+  opacity: .4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 공개 계획 목록 — 손잡이 달린 가방 카드 3열(3장 이하) / 가로 드래그 레일(4장 이상) */
 #home .tickets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 54px 24px;
   padding: 24px 0 20px;
+}
+#home .tickets.tickets--rail {
+  --rail-pad: 14px;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: min(100%, clamp(268px, calc((100% - 48px - 64px) / 3), 314px));
+  gap: 24px;
+  max-width: none;
+  margin-inline: calc(var(--rail-pad) * -1);
+  padding: 38px var(--rail-pad) 44px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--rail-pad);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--case) 55%, var(--line)) var(--case-s);
+}
+#home .tickets.tickets--rail .ticket {
+  scroll-snap-align: start;
+}
+#home .tickets.tickets--rail::-webkit-scrollbar {
+  height: 8px;
+}
+#home .tickets.tickets--rail::-webkit-scrollbar-track {
+  background: var(--case-s);
+  border-radius: 999px;
+  margin-inline: var(--rail-pad);
+}
+#home .tickets.tickets--rail::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--case) 60%, var(--line));
+  border: 2px solid var(--case-s);
+  border-radius: 999px;
+}
+#home .tickets.tickets--rail::-webkit-scrollbar-thumb:hover {
+  background: var(--case);
+}
+#home .tickets.is-scrollable,
+#home .tickets.is-scrollable .ticket {
+  cursor: grab;
+}
+#home .tickets.is-dragging,
+#home .tickets.is-coasting {
+  scroll-snap-type: none;
+}
+#home .tickets.is-dragging,
+#home .tickets.is-dragging .ticket {
+  cursor: grabbing;
+  user-select: none;
+}
+#home .tickets.is-dragging .ticket:hover {
+  transform: none;
 }
 #home .ticket {
   display: flex;
@@ -414,6 +523,12 @@
     max-width: 610px;
     margin-inline: auto;
   }
+  #home .tickets.tickets--rail {
+    grid-template-columns: none;
+    grid-auto-columns: min(100%, clamp(260px, 44vw, 310px));
+    max-width: none;
+    margin-inline: calc(var(--rail-pad) * -1);
+  }
   #home .passes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -422,6 +537,12 @@
 @media (max-width: 640px) {
   #home .wrap {
     width: 94%;
+  }
+  #home .tickets.tickets--rail {
+    --rail-pad: 12px;
+    grid-auto-columns: min(100%, clamp(256px, 78vw, 310px));
+    gap: 18px;
+    padding-block: 34px 42px;
   }
   #home .home-plans-section {
     padding-top: 30px;
@@ -461,17 +582,20 @@
     animation: home-heading-swing 320ms var(--ease);
   }
 
-  #home .home-plans-section .bag-card.is-reveal-armed:not(.is-revealed) {
+  #home .home-plans-section .bag-card.is-reveal-armed:not(.is-revealed),
+  #home .home-plans-section .tickets.is-reveal-armed:not(.is-revealed) .bag-card {
     opacity: .9;
     translate: 0 -15px;
   }
-  #home .home-plans-section .bag-card.is-revealed {
+  #home .home-plans-section .bag-card.is-revealed,
+  #home .home-plans-section .tickets.is-revealed .bag-card {
     animation: home-bag-land 300ms var(--ease) var(--reveal-delay, 0ms) backwards;
   }
   #home .home-plans-section .bag-card::before {
     transform-origin: center bottom;
   }
-  #home .home-plans-section .bag-card.is-revealed::before {
+  #home .home-plans-section .bag-card.is-revealed::before,
+  #home .home-plans-section .tickets.is-revealed .bag-card::before {
     animation: home-handle-swing 260ms var(--ease) calc(var(--reveal-delay, 0ms) + 220ms);
   }
   #home .home-plans-section .bag-card::before,
@@ -574,6 +698,7 @@
   }
   #home .section-head .link-arrow,
   #home .plan-tabs .sticker,
+  #home .rail-btn,
   #home .ticket,
   #home .pass,
   #home .pass .r {
@@ -581,6 +706,7 @@
   }
   #home .section-head .link-arrow:hover,
   #home .plan-tabs .sticker:hover,
+  #home .rail-btn:hover:not([aria-disabled="true"]),
   #home .ticket:hover,
   #home .ticket:focus-visible,
   #home .pass:hover,

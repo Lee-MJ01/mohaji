@@ -55,7 +55,7 @@ public class PlanServiceImpl implements PlanService {
     /** 관광지 숙박 유형 — 직접 고른 숙소도 같게 취급 (다음 날 출발 기준) */
     static final int HOTEL_TYPE = 32;
     private static final int MAX_SIZE = 50;
-    private static final int SHOWCASE_SIZE = 3;
+    private static final int SHOWCASE_SIZE = 12;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
 
     private final PlanMapper planMapper;

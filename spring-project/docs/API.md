@@ -126,7 +126,7 @@
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
 | GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `likes`는 좋아요 수, 계획 번호 내림차순 |
-| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 3개씩. 좋아요 목록은 추천에 없는 계획을 먼저 채우고, 모자라면 추천 계획도 넣는다. |
+| GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 12개씩. 좋아요 목록은 추천에 없는 계획을 먼저 채우고, 모자라면 추천 계획도 넣는다. |
 | GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
 | PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획은 403 |
 | DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획은 403 |

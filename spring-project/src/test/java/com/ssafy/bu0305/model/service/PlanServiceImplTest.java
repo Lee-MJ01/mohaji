@@ -89,22 +89,28 @@ class PlanServiceImplTest {
     }
 
     @Test
-    void 추천에_이미_나온_계획을_빼고_좋아요순_세_건을_채운다() {
+    void 추천에_이미_나온_계획을_빼고_좋아요순_열두_건을_채운다() {
         Plan featured = planWithVisibility(7, true);
-        when(planMapper.selectFeatured(3)).thenReturn(List.of(featured));
-        when(planMapper.selectMostLiked(4)).thenReturn(List.of(featured, planWithVisibility(4, true),
-                planWithVisibility(3, true), planWithVisibility(2, true)));
+        List<Plan> liked = new ArrayList<>();
+        liked.add(featured);
+        for (int id = 101; id <= 112; id++) {
+            liked.add(planWithVisibility(id, true));
+        }
+        when(planMapper.selectFeatured(12)).thenReturn(List.of(featured));
+        when(planMapper.selectMostLiked(13)).thenReturn(liked);
 
         var actual = service.showcase();
         assertEquals(7, actual.featured().getFirst().planId());
-        assertEquals(List.of(4, 3, 2), actual.popular().stream().map(p -> p.planId()).toList());
+        assertEquals(12, actual.popular().size());
+        assertEquals(List.of(101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112),
+                actual.popular().stream().map(p -> p.planId()).toList());
     }
 
     @Test
     void 좋아요_받은_계획이_추천_계획뿐이면_좋아요순에도_보여_준다() {
         Plan featured = planWithVisibility(7, true);
-        when(planMapper.selectFeatured(3)).thenReturn(List.of(featured));
-        when(planMapper.selectMostLiked(4)).thenReturn(List.of(featured));
+        when(planMapper.selectFeatured(12)).thenReturn(List.of(featured));
+        when(planMapper.selectMostLiked(13)).thenReturn(List.of(featured));
 
         var actual = service.showcase();
         assertEquals(List.of(7), actual.popular().stream().map(p -> p.planId()).toList());
