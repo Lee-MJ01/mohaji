@@ -248,8 +248,11 @@ public class CandidateCollector {
         return found;
     }
 
+    /** 좌표가 있고 한국 안인지. 원본 자료에 좌표가 남중국해로 잘못 적힌 관광지가 있어 범위도 본다 */
     static boolean hasPosition(Attraction a) {
-        return a.getLatitude() != null && a.getLongitude() != null;
+        return a.getLatitude() != null && a.getLongitude() != null
+                && a.getLatitude() >= 33 && a.getLatitude() <= 39
+                && a.getLongitude() >= 124 && a.getLongitude() <= 132;
     }
 
     static Candidate toCandidate(Attraction a) {

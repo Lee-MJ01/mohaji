@@ -198,7 +198,7 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 
 | 대상 | 실행 위치 | 명령 | 규모 |
 | --- | --- | --- | --- |
-| 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 967건 통과, 3건 건너뜀 (2026-12-22 기준) |
+| 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 972건 통과, 3건 건너뜀 (2026-12-22 기준) |
 | 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 70개 파일, 557건 통과 (2026-12-22) |
 
 백엔드 통합 테스트에는 `00`~`40`을 적용한 MySQL 테스트 DB가 필요합니다. 기본 DB 대신 테스트 DB를 사용하려면 환경변수 `SPRING_DATASOURCE_URL`로 JDBC URL을 지정합니다.

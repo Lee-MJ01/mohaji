@@ -40,7 +40,9 @@ public interface AttractionMapper {
     List<Attraction> selectNearby(@Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
             @Param("size") int size, @Param("excludeNo") Integer excludeNo);
 
-    /** 일정 후보 : 사용자가 말한 이름이 들어간 장소 (같은 시도 전체, 띄어쓰기 무시). 이름이 같은 것 → 짧은 것 → no 순 */
+    /** 일정 후보 : 사용자가 말한 이름이 들어간 장소 (같은 시도 전체, 띄어쓰기 무시).
+     * 이름이 같은 것 → 괄호 설명·앞의 지역 이름을 빼면 같은 것 → 괄호 안이 같은 관광지 → 관광지·문화시설 → 짧은 것 순.
+     * "불국사"가 "불국사밀면"보다 "경주 불국사 [유네스코 세계유산]"을 먼저 고르게 한다 */
     List<Attraction> selectByTitleKeyword(@Param("sidoCode") int sidoCode, @Param("keyword") String keyword,
             @Param("limit") int limit);
 
