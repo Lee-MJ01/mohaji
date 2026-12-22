@@ -43,7 +43,7 @@
 
 ### 2. DB 만들기
 
-[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `38`까지 번호순으로 한 번씩 실행합니다. 관광지 전체 자료(`02_dump.sql`, 약 5만 건)는 용량과 배포 조건 때문에 공개 저장소에 넣지 않았고, 같은 형식의 샘플을 넣었습니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다. `36`까지 적용한 DB는 시연 데이터가 필요할 때 `37`만 실행하면 됩니다. `37`까지 적용한 DB는 `38`만 실행하면 됩니다.
+[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `40`까지 번호순으로 한 번씩 실행합니다. 관광지 전체 자료(`02_dump.sql`, 약 5만 건)는 용량과 배포 조건 때문에 공개 저장소에 넣지 않았고, 같은 형식의 샘플을 넣었습니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다. `36`까지 적용한 DB는 시연 데이터가 필요할 때 `37`만 실행하면 됩니다. `37`까지 적용한 DB는 `38`~`40`을 차례로 실행하면 됩니다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -86,6 +86,8 @@
 | `36_batch_briefing.sql` | Spring Batch 메타데이터와 브리핑 테이블 |
 | `37_sample_more.sql` | 공개 여행 계획, 커뮤니티·찜·취향·인기 지역, 여행방 시연 데이터 |
 | `38_plan_cost_extras.sql` | 여행 계획 경비에 시내 교통비·주차비 추정값 컬럼 추가 |
+| `39_privacy.sql` | 여행방에서 시작한 AI 대화에 방 번호를 남겨 멤버 권한 확인 |
+| `40_plan_private_stays.sql` | 남의 공개 계획을 복사할 때 숙소 위치 없이 저장 |
 
 ### 3. 환경 설정
 
@@ -199,7 +201,7 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 | 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 967건 통과, 3건 건너뜀 (2026-12-22 기준) |
 | 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 70개 파일, 557건 통과 (2026-12-22) |
 
-백엔드 통합 테스트에는 `00`~`36`을 적용한 MySQL 테스트 DB가 필요합니다. 기본 DB 대신 테스트 DB를 사용하려면 환경변수 `SPRING_DATASOURCE_URL`로 JDBC URL을 지정합니다.
+백엔드 통합 테스트에는 `00`~`40`을 적용한 MySQL 테스트 DB가 필요합니다. 기본 DB 대신 테스트 DB를 사용하려면 환경변수 `SPRING_DATASOURCE_URL`로 JDBC URL을 지정합니다.
 
 ## 문서 목록
 

@@ -33,6 +33,8 @@
 | 36 | `36_batch_briefing.sql` | 지역 여행 이슈 브리핑(F135). Batch JDBC 메타 9개와 업무 테이블 3개, 재실행 시 기존 시퀀스 ID 보존 |
 | 37 | `37_sample_more.sql` | 시연 데이터 보강 : 공개 여행 계획, 커뮤니티·찜·취향·인기 지역, 여행방 |
 | 38 | `38_plan_cost_extras.sql` | 계획 경비용 컬럼 : `plans.move_fare`·`move_fare_public`·`parking_cost`. **한 번만** 실행 |
+| 39 | `39_privacy.sql` | `ai_conversations.room_id` 추가. 여행방에서 시작한 AI 대화의 멤버 권한 확인용. **한 번만** 실행 |
+| 40 | `40_plan_private_stays.sql` | `plan_items` 장소 제약 변경. 위치를 가린 숙소를 저장할 수 있다. **한 번만** 실행 |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"

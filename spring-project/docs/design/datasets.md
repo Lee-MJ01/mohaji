@@ -100,15 +100,11 @@
 
 ---
 
-## 5. 데이터 적재 순서 (`00`~`38` 스크립트 및 `DB/Schema.sql`과의 관계)
+## 5. 데이터 적재 순서
 
-### 5.1 `DB/Schema.sql`과 `DB/scripts/00~38.sql`의 관계
+새 MySQL 8.x에 `00`~`40` 스크립트를 번호 순서대로 한 번씩 실행한다. 관광지 자료는 `02_sample.sql`과 `02_dump.sql` 중 하나만 실행한다.
 
-- **`02_구현결과물/DB/Schema.sql`** : `01_schema.sql` ~ `38_plan_cost_extras.sql`을 모두 순서대로 적용한 결과에서 추출한 **최종 전체 스키마(DDL 전용)** 스냅샷이다. 업무 테이블 50개와 Spring Batch 표준 메타 테이블 9개(총 59개 테이블)의 최종 컬럼·제약·인덱스를 한 번에 확인할 수 있다.
-- **`02_구현결과물/DB/scripts/00~38.sql`** (원본: `spring-project/src/main/resources/sql/`) : 스키마 생성, 공공데이터 적재, 기능별 증분 마이그레이션, 시드·샘플 데이터, 보정 쿼리를 개발 이력 순으로 담은 실행 스크립트 39개다.
-- **권장 적재 방식** : 신규 MySQL 8.x 인스턴스에 서비스 DB를 구축할 때는 **`00`~`38` 스크립트를 번호 순서대로 실행**하는 것이 표준 절차다. (`DB/Schema.sql`을 먼저 실행해 빈 테이블을 만든 경우에는, DDL과 DML이 함께 들어 있는 `03`·`04`·`06`·`36` 등을 그대로 실행하면 테이블·컬럼 중복 오류가 발생하므로 `02_dump.sql`과 필요한 `INSERT`/`UPDATE` 구문만 선별 적용해야 한다.)
-
-### 5.2 스크립트 실행 순서 (`00` ~ `38`)
+### 스크립트 실행 순서 (`00` ~ `40`)
 
 한글 깨짐을 막기 위해 모든 스크립트는 `--default-character-set=utf8mb4` 옵션으로 실행한다.
 
@@ -153,6 +149,8 @@
 | 36 | `36_batch_briefing.sql` | DDL + 초기 행 | O | Spring Batch 메타 테이블 9개(시퀀스 3개 초기 행 포함) + 브리핑 업무 테이블 3개(`daily_briefings`, `daily_briefing_articles`, `daily_briefing_regions`) |
 | 37 | `37_sample_more.sql` | **시드 데이터** | 1회 권장 | 공개 여행 계획, 커뮤니티·찜·취향·인기 지역, 여행방 시연 데이터 |
 | 38 | `38_plan_cost_extras.sql` | DDL | 1회 | 계획 경비용 시내 교통비·주차비 컬럼(`plans.move_fare`, `move_fare_public`, `parking_cost`) 추가 |
+| 39 | `39_privacy.sql` | DDL | 1회 | AI 대화의 여행방 번호 컬럼(`ai_conversations.room_id`) 추가 |
+| 40 | `40_plan_private_stays.sql` | DDL | 1회 | 위치를 가린 숙소를 저장할 수 있게 `plan_items` 제약 변경 |
 
 ### 5.3 적재 시 주의 사항
 

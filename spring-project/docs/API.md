@@ -46,6 +46,12 @@
 
 검색·상세 조회는 회원 또는 비회원 세션별로 같은 시도와 기록 종류를 30분에 한 번 센다. 목록이 모자라면 서울, 부산, 제주, 강원, 경북, 전남 순으로 아직 나오지 않은 지역을 덧붙인다. 보충 항목은 `sample:true`이고 점수와 건수는 0이다.
 
+## 공통 응답
+
+`/api/**`의 쓰기 요청에서 브라우저가 교차 출처를 표시하면 403 `{ message }`를 반환한다. 개발 환경에서 `Sec-Fetch-Site`가 없는 요청은 `http://localhost:5173`도 허용한다. 등록되지 않은 화면 주소를 HTML로 요청하면 사용자 SPA의 404 화면을 HTTP 404로 전달한다.
+
+공개 사용자 API의 `Plan`, `Board`, `Comment`, `Hotplace`, `Notice`, `QnaQuestion`, `QnaAnswer`는 작성자 본인에게만 `userId`를 내려 준다. 타인 또는 비로그인에게는 `userId: null`이다. 관리자 API의 아이디는 유지한다.
+
 ## 관광지 (F101 ~ F103, F111 ~ F113)
 
 | Method | URL | 설명 |
@@ -60,8 +66,10 @@
 | GET | `/api/attractions/{no}/nearby?type=attraction\|hotplace&size=6` | 반경 5km 근처 관광지 / 핫플 (`distanceKm` 포함, 거리순) |
 | GET | `/api/attractions/{no}/hours` | F4·D6 영업시간·휴무일·브레이크타임 → `{ attractionNo, openHours, restDate, breakTime, closedDays: ["MON", …], available }`. 관광공사 `detailIntro2` DB 캐시(`attraction_hours`) 우선, 키·권한 없거나 실패하면 경고 없이 `available:false` 반환 |
 | GET | `/api/attractions/hours?nos=1,2,3` | F4·D6 계획 편집기·보기용 일괄 조회(최대 50건) → `{ items: { [no]: AttractionHours } }` (정보가 있는 항목만 포함) |
-| GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`) |
+| GET | `/api/weather?lat=&lng=` | F111 5일 일별 날씨 → `{ available, message, days: [{ date, min, max, pop, icon, description }] }`. 키가 없으면 `available:false` + 안내 문구 (`ENJOYTRIP_MOCK=true` 면 샘플, `message:"샘플 데이터"`). 위도 32~40·경도 123~133을 벗어나면 400. IP당 분당 60회 또는 외부 호출 전체 하루 900회를 넘으면 429 |
 | GET | `/api/sun?lat=&lng=&date=2026-12-22` | F113 일출·일몰 계산 → `{ sunrise:"07:44", sunset:"17:18", dayLengthMinutes:573 }` (date 생략 시 오늘) |
+
+관광지 인기 정렬과 지도 점의 계획 사용량에는 공개 개인 계획만 집계한다.
 
 지도 범위는 `minLat`·`maxLat`·`minLng`·`maxLng`가 모두 유효하고 위도·경도 차가 각각 6도 이하일 때 목록과 전체 개수에 적용한다. 시도·구군도 주면 두 조건을 함께 적용한다. 범위가 더 크거나 일부 값이 빠졌으면 나머지 검색 조건으로 찾는다.
 
@@ -72,15 +80,19 @@
 | Method | URL | 요청 | 응답 |
 |---|---|---|---|
 | GET | `/api/members/exists?userId=` | | `{ exists }` |
-| POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode? }` | 201 (중복 409) |
+| POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode?, agreedTerms: true }` | 201. 중복 409, 동의가 없으면 400 `{ message: "이용약관과 개인정보 처리방침에 동의해 주세요." }` |
 | GET 🔒 | `/api/members/me` | | `Member` |
 | GET 🔒 | `/api/members/me/stats` | | `{ plans, hotplaces, boards }` (마이페이지 태그) |
-| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw?, currentPw? }` — `userPw`(새 비밀번호)를 보내면 `currentPw`(현재 비밀번호)가 필수. 없거나 틀리면 400 `{ message: "현재 비밀번호가 맞지 않아요." }` | `Member` |
-| DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 세션 만료) |
-| POST | `/api/auth/login` · `/api/auth/logout` | `{ userId, userPw }` | `Member` (틀리면 401) |
+| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw?, currentPw? }` — `userPw`(새 비밀번호)를 보내면 `currentPw`(현재 비밀번호)가 필수. 없거나 틀리면 400 `{ message: "현재 비밀번호가 맞지 않아요." }` | `Member`. 비밀번호가 바뀌면 현재 세션을 제외한 이 회원의 세션과 해당 여행방 연결이 종료된다. |
+| DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 이 회원의 모든 로그인 세션과 여행방 연결 종료) |
+| POST | `/api/auth/login` | `{ userId, userPw }` | `Member` (틀리면 401). 세션의 비로그인 AI 대화·초안을 계정으로 이전한다. |
+| POST | `/api/auth/logout` | | `{ message }`. 세션의 비로그인 AI 대화·초안도 지운다. |
 | GET | `/api/auth/me` | | 로그인 회원 (비로그인 401) |
 | GET | `/api/auth/session` | | 로그인 회원 200 · 비로그인 204(본문 없음) |
-| POST | `/api/members/find-id` · `/find-pw` | `{ userName, emailId, emailDomain, userId? }` | `{ userId }` · `{ tempPassword }` |
+| POST | `/api/members/find-id` | `{ userName, emailId, emailDomain }` | `{ userId }` (일부 가림). 일치하지 않으면 404 |
+| POST | `/api/members/find-pw` | 본문 선택 | 503 `{ message: "지금은 비밀번호 찾기를 제공하지 않아요. 로그인한 상태에서는 마이페이지에서 바꿀 수 있어요." }` |
+
+회원가입과 새 비밀번호는 8자 이상, UTF-8 기준 72바이트 이하를 받는다. 사용자·관리자 로그인에 같은 제한을 적용한다. IP와 아이디 조합에서 5회, 한 IP에서 30회 실패하면 각각 10분간 429 `{ message: "로그인 시도가 많아요. 10분 뒤에 다시 시도해 주세요." }`를 준다. 가입·중복 확인·아이디 찾기는 세 API 합산으로 IP당 분당 20회까지 허용한다.
 
 `Member` : `userId, userName, emailId, emailDomain, sidoCode, gugunCode, sidoName, gugunName, joinDate, role`
 
@@ -101,7 +113,7 @@
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&sort=latest\|views&page=&size=` | 공개 | 목록. 비밀 질문은 작성자 외에게 제목이 "비밀 질문이에요"로 가려진다 |
+| GET | `/api/qna?key=title\|content\|writer&word=&status=WAITING\|ANSWERED&sort=latest\|views&page=&size=` | 공개 | 목록. 검색어가 없으면 남의 비밀 질문의 제목은 "비밀 질문이에요", 작성자 이름은 "비공개"로 표시한다. 검색어가 있으면 남의 비밀 질문은 검색 결과와 `total`에서 제외한다. 관리자 목록에는 기존 검색 규칙을 적용한다. |
 | GET | `/api/qna/{id}` | 공개 (비밀글은 작성자만) | 상세 + `answers`. 비밀글을 타인이 열면 403, 없으면 404 |
 | POST | `/api/qna` | 🔒 | `{ title(1~100), content(1~3000), secret }` → 201 `{ qnaId }` |
 | PUT | `/api/qna/{id}` | 작성자, 답변 전 | 답변이 달렸으면 409 "답변이 달린 질문은 수정할 수 없어요." |
@@ -125,21 +137,23 @@
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/plans/me` | 🔒 | 내 계획 요약 `[Plan]` (`itemCount, totalCost, thumbnail` 포함) |
-| GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `likes`는 좋아요 수, 계획 번호 내림차순 |
+| GET | `/api/plans/public?sort=latest\|views\|likes&page=&size=` | 공개 | 공개 계획 목록 (`hit`, `likeCount` 포함). `origin`, `returnTo`, `returnMode`, `returnLegMode`, `returnLegChoice`는 생략한다. `likes`는 좋아요 수, 계획 번호 내림차순 |
 | GET | `/api/plans/showcase` | 공개 | `{ featured, popular }`. 운영자 추천과 좋아요를 받은 계획을 각각 최대 12개씩. 좋아요 목록은 추천에 없는 계획을 먼저 채우고, 모자라면 추천 계획도 넣는다. |
-| GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], mine }` — 비공개 타인이면 403. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
-| PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획은 403 |
-| DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획은 403 |
+| GET | `/api/plans/{id}` | 공개 계획이거나 소유자 | `{ plan, regions: [PlanRegion], items: [PlanItem], transits, returnTransit, mine }`. 타인의 비공개 계획과 없는 계획은 모두 404 `{ message: "여행 계획을 찾을 수 없어요." }`. 블록이 저장되지 않은 예전 계획은 같은 Day 안 연속한 같은 지역 장소를 묶어 돌려줌 |
+| PUT | `/api/plans/{id}/like` | 🔒 | `{ liked: true, likeCount }`. 한 회원이 여러 번 눌러도 한 표. 내 공개 계획은 400, 비공개 계획과 없는 계획은 404 |
+| DELETE | `/api/plans/{id}/like` | 🔒 | `{ liked: false, likeCount }`. 반복 취소 가능, 비공개 계획과 없는 계획은 404 |
 | POST | `/api/plans` | 🔒 | `PlanRequest` → 201 `{ planId }` |
 | PUT | `/api/plans/{id}` | 소유자 | 계획 + 장소 전체 교체 (트랜잭션) |
 | DELETE | `/api/plans/{id}` | 소유자 | 장소는 CASCADE |
-| POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것 · 관리자) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
+| POST | `/api/plans/{id}/copy` | 🔒 볼 수 있는 계획(공개 · 내 것) | 계획 복사(가져가기) `{ title? }` → 201 `{ planId }`. 블록·장소·교통편과 고른 경로·머무는 시간·고정까지, ID·uid 는 새로, 비공개. 제목이 비면 "원래 제목 (복사)" |
 | POST | `/api/plans/{id}/items` | 소유자 | `{ attractionNo }` 마지막 Day 의 마지막 블록이 같은 지역이면 그 끝에, 아니면 새 블록 (이미 있으면 409) |
 | GET | `/api/plans/{id}/checklist` | 소유자 | 개인 계획 준비물 체크리스트 목록 `[PlanChecklistItem]` (여행방 계획안 제외) |
 | POST | `/api/plans/{id}/checklist` | 소유자 | `{ title(1~60), category? }` → 201 `PlanChecklistItem` (계획당 최대 100개) |
 | POST | `/api/plans/{id}/checklist/batch` | 소유자 | `{ items: [{ title, category? }] }` → 201 `{ added: [PlanChecklistItem], skippedCount }` (중복·빈 항목 제외 후 한 번에 추가) |
 | PATCH | `/api/plans/{id}/checklist/{itemId}` | 소유자 | `{ title?, checked? }` → `PlanChecklistItem` |
 | DELETE | `/api/plans/{id}/checklist/{itemId}` | 소유자 | `{ message }` |
+
+개인 계획 API는 권한이 없는 비공개 계획과 없는 계획에 같은 404 문구를 사용한다.
 
 `Plan`에 `likeCount`, `featured`, `featuredNote`를 포함한다. 로그인한 사용자의 개인 계획 상세에는 `plan.likedByMe`도 포함한다. 좋아요·추천·예시 목록은 여행방 계획안을 제외한다. 삭제된 계획과 여행방 계획안에는 좋아요 요청 시 404를 반환한다. 복사본은 좋아요 0개와 추천 해제 상태로 시작한다.
 
@@ -156,7 +170,9 @@
 
 검증 : 제목 1~100자 · 도착일 ≥ 출발일 · 기간 ≤ 30일 · 장소 ≤ 100개 · 블록 ≤ 60개 · `dayNo` ≤ 일수 · 존재하는 관광지 · `seq` 는 서버가 Day 별로 1부터 다시 매김.
 지역 블록 : 이동 수단은 `CAR|TRANSIT|WALK`(블록·구간은 `null` = 상속) · 장소의 `regionIdx` 는 같은 Day 블록 · **장소의 실제 지역 = 블록 지역** (특별·광역시·세종 시도코드 1~8 은 시 단위로 `gugunCode` 를 버림, 도는 시·군 단위) · `regions` 가 비면 서버가 자동으로 묶음 (예전 클라이언트 호환).
-`Plan` 요약 : `planId, userId, userName, title, startDate, endDate, budget, memo, isPublic, hit, engagedHit, itemCount, totalCost, thumbnail, createdAt, updatedAt` · 상세를 열면 조회수를 센다(비공개 403 이면 안 셈)
+`Plan` 요약 : `planId, userId, userName, title, startDate, endDate, budget, memo, isPublic, hit, engagedHit, itemCount, totalCost, thumbnail, createdAt, updatedAt` · 권한을 통과해 상세를 열면 조회수를 센다.
+
+다른 회원의 공개 계획을 보거나 복사할 때 직접 고른 장소의 상세 주소와 카카오 장소 ID를 가린다. 일반 장소의 위경도는 그대로 유지한다. 직접 고른 숙소(`HOTEL`)는 이름을 "숙소"로 표시하고 장소와 지도 좌표를 모두 `null`로 반환한다. 숙소에 연결된 저장 경로도 가린다.
 
 안정 ID (`14_plan_uid.sql`) : 블록·장소의 `uid` 는 요청에 실어 보내면 그대로 저장되고(영문·숫자·하이픈 36자까지, 같은 계획 안에서 겹치면 400), 없으면 서버가 UUID 를 만든다. 저장할 때마다 `itemId`·`regionId` 는 새 번호가 되지만 `uid` 는 유지된다 — 공동 편집 op 는 `uid` 로 위치를 가리킨다 (`ROOM_PLAN_OPS.md`).
 
@@ -177,8 +193,8 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | GET | `/api/places/status` | 공개 | 카카오 장소 검색 연결 설정 여부 → `{ available: boolean }`. 외부 호출 없이 설정만 확인 |
-| GET | `/api/places/search?q=&lat=&lng=&rect=` | 🔒 | 카카오 키워드 검색(최대 15곳) → `{ places:[PlaceResult], live, notice }`. 선택 값 `rect=minLng,minLat,maxLng,maxLat`로 지도 범위 제한(잘못된 범위는 400). `lat·lng`를 주면 `distance`(m), `rect`도 함께 주면 가까운 순. 그 외에는 정확도순. 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 연결 설정이 없으면 `live:false, places:[]` |
-| GET | `/api/places/reverse?lat=&lng=` | 🔒 | 지도 찍기 : 좌표 → `PlaceResult`(이름 = 건물 이름, 없으면 주소). 국외 좌표·주소 없는 곳(바다) 400 |
+| GET | `/api/places/search?q=&lat=&lng=&rect=` | 🔒 | 카카오 키워드 검색(최대 15곳) → `{ places:[PlaceResult], live, notice }`. 선택 값 `rect=minLng,minLat,maxLng,maxLat`로 지도 범위 제한(잘못된 범위는 400). `lat·lng`를 주면 현재 요청 좌표 기준 `distance`(m), `rect`도 함께 주면 가까운 순. 그 외에는 정확도순. 시도를 못 맞추는 곳(국외)은 뺀다. 10분 캐시. 연결 설정이 없으면 `live:false, places:[]` |
+| GET | `/api/places/reverse?lat=&lng=` | 🔒 | 지도 찍기 : 좌표 → `PlaceResult`(이름 = 건물 이름, 없으면 주소). 주소는 반올림한 좌표 기준으로 조회하고 `lat`·`lng`는 현재 요청 좌표로 반환한다. 국외 좌표·주소 없는 곳(바다) 400 |
 
 - `PlaceResult` : `{ kakaoId, name, addr(도로명 우선), lat, lng, sidoCode, gugunCode, sidoName, gugunName, category, kind(숙박이면 HOTEL — 추천값), distance }` → 그대로 계획 장소의 `place` 로 쓴다.
 - 지역 코드 : 카카오 주소 앞 두 마디("경기 수원시 팔달구")를 시도 이름표 + `guguns` 이름으로 바꾼다. 구군을 못 맞추면 그 시도에서 가장 가까운 관광지의 구군. 비로그인 401 (카카오 쿼터).
@@ -187,7 +203,7 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 주차장 요금(전국주차장정보표준데이터 + 부산광역시 공영주차장 정보 조회) 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 같은 좌표(소수 4자리) 30분 캐시. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
+| GET | `/api/parking/near?lat=&lng=&stay=60` | 🔒 | 좌표 반경 500m 이내 주차장 최대 5곳(카카오 PK6, 가까운 순)과 공공데이터 주차장 요금(전국주차장정보표준데이터 + 부산광역시 공영주차장 정보 조회) 메모리 색인 기준 예상 주차비 → `{ live, items: [ParkingLot] }`. 카카오 주차장 목록은 반올림한 좌표(소수 4자리) 기준 30분 캐시. `distance`는 현재 요청 좌표와 주차장 사이의 직선거리(m)다. 요금 색인은 첫 요청 때 백그라운드로 전체 쪽을 적재하고 24시간 뒤 갱신한다(적재 중·실패·데이터에 없는 지역/주차장은 `fee:null, estimatedFee:null`). 연결 설정이 없거나 카카오 호출이 실패하면 `{ live:false, items:[] }`. 국내 좌표 밖·`stay` 0~1440 범위 밖은 400 |
 
 - `ParkingLot` : `{ name, addr, distance(m), lat, lng, placeUrl, fee: { free, basicMinutes, basicFee, unitMinutes, unitFee, dayFee } \| null, estimatedFee(원 \| null) }`
 - 요금 매칭 : 카카오 주차장 좌표 기준 직선거리 100m 이내 후보 중 이름 유사도(≥ 0.3)가 가장 높은 것을 우선 선택하고, 유사도가 낮아도 50m 이내 후보가 있으면 가장 가까운 것을 채택한다. 표준데이터에 없는 지역이나 주차장은 `fee: null`, `estimatedFee: null`로 내려 준다.
@@ -203,12 +219,14 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 - `RouteLeg` : `mode, minutes, meters, fare(대중교통 요금·자동차 통행료, 없으면 null), path([[위도, 경도]…], 200점까지), estimated`
 - `KAKAO_REST_KEY` 가 없으면 `live=false`, 모두 직선거리 추정값. 키가 있어도 카카오 호출이 실패하거나 경로가 없으면 그 구간만 추정값.
-  대중교통 경로가 없는 3km 이내 구간은 도보 경로로 다시 찾는다. 결과는 구간(수단 + 좌표 5자리)별로 하루 캐시.
+  대중교통 경로가 없는 3km 이내 구간은 도보 경로로 다시 찾는다. 구간별 메모리 캐시는 최대 10분이며, `enjoytrip.route.store-enabled`(기본 `false`)가 꺼져 있으면 `route_cache`를 읽거나 쓰지 않는다.
 - `RouteOption` : `mode, label(지하철·버스·버스+지하철 / 추천·최단 시간·최단 거리 / 넓은 길 우선·최단 경로·편안한 길), minutes, meters, fare, taxiFare, transfers, walkMinutes, steps:[{ type: WALKING|SUBWAY|BUS, name, from, to, minutes, meters, stops }], path, estimated`
-  — 대중교통은 한 번 호출로 받은 경로 시간순 10개, 자동차·도보는 3가지 기준(같은 결과는 하나). 구간·수단별 하루 캐시, 키가 없거나 실패하면 추정 하나
+  — 대중교통은 한 번 호출로 받은 경로 시간순 10개, 자동차·도보는 3가지 기준(같은 결과는 하나). 구간·수단별 메모리 캐시는 최대 10분. 키가 없거나 실패하면 추정 하나
 - 최적화 : 첫 장소·`pinned`·좌표 없는 장소는 제자리, `visitTime` 이 있는 장소끼리는 시각 순서 유지. 비용은 추정 이동 시간(카카오 호출 없음), 12곳 이하는 정확해.
 - 400 : 이동 수단이 `CAR|TRANSIT|WALK` 가 아님, 좌표가 국내 범위 밖, 구간 40개 초과
 - 비로그인 `legs` 요청은 최근 1분에 세션당 6회, 최근 1시간에 IP당 300구간까지 허용한다. 한도 초과 시 429.
+
+경로는 소수 5자리로 반올림한 좌표 기준으로 캐시한다. 응답 경로선의 양 끝은 현재 요청의 좌표로 채운다.
 
 ## 도시 간 교통편 (로드맵 2 ④, TAGO)
 
@@ -226,7 +244,11 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 - 계획 저장 `PlanRequest.transits` : `[{ toRegionIdx, mode(+CAR·TRANSIT), fromKey, toKey, fromId, fromName, toId, toName, carrier, vehicleNo, depTime, arrTime, minutes, fare }]`
   + 역 좌표 `fromLat, fromLng, toLat, toLng`(역까지 가는 길) — 도착 블록(첫 블록 제외)마다 하나, 조회 응답 `transits` 도 같은 모양. 목록의 `totalCost` 에 교통비가 더해진다.
 
+시간표의 출발·도착 이름은 TAGO에서 받은 값을 쓰고, 누락되면 현재 요청의 `fromName`·`toName`을 사용한다. TAGO 오류에는 서비스 안내 문구를 반환한다.
+
 ## 핫플레이스 (F105)
+
+핫플 응답에 업로드 원본 파일명 `originalName`은 포함하지 않는다.
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
@@ -281,7 +303,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | POST | `/api/admin/auth/login` | `{ userId, userPw }` → `Member`. 없는 아이디·틀린 비밀번호·일반 회원 모두 401 "아이디 또는 비밀번호가 맞지 않아요." |
 | POST | `/api/admin/auth/logout` | 관리자 세션 키만 지운다 (사용자 로그인은 그대로) |
 | GET | `/api/admin/auth/me` | 현재 관리자 `Member` (없으면 401) |
-| PUT | `/api/admin/auth/password` | `{ currentPassword, newPassword }` — 현재 비밀번호가 맞아야 바뀐다 |
+| PUT | `/api/admin/auth/password` | `{ currentPassword, newPassword }` — 현재 비밀번호가 맞아야 바뀐다. 변경하면 현재 세션을 제외한 이 관리자의 로그인 세션이 종료된다. |
 
 ### 대시보드
 
@@ -378,7 +400,9 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 **초안 → 계획 저장 규칙 (F120)**. 제목을 생략하거나 비워 보내면 초안 제목을 쓰고, 초안에도 제목이 없으면 "{지역} 여행" 또는 "AI 추천 여행"을 쓴다(최대 100자). 날짜 미정 초안은 한국 시간 기준 오늘 이후의 `startDate`가 필요하며, 끝나는 날은 시작일에 일차 수에서 1을 뺀 만큼 더해 정한다. 날짜가 있는 초안은 본문 없이 저장하면 초안 날짜를 쓰고, 새 시작일을 보내면 기존 기간만큼 옮긴다. 장소는 일차·순서대로 담고 머무는 시간(1~1440분일 때만)과 장소 메모(추천 이유와 비 올 때 실내 대안, 최대 300자)를 옮긴다. 계획 메모에는 인원과 가정한 내용을 넣는다(최대 1000자). 편집기에서 방문 시각은 하루 시작·머무는 시간·이동 시간으로 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다.
 
-**스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
+모델을 부를 수 있는 HTTP 요청(대화·스트림·추천·일정 생성·여행방 인사말·취향 추천 AI 설명·영수증 읽기)은 세션당 분당 10회, IP당 분당 20회·하루 100회까지 허용한다. 전체 모델 호출은 `enjoytrip.ai.daily-limit`(기본 500회)으로 제한하며, 배치 요약에도 적용한다. 하루 한도는 한국 시간 자정에 갱신한다. 전체 한도 초과 시 가능한 경우 규칙 기반 결과로 대체하고, 대체가 없는 요청은 429를 반환한다. 스트림이 시작된 뒤 후속 모델 호출에서 한도를 넘으면 SSE `error` 이벤트로 알린다.
+
+**스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. 여행방에서 시작한 대화는 후속 요청도 그 방에 연결된다. 응답 전송 직전에 멤버 권한을 다시 확인하며, 권한을 잃으면 스트림을 종료한다. 방 정보가 저장되는 새 대화부터 적용한다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
 
 | 이벤트 | data (JSON) | 설명 |
 |---|---|---|
@@ -480,6 +504,8 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | PUT / DELETE | `/vote` | `{proposalId}`에 내 한 표를 둔다 / 내 표를 취소한다. |
 | POST / DELETE | `/confirm` | 방장·공동 방장이 `{proposalId}`로 확정 / 확정 해제 (확정·해제 시 방 대화에 시스템 메시지 기록) |
 | POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환(제목 `(복사)` 없이 원본 제목 유지). 반복하면 이미 가져간 복사본을 연다. |
+
+개인 계획에서 만든 계획안은 출발지·귀가지, 첫 출발과 귀가 교통편 및 저장 경로를 제외한다. 작성자와 방장이 같은 경우와 기존 계획안 스냅샷에도 적용한다.
 
 여행방은 10일, 정규화된 상태에서 지역 블록 60개까지다. 서버가 커밋한 뒤 방 토픽에 `PROPOSAL_OP` 또는 `PROPOSALS_CHANGED`를 보낸다. 재접속 및 편집 거절 뒤에는 스냅샷을 다시 읽는다. 기존 오류 응답의 `message`를 사용자에게 표시한다.
 
@@ -595,7 +621,7 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 
 | 항목 | 값 |
 |---|---|
-| 연결 | `/ws` (STOMP over WebSocket, 서버 메모리 브로커). 개발 서버(5173)는 Vite 가 `/ws` 를 8080 으로 넘긴다(`ws: true`). 다른 출처는 `http://localhost:5173`, `http://localhost:8080` 만 허용 |
+| 연결 | `/ws` (STOMP over WebSocket, 서버 메모리 브로커). 개발 서버(5173)는 Vite 가 `/ws` 를 8080 으로 넘긴다(`ws: true`). 개발 허용 출처는 `http://localhost:5173`, `http://localhost:8080`. 운영 허용 출처는 `APP_ORIGIN`으로 지정 |
 | 구독 | `/topic/rooms/{roomId}` — 정확히 이 모양만. 와일드카드·다른 경로는 거절 |
 | 보내기 | `/app/rooms/{roomId}/presence` — 본문 `{ "viewingProposalId": 3 }` 또는 `null` (지금 보는 계획안, 8단계용). 이 경로 말고 `/app/**` 로 보내는 것은 모두 거절 |
 | 하트비트 | 10초 간격 |
@@ -605,7 +631,7 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 - 로그인한 HTTP 세션이 없으면 연결 자체가 `401` 로 거절된다. 로그인 회원은 접속 때 연결에 복사해 두고 이후 검사는 그 값만 본다.
 - 구독·presence 전송은 그 방의 **멤버**일 때만. 아니면 STOMP `ERROR` (`들어갈 수 없는 방이에요.`) 를 받는다. 없는 방 id 도 같은 결과.
 - `ACK`·`BEGIN` 같은 다른 STOMP 명령은 모두 거절.
-- 서버가 연결을 닫는 경우 : **내보내기·나가기**(그 사람의 그 방 연결), **방 삭제**(이벤트를 보낸 뒤 0.3초 후 그 방 구독자 전부), **로그아웃**(그 HTTP 세션의 연결). 닫힌 뒤 다시 붙어도 그 방 구독은 멤버 검사에서 거절된다. 연결이 닫히면 `PRESENCE` 로 접속 중 표시에서도 바로 빠진다.
+- 서버가 연결을 닫는 경우 : **내보내기·나가기**(해당 방 연결을 먼저 닫고 남은 멤버에게 이벤트 전송), **방 삭제**(이벤트를 보낸 뒤 0.3초 후 그 방 구독자 전부), **로그아웃**(그 HTTP 세션의 연결). 닫힌 뒤 다시 붙어도 그 방 구독은 멤버 검사에서 거절된다. 연결이 닫히면 `PRESENCE` 로 접속 중 표시에서도 바로 빠진다.
 - 연결 목록은 서버 메모리라 서버를 여러 대로 늘리면 접속 표시·연결 닫기가 맞지 않는다 (1부는 서버 한 대 전제).
 
 **이벤트 봉투** (구독자가 받는 메시지 본문)
@@ -624,7 +650,7 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 | `CHAT` | `RoomMessage` (시스템 메시지는 `actor:null`) | 대화 보내기 · 시스템 메시지 |
 | `MEMBER_JOINED` | `MemberInfo` | 입장 |
 | `MEMBER_LEFT` | `{ userId }` | 나가기·탈퇴 (그 사람 연결은 닫힘) |
-| `MEMBER_KICKED` | `{ userId }` | 내보내기 (그 사람 연결은 닫힘) |
+| `MEMBER_KICKED` | `{ userId }` | 내보내기. 대상 연결을 먼저 닫고, 교체한 초대 링크는 `INVITE_RESET`으로 남은 멤버에게 전송한다. 스스로 나가면 링크는 유지한다. |
 | `OWNER_CHANGED` | `{ ownerId }` | 방장 넘기기·방장 탈퇴 |
 | `ROOM_UPDATED` | `{ title }` | 방 이름 변경 |
 | `ROOM_DELETED` | `{}` | 방 삭제·혼자 남은 방장이 나감 (잠시 뒤 연결 닫힘) |
@@ -658,15 +684,16 @@ REST 로 바꾼 내용을 같은 방 사람들에게 바로 알린다. 클라이
 
 ## 여행방 지출 기록·정산 (`/api/rooms/{id}/expenses`, F2, 전부 🔒 방 멤버)
 
-확정된 방에서도 기록·수정·삭제할 수 있다. 방당 최대 200건, 금액 1원~1억 원. `receiptPath`는 `/uploads/receipts/`로 시작하는 값만 받는다(아니면 400). 영수증 읽기 모델은 환경 변수 `AI_VISION_MODEL`로 바꿀 수 있다(비우면 채팅 모델).
+확정된 방에서도 기록·수정·삭제할 수 있다. 방당 최대 200건, 금액 1원~1억 원. `receiptPath`는 해당 방에서 올린 `/uploads/receipts/{id}/…` 경로를 받는다. 수정 시 기존 지출에 붙은 옛 경로를 유지할 수 있다. 허용되지 않는 경로는 400이다. 영수증은 접근 검사를 거치는 `receipt-image` URL로 표시한다. 영수증 읽기 모델은 환경 변수 `AI_VISION_MODEL`로 바꿀 수 있다(비우면 채팅 모델).
 
 | Method | URL | 설명 |
 |---|---|---|
 | GET | `/api/rooms/{id}/expenses` | `{ totalAmount, count, perPersonAvg, budgetPerPerson, expenses, balances, transfers }` — 지출 목록, 멤버별 낸 돈·몫·차액, 최소 송금 N분의 1 정산 결과 |
 | POST | `/api/rooms/{id}/expenses` | `{ payerId?, title(1~80), category(LODGING\|FOOD\|TRANSPORT\|ACTIVITY\|ETC), amount, spentDate?, memo?(~150), participantIds?, shares?, receiptPath? }` → 201 `RoomExpense`. `shares`가 있으면 직접 분배(합계 = `amount`), 없으면 `participantIds`(비우면 전체 멤버)로 N분의 1 자동 분배 |
-| POST | `/api/rooms/{id}/expenses/receipt-scan` | multipart `image`(이미지 5MB 이하) → `{ receiptPath, aiRead, storeName, title, amount, spentDate, category, items:[{name,amount}], message }`. 사진을 `/uploads/receipts/`에 저장하고 AI가 합계·날짜·상호·품목을 읽는다. 키가 없거나 모델이 이미지를 못 받거나 15초를 넘기면 `aiRead:false`, 사진 경로만 돌려주고 `message`로 직접 입력을 안내한다. 이미지가 아니면 400, 방 멤버가 아니면 403 |
-| PATCH | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 수정 → `RoomExpense`. `receiptPath`는 생략하면 그대로, 빈 문자열이면 영수증 빼기, 값이면 교체(예전 파일은 삭제) |
-| DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제(영수증 파일도 삭제) → `{ message }` |
+| POST | `/api/rooms/{id}/expenses/receipt-scan` | multipart `image`(이미지 5MB 이하) → `{ receiptPath, aiRead, storeName, title, amount, spentDate, category, items:[{name,amount}], message }`. 사진의 메타데이터를 제거해 방별 폴더에 저장하고, 같은 이미지로 AI가 합계·날짜·상호·품목을 읽는다. 키가 없거나 AI 전체 한도를 넘거나 모델이 이미지를 못 받거나 15초를 넘기면 `aiRead:false`, 사진 경로만 돌려주고 `message`로 직접 입력을 안내한다. 이미지가 아니면 400, 방 멤버가 아니면 403 |
+| GET | `/api/rooms/{id}/expenses/receipt-image?path=` | URL 인코딩한 `receiptPath`를 보낸다. 방 멤버에게 해당 방 사진 또는 해당 방 지출에 붙은 옛 사진을 이미지 타입과 `Cache-Control: private, no-store`로 제공한다. 비회원·다른 방·없는 파일·잘못된 경로는 404 |
+| PATCH | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 수정 → `RoomExpense`. `receiptPath`는 생략하면 유지, 빈 문자열이면 제거, 값이면 교체. 다른 지출에서 쓰지 않는 이전 파일은 커밋 뒤 정리한다. |
+| DELETE | `/api/rooms/{id}/expenses/{expenseId}` | 지출 기록 삭제 → `{ message }`. 다른 지출에서 쓰지 않는 영수증은 커밋 뒤 정리한다. 방을 삭제하면 방의 영수증도 같은 규칙으로 정리한다. |
 
 - `POST /api/rooms/{id}/wishes` (D8 확장): 기존 `{ attractionNo, memo? }` 외에 `{ kakaoPlaceId, placeName, placeAddr?, placeLat?, placeLng?, placeSido?, placeGugun?, placeKind?, memo? }`로 관광지 DB에 없는 카카오 장소도 직접 찜할 수 있다.
 - 관광지 찜 응답의 `RoomWish.contentId`는 관광공사 콘텐츠 ID다. 카카오 장소의 이 필드는 `null`이다.
