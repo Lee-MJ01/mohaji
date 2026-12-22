@@ -973,6 +973,16 @@ function togglePin(d, b, i) { const it = state.days[d][b].items[i]; updateItem(i
 /** 목록 / 시간표 보기 — 이 기기에 기억 */
 const VIEW_KEY = 'enjoytrip.plan.view';
 const viewMode = ref((() => { try { return localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'list'; } catch { return 'list'; } })());
+/** 화면 비율 선택지 : fill = 아이콘에서 계획 칸 너비 (전체 18.5) */
+const RATIO_OPTIONS = [
+  { id: 'plan', fill: 13, title: '계획 크게 (Day 를 나란히)' },
+  { id: 'half', fill: 9.25, title: '반반' },
+  { id: 'map', fill: 3.5, title: '지도 크게 (계획 접기)' },
+];
+const VIEW_OPTIONS = [
+  { id: 'list', icon: '☰', title: '목록 보기 (순서 바꾸기·교통편)' },
+  { id: 'timeline', icon: '🕒', title: '시간표 보기 (끌어서 도착 시각·체류 시간)' },
+];
 function setView(v) {
   viewMode.value = v;
   if (sideEl.value) sideEl.value.scrollLeft = 0;
@@ -1532,14 +1542,24 @@ async function startOver() {
           <div class="day-tab-list">
             <button v-for="(_, d) in state.days" :key="d" type="button" :class="{ on: d === state.curDay }" :style="{ '--c': dayColor(d) }" @click="goDay(d)">Day {{ d + 1 }}</button>
           </div>
+          <!-- 보기 전환 : 목록 · 시간표를 붙은 두 칸으로 (화면 비율 버튼과 같은 모양, 설명은 툴팁) -->
           <div class="layout-tools" role="group" aria-label="보기">
-            <button :class="{ on: viewMode === 'list' }" type="button" title="목록 보기 (순서 바꾸기·교통편)" aria-label="목록 보기" @click="setView('list')">☰</button>
-            <button :class="{ on: viewMode === 'timeline' }" type="button" title="시간표 보기 (끌어서 도착 시각·체류 시간)" aria-label="시간표 보기" @click="setView('timeline')">🕒</button>
+            <div class="ratio-seg">
+              <button v-for="v in VIEW_OPTIONS" :key="v.id" type="button" :class="{ on: viewMode === v.id }"
+                      :title="v.title" :aria-label="v.title" :aria-pressed="viewMode === v.id" @click="setView(v.id)">{{ v.icon }}</button>
+            </div>
           </div>
+          <!-- 화면 비율 : 한 덩어리 선택 버튼. 아이콘은 계획(채운 칸)과 지도(빈 칸)가 차지하는 비율 그림 -->
           <div class="layout-tools view-ratio" role="group" aria-label="화면 비율">
-            <button :class="{ on: layout.mode.value === 'plan' }" type="button" title="계획 크게 (Day 를 나란히)" aria-label="계획 크게" @click="setLayout('plan')">📋</button>
-            <button :class="{ on: layout.mode.value === 'half' }" type="button" title="반반" aria-label="반반" @click="setLayout('half')">◫</button>
-            <button :class="{ on: layout.mode.value === 'map' }" type="button" title="지도 크게 (계획 접기)" aria-label="지도 크게" @click="setLayout('map')">🗺</button>
+            <div class="ratio-seg">
+              <button v-for="r in RATIO_OPTIONS" :key="r.id" type="button" :class="{ on: layout.mode.value === r.id }"
+                      :title="r.title" :aria-label="r.title" :aria-pressed="layout.mode.value === r.id" @click="setLayout(r.id)">
+                <svg class="ratio-icon" viewBox="0 0 20 14" aria-hidden="true">
+                  <rect x="0.75" y="0.75" width="18.5" height="12.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                  <rect x="0.75" y="0.75" :width="r.fill" height="12.5" rx="2.5" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
         <div ref="dayListEl" class="day-list" :class="{ tl: viewMode === 'timeline' }">

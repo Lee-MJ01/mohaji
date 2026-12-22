@@ -828,6 +828,12 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 .day-tabs .layout-tools { display: flex; gap: 3px; margin-left: auto; padding-left: 6px; flex: none; }
 .day-tabs .layout-tools + .layout-tools { margin-left: 0; border-left: 1.5px dashed var(--line); }
 .day-tabs .layout-tools button { padding: 4px 7px; font-size: 13px; font-weight: 600; border: 1.5px solid var(--line); border-radius: 10px; background: var(--lining); }
+.day-tabs .layout-tools .ratio-seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--lining); }
+.day-tabs .layout-tools .ratio-seg button { display: grid; place-items: center; min-height: 26px; padding: 3px 8px; border: 0; border-radius: 0; background: transparent; color: var(--navy-2); box-shadow: none; }
+.day-tabs .layout-tools .ratio-seg button + button { border-left: 1.5px solid var(--line); }
+.day-tabs .layout-tools .ratio-seg button:hover { background: var(--white); }
+.day-tabs .layout-tools .ratio-seg button.on { background: var(--case); color: var(--white); box-shadow: none; }
+.ratio-icon { width: 20px; height: 14px; display: block; }
 .day-tabs .layout-tools button.on { background: var(--case); border-color: var(--case); color: var(--white); box-shadow: 0 2px 0 var(--case-d); }
 
 /* 계획·지도 비율 (데스크톱) : 목록 폭 = --side-w (기본·최소 420px — Day 탭 2개 + 보기·비율 버튼이 넘치지 않는 폭), 경계 끌기 · 지도 크게(목록 접음) · 넓으면 Day 를 가로로 */
