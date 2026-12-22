@@ -13,10 +13,11 @@ import { handleApiError } from '@/utils/apiError';
 import { homeIcon, numIcon, stationIcon } from '@/utils/mapIcons';
 import { WEATHER_EMOJI, dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
-import { RETURN, WEEK, addDays, dayItems, dayKm, daysBetween, daysFromDetail, isCustom, linksByUid, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
+import { RETURN, WEEK, addDays, daysBetween, daysFromDetail, isCustom, linksByUid, prevBlock, returnPlace, toDate, iso, withEndpoints } from '@/utils/plan';
 import { planCopyPath, resumePlanCopy } from '@/utils/planCopy';
 import { buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm } from '@/utils/route';
 import { buildSchedule } from '@/utils/schedule';
+import { moveTotals } from '@/utils/moveTotal';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isPlanCachedOffline } from '@/utils/pwa';
@@ -87,6 +88,18 @@ const originDay = computed(() => (plan.value.origin ? dayOf('@origin') : -1));
 const returnDay = computed(() => (returnPlace(plan.value) ? dayOf('@return') : -1));
 const returnBlock = computed(() => aug.value.flat().find((b) => b.uid === RETURN) || null);
 
+/** 교통편을 안 고른 지역 사이 : 앞 블록 마지막 → 첫 장소 직선거리로 자동차 추정 (편집 화면과 같은 규칙) */
+function gapMinutes(uid) {
+  for (let d = 0; d < aug.value.length; d++) {
+    const b = aug.value[d].findIndex((x) => x.uid === uid);
+    if (b < 0) continue;
+    const prev = augLinks.value[d][b]?.prev;
+    const km = prev ? legKm(prev.items[prev.items.length - 1], aug.value[d][b].items[0]) : null;
+    return km == null ? 0 : estimateMinutes(km, 'CAR');
+  }
+  return 0;
+}
+
 // 일정 : 구간 이동 시간(로그인하지 않았으면 직선거리 추정) → 장소별 도착 시각
 const routeLegs = useRouteLegs();
 const legs = computed(() => buildLegs(aug.value, {
@@ -107,16 +120,7 @@ const schedule = computed(() => buildSchedule(aug.value, {
   dates: days.value.map((_, d) => dayIso(d)),
   legMinutes: (uid) => legRes.value.inner[uid]?.minutes ?? null,
   access: (uid) => ({ in: legRes.value.access[uid]?.in?.minutes ?? null, out: legRes.value.access[uid]?.out?.minutes ?? null }),
-  gapMinutes: (uid) => {
-    for (let d = 0; d < aug.value.length; d++) {
-      const b = aug.value[d].findIndex((x) => x.uid === uid);
-      if (b < 0) continue;
-      const prev = augLinks.value[d][b]?.prev;
-      const km = prev ? legKm(prev.items[prev.items.length - 1], aug.value[d][b].items[0]) : null;
-      return km == null ? 0 : estimateMinutes(km, 'CAR');
-    }
-    return 0;
-  },
+  gapMinutes,
 }));
 const dayIso = (d) => addDays(String(plan.value.startDate).slice(0, 10), d);
 /** 시내 이동 요금 (이 화면에서 받은 길찾기 결과) — 남의 계획은 출발지·귀가지 구간이 이미 빠져 있다 */
@@ -134,15 +138,10 @@ const cost = computed(() => planCost({
 const unpricedLinks = computed(() => unpricedLinkCount(transits.value, augLinks.value, aug.value));
 const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (cost.value.total / plan.value.budget) * 100) : 0));
 const over = computed(() => plan.value.budget > 0 && cost.value.total > plan.value.budget);
-const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
-const moveTotal = computed(() => {
-  const vals = Object.values(legRes.value.inner);
-  return {
-    min: vals.reduce((a, r) => a + (r?.minutes || 0), 0),
-    estimated: vals.some((r) => r?.estimated),
-    count: vals.length,
-  };
-});
+/** 이동 합계 : 시내 구간 + 도시 간 교통편 탑승 시간, 직선 km 도 같은 구간 (편집 화면과 같은 utils/moveTotal) */
+const moveTotal = computed(() => moveTotals({
+  legs: legs.value, resOf: (l) => effectiveLeg(l, routeLegs), days: aug.value, links: augLinks.value, transits: transits.value, gapMinutes,
+}));
 const label = (d) => { const dt = toDate(addDays(String(plan.value.startDate).slice(0, 10), d)); return `${fmtShort(iso(dt))} (${WEEK[dt.getDay()]})`; };
 
 // 받아 온 길찾기 경로가 있으면 실선, 아직 없거나 추정이면 점선 직선 (편집기와 같은 규칙)
@@ -431,7 +430,7 @@ async function remove() {
               <small v-if="unpricedLinks" class="cost-warn">요금을 모르는 지역 간 이동 {{ unpricedLinks }}곳은 경비에 빠져 있어요.</small></div>
             <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
             <p v-if="plan.memo" class="muted sum-memo">{{ plan.memo }}</p>
-            <p class="sum-stats">이동 <template v-if="moveTotal.count"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · </template>직선 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳
+            <p class="sum-stats">이동 <template v-if="moveTotal.minutes"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b><template v-if="moveTotal.intercityMinutes"> (도시 간 {{ fmtMinutes(moveTotal.intercityMinutes) }})</template> · </template>직선 <b>{{ moveTotal.km.toFixed(1) }}km</b><template v-if="cost.intercity + cost.local"> · 교통비 <b>{{ won(cost.intercity + cost.local) }}</b></template> · 장소 <b>{{ res.items.length }}</b>곳
               <small v-if="routeLegs.live.value === false" class="muted"> · 길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small></p>
             <details v-if="res.mine" class="sum-check no-print">
               <summary>🧳 준비물 체크리스트 보기</summary>

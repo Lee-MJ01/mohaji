@@ -24,13 +24,14 @@ import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
 import { SIDO_CENTER } from '@/utils/sidoCenter';
 import {
-  DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems, dayKm,
+  DAY_MS, MAX_DAYS, MAX_ITEMS, MAX_REGIONS, WEEK, addDays, allItemsOf, blockKey, buildPlanBody, dayItems,
   daysBetween, daysFromDetail, iso, newUid, placeKey, placeRegionName, prevBlock, resizeDays, spentTotal, toDate, fitDayStarts,
   isCustom, itemFromPlace, samePlace, ORIGIN, RETURN, returnPlace, withEndpoints, linksByUid,
 } from '@/utils/plan';
 import { ENDPOINT_FIELDS, OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
 import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, moveChangeText, parseChoice } from '@/utils/route';
 import { buildSchedule, stayOf } from '@/utils/schedule';
+import { moveTotals } from '@/utils/moveTotal';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isCarArrival, parkingMeta, sumNearestParking } from '@/utils/parking';
 import { fetchParking, parkingKey } from '@/utils/parkingCache';
@@ -252,7 +253,6 @@ const curDayRegion = computed(() => {
 const transitFare = computed(() => transitFareTotal(state.transits, augLinks.value, aug.value)); // 출발지 → 첫 블록 · 귀가 교통편 포함
 /** 요금이 경비에 빠진 지역 간 이동 (교통편 미선택 · 요금 없는 열차·버스·항공) */
 const unpricedLinks = computed(() => unpricedLinkCount(state.transits, augLinks.value, aug.value));
-const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 
 // ---------------- 구간 이동 시간 (블록 안 이웃 장소 사이) ----------------
 const routeLegs = useRouteLegs({ onUpdate: () => redraw(false), enabled: () => auth.isLoggedIn }); // 비로그인은 서버 길찾기 없이 직선거리 추정
@@ -320,10 +320,17 @@ const returnRow = computed(() => {
 });
 /** 시내 이동 요금 (대중교통 요금 · 자동차 통행료) : all = 전체, open = 출발지·귀가지 구간 뺀 값 (공개 목록용 저장 값) */
 const legFares = computed(() => legFareTotals(legs.value, legRes, endpointBlockUids(aug.value, augLinks.value)));
-const moveTotal = computed(() => {
-  const rs = legs.value.map((l) => legRes(l));
-  return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: legFares.value.all };
-});
+/** 하단 이동 합계 : 시내 구간 + 도시 간 교통편 탑승 시간 (utils/moveTotal), 직선 km 도 같은 구간 */
+const moveTotal = computed(() => moveTotals({
+  legs: legs.value, resOf: legRes, days: aug.value, links: augLinks.value, transits: state.transits, gapMinutes,
+}));
+const moveTitle = computed(() => [
+  `시내 ${fmtMinutes(moveTotal.value.localMinutes)} + 도시 간 ${fmtMinutes(moveTotal.value.intercityMinutes)} (탑승 시간, 역 대기 제외)`,
+  routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '교통편을 안 고른 지역 사이는 자동차 추정',
+  'km 는 같은 구간의 직선거리 합계',
+].join('\n'));
+/** 예상 총 교통비 (1인) = 도시 간 교통편 + 시내 이동 요금 */
+const fareTotal = computed(() => transitFare.value + legFares.value.all);
 /** 불러온 장소별 주변 주차장 결과 (저장하지 않는 화면 계산값) */
 const parkingByUid = reactive({});
 function onParkingLoaded({ uid, live, items }) {
@@ -1553,8 +1560,8 @@ async function startOver() {
                          @parking-loaded="onParkingLoaded" @focus-parking="focusParking" />
         </div>
         <div ref="footEl" class="planner-foot">
-          <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '시간은 도로·경로 기준, km 는 장소 사이 직선거리 합계예요 (도시 간 이동 제외)'">
-            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · 직선 {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="자동차로 도착하는 장소마다 가장 가까운 주차장의 예상 주차비를 더한 값이에요 (경비에 포함)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
+          <span :title="moveTitle">
+            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b><template v-if="moveTotal.intercityMinutes"> (도시 간 {{ fmtMinutes(moveTotal.intercityMinutes) }})</template> · 직선 {{ moveTotal.km.toFixed(1) }}km<template v-if="fareTotal"> · <span :title="`1인 기준 · 도시 간 ${won(transitFare)} + 시내 ${won(legFares.all)}`">교통비 {{ won(fareTotal) }}</span></template><template v-if="parkingTotal.count"> · <span title="자동차로 도착하는 장소마다 가장 가까운 주차장의 예상 주차비를 더한 값이에요 (경비에 포함)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
           <button v-if="!roomSnapshot && !state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>
