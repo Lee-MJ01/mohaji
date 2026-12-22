@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@/api/rooms', () => ({
   roomsApi: {
+    receiptImageUrl: (id, path) => (path ? `/api/rooms/${id}/expenses/receipt-image?path=${encodeURIComponent(path)}` : ''),
     expenses: vi.fn(),
     addExpense: vi.fn(),
     updateExpense: vi.fn(),
@@ -162,7 +163,7 @@ describe('ExpenseBoard 영수증 올리기', () => {
     const w = mount(ExpenseBoard, { global: { plugins: [pinia] } });
     await flushPromises();
     await w.get('.receipt-btn').trigger('click');
-    expect(w.get('.lightbox-img').attributes('src')).toBe('/uploads/receipts/2026/12/a.png');
+    expect(w.get('.lightbox-img').attributes('src')).toBe('/api/rooms/r1/expenses/receipt-image?path=%2Fuploads%2Freceipts%2F2026%2F12%2Fa.png');
     await w.get('.lightbox .btn').trigger('click');
     expect(w.find('.lightbox').exists()).toBe(false);
   });

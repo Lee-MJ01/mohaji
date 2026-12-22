@@ -57,6 +57,12 @@ export const roomsApi = {
     fd.append('image', file);
     return http.post(`${base(id)}/expenses/receipt-scan`, fd, { timeout: 45000 }).then(data);
   },
+  /** 영수증 사진 보기 주소 (방 멤버 확인을 거치는 전용 API 경로) */
+  receiptImageUrl: (id, path) => (
+    id != null && path
+      ? `/api/rooms/${encodeURIComponent(id)}/expenses/receipt-image?path=${encodeURIComponent(path)}`
+      : ''
+  ),
 
   // 할 일 (고칠 때는 값이 있는 것만, 담당자 비우기는 clearAssignee: true)
   addTask: (id, title, assigneeId) => http.post(`${base(id)}/tasks`, { title, assigneeId }).then(data),

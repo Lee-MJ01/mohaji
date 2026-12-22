@@ -66,6 +66,10 @@ const lightbox = ref('');
 let flashTimer = null;
 let objectUrl = '';
 
+function receiptUrl(path) {
+  return roomsApi.receiptImageUrl(roomId.value, path);
+}
+
 function clearObjectUrl() {
   if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
 }
@@ -73,7 +77,7 @@ function clearObjectUrl() {
 function resetReceipt(path = '') {
   clearObjectUrl();
   receipt.path = path;
-  receipt.preview = path;
+  receipt.preview = receiptUrl(path);
   receipt.scanning = false;
   receipt.dragOver = false;
   receipt.result = null;
@@ -127,7 +131,7 @@ async function scanReceipt(file) {
   } catch (e) {
     // 사진이 저장되지 않았으니 미리보기도 거둔다
     clearObjectUrl();
-    receipt.preview = receipt.path;
+    receipt.preview = receiptUrl(receipt.path);
     toast.show(e.message || '영수증을 올리지 못했어요.', 'err');
   } finally {
     receipt.scanning = false;
@@ -142,7 +146,13 @@ const receiptGapNote = computed(() => (receipt.result?.aiRead ? itemsGapNote(rec
 const flashing = (name) => receipt.flash.includes(name);
 
 function openReceipt(path) {
-  lightbox.value = path;
+  lightbox.value = receiptUrl(path);
+}
+
+function closeForm() {
+  formOpen.value = false;
+  editingId.value = null;
+  resetReceipt('');
 }
 
 function onKeydown(e) {
@@ -181,6 +191,7 @@ async function load() {
   }
 }
 
+watch(roomId, () => { lightbox.value = ''; });
 watch(() => [roomId.value, props.revision], () => { load(); }, { immediate: true });
 
 function openCreate() {
@@ -290,8 +301,7 @@ async function submit() {
       await roomsApi.addExpense(roomId.value, body);
       toast.show('지출을 기록했어요.', 'ok');
     }
-    formOpen.value = false;
-    editingId.value = null;
+    closeForm();
     await load();
   } catch (e) {
     toast.show(e.message, 'err');
@@ -353,7 +363,7 @@ async function copySettlement() {
     <section class="box summary-box">
       <div class="head">
         <h3>우리 여행 가계부</h3>
-        <button class="btn btn-sm btn-coral" type="button" @click="formOpen ? (formOpen = false) : openCreate()">
+        <button class="btn btn-sm btn-coral" type="button" @click="formOpen ? closeForm() : openCreate()">
           {{ formOpen ? '입력 닫기' : '+ 지출 기록하기' }}
         </button>
       </div>
@@ -402,6 +412,7 @@ async function copySettlement() {
               <p v-else-if="!receipt.preview" class="muted hint">영수증 사진을 올리거나 여기로 끌어다 놓으면 금액·날짜를 자동으로 채워 드려요.</p>
             </div>
           </div>
+          <p class="muted hint">금액을 읽으려고 AI에 사진을 보내요. 카드번호는 가리고 올려 주세요.</p>
           <p v-if="receiptGapNote" class="muted hint">{{ receiptGapNote }}</p>
           <details v-if="receipt.items.length" class="receipt-items">
             <summary>영수증 품목 {{ receipt.items.length }}개 보기</summary>
@@ -482,7 +493,7 @@ async function copySettlement() {
         </div>
 
         <div class="form-acts">
-          <button class="btn btn-sm btn-ghost" type="button" @click="formOpen = false">취소</button>
+          <button class="btn btn-sm btn-ghost" type="button" @click="closeForm">취소</button>
           <button class="btn btn-sm btn-coral" type="submit" :disabled="saving">
             {{ saving ? '저장 중…' : (editingId ? '수정 저장' : '지출 저장') }}
           </button>

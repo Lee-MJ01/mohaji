@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 
 vi.mock('@/api/rooms', () => ({
   roomsApi: {
+    receiptImageUrl: (id, path) => (path ? `/api/rooms/${id}/expenses/receipt-image?path=${encodeURIComponent(path)}` : ''),
     expenses: vi.fn(),
     addExpense: vi.fn(),
     updateExpense: vi.fn(),
