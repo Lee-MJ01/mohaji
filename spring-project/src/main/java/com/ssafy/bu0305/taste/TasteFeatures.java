@@ -17,7 +17,10 @@ public final class TasteFeatures {
     static final int TOUR = 12, CULTURE_FACILITY = 14, LEPORTS = 28, SHOPPING = 38, FOOD = 39;
 
     private static final Pattern NATURE = Pattern.compile(
-            "해변|해수욕장|오름|폭포|계곡|호수|수목원|휴양림|숲|해안|섬|생태|습지|자연|국립공원|도립공원|군립공원|정원|산림|[가-힣]산$|[가-힣]산\\s|봉$|바다|저수지|갯벌|동굴");
+            "해변|해수욕장|오름|폭포|계곡|호수|수목원|휴양림|숲|해안|섬|생태|습지|자연|국립공원|도립공원|군립공원|정원|산림|봉$|바다|저수지|갯벌|동굴");
+    /** 이름 속 "○○산". 도시 이름(부산·울산…)과 문화유산의 "유산"은 산이 아니다 */
+    private static final Pattern MOUNTAIN = Pattern.compile(
+            "(?<![가-힣])(?!(?:부산|동부산|울산|군산|마산|익산|논산|서산|경산|양산|오산|아산|천안아산|괴산|예산|금산|안산|일산|용산|가산|[가-힣]*(?:문화|국가|세계|무형)유산)(?:[\\s(]|$))[가-힣]+산(?:[\\s(]|$)");
     private static final Pattern CITY = Pattern.compile("거리|타워|시장|몰|백화점|야경|루프탑|아울렛|광장|전망대|스카이");
     private static final Pattern HISTORY = Pattern.compile(
             "궁$|궁\\s|사찰|향교|서원|박물관|유적|성곽|산성|한옥|고택|민속|역사|왕릉|기념관|읍성|문화재|사지|[가-힣]{1,}사$|[가-힣]{1,}사\\s|전통");
@@ -42,7 +45,8 @@ public final class TasteFeatures {
         } else if (REST.matcher(t).find()) {
             f.put(TasteAxis.ACTIVE, -1);
         }
-        if (NATURE.matcher(t).find()) {
+        // 쇼핑은 자연으로 보지 않는다: 이름의 "산·섬·숲"은 거의 지점·브랜드(신세계부산, 한섬, 서울숲역점)다
+        if (type != SHOPPING && (NATURE.matcher(t).find() || MOUNTAIN.matcher(t).find())) {
             f.put(TasteAxis.NATURE, 1);
         } else if (type == SHOPPING || CITY.matcher(t).find()) {
             f.put(TasteAxis.NATURE, -1);

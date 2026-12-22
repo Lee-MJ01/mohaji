@@ -86,6 +86,23 @@ class GroupTasteTest {
     }
 
     @Test
+    void 도시와_지점_이름의_산은_자연이_아니다() {
+        assertEquals(-1, TasteFeatures.of(place("스파이더 롯데동부산", 38)).get(TasteAxis.NATURE));
+        assertEquals(-1, TasteFeatures.of(place("시몬느 마이클코어스 신세계부산", 38)).get(TasteAxis.NATURE));
+        assertEquals(-1, TasteFeatures.of(place("한섬 타미힐피거 신세계부산", 38)).get(TasteAxis.NATURE));
+        assertNull(TasteFeatures.of(place("부산 수학문화관", 14)).get(TasteAxis.NATURE));
+        assertNull(TasteFeatures.of(place("아르떼뮤지엄 부산", 14)).get(TasteAxis.NATURE));
+        assertNull(TasteFeatures.of(place("울주 문화유산 코스 1", 25)).get(TasteAxis.NATURE));
+    }
+
+    @Test
+    void 진짜_산과_바다는_그대로_자연이다() {
+        for (String title : List.of("황령산", "북한산(백운대)", "장산 (부산 국가지질공원)", "천마산 조각공원", "계양산", "덕유산", "지리산 둘레길", "부산 송도해수욕장")) {
+            assertEquals(1, TasteFeatures.of(place(title, 12)).get(TasteAxis.NATURE), title);
+        }
+    }
+
+    @Test
     void 취향에_맞는_곳이_점수가_높고_이유가_붙는다() {
         Map<TasteAxis, Integer> natureLover = person(0, 0, 100, -100, 0, 0);
         Map<TasteAxis, Integer> waterfall = TasteFeatures.of(place("정방폭포", 12));
