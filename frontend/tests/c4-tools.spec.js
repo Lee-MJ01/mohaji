@@ -231,7 +231,7 @@ describe('F9 PWA 매니페스트 · 서비스 워커 캐시 규칙', () => {
     expect(fs.existsSync(path.join(pubDir, 'icons', 'icon-512.png'))).toBe(true);
 
     const sw = fs.readFileSync(path.join(pubDir, 'sw.js'), 'utf8');
-    expect(sw).toContain('enjoytrip-plan-api-v1');
+    expect(sw).toContain('enjoytrip-plan-api-v2');
     expect(sw).toContain('data.mine === true');
     expect(sw).toContain('CLEAR_PLAN_CACHE');
     // 내 계획 보기 API 정규식 검증: 계획 상세·체크리스트만 허용하고 로그인·목록·기타 API는 제외

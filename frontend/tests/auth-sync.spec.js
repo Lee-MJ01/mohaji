@@ -269,6 +269,8 @@ describe('U2: 사용자 auth store 동기화 · 401 처리', () => {
     pinia = createPinia();
     setActivePinia(pinia);
     vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
     clearOfflinePlanCache.mockResolvedValue(undefined);
     setAuthSync(null);
     resetAuthReloading();

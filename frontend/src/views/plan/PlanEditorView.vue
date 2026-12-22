@@ -16,9 +16,10 @@ import { useLeafletMap, textNode } from '@/composables/useLeafletMap';
 import { useDebounce } from '@/composables/useDebounce';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { useSplitLayout } from '@/composables/useSplitLayout';
-import { clearSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
+import { clearSnapshot, makeSnapshot, parsePrefill, readSnapshot, restoreSnapshot, writeSnapshot } from '@/utils/guestPlan';
 import { handleApiError } from '@/utils/apiError';
 import { isAuthReloading } from '@/utils/authSync';
+import { readSessionDraft, registerDraftCapturer, removeSessionDraft } from '@/utils/sessionDraft';
 import { numIcon, evIcon, pinIcon, stationIcon, homeIcon, parkingIcon } from '@/utils/mapIcons';
 import { dayColor } from '@/utils/constants';
 import { fmtShort, won } from '@/utils/format';
@@ -1308,6 +1309,7 @@ async function save({ auto = false } = {}) {
       const res = await plansApi.create(body);
       savedExtras = extras;
       clearSnapshot();
+      removeSessionDraft(PLAN_NEW_DRAFT_SCOPE);
       guestSave.cancel();
       state.planId = res.planId;
       dirty.value = false; // 주소만 바꾸므로 이탈 확인 없이
@@ -1357,7 +1359,49 @@ const saveLabel = computed(() => {
   return savedAt.value ? `✓ 저장됨 ${String(savedAt.value.getHours()).padStart(2, '0')}:${String(savedAt.value.getMinutes()).padStart(2, '0')}` : '✓ 저장됨';
 });
 
+const PLAN_NEW_DRAFT_SCOPE = 'plan:new';
+let unmounted = false;
+
+const unregisterDraft = registerDraftCapturer(() => {
+  if (props.roomSnapshot || state.planId || !dirty.value) return null;
+  const snap = makeSnapshot(state);
+  snap.origin = state.origin ? JSON.parse(JSON.stringify(state.origin)) : null;
+  snap.returnMode = state.returnMode;
+  snap.returnTo = state.returnTo ? JSON.parse(JSON.stringify(state.returnTo)) : null;
+  snap.returnLegMode = state.returnLegMode;
+  snap.returnLegChoice = state.returnLegChoice ? JSON.parse(JSON.stringify(state.returnLegChoice)) : null;
+  if (state.transits?.[RETURN]) {
+    snap.returnTransit = JSON.parse(JSON.stringify(state.transits[RETURN]));
+  }
+  return { scope: PLAN_NEW_DRAFT_SCOPE, data: snap };
+});
+
+async function restoreNewPlanDraft() {
+  if (props.roomSnapshot || state.planId) return false;
+  const draft = readSessionDraft(PLAN_NEW_DRAFT_SCOPE, auth.user?.userId);
+  if (!draft) return false;
+  const ok = await confirm.ask({
+    title: '쓰던 내용을 불러올까요?',
+    message: '로그인이 끝나기 전에 작성하던 새 계획이 남아 있어요.',
+    okText: '불러오기',
+  });
+  removeSessionDraft(PLAN_NEW_DRAFT_SCOPE);
+  if (!ok || unmounted) return false;
+  const restored = restoreSnapshot(draft, withUid);
+  if (draft.returnTransit) restored.transits[RETURN] = draft.returnTransit;
+  restored.origin = draft.origin ?? null;
+  restored.returnMode = draft.returnMode || 'SAME';
+  restored.returnTo = draft.returnTo ?? null;
+  restored.returnLegMode = draft.returnLegMode ?? null;
+  restored.returnLegChoice = draft.returnLegChoice ?? null;
+  applyState(restored);
+  dirty.value = true;
+  toast.show('쓰던 계획을 불러왔어요.', 'ok');
+  return true;
+}
+
 onBeforeRouteLeave(async () => {
+  if (isAuthReloading()) return true;
   // 자동 저장 대기 중이면 나가기 전에 바로 저장
   if (dirty.value && auth.isLoggedIn && state.planId && !saving.value) await save({ auto: true });
   if (!dirty.value) return true;
@@ -1420,11 +1464,15 @@ onMounted(async () => {
       toast.show('작성하던 계획을 불러왔어요');
     } else {
       resetBlank();
-      const pre = parsePrefill(route.query);
-      if (pre.startDate) {
-        Object.assign(state, { startDate: pre.startDate, endDate: pre.endDate });
-        state.days = Array.from({ length: daysBetween(pre.startDate, pre.endDate) }, () => []);
-        state.dayStarts = fitDayStarts([], state.days.length);
+      const restoredDraft = await restoreNewPlanDraft();
+      if (unmounted) return;
+      if (!restoredDraft) {
+        const pre = parsePrefill(route.query);
+        if (pre.startDate) {
+          Object.assign(state, { startDate: pre.startDate, endDate: pre.endDate });
+          state.days = Array.from({ length: daysBetween(pre.startDate, pre.endDate) }, () => []);
+          state.dayStarts = fitDayStarts([], state.days.length);
+        }
       }
     }
     const addNo = Number(route.query.add);
@@ -1466,6 +1514,8 @@ onMounted(async () => {
   if (!state.planId && resumeSnap && auth.isLoggedIn && route.query.resume === '1') await save();
 });
 onBeforeUnmount(() => {
+  unmounted = true;
+  unregisterDraft();
   publishAfterMove.cancel();
   searchMap?.off('dragstart zoomstart', markMapMoving);
   searchMap?.off('moveend', onMapMoveEnd);
@@ -1506,6 +1556,7 @@ async function startOver() {
   if (!ok) return;
   guestSave.cancel();
   clearSnapshot();
+  removeSessionDraft(PLAN_NEW_DRAFT_SCOPE);
   resumeSnap = null;
   resetBlank();
   selectDay(0);

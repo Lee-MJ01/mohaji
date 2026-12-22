@@ -40,7 +40,7 @@ async function withdraw() {
   try {
     await membersApi.withdraw();
     try { localStorage.removeItem('savedUserId'); } catch { /* 무시 */ }
-    auth.user = null;
+    await auth.completeWithdraw();
     router.push('/');
   } catch (e) {
     handleApiError(e);

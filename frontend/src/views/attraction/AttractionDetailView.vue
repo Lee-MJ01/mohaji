@@ -137,7 +137,7 @@ watch(() => auth.isLoggedIn, (v) => { if (v) bookmarks.load(); }, { immediate: t
             <div v-if="homepage">
               <span>🔗</span>
               <span>
-                <a v-if="homepage.href" class="link-arrow" :href="homepage.href" target="_blank" rel="noopener">{{ homepage.text }}</a>
+                <a v-if="homepage.href" class="link-arrow" :href="homepage.href" target="_blank" rel="noopener noreferrer">{{ homepage.text }}</a>
                 <template v-else>{{ homepage.text }}</template>
               </span>
             </div>

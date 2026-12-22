@@ -46,14 +46,17 @@ function leaveRoom(message, type = 'err') {
   router.replace('/rooms');
 }
 
-// 로그인이 끝났을 때 : 연결을 멈추고 로그인 상태를 비운 뒤 로그인 화면으로 (한 번만)
+// 로그인이 끝났을 때 : 연결을 멈추고 공통 세션 만료 처리로 로그인 화면으로 전환한다 (한 번만)
 function sessionExpired() {
   if (leaving) return;
   leaving = true;
   socket.stop();
-  auth.user = null;
-  toast.show('로그인이 끝났어요. 다시 로그인해 주세요.', 'err');
-  router.replace({ name: 'login', query: { redirect: route.fullPath } });
+  if (auth.isLoggedIn) {
+    Promise.resolve(auth.expireSession(router)).catch(() => {});
+  } else {
+    toast.show('로그인이 끝났어요. 다시 로그인해 주세요.', 'err');
+    router.replace({ name: 'login', query: { redirect: route.fullPath } });
+  }
 }
 
 async function reload() {

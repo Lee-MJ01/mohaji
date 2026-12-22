@@ -2,7 +2,7 @@
  * PWA 서비스 워커 등록 및 오프라인 내 계획 캐시 관리 (F9 · D5).
  */
 
-export const PLAN_API_CACHE = 'enjoytrip-plan-api-v1';
+export const PLAN_API_CACHE = 'enjoytrip-plan-api-v2';
 
 /** 서비스 워커 지원 브라우저에서만 /sw.js 등록 (테스트 환경에서는 생략) */
 export function registerServiceWorker() {
@@ -26,6 +26,14 @@ export async function clearOfflinePlanCache() {
   try {
     if (typeof caches !== 'undefined') {
       await caches.delete(PLAN_API_CACHE);
+      if (typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k !== PLAN_API_CACHE && k.startsWith('enjoytrip-plan-api-'))
+            .map((k) => caches.delete(k)),
+        );
+      }
     }
   } catch { /* 무시 */ }
 }

@@ -3,6 +3,7 @@ import { reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
+import { isAuthReloading } from '@/utils/authSync';
 
 // 게시글·공지 공용 작성 폼 : 제목·내용(글자 수)·(선택) 상단 고정, 작성 중 이탈 확인
 const props = defineProps({
@@ -35,11 +36,23 @@ watch(() => props.initial, (v) => {
 const touch = () => { dirty.value = true; titleError.value = ''; };
 /** 저장·등록에 성공해 화면을 떠나기 직전에 호출 → 이탈 확인을 건너뛴다 */
 function done() { finished.value = true; }
+function getDraft() {
+  return { title: form.title, content: form.content, pinned: form.pinned };
+}
+function applyDraft(draft) {
+  if (!draft) return;
+  form.title = draft.title ?? '';
+  form.content = draft.content ?? '';
+  if ('pinned' in draft) form.pinned = !!draft.pinned;
+  dirty.value = true;
+  titleError.value = '';
+}
+const isDirty = () => dirty.value && !finished.value;
 // touch : 슬롯(장소 태그 등)에서 값이 바뀌었을 때 "수정함" 으로 표시해 이탈 확인이 뜨게 한다
-defineExpose({ done, touch });
+defineExpose({ done, touch, getDraft, applyDraft, isDirty });
 
 onBeforeRouteLeave(async () => {
-  if (!dirty.value || finished.value) return true;
+  if (isAuthReloading() || !dirty.value || finished.value) return true;
   return confirm.ask({ title: '작성을 그만할까요?', message: '쓰던 내용이 사라져요.', okText: '나가기', danger: true });
 });
 

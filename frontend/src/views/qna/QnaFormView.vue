@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { qnaApi } from '@/api/qna';
 import { NO_VIEW } from '@/api/views';
@@ -7,6 +7,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { useToastStore } from '@/stores/toast';
 import { handleApiError } from '@/utils/apiError';
+import { isAuthReloading } from '@/utils/authSync';
+import { readSessionDraft, registerDraftCapturer, removeSessionDraft } from '@/utils/sessionDraft';
 
 const MAX_TITLE = 100;
 const MAX_CONTENT = 3000;
@@ -18,13 +20,55 @@ const confirm = useConfirmStore();
 const toast = useToastStore();
 
 const id = computed(() => (route.params.id ? Number(route.params.id) : null));
+const draftScope = computed(() => (id.value ? `qna:edit:${id.value}` : 'qna:new'));
 const form = reactive({ title: '', content: '', secret: false });
 const titleError = ref('');
 const dirty = ref(false);
 const submitting = ref(false);
+let unmounted = false;
+
+const unregisterDraft = registerDraftCapturer(() => {
+  if (!dirty.value || submitting.value) return null;
+  if (!form.title.trim() && !form.content.trim()) return null;
+  return {
+    scope: draftScope.value,
+    data: {
+      title: form.title,
+      content: form.content,
+      secret: !!form.secret,
+    },
+  };
+});
+onBeforeUnmount(() => {
+  unmounted = true;
+  unregisterDraft();
+});
+
+async function restoreDraft() {
+  const scope = draftScope.value;
+  const draft = readSessionDraft(scope, auth.user?.userId);
+  if (!draft) return;
+  const ok = await confirm.ask({
+    title: '쓰던 내용을 불러올까요?',
+    message: '로그인이 끝나기 전에 작성하던 질문이 남아 있어요.',
+    okText: '불러오기',
+  });
+  removeSessionDraft(scope);
+  if (!ok || unmounted) return;
+  Object.assign(form, {
+    title: draft.title ?? '',
+    content: draft.content ?? '',
+    secret: !!draft.secret,
+  });
+  dirty.value = true;
+  toast.show('쓰던 내용을 불러왔어요.', 'ok');
+}
 
 onMounted(async () => {
-  if (!id.value) return;
+  if (!id.value) {
+    await restoreDraft();
+    return;
+  }
   try {
     const q = await qnaApi.get(id.value, NO_VIEW);
     if (q.userId !== auth.user?.userId) {
@@ -39,6 +83,7 @@ onMounted(async () => {
     }
     Object.assign(form, { title: q.title, content: q.content, secret: !!q.isSecret });
     dirty.value = false;
+    if (!unmounted) await restoreDraft();
   } catch (e) {
     handleApiError(e);
   }
@@ -48,7 +93,7 @@ const touch = () => { dirty.value = true; titleError.value = ''; };
 
 // 작성 중 이탈 확인 (등록·저장 성공 뒤에는 묻지 않는다)
 onBeforeRouteLeave(async () => {
-  if (!dirty.value || submitting.value) return true;
+  if (isAuthReloading() || !dirty.value || submitting.value) return true;
   return confirm.ask({ title: '작성을 그만할까요?', message: '쓰던 내용이 사라져요.', okText: '나가기', danger: true });
 });
 
@@ -62,10 +107,12 @@ async function submit() {
     const body = { title, content, secret: form.secret };
     if (id.value) {
       await qnaApi.update(id.value, body);
+      removeSessionDraft(draftScope.value);
       toast.show('수정했어요', 'ok');
       router.replace(`/qna/${id.value}`);
     } else {
       const res = await qnaApi.create(body);
+      removeSessionDraft(draftScope.value);
       toast.show('등록했어요', 'ok');
       router.replace(`/qna/${res.qnaId}`);
     }
