@@ -43,13 +43,13 @@
 
 ### 2. DB 만들기
 
-[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `38`까지 번호순으로 한 번씩 실행합니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다. `36`까지 적용한 DB는 시연 데이터가 필요할 때 `37`만 실행하면 됩니다. `37`까지 적용한 DB는 `38`만 실행하면 됩니다.
+[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `38`까지 번호순으로 한 번씩 실행합니다. 관광지 전체 자료(`02_dump.sql`, 약 5만 건)는 용량과 배포 조건 때문에 공개 저장소에 넣지 않았고, 같은 형식의 샘플을 넣었습니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다. `36`까지 적용한 DB는 시연 데이터가 필요할 때 `37`만 실행하면 됩니다. `37`까지 적용한 DB는 `38`만 실행하면 됩니다.
 
 | 파일 | 내용 |
 | --- | --- |
 | `00_create_user.sql` | 로컬 개발용 DB 계정과 권한 |
 | `01_schema.sql` | 스키마, 지역·유형·관광지 테이블 |
-| `02_dump.sql` | 공공 관광데이터 |
+| `02_sample.sql` | 공공 관광데이터 샘플. 지역 전체와 대표 관광지 2,513곳 |
 | `03_enjoytrip.sql` | 회원 테이블, 검색 인덱스, 테스트 회원 |
 | `04_features.sql` | 관리자 시드, 게시판·계획·핫플·뉴스 |
 | `05_sample_data.sql` | 샘플 회원과 콘텐츠 |
@@ -137,16 +137,16 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 
 ## 아키텍처와 ERD
 
-![시스템 아키텍처](spring-project/docs/submission/03_결과정리/images/architecture.png)
+![시스템 아키텍처](spring-project/docs/images/architecture.png)
 
 - 사용자·관리자 Vue 앱은 Spring MVC의 REST API를 호출하며 서버는 세션으로 로그인과 권한을 확인합니다.
 - Spring AI는 서버가 모은 관광지 후보와 기사 근거를 바탕으로 초안을 만들고, 진행 상태와 결과를 SSE로 전달합니다.
 - 여행방의 편집 요청은 권한과 계획안 버전을 확인한 뒤 저장합니다. 저장이 끝나면 STOMP로 방 멤버에게 변경을 전달합니다.
 - MyBatis와 MySQL로 업무 데이터를 관리합니다. Spring Batch는 RSS 기사 스냅샷과 지역별 요약을 저장하고 PDF를 발행합니다.
 
-![ERD 전체 개요](spring-project/docs/submission/01_설계문서/03_ERD/ERD_00_전체개요.png)
+![ERD 전체 개요](spring-project/docs/images/erd_overview.png)
 
-영역별 ERD · [회원·커뮤니티](spring-project/docs/submission/01_설계문서/03_ERD/ERD_01_회원_커뮤니티.png) · [관광지·여행계획](spring-project/docs/submission/01_설계문서/03_ERD/ERD_02_관광지_여행계획.png) · [친구 여행방](spring-project/docs/submission/01_설계문서/03_ERD/ERD_03_친구여행방.png) · [AI·배치 브리핑](spring-project/docs/submission/01_설계문서/03_ERD/ERD_04_AI_배치브리핑.png)
+영역별 ERD · [회원·커뮤니티](spring-project/docs/images/erd_member_community.png) · [관광지·여행계획](spring-project/docs/images/erd_attraction_plan.png) · [친구 여행방](spring-project/docs/images/erd_room.png) · [AI·배치 브리핑](spring-project/docs/images/erd_ai_batch.png)
 
 ## 프로젝트 구조
 
@@ -207,11 +207,9 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 | --- | --- |
 | [REST API 명세](spring-project/docs/API.md) · [DB 명세](spring-project/docs/DB.md) | 요청·응답, 권한, 테이블 제약과 인덱스 |
 | [프로젝트 기획 명세](spring-project/docs/planning/PROJECT_SPEC.md) · [계획안 공동 편집](spring-project/docs/ROOM_PLAN_OPS.md) · [브리핑 배치](spring-project/docs/batch/README.md) | 기능 설계와 구현 흐름 |
-| [최종 제출물 목록](spring-project/docs/submission/README.md) | 설계 문서·구현 결과물·결과 보고서 목록 |
-| [요구사항 정의서](spring-project/docs/submission/01_설계문서/01_요구사항정의서.md) · [유스케이스 다이어그램](spring-project/docs/submission/01_설계문서/02_UseCase_Diagram.png) · [화면 설계서](spring-project/docs/submission/01_설계문서/06_화면설계서.md) | 최종 설계 산출물 |
-| [WBS](spring-project/docs/submission/01_설계문서/04_WBS.md) · [간트 차트](spring-project/docs/submission/01_설계문서/05_Gantt_Chart.png) · [활용 데이터셋](spring-project/docs/submission/02_구현결과물/dataset/README.md) | 개발 일정과 데이터 출처 |
-| [최종 보고서](spring-project/docs/submission/03_결과정리/최종보고서.md) · [외부 API·생성형 AI 활용 정리](spring-project/docs/submission/03_결과정리/외부API_생성형AI_활용정리.md) | 최종 기능, 검증 결과, 외부 연동 |
+| [요구사항 정의서](spring-project/docs/design/requirements.md) · [유스케이스 다이어그램](spring-project/docs/images/usecase.png) | 기능 범위와 인수 기준 |
+| [활용 데이터](spring-project/docs/design/datasets.md) · [AI 기능 설명](spring-project/docs/AI_REPORT.md) | 데이터 출처와 이용 조건, AI 처리 흐름 |
 
 ## 팀
 
-**SSAFY 부울경 3반** · Lee-MJ01(팀장), 팀원
+두 명이 함께 만들었습니다. [Lee-MJ01](https://github.com/Lee-MJ01)(팀장)과 팀원 1명이 참여했습니다.

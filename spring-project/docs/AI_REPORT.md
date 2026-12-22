@@ -1,6 +1,6 @@
 # Spring AI 고찰 보고서 (심화 F1207 ~ F1209)
 
-> 2026-11-26 · 구현 [`AI_RESULTS.md`](AI_RESULTS.md) · 계획 [`SPRING_AI_DEV_PLAN.md`](SPRING_AI_DEV_PLAN.md)
+> 2026-11-26 · 구현 [`AI_RESULTS.md`](AI_RESULTS.md)
 >
 > 실측 값은 2026-11-26 에 1회씩 잰 값이다. LLM 호출 수는 세지 않아 `미측정`이다.
 

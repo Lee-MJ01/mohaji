@@ -1,6 +1,6 @@
 # Spring AI 기능 구현 결과 (12회차 특화 모듈)
 
-> 실행일 2026-11-26 · 브랜치 `feat/spring-ai` · 계획서 [`SPRING_AI_DEV_PLAN.md`](SPRING_AI_DEV_PLAN.md)
+> 실행일 2026-11-26 · 브랜치 `feat/spring-ai`
 >
 > **실행 환경 메모** : 3~4장과 6장은 **키 없이**(planner 규칙 모드) 얻은 값이고, LLM 을 실제로 부르는 실행(single·agent·planner LLM)은 [5장](#5-키가-있을-때-확인한-것)에 GMS 키를 넣고 실행한 값을 적었다.
 

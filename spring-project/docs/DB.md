@@ -6,7 +6,7 @@
 |---|---|---|
 | 0 (선택) | `00_create_user.sql` | root 로 실행, DB 계정 `ssafy` / `ssafy` 생성 (이미 있으면 생략) |
 | 1 | `01_schema.sql` | 스키마 `ssafy_trip` + 제공 테이블 4개 (sidos, guguns, contenttypes, attractions) |
-| 2 | `02_dump.sql` | 제공 데이터 (시도 17, 구군 234, 콘텐츠 유형 8, 관광지 50,915) |
+| 2 | `02_sample.sql` 또는 `02_dump.sql` | 관광 데이터. 샘플은 관광지 2,513곳, 전체본은 50,915곳(공개 저장소에는 없음). 시도 17, 구군 234, 콘텐츠 유형 8은 같음 |
 | 3 | `03_enjoytrip.sql` | 콘텐츠 유형 39 이름 보정(음식점), 회원 테이블 `members`, 검색 인덱스, 테스트 계정 `ssafy` |
 | 4 | `04_features.sql` | `members.role` + 관리자 계정, 게시판·댓글·공지·여행 계획·핫플레이스·좋아요·뉴스 테이블 |
 | 5 | `05_sample_data.sql` | 화면 확인용 샘플 (회원 2, 게시글 6, 댓글 8, 공지 3, 계획 3, 핫플 6, 좋아요) |
