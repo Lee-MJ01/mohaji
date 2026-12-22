@@ -75,7 +75,7 @@ function submit() {
       <h3 id="ep-title">{{ which === ORIGIN ? '🏠' : '🏁' }} {{ label }} 정하기</h3>
       <p class="muted" style="font-size:13px;margin:0">
         {{ which === ORIGIN ? '집·숙소 등 여행을 시작하는 곳이에요. 첫 장소까지 가는 길과 시간을 계산해요.' : '여행을 마치고 돌아갈 곳이에요. 마지막 장소에서 가는 길과 도착 시각을 계산해요.' }}
-        <br>나만 볼 수 있어요 (공개 계획에도 보이지 않아요).
+        <br>정확한 집 주소 대신 가까운 역을 골라도 돼요. 나만 볼 수 있고 공개 계획에도 보이지 않아요.
       </p>
 
       <form v-if="chosen" class="ep-chosen" @submit.prevent="submit">

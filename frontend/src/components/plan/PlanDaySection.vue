@@ -81,12 +81,12 @@ function legLine(r) {
       </span>
     </header>
 
-    <p v-if="originDay === d" class="endpoint-row" :title="plan.origin.addr || ''">
+    <p v-if="originDay === d" class="endpoint-row no-print" :title="plan.origin.addr || ''">
       <span aria-hidden="true">🏠</span><b>{{ plan.origin.name }}</b> 출발<small>{{ endTime('@origin', 'depart') }}</small>
     </p>
 
     <div v-for="(blk, b) in blocks" :key="blk.uid" class="region">
-      <div v-if="links[b]?.prev && !links[b].same" class="region-link" :class="{ empty: !transits[blk.uid] }">
+      <div v-if="links[b]?.prev && !links[b].same" class="region-link" :class="{ empty: !transits[blk.uid], 'no-print': Boolean(links[b]?.prev?.endpoint) }">
         <template v-if="transits[blk.uid]">
           <span>{{ transitLine(transits[blk.uid]) }}</span>
           <small>{{ staleText(transits[blk.uid], links[b].prev, blk) || transitMeta(transits[blk.uid]) }}</small>
@@ -140,14 +140,14 @@ function legLine(r) {
     </div>
 
     <template v-if="returnDay === d">
-      <div v-if="returnBlock" class="region-link" :class="{ empty: !transits.RETURN }">
+      <div v-if="returnBlock" class="region-link no-print" :class="{ empty: !transits.RETURN }">
         <template v-if="transits.RETURN"><span>{{ transitLine(transits.RETURN) }}</span><small>{{ transitMeta(transits.RETURN) }}</small></template>
         <span v-else>🧭 {{ blocks[blocks.length - 1]?.name }} → 🏠 {{ returnPlace(plan).name }}</span>
       </div>
-      <div v-else-if="legRes.inner['@return']" class="leg-row end" :class="{ est: legRes.inner['@return'].estimated }">
+      <div v-else-if="legRes.inner['@return']" class="leg-row end no-print" :class="{ est: legRes.inner['@return'].estimated }">
         <span>{{ legLine(legRes.inner['@return']) }}</span>
       </div>
-      <p class="endpoint-row" :title="returnPlace(plan).addr || ''">
+      <p class="endpoint-row no-print" :title="returnPlace(plan).addr || ''">
         <span aria-hidden="true">🏁</span><b>{{ returnPlace(plan).name }}</b> 도착<small>{{ endTime('@return', 'arrive') }}</small>
       </p>
     </template>

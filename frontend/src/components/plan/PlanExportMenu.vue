@@ -6,7 +6,7 @@ import { useToastStore } from '@/stores/toast';
 import { fmtDate } from '@/utils/format';
 import { useKeepInViewport } from '@/composables/useKeepInViewport';
 import { sharePlanKakao } from '@/utils/kakaoShare';
-import { downloadPlanIcs, downloadPlanImage } from '@/utils/planExport';
+import { downloadPlanIcs, downloadPlanImage, exportableDayItems } from '@/utils/planExport';
 
 // F1 일정 공유·내보내기 메뉴 (카카오톡 · 휴대폰 공유/링크 복사 · 캘린더 .ics · 이미지 PNG · 인쇄/PDF)
 const props = defineProps({
@@ -75,7 +75,7 @@ async function kakaoShare() {
   if (!(await confirmIfPrivate('카카오톡으로 공유'))) return;
   busy.value = 'kakao';
   try {
-    const thumb = props.days.flat().flatMap((b) => b.items || []).find((it) => it.firstImage1)?.firstImage1 || null;
+    const thumb = props.days.flatMap((blocks) => exportableDayItems(blocks)).find((it) => it.firstImage1)?.firstImage1 || null;
     await sharePlanKakao(kakaoJsKey.value, {
       title: props.plan.title,
       description: shareSummary(),

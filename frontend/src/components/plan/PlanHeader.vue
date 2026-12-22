@@ -19,6 +19,7 @@ const emit = defineEmits(['set-plan', 'dates', 'public-change', 'open-endpoint',
 
 const SETTINGS_KEY = 'enjoytrip.planSettingsOpen';
 const settingsId = useId();
+const publicHintId = useId();
 const settingsOpen = ref(false);
 try { settingsOpen.value = localStorage.getItem(SETTINGS_KEY) === 'true'; } catch { /* 읽지 못해도 동작 */ }
 function toggleSettings() {
@@ -42,9 +43,10 @@ function changeDayStart(input) {
              placeholder="여행 제목" @input="set({ title: $event.target.value }, { redraw: false })">
       <slot name="title-end" />
       <label v-if="!room" class="switch">
-        <input name="plan-public" :checked="plan.isPublic" type="checkbox" @change="emit('public-change', $event.target.checked)"> 공개
+        <input name="plan-public" :checked="plan.isPublic" type="checkbox" :aria-describedby="publicHintId" @change="emit('public-change', $event.target.checked)"> 공개
       </label>
     </div>
+    <small v-if="!room" :id="publicHintId" class="muted plan-public-note">공개하면 누구나 일정·장소·메모·경비를 볼 수 있어요. 출발지·귀가지는 숨겨져요.</small>
     <div v-if="room" class="dates">
       <button class="btn btn-sm" type="button" @click="emit('add-day')">하루 추가</button>
       <button class="btn btn-sm" type="button" @click="emit('remove-day')">선택한 날 삭제</button>
@@ -106,3 +108,7 @@ function changeDayStart(input) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.plan-public-note { display: block; font-size: 12px; line-height: 1.45; margin-top: -2px; }
+</style>

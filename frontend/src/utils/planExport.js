@@ -1,6 +1,6 @@
 import { dayColor } from '@/utils/constants';
 import { fmtDate, fmtShort, won } from '@/utils/format';
-import { WEEK, addDays, dayItems, iso, toDate } from '@/utils/plan';
+import { ORIGIN, RETURN, WEEK, addDays, dayItems, iso, toDate } from '@/utils/plan';
 import { fmtClock } from '@/utils/schedule';
 import { fmtMinutes } from '@/utils/route';
 
@@ -42,6 +42,19 @@ function formatIcsStamp(date = new Date()) {
   return `${y}${m}${d}T${hh}${mm}${ss}Z`;
 }
 
+function isEndpointBlock(b) {
+  return Boolean(b?.endpoint) || b?.uid === ORIGIN || b?.uid === RETURN;
+}
+
+function isEndpointItem(it) {
+  return Boolean(it?.endpoint) || it?.uid === '@origin' || it?.uid === '@return' || it?.place?.kind === 'HOME';
+}
+
+/** 공유·내보내기(ics·이미지)에서는 출발지·귀가지(이름·주소·좌표)를 기본으로 뺀다 */
+export function exportableDayItems(blocks) {
+  return dayItems((blocks || []).filter((b) => !isEndpointBlock(b))).filter((it) => !isEndpointItem(it));
+}
+
 /**
  * 여행 계획을 RFC 5545 표준 캘린더(.ics) 문자열로 만든다.
  * 각 장소의 예상 도착·출발 시각을 일정으로 넣고, 장소가 없는 날은 하루 종일 요약으로 남긴다.
@@ -62,7 +75,7 @@ export function buildPlanIcs({ plan, days, schedule, url = '' }) {
   let eventIdx = 0;
   (days || []).forEach((blocks, d) => {
     const dateIso = addDays(startIso, d);
-    const items = dayItems(blocks);
+    const items = exportableDayItems(blocks);
     if (!items.length) return;
 
     items.forEach((it, idx) => {
@@ -152,7 +165,7 @@ export async function renderPlanCardPng({ plan, days, schedule, spent = 0, spent
   const startIso = String(plan.startDate || '').slice(0, 10);
   const dayData = (days || []).map((blocks, d) => {
     const dt = toDate(addDays(startIso, d));
-    const items = dayItems(blocks);
+    const items = exportableDayItems(blocks);
     return {
       dayNo: d + 1,
       color: dayColor(d),
