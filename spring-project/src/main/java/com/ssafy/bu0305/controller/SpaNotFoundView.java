@@ -1,10 +1,14 @@
 package com.ssafy.bu0305.controller;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.boot.webmvc.autoconfigure.error.ErrorViewResolver;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -21,11 +25,15 @@ import jakarta.servlet.http.HttpServletRequest;
 public class SpaNotFoundView implements ErrorViewResolver {
 
     private static final Set<String> RESERVED = Set.of("uploads", "assets", "sample");
-    private final ClassPathResource index = new ClassPathResource("static/index.html");
+    private final List<Resource> indexes;
     private final JsonMapper json;
 
-    public SpaNotFoundView(JsonMapper json) {
+    public SpaNotFoundView(JsonMapper json, WebProperties web, ResourceLoader loader) {
         this.json = json;
+        // 개발 때는 ../frontend/dist, 배포 때는 jar 안의 static 처럼 실제 정적 파일 위치를 그대로 따른다
+        indexes = Arrays.stream(web.getResources().getStaticLocations())
+                .map(location -> loader.getResource(location + (location.endsWith("/") ? "" : "/") + "index.html"))
+                .toList();
     }
 
     @Override
@@ -45,7 +53,11 @@ public class SpaNotFoundView implements ErrorViewResolver {
                 json.writeValue(res.getOutputStream(), model);
             });
         }
-        if (RESERVED.contains(segments[1]) || segments[segments.length - 1].contains(".") || !index.exists()) {
+        if (RESERVED.contains(segments[1]) || segments[segments.length - 1].contains(".")) {
+            return null;
+        }
+        Resource index = indexes.stream().filter(Resource::exists).findFirst().orElse(null);
+        if (index == null) {
             return null;
         }
         return notFound((attributes, req, res) -> {

@@ -72,10 +72,10 @@ class ViewCountApiTest {
     }
 
     @Test
-    void 비공개_계획을_비로그인이_열어_403이면_세지_않는다() throws Exception {
+    void 비공개_계획을_비로그인이_열어_404면_세지_않는다() throws Exception {
         int before = count("SELECT hit FROM plans WHERE plan_id = 2");
 
-        mockMvc.perform(get("/api/plans/2").header("User-Agent", UA)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/plans/2").header("User-Agent", UA)).andExpect(status().isNotFound());
 
         assertEquals(before, count("SELECT hit FROM plans WHERE plan_id = 2"));
     }
