@@ -9,6 +9,11 @@ public final class TravelEstimator {
     /** "가까우면 도보" 기준 (직선 800m) */
     public static final double AUTO_WALK_KM = 0.8;
 
+    /** 도로 거리 구간별 { 여기까지 km, 속도 km/h }. 구간마다 따로 더해 거리가 늘면 시간도 반드시 늘어난다 */
+    private static final double[][] CAR_BANDS = { { 5, 25 }, { 20, 40 }, { 60, 70 }, { 150, 90 }, { Double.MAX_VALUE, 100 } };
+    /** 시내 18km/h, 20km 를 넘는 부분은 급행·시외 노선 속도 */
+    private static final double[][] TRANSIT_BANDS = { { 20, 18 }, { Double.MAX_VALUE, 40 } };
+
     private TravelEstimator() {
     }
 
@@ -25,11 +30,23 @@ public final class TravelEstimator {
         double road = km * factor(mode);
         double min = switch (mode) {
             case "WALK" -> road / 4.5 * 60;
-            // 단거리 시내(25~40) · 근교(60) · 간선(75) · 장거리 고속도로(90km/h)
-            case "CAR" -> road / (road < 5 ? 25 : road < 20 ? 40 : road < 60 ? 60 : road < 150 ? 75 : 90) * 60 + 5;
-            default -> road / 18 * 60 + 8;                                     // 대중교통 + 대기·환승
+            case "CAR" -> banded(road, CAR_BANDS) + 5;             // + 주차·출발
+            default -> banded(road, TRANSIT_BANDS) + 8;            // 대중교통 + 대기·환승
         };
         return Math.max(1, (int) Math.ceil(min));
+    }
+
+    private static double banded(double road, double[][] bands) {
+        double min = 0;
+        double from = 0;
+        for (double[] band : bands) {
+            if (road <= from) {
+                break;
+            }
+            min += (Math.min(road, band[0]) - from) / band[1] * 60;
+            from = band[0];
+        }
+        return min;
     }
 
     private static double factor(String mode) {

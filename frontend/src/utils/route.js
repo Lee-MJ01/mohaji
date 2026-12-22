@@ -46,13 +46,26 @@ export function blockAnchors(days, d, b, transits = {}, ends = {}) {
   return { start, end };
 }
 
+/** 도로 거리 구간별 [여기까지 km, 속도 km/h]. 구간마다 따로 더해 거리가 늘면 시간도 반드시 늘어난다 */
+const CAR_BANDS = [[5, 25], [20, 40], [60, 70], [150, 90], [Infinity, 100]];
+const TRANSIT_BANDS = [[20, 18], [Infinity, 40]];
+function banded(road, bands) {
+  let min = 0; let from = 0;
+  for (const [to, speed] of bands) {
+    if (road <= from) break;
+    min += ((Math.min(road, to) - from) / speed) * 60;
+    from = to;
+  }
+  return min;
+}
+
 /** 직선거리로 이동 시간(분) 추정 — 서버 TravelEstimator.minutes 와 같은 식 */
 export function estimateMinutes(km, mode) {
   const road = km * (FACTOR[mode] || FACTOR.TRANSIT);
   let min;
   if (mode === 'WALK') min = (road / 4.5) * 60;
-  else if (mode === 'CAR') min = (road / (road < 5 ? 25 : road < 20 ? 40 : road < 60 ? 60 : road < 150 ? 75 : 90)) * 60 + 5;
-  else min = (road / 18) * 60 + 8;
+  else if (mode === 'CAR') min = banded(road, CAR_BANDS) + 5;
+  else min = banded(road, TRANSIT_BANDS) + 8;
   return Math.max(1, Math.ceil(min));
 }
 

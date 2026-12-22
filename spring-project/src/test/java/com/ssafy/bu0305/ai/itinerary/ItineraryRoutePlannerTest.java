@@ -92,10 +92,11 @@ class ItineraryRoutePlannerTest {
                 List.of()).days().getFirst().items();
 
         assertThat(items).extracting(ItineraryDraft.Item::attractionNo).containsExactly(1, 3, 2, 4, 5, 6);
-        assertThat(items.get(3).time()).isEqualTo("12:00");
+        // 순서를 바꾸기 전 대중교통 도착 시각(09:30 +45 +20 +40 +20 +45). 순서를 바꿔도 식사 시각은 그대로 둔다
+        assertThat(items.get(3).time()).isEqualTo("12:20");
         assertThat(items.get(4).time()).isEqualTo("14:30");
         assertThat(items.get(4).fixedTime()).isTrue();
-        assertThat(items.getLast().time()).isEqualTo("15:35");
+        assertThat(items.getLast().time()).isEqualTo("15:40"); // 직선 0.56km 도보 10분
     }
 
     @Test
@@ -108,6 +109,19 @@ class ItineraryRoutePlannerTest {
                 List.of(), null, null, List.of(), false, "TRANSIT");
 
         var routed = planner.plan(List.of(day), transit, pool(beach, park), List.of());
+
+        assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::time)
+                .containsExactly("09:30", "11:20");
+    }
+
+    @Test
+    void unspecifiedTransportUsesTransitEstimate() {
+        Candidate beach = spot(1, "해운대해수욕장", 12, 35.0);
+        Candidate park = spot(2, "해안공원", 12, 35.077);
+        ItineraryDraft.Day day = new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(beach, "09:30", 60), item(park, "10:35", 60)));
+
+        var routed = planner.plan(List.of(day), request(null), pool(beach, park), List.of());
 
         assertThat(routed.days().getFirst().items()).extracting(ItineraryDraft.Item::time)
                 .containsExactly("09:30", "11:20");

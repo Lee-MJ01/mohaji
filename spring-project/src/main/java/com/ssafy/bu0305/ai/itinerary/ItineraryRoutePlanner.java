@@ -335,11 +335,11 @@ class ItineraryRoutePlanner {
         return fallback;
     }
 
-    /** 이동수단별 추정 시간을 5분 단위로 올린다. 수단 미정이면 기존 거리 기준을 쓴다. */
+    /** 이동수단별 추정 시간을 5분 단위로 올린다. 수단 미정이면 저장한 계획의 기본값과 같은 대중교통으로 본다. */
     private static int travelMinutes(Candidate from, Candidate to, String transport) {
         double km = distance(from, to);
-        double minutes = transport == null ? km * 2
-                : TravelEstimator.minutes(km, TravelEstimator.modeFor(km, transport, true));
+        String mode = transport == null ? "TRANSIT" : transport;
+        double minutes = TravelEstimator.minutes(km, TravelEstimator.modeFor(km, mode, true));
         return Math.max(1, (int) Math.ceil(minutes / 5)) * 5;
     }
 

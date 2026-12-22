@@ -175,6 +175,8 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 
     <DraftMapPreview v-if="hasMapPoints" :days="currentDraft.days || []" :focus-key="focusKey" />
 
+    <p class="muted ai-time-note">🕐 시각은 이동 거리로 어림한 예상 시각이에요. 계획으로 저장하면 길찾기 결과로 다시 계산해요.</p>
+
     <div v-for="day in currentDraft.days || []" :key="day.dayNo" class="ai-day">
       <h3 class="ai-day-h">
         {{ day.dayNo }}일차 <span v-if="!currentDraft.undated" class="muted">{{ md(day.date) }}</span>

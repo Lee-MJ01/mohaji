@@ -17,7 +17,9 @@ describe('route utils', () => {
     expect(estimateMinutes(1, 'WALK')).toBe(17);
     expect(estimateMinutes(1, 'CAR')).toBe(9);
     expect(estimateMinutes(1, 'TRANSIT')).toBe(13);
-    expect(estimateMinutes(30, 'CAR')).toBe(46);
+    expect(estimateMinutes(30, 'CAR')).toBe(58);
+    expect(estimateMinutes(42, 'TRANSIT')).toBe(127);
+    for (let i = 1; i < 4000; i++) ['CAR', 'TRANSIT'].forEach((m) => expect(estimateMinutes(i / 10, m)).toBeGreaterThanOrEqual(estimateMinutes((i - 1) / 10, m)));
   });
 
   it('구간 수단 : 직접 고른 수단 → 가까우면 도보 → 블록 → 계획 기본값', () => {
