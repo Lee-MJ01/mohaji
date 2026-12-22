@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue';
 import { MODES, ORIGIN, RETURN, modeOf } from '@/utils/plan';
 import { won } from '@/utils/format';
+import { costBreakdownText, costText } from '@/utils/planCost';
 
 const props = defineProps({
   plan: { type: Object, required: true },
@@ -9,8 +10,10 @@ const props = defineProps({
   loggedIn: Boolean,
   titleInvalid: Boolean,
   dateInvalid: Boolean,
-  spent: { type: Number, required: true },
-  transitFare: { type: Number, required: true },
+  /** 경비 (1인 기준, utils/planCost.planCost) */
+  cost: { type: Object, required: true },
+  /** 요금이 경비에 빠진 지역 간 이동 수 */
+  unpricedLinks: { type: Number, default: 0 },
 });
 const emit = defineEmits(['set-plan', 'dates', 'public-change', 'open-endpoint', 'return-mode', 'add-day', 'remove-day']);
 
@@ -23,8 +26,8 @@ function toggleSettings() {
   try { localStorage.setItem(SETTINGS_KEY, String(settingsOpen.value)); } catch { /* 저장하지 못해도 동작 */ }
 }
 const mode = computed(() => modeOf(props.plan.defaultMode));
-const ratio = computed(() => props.plan.budget > 0 ? Math.min(100, 100 * props.spent / props.plan.budget) : 0);
-const over = computed(() => props.plan.budget > 0 && props.spent > props.plan.budget);
+const ratio = computed(() => props.plan.budget > 0 ? Math.min(100, 100 * props.cost.total / props.plan.budget) : 0);
+const over = computed(() => props.plan.budget > 0 && props.cost.total > props.plan.budget);
 const set = (values, opts) => emit('set-plan', values, opts);
 function changeDayStart(input) {
   if (input.value) set({ dayStart: input.value }, { redraw: false });
@@ -58,13 +61,13 @@ function changeDayStart(input) {
       <span class="plan-setting-chip">{{ mode.em }} {{ mode.name }}</span>
       <span class="plan-setting-chip">{{ plan.dayStart }} 시작</span>
       <span v-if="!room" class="plan-setting-chip plan-origin-chip" :title="plan.origin?.name">🏠 {{ plan.origin?.name || '출발지 미정' }}</span>
-      <span class="plan-setting-chip" :class="{ over }">💰 {{ plan.budget > 0 ? won(plan.budget) : '예산 미정' }}</span>
+      <span class="plan-setting-chip" :class="{ over }">💰 {{ plan.budget > 0 ? '1인 ' + won(plan.budget) : '예산 미정' }}</span>
       <span class="plan-settings-arrow" aria-hidden="true">{{ settingsOpen ? '▴' : '▾' }}</span>
     </button>
     <div v-show="settingsOpen" :id="settingsId" class="plan-settings">
       <div class="plan-budget-row">
-        경비 <b>{{ won(spent) }}</b>
-        <label> / 예산
+        경비 <b>{{ costText(cost) }}</b>
+        <label> / 1인 예산
           <input name="plan-budget" type="number" min="0" step="10000" placeholder="0"
                  :value="plan.budget || ''" @input="set({ budget: Number($event.target.value) || 0 }, { redraw: false })">
         </label>
@@ -88,7 +91,8 @@ function changeDayStart(input) {
         </button>
         <small v-else-if="plan.returnMode === 'SAME' && !plan.origin" class="muted">출발지를 정하면 돌아오는 길도 계산해요</small>
       </div>
-      <small v-if="transitFare" class="muted">경비에 도시 간 교통비 {{ won(transitFare) }} 포함</small>
+      <small class="muted plan-cost-note">1인 기준<template v-if="costBreakdownText(cost)"> · {{ costBreakdownText(cost) }}</template><template v-if="cost.parking || cost.local"> (통행료·주차비는 차 1대 기준)</template></small>
+      <small v-if="unpricedLinks" class="cost-warn">요금을 모르는 지역 간 이동 {{ unpricedLinks }}곳은 경비에 빠져 있어요. 연결 카드에서 교통편을 골라 주세요.</small>
       <div class="mode-row">
         기본 이동
         <select name="default-mode" :value="plan.defaultMode" class="mode-select" aria-label="기본 이동 수단" @change="set({ defaultMode: $event.target.value })">

@@ -40,6 +40,14 @@ public class Plan {
     /** 마지막 장소 → 귀가지(같은 지역) 이동 수단·고른 경로 JSON, null = 자동 (21_return_leg.sql) */
     private String returnLegMode;
     private String returnLegChoice;
+    /**
+     * 시내 교통비(대중교통 요금·자동차 통행료) · 주차비 추정 합계, 1인 기준 (38_plan_cost_extras.sql).
+     * 편집 화면이 저장할 때 계산해 보낸 값, null = 계산한 적 없음. 남의 계획에는 moveFare 자리에 공개용 값을 넣고 moveFarePublic 은 비운다
+     */
+    private Integer moveFare;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer moveFarePublic;
+    private Integer parkingCost;
     /** 공개 조회수 / 참여 조회수 */
     private int hit;
     private int engagedHit;
@@ -51,6 +59,7 @@ public class Plan {
 
     // 목록용 요약 (조인·집계)
     private int itemCount;
+    /** 경비 (1인 기준) = 장소 비용 + 도시 간 교통편 요금 + moveFare + parkingCost (PlanMapper.xml ownerCost·publicCost) */
     private int totalCost;
     private String thumbnail;
     private String sidoName;

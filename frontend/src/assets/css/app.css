@@ -426,6 +426,8 @@ main { min-height: calc(100vh - 260px); }
 .plan-budget-row, .plan-day-start { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--navy); }
 .plan-budget-row input { width: 110px; height: 32px; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 8px; background: var(--white); color: var(--navy); }
 .plan-budget-row input:focus { border-color: var(--case); }
+.plan-cost-note, .cost-warn { display: block; font-size: 12px; line-height: 1.5; }
+.cost-warn { color: var(--danger); }
 .budget-bar { height: 10px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--case-s); overflow: hidden; }
 .budget-bar i { display: block; height: 100%; background: var(--forest); transition: width var(--t-slow) var(--ease); }
 .budget-bar.over i { background: var(--risk); }

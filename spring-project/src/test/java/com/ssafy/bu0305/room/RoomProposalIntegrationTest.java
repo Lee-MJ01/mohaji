@@ -104,6 +104,33 @@ class RoomProposalIntegrationTest {
         assertEquals(250_000, ((Number) snapPlan.get("budget")).intValue());
     }
 
+    @Test void costValuesAreAddedToBoardAndSurviveOps() {
+        int plan=service.planId(room,proposal);
+        service.edit(room,editor,proposal,add(1,null));
+        db.update("UPDATE plan_items SET cost=10000 WHERE plan_id=?",plan);
+        service.saveCost(room,editor,proposal,new RoomProposals.Cost(4200,9999,3000));
+        assertEquals(4200,db.queryForObject("SELECT move_fare_public FROM plans WHERE plan_id=?",Integer.class,plan)); // 전체보다 클 수 없다
+
+        var row=service.board(room,owner).proposals().stream()
+                .filter(p->((Number)p.get("proposalId")).intValue()==proposal).findFirst().orElseThrow();
+        assertEquals(10000+4200+3000,((Number)row.get("estimatedCost")).intValue());
+        assertEquals(3000,((Number)row.get("parkingCost")).intValue());
+        @SuppressWarnings("unchecked")
+        var saved=(Map<String,Object>)service.snapshot(room,owner,proposal).get("savedCost");
+        assertEquals(4200,((Number)saved.get("moveFare")).intValue());
+
+        // 다른 편집(op)이 계획을 다시 저장해도 경비 값은 남는다
+        service.edit(room,owner,proposal,op(Map.of("type","ADD_DAY")));
+        assertEquals(3000,db.queryForObject("SELECT parking_cost FROM plans WHERE plan_id=?",Integer.class,plan));
+        assertThrows(ApiException.class,()->service.saveCost(room,editor,proposal,new RoomProposals.Cost(-1,null,null)));
+        Member stranger=member();
+        try {
+            assertThrows(ApiException.class,()->service.saveCost(room,stranger,proposal,new RoomProposals.Cost(1,1,1)));
+        } finally {
+            db.update("DELETE FROM members WHERE user_id=?",stranger.getUserId());
+        }
+    }
+
     @Test void boardSerializesDatesAsCalendarDateStrings() {
         db.update("UPDATE plans SET start_date=?,end_date=? WHERE plan_id=?",
                 LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 17), service.planId(room, proposal));

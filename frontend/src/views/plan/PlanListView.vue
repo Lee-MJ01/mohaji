@@ -89,7 +89,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           <b>{{ p.title }}</b>
           <div class="meta">
             <span>📅 {{ fmtShort(p.startDate) }} – {{ fmtShort(p.endDate) }}</span><span>📍 {{ p.itemCount }}곳</span>
-            <span v-if="p.totalCost > 0">💰 {{ won(p.totalCost) }}</span>
+            <span v-if="p.totalCost > 0" title="1인 기준 예상 경비 : 장소 비용 + 도시 간 교통 + 시내 교통 + 주차(추정)">💰 1인 {{ p.parkingCost ? '약 ' : '' }}{{ won(p.totalCost) }}</span>
             <span v-if="!isMine()">👀 {{ (p.hit ?? 0).toLocaleString() }}</span>
             <span v-if="!isMine()">❤️ {{ (p.likeCount ?? 0).toLocaleString() }}</span>
           </div>

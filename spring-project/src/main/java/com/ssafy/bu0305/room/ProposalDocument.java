@@ -14,6 +14,10 @@ final class ProposalDocument {
     final List<String> dayStarts = new ArrayList<>();
     final Map<String,PlanTransit> transits = new HashMap<>();
     final ObjectMapper json;
+    /** 경비 값 (시내 교통비·주차비, 38_plan_cost_extras.sql) — op 로는 바꾸지 않고 저장할 때 그대로 둔다 (RoomProposals.saveCost 가 바꾼다) */
+    final Integer moveFare;
+    final Integer moveFarePublic;
+    final Integer parkingCost;
 
     static final class Block {
         public String uid;
@@ -27,6 +31,9 @@ final class ProposalDocument {
     ProposalDocument(PlanDetail detail, int count, ObjectMapper json) {
         this.json = json;
         Plan p = detail.getPlan();
+        moveFare = p.getMoveFare();
+        moveFarePublic = p.getMoveFarePublic();
+        parkingCost = p.getParkingCost();
         plan.put("title", p.getTitle());
         plan.put("budget", p.getBudget());
         plan.put("memo", p.getMemo());
@@ -63,6 +70,9 @@ final class ProposalDocument {
         req.setStartDate(start);
         req.setEndDate(start.plusDays(days.size()-1));
         req.setDayStarts(dayStarts);
+        req.setMoveFare(moveFare);
+        req.setMoveFarePublic(moveFarePublic);
+        req.setParkingCost(parkingCost);
         for (int d=0; d<days.size(); d++) {
             for (Block b : days.get(d)) {
                 int idx = req.getRegions().size();

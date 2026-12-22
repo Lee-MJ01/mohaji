@@ -30,6 +30,11 @@ async function reload() {
 watch(() => props.revision, reload, { immediate: true });
 onBeforeUnmount(() => { active = false; });
 
+/** 편집 화면이 계산한 경비 값(시내 교통비·주차비) 저장 — 계획안 카드 경비에 들어간다. 실패해도 편집은 그대로 */
+async function saveCost(cost) {
+  try { await http.put(url + '/cost', cost); } catch { /* 다음에 값이 바뀌면 다시 보낸다 */ }
+}
+
 async function submit(op) {
   queue.push({ opId: crypto.randomUUID(), baseVersion: version, op: JSON.parse(JSON.stringify(op)) });
   pending.value++;
@@ -58,6 +63,6 @@ async function submit(op) {
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="pending" role="status">편집 내용을 저장하고 있어요.</p>
-  <PlanEditorView v-if="snapshot && !locked" :room-snapshot="snapshot" :wishes="wishes" @op="submit" />
+  <PlanEditorView v-if="snapshot && !locked" :room-snapshot="snapshot" :wishes="wishes" @op="submit" @cost="saveCost" />
   <ProposalReadView v-else-if="snapshot" :snapshot="snapshot" />
 </template>

@@ -70,4 +70,15 @@ public class PlanRequest {
     /** 마지막 블록 → 귀가지 교통편 (toRegionIdx 없음) */
     @Valid
     private PlanTransit returnTransit;
+
+    /**
+     * 화면에서 계산한 경비 값 (1인 기준, 38_plan_cost_extras.sql) — 시내 교통비, 그중 출발지·귀가지 구간을 뺀 값, 주차비 추정.
+     * 목록 합계용. 길찾기·주차장 조회 결과라 서버가 다시 계산하지 않는다 (null = 모름)
+     */
+    @PositiveOrZero(message = "경비 값을 확인해 주세요.")
+    private Integer moveFare;
+    @PositiveOrZero(message = "경비 값을 확인해 주세요.")
+    private Integer moveFarePublic;
+    @PositiveOrZero(message = "경비 값을 확인해 주세요.")
+    private Integer parkingCost;
 }

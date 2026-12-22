@@ -12,7 +12,8 @@ import { useRoomStore } from '@/stores/room';
 import { useConfirmStore } from '@/stores/confirm';
 import { won } from '@/utils/format';
 
-const props = defineProps({ roomId: String, revision: Number, budget: Number });
+// costRevision : 계획안 경비 값만 바뀜(PROPOSAL_COST) — 목록만 다시 받고 열린 편집기는 그대로 둔다
+const props = defineProps({ roomId: String, revision: Number, costRevision: Number, budget: Number });
 // editing : 함께 편집 중이면 true (방 화면이 대화를 접고 편집기를 넓게) · viewing : 지금 보는 계획안 번호(없으면 null)
 const emit = defineEmits(['editing', 'viewing']);
 const router = useRouter();
@@ -68,7 +69,7 @@ async function reload() {
     if (seq === generation) error.value = e.message;
   }
 }
-watch(() => [props.roomId, props.revision], reload, { immediate: true });
+watch(() => [props.roomId, props.revision, props.costRevision], reload, { immediate: true });
 watch(() => Boolean(selected.value && planning.value), (v) => emit('editing', v), { immediate: true });
 watch(selected, (v) => emit('viewing', v ?? null), { immediate: true });
 onBeforeUnmount(() => { emit('viewing', null); emit('editing', false); });
@@ -106,7 +107,8 @@ async function confirmProposal(p) {
   if (ok) act('post', '/confirm', { proposalId: p.proposalId });
 }
 const toggle = (p) => { selected.value = selected.value === p.proposalId ? null : p.proposalId; };
-const costText = (p) => (Number(p.estimatedCost) > 0 ? won(Number(p.estimatedCost)) : '경비 미입력');
+/** 1인 경비 = 장소 + 도시 간 교통 + 시내 교통 + 주차(추정) — 개인 계획과 같은 규칙 (utils/planCost) */
+const costText = (p) => (Number(p.estimatedCost) > 0 ? `1인 경비 ${Number(p.parkingCost) > 0 ? '약 ' : ''}${won(Number(p.estimatedCost))}` : '경비 미입력');
 </script>
 
 <template>

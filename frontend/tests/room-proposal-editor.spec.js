@@ -4,9 +4,9 @@ import ProposalEditor from '@/components/room/ProposalEditor.vue';
 import http from '@/api/http';
 import { applyOp } from '@/utils/planOps';
 
-vi.mock('@/api/http', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('@/api/http', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('@/views/plan/PlanEditorView.vue', () => ({
-  default: { name: 'PlanEditorView', props: ['roomSnapshot'], emits: ['op'], template: '<div>{{ roomSnapshot.version }}</div>' },
+  default: { name: 'PlanEditorView', props: ['roomSnapshot'], emits: ['op', 'cost'], template: '<div>{{ roomSnapshot.version }}</div>' },
 }));
 
 const snap = version => ({ data: { version, plan: { title: '계획안' }, days: [[]] } });
@@ -39,6 +39,18 @@ describe('여행방 편집기 복구', () => {
     await flushPromises();
     expect(wrapper.get('[role=alert]').text()).toContain('60개');
     expect(wrapper.getComponent({ name: 'PlanEditorView' }).props('roomSnapshot').version).toBe(4);
+  });
+
+  it('편집 화면이 계산한 경비 값은 op 없이 계획안 경비로 저장한다', async () => {
+    http.get.mockResolvedValueOnce(snap(0));
+    http.put.mockResolvedValueOnce({});
+    const wrapper = mountEditor();
+    await flushPromises();
+    const cost = { moveFare: 4200, moveFarePublic: 4200, parkingCost: 3000 };
+    wrapper.getComponent({ name: 'PlanEditorView' }).vm.$emit('cost', cost);
+    await flushPromises();
+    expect(http.put).toHaveBeenCalledWith('/rooms/room/proposals/1/cost', cost);
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   it('개인 편집은 30일, 여행방은 10일 제한을 사용한다', () => {

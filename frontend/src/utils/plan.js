@@ -264,8 +264,14 @@ export function resizeDays(days, n) {
   return { days: next, moved: 0 };
 }
 
-/** 저장 요청 본문 : regions(Day·순서대로) + items(regionIdx) + transits(toRegionIdx, 연결 카드가 있는 블록만) */
-export function buildPlanBody(s) {
+/** 경비 값 : 0 이상 정수, 모르면 null */
+const costValue = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v))));
+
+/**
+ * 저장 요청 본문 : regions(Day·순서대로) + items(regionIdx) + transits(toRegionIdx, 연결 카드가 있는 블록만).
+ * extras : 화면에서 계산한 경비 값 { moveFare, moveFarePublic, parkingCost } (목록 합계용, utils/planCost) — 없으면 null
+ */
+export function buildPlanBody(s, extras = {}) {
   const regions = [];
   const items = [];
   const transits = [];
@@ -299,6 +305,7 @@ export function buildPlanBody(s) {
     regions, items, transits,
     // 귀가 교통편 : 귀가지가 마지막 블록과 다른 지역일 때만 (연결 카드가 있을 때)
     returnTransit: links[RETURN] && s.transits?.[RETURN] ? wireTransit(s.transits[RETURN], null) : null,
+    moveFare: costValue(extras.moveFare), moveFarePublic: costValue(extras.moveFarePublic), parkingCost: costValue(extras.parkingCost),
   };
 }
 

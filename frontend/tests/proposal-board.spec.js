@@ -45,7 +45,7 @@ describe('계획안 탭 (ProposalBoard)', () => {
           confirmedProposalId: null,
           owner: true,
           proposals: [
-            { proposalId: 1, title: '해운대 여유 코스', dayCount: 2, version: 1, createdByName: '민준', estimatedCost: 350000, votes: 1, myVote: 1 },
+            { proposalId: 1, title: '해운대 여유 코스', dayCount: 2, version: 1, createdByName: '민준', estimatedCost: 350000, parkingCost: 6000, votes: 1, myVote: 1 },
           ],
         },
       });
@@ -64,6 +64,7 @@ describe('계획안 탭 (ProposalBoard)', () => {
     expect(wrapper.text()).toContain('AI로 계획안 만들기');
     expect(wrapper.text()).toContain('해운대 여유 코스');
     expect(wrapper.get('.pb-meta').text()).toContain('민준 · 2일');
+    expect(wrapper.get('.pb-meta').text()).toContain('1인 경비 약 ₩350,000'); // 주차비(추정)가 들어 있으면 "약"
     expect(wrapper.text()).toContain('1/2표');
     expect(wrapper.text()).toContain('내 표');
     // 방장에게는 확정 재촉 버튼이 없다

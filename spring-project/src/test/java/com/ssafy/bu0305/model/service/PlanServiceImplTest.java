@@ -927,6 +927,48 @@ class PlanServiceImplTest {
     }
 
     @Test
+    void 남의_공개_계획_경비는_출발지_귀가지_쪽_요금을_뺀_값만_보인다() {
+        stubOthersPlanWithHome();
+        Plan src = planMapper.selectById(7);
+        src.setMoveFare(12000);
+        src.setMoveFarePublic(4500);
+        src.setParkingCost(6000);
+        src.setTotalCost(999999);
+
+        PlanDetail detail = service.get(7, member("ssafy"));
+
+        Plan p = detail.getPlan();
+        assertEquals(4500, p.getMoveFare()); // 출발지·귀가지 구간을 뺀 시내 교통비
+        assertNull(p.getMoveFarePublic());
+        assertEquals(6000, p.getParkingCost());
+        // 장소 비용 0 + 두 번째 블록으로 가는 고속버스 59,800 + 4,500 + 6,000 (첫 블록 열차·귀가 항공 제외)
+        assertEquals(59800 + 4500 + 6000, p.getTotalCost());
+    }
+
+    @Test
+    void 내_계획_경비_값은_그대로_저장하고_음수나_너무_큰_값은_거절한다() {
+        PlanRequest r = request(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
+        r.setMoveFare(5000);
+        r.setMoveFarePublic(8000); // 전체보다 클 수 없다
+        r.setParkingCost(3000);
+        stubInsert(1);
+
+        service.create(member("ssafy"), r);
+
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertEquals(5000, plan.getValue().getMoveFare());
+        assertEquals(5000, plan.getValue().getMoveFarePublic());
+        assertEquals(3000, plan.getValue().getParkingCost());
+
+        PlanRequest bad = request(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
+        bad.setParkingCost(-1);
+        assertBadRequest(bad, "경비 값을 확인해 주세요.");
+        bad.setParkingCost(PlanServiceImpl.MAX_COST + 1);
+        assertBadRequest(bad, "경비 값을 확인해 주세요.");
+    }
+
+    @Test
     void 남의_공개_계획을_보면_출발지_귀가지와_그_길은_숨긴다() {
         stubOthersPlanWithHome();
 

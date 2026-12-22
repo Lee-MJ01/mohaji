@@ -145,7 +145,7 @@ function clipText(ctx, text, maxWidth) {
  * 외부 라이브러리 없이 Canvas 2D로 여행 일정 카드 PNG를 그린다.
  * 반환: PNG Blob Promise
  */
-export async function renderPlanCardPng({ plan, days, schedule, spent = 0 }) {
+export async function renderPlanCardPng({ plan, days, schedule, spent = 0, spentAbout = false }) {
   if (typeof document === 'undefined') throw new Error('이미지 저장은 브라우저에서만 할 수 있어요.');
   const W = 960;
   const PAD = 44;
@@ -195,9 +195,10 @@ export async function renderPlanCardPng({ plan, days, schedule, spent = 0 }) {
   ctx.fillText(clipText(ctx, plan.title || '나의 여행 계획', W - PAD * 2 - 56), PAD + 28, 112);
 
   const period = `${fmtDate(plan.startDate)} ~ ${fmtDate(plan.endDate)} · ${dayData.length}일`;
+  const spentText = `${spentAbout ? '약 ' : ''}${won(spent)}`;
   const budgetText = plan.budget
-    ? `예상 경비 ${won(spent)} / 예산 ${won(plan.budget)}`
-    : (spent > 0 ? `예상 경비 ${won(spent)}` : '');
+    ? `1인 예상 경비 ${spentText} / 예산 ${won(plan.budget)}`
+    : (spent > 0 ? `1인 예상 경비 ${spentText}` : '');
   ctx.font = '600 18px Pretendard, "Malgun Gothic", sans-serif';
   ctx.fillStyle = '#4a3d31';
   ctx.fillText([period, budgetText].filter(Boolean).join('   |   '), PAD + 28, 146);

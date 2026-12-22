@@ -2,7 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.bu0305.model.mapper.PlanMapper">
 
-    <!-- 목록 요약 컬럼 : 장소 수, 총 경비, 대표 사진(사진이 있는 첫 번째 장소) -->
+    <!-- 목록 요약 컬럼 : 장소 수, 총 경비, 대표 사진(사진이 있는 첫 번째 장소).
+         경비 컬럼은 costView 로 고른다 : owner(내 계획) · public(남에게 보이는 값 — 출발지·귀가지 쪽 요금 제외) -->
     <sql id="summaryColumns">
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
         p.default_mode, p.auto_walk, p.day_start, p.day_starts AS day_starts_csv,
@@ -10,11 +11,28 @@
         p.hit, p.engaged_hit, p.like_count, p.featured, p.featured_note,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
-        (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id)
-          + (SELECT COALESCE(SUM(t.fare), 0) FROM plan_transits t WHERE t.plan_id = p.plan_id) AS total_cost,
+        <include refid="${costView}Cost"/>,
         (SELECT a.first_image1 FROM plan_items i JOIN attractions a ON a.no = i.attraction_no
           WHERE i.plan_id = p.plan_id AND a.first_image1 IS NOT NULL AND a.first_image1 != ''
           ORDER BY i.day_no, i.seq LIMIT 1) AS thumbnail
+    </sql>
+
+    <!-- 경비 (1인 기준, 38_plan_cost_extras.sql) = 장소 비용 + 도시 간 교통편 요금 + 시내 교통비 + 주차비(추정) -->
+    <sql id="ownerCost">
+        p.move_fare, p.move_fare_public, p.parking_cost,
+        (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id)
+          + (SELECT COALESCE(SUM(t.fare), 0) FROM plan_transits t WHERE t.plan_id = p.plan_id)
+          + COALESCE(p.move_fare, 0) + COALESCE(p.parking_cost, 0) AS total_cost
+    </sql>
+
+    <!-- 남에게 보이는 경비 : 상세 화면이 빼는 교통편(귀가 = 도착 블록 없음, 출발지 → 첫 블록)과 그 구간 요금을 뺀다
+         (PlanServiceImpl.withoutOriginLegs 와 같은 규칙) -->
+    <sql id="publicCost">
+        p.move_fare_public AS move_fare, p.parking_cost,
+        (SELECT COALESCE(SUM(i.cost), 0) FROM plan_items i WHERE i.plan_id = p.plan_id)
+          + (SELECT COALESCE(SUM(t.fare), 0) FROM plan_transits t WHERE t.plan_id = p.plan_id AND t.to_region_id IS NOT NULL
+               AND t.to_region_id != (SELECT r.region_id FROM plan_regions r WHERE r.plan_id = p.plan_id ORDER BY r.day_no, r.seq LIMIT 1))
+          + COALESCE(p.move_fare_public, 0) + COALESCE(p.parking_cost, 0) AS total_cost
     </sql>
 
     <sql id="publicPersonalPlan">
@@ -41,14 +59,14 @@
     </sql>
 
     <select id="selectMine" parameterType="string" resultType="Plan">
-        SELECT <include refid="summaryColumns"/>
+        SELECT <include refid="summaryColumns"><property name="costView" value="owner"/></include>
         FROM plans p JOIN members m ON m.user_id = p.user_id
         WHERE p.user_id = #{userId} AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
         ORDER BY p.start_date DESC, p.plan_id DESC
     </select>
 
     <select id="selectPublic" resultType="Plan">
-        SELECT <include refid="summaryColumns"/>, <include refid="firstSidoName"/>
+        SELECT <include refid="summaryColumns"><property name="costView" value="public"/></include>, <include refid="firstSidoName"/>
         FROM plans p JOIN members m ON m.user_id = p.user_id
         WHERE <include refid="publicPersonalPlan"/>
         <choose>
@@ -135,17 +153,18 @@
     </select>
 
     <select id="selectById" parameterType="int" resultType="Plan">
-        SELECT <include refid="summaryColumns"/>
+        SELECT <include refid="summaryColumns"><property name="costView" value="owner"/></include>
         FROM plans p JOIN members m ON m.user_id = p.user_id
         WHERE p.plan_id = #{planId}
     </select>
 
     <insert id="insert" parameterType="Plan" useGeneratedKeys="true" keyProperty="planId">
         INSERT INTO plans (user_id, title, start_date, end_date, budget, memo, is_public, default_mode, auto_walk, day_start, day_starts,
-                           origin, return_mode, return_to, return_leg_mode, return_leg_choice)
+                           origin, return_mode, return_to, return_leg_mode, return_leg_choice, move_fare, move_fare_public, parking_cost)
         VALUES (#{userId}, #{title}, #{startDate}, #{endDate}, #{budget}, #{memo}, #{isPublic},
                 COALESCE(#{defaultMode}, 'TRANSIT'), COALESCE(#{autoWalk}, 1), COALESCE(#{dayStart}, '09:00:00'), #{dayStartsCsv},
-                #{originJson}, COALESCE(#{returnMode}, 'SAME'), #{returnToJson}, #{returnLegMode}, #{returnLegChoice})
+                #{originJson}, COALESCE(#{returnMode}, 'SAME'), #{returnToJson}, #{returnLegMode}, #{returnLegChoice},
+                #{moveFare}, #{moveFarePublic}, #{parkingCost})
     </insert>
 
     <update id="update" parameterType="Plan">
@@ -156,7 +175,8 @@
             default_mode = COALESCE(#{defaultMode}, 'TRANSIT'), auto_walk = COALESCE(#{autoWalk}, 1),
             day_start = COALESCE(#{dayStart}, '09:00:00'), day_starts = #{dayStartsCsv},
             origin = #{originJson}, return_mode = COALESCE(#{returnMode}, 'SAME'), return_to = #{returnToJson},
-            return_leg_mode = #{returnLegMode}, return_leg_choice = #{returnLegChoice}
+            return_leg_mode = #{returnLegMode}, return_leg_choice = #{returnLegChoice},
+            move_fare = #{moveFare}, move_fare_public = #{moveFarePublic}, parking_cost = #{parkingCost}
         WHERE plan_id = #{planId}
     </update>
 

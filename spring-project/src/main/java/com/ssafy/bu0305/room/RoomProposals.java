@@ -57,6 +57,11 @@ public class RoomProposals {
         var doc = new ProposalDocument(detail, ((Number)row.get("day_count")).intValue(),json);
         var snapshot = new java.util.LinkedHashMap<>(doc.snapshot(((Number)row.get("version")).longValue(), proposal));
         snapshot.put("startDate",detail.getPlan().getStartDate());
+        var saved = new java.util.HashMap<String,Object>(); // 저장된 경비 값 (null = 계산한 적 없음)
+        saved.put("moveFare", doc.moveFare);
+        saved.put("moveFarePublic", doc.moveFarePublic);
+        saved.put("parkingCost", doc.parkingCost);
+        snapshot.put("savedCost", saved);
         return snapshot;
     }
 
@@ -94,6 +99,34 @@ public class RoomProposals {
         return ack;
     }
 
+    /** 계획안 경비 값 (편집 화면이 계산한 시내 교통비·주차비, 1인 기준) */
+    public record Cost(Integer moveFare, Integer moveFarePublic, Integer parkingCost) {}
+
+    static final int MAX_COST = 100_000_000;
+
+    /**
+     * 계획안 경비 값 저장 : 길찾기·주차장 조회 결과라 편집 화면이 계산해 보낸다 (개인 계획은 저장 본문에 실려 온다).
+     * 계획 내용을 바꾸지 않으므로 op·버전과 무관하고 확정된 방에서도 받는다. 값이 바뀌었을 때만 PROPOSAL_COST 를 알린다
+     */
+    public void saveCost(String id, Member me, int proposal, Cost cost) {
+        access.requireMember(id, me.getUserId());
+        int plan = planId(id, proposal);
+        if (cost == null || badCost(cost.moveFare()) || badCost(cost.moveFarePublic()) || badCost(cost.parkingCost()))
+            throw ApiException.badRequest("경비 값을 확인해 주세요.");
+        Integer open = cost.moveFarePublic() != null && cost.moveFare() != null
+                ? Integer.valueOf(Math.min(cost.moveFarePublic(), cost.moveFare())) : cost.moveFarePublic();
+        int changed = db.update("""
+            UPDATE plans SET move_fare=?, move_fare_public=?, parking_cost=?, updated_at=updated_at
+            WHERE plan_id=? AND NOT (move_fare <=> ? AND move_fare_public <=> ? AND parking_cost <=> ?)
+            """, cost.moveFare(), open, cost.parkingCost(), plan, cost.moveFare(), open, cost.parkingCost());
+        if (changed > 0)
+            events.publish("PROPOSAL_COST", id, new Actor(me.getUserId(), me.getUserName()), Map.of("proposalId", proposal));
+    }
+
+    private static boolean badCost(Integer v) {
+        return v != null && (v < 0 || v > MAX_COST);
+    }
+
     public record Board(String status, Integer confirmedProposalId, boolean owner, boolean canManage, List<Map<String,Object>> proposals) {}
 
     @Transactional(readOnly = true)
@@ -106,7 +139,9 @@ public class RoomProposals {
                    DATE_FORMAT(p.end_date,'%Y-%m-%d') AS endDate,
                    (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id=p.plan_id) AS placeCount,
                    COALESCE((SELECT SUM(cost) FROM plan_items i WHERE i.plan_id=p.plan_id),0) +
-                   COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) AS estimatedCost,
+                   COALESCE((SELECT SUM(fare) FROM plan_transits t WHERE t.plan_id=p.plan_id),0) +
+                   COALESCE(p.move_fare,0) + COALESCE(p.parking_cost,0) AS estimatedCost,
+                   p.parking_cost AS parkingCost,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id) AS votes,
                    (SELECT COUNT(*) FROM room_votes v WHERE v.proposal_id=rp.proposal_id AND v.user_id=?) AS myVote
             FROM room_proposals rp JOIN plans p ON p.plan_id=rp.plan_id

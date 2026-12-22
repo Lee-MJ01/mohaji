@@ -57,6 +57,7 @@ public class PlanServiceImpl implements PlanService {
     private static final int MAX_SIZE = 50;
     private static final int SHOWCASE_SIZE = 12;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
+    static final int MAX_COST = 100_000_000;
 
     private final PlanMapper planMapper;
     private final PlanItemMapper planItemMapper;
@@ -201,6 +202,7 @@ public class PlanServiceImpl implements PlanService {
             plan.setReturnLegChoice(null); // 고른 경로에 귀가지 좌표가 들어 있다
             back = null;
             transits = withoutOriginLegs(transits, items);
+            hidePrivateCost(plan, items, transits);
         }
         return new PlanDetail(plan, regions, items, transits, back, owner);
     }
@@ -213,6 +215,20 @@ public class PlanServiceImpl implements PlanService {
         items.stream().filter(it -> it.getRegionIdx() != null && it.getRegionIdx() == 0).findFirst()
                 .ifPresent(it -> it.setLegChoice(null));
         return transits.stream().filter(t -> t.getToRegionIdx() == null || t.getToRegionIdx() != 0).toList();
+    }
+
+    /**
+     * 남의 계획 경비 : 출발지·귀가지 구간 요금을 뺀 값만 보인다 (목록의 PlanMapper.xml publicCost 와 같은 값).
+     * transits 는 이미 withoutOriginLegs 를 거친 목록 (귀가 교통편 제외)
+     */
+    static void hidePrivateCost(Plan plan, List<PlanItem> items, List<PlanTransit> transits) {
+        plan.setMoveFare(plan.getMoveFarePublic());
+        plan.setMoveFarePublic(null);
+        long total = items.stream().mapToLong(it -> it.getCost() == null ? 0 : it.getCost()).sum()
+                + transits.stream().mapToLong(t -> t.getFare() == null ? 0 : t.getFare()).sum()
+                + (plan.getMoveFare() == null ? 0 : plan.getMoveFare())
+                + (plan.getParkingCost() == null ? 0 : plan.getParkingCost());
+        plan.setTotalCost((int) Math.min(Integer.MAX_VALUE, total));
     }
 
     /** 귀가 교통편 = 도착 블록이 없는 행 (18_plan_endpoints.sql) */
@@ -330,6 +346,10 @@ public class PlanServiceImpl implements PlanService {
         PlanRequest req = toCopyRequest(src, regions, items, own ? attachTransits(regions, all) : withoutOriginLegs(attachTransits(regions, all), items), title);
         PlanTransit back = own ? returnTransitOf(all) : null;
         req.setReturnTransit(back == null ? null : copyTransit(back));
+        // 경비 값도 그대로 (남의 계획은 출발지·귀가지 구간을 뺀 값). 고치면 편집 화면이 다시 계산해 저장한다
+        req.setMoveFare(own ? src.getMoveFare() : src.getMoveFarePublic());
+        req.setMoveFarePublic(src.getMoveFarePublic());
+        req.setParkingCost(src.getParkingCost());
         if (!own) {
             req.setOrigin(null);
             req.setReturnMode("SAME");
@@ -461,6 +481,9 @@ public class PlanServiceImpl implements PlanService {
         plan.setReturnToJson(PlaceJson.write(req.getReturnTo()));
         plan.setReturnLegMode(req.getReturnLegMode());
         plan.setReturnLegChoice(req.getReturnLegChoice());
+        plan.setMoveFare(req.getMoveFare());
+        plan.setMoveFarePublic(req.getMoveFarePublic());
+        plan.setParkingCost(req.getParkingCost());
         return plan;
     }
 
@@ -483,6 +506,12 @@ public class PlanServiceImpl implements PlanService {
         }
         if (req.getBudget() != null && req.getBudget() < 0) {
             throw ApiException.badRequest("예산은 0 이상이어야 해요.");
+        }
+        if (badCost(req.getMoveFare()) || badCost(req.getMoveFarePublic()) || badCost(req.getParkingCost())) {
+            throw ApiException.badRequest("경비 값을 확인해 주세요.");
+        }
+        if (req.getMoveFare() != null && req.getMoveFarePublic() != null && req.getMoveFarePublic() > req.getMoveFare()) {
+            req.setMoveFarePublic(req.getMoveFare()); // 공개용은 전체의 일부
         }
 
         if (req.getDefaultMode() == null) {
@@ -821,6 +850,11 @@ public class PlanServiceImpl implements PlanService {
             return false;
         }
         return lat == null || lng == null || lat < 32 || lat > 39.5 || lng < 124 || lng > 132;
+    }
+
+    /** 화면 계산 경비 값 : 0 ~ 1억 원 (null = 모름) */
+    static boolean badCost(Integer v) {
+        return v != null && (v < 0 || v > MAX_COST);
     }
 
     private static boolean tooLong(String s, int max) {

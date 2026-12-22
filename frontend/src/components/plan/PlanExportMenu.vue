@@ -14,6 +14,8 @@ const props = defineProps({
   days: { type: Array, required: true },
   schedule: { type: Object, required: true },
   spent: { type: Number, default: 0 },
+  /** 경비에 추정값(주차비)이 들어 있으면 "약" */
+  spentAbout: Boolean,
   totalItems: { type: Number, default: 0 },
 });
 
@@ -101,7 +103,7 @@ async function exportImage() {
   open.value = false;
   busy.value = 'image';
   try {
-    await downloadPlanImage({ plan: props.plan, days: props.days, schedule: props.schedule, spent: props.spent });
+    await downloadPlanImage({ plan: props.plan, days: props.days, schedule: props.schedule, spent: props.spent, spentAbout: props.spentAbout });
     toast.show('일정 카드를 이미지로 저장했어요.', 'ok');
   } catch {
     toast.show('이미지로 저장하지 못했어요. 인쇄 / PDF 저장을 이용해 보세요.', 'err');

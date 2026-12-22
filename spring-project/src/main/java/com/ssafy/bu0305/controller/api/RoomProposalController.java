@@ -45,6 +45,12 @@ public class RoomProposalController {
         return proposals.edit(id, me, pid, edit);
     }
 
+    @PutMapping("/proposals/{pid}/cost")
+    public void cost(@PathVariable String id, @PathVariable int pid, @LoginMember Member me,
+            @RequestBody RoomProposals.Cost request) {
+        proposals.saveCost(id, me, pid, request);
+    }
+
     @PutMapping("/vote")
     public void vote(@PathVariable String id, @LoginMember Member me, @RequestBody Choice request) {
         proposals.vote(id, me, request.proposalId());

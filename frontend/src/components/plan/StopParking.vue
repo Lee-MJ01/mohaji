@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { parkingApi } from '@/api/parking';
 import { useAuthStore } from '@/stores/auth';
 import { parkingMeta } from '@/utils/parking';
+import { cachedParking, fetchParking, parkingKey } from '@/utils/parkingCache';
 
 // 자동차 구간 장소 아래 펼치는 주변 주차장·예상 주차비 줄 (펼칠 때만 지연 호출, 결과 캐시)
 const props = defineProps({
@@ -23,34 +23,17 @@ const allMissingFee = computed(() => {
   return items.length > 0 && items.every((lot) => !hasFee(lot));
 });
 
-const cacheKey = () => `${Number(props.item.latitude).toFixed(4)},${Number(props.item.longitude).toFixed(4)}|${Math.max(0, Math.round(Number(props.stay) || 0))}`;
-
 async function load() {
   if (!auth.isLoggedIn) {
     result.value = { guest: true };
     error.value = '';
     return;
   }
-  const key = cacheKey();
-  const cached = parkingCache.get(key);
-  if (cached) {
-    result.value = cached;
-    error.value = '';
-    selectedIdx.value = 0;
-    emit('loaded', { uid: props.item.uid, live: cached.live, items: cached.items });
-    emit('focus-parking', cached.items?.[0] ? { lot: cached.items[0], stay: props.stay, active: false } : null);
-    return;
-  }
-  loading.value = true;
+  const cached = cachedParking(parkingKey(props.item, props.stay));
+  if (!cached) loading.value = true;
   error.value = '';
   try {
-    const res = await parkingApi.near({
-      lat: props.item.latitude,
-      lng: props.item.longitude,
-      stay: Math.max(0, Math.round(Number(props.stay) || 0)),
-    });
-    const normalized = { live: !!res?.live, items: Array.isArray(res?.items) ? res.items : [] };
-    if (normalized.live) parkingCache.set(key, normalized);
+    const normalized = cached || await fetchParking(props.item, props.stay);
     result.value = normalized;
     selectedIdx.value = 0;
     emit('loaded', { uid: props.item.uid, ...normalized });
@@ -82,11 +65,8 @@ watch(() => props.stay, () => {
 </script>
 
 <script>
-// 화면에서 한 번 불러온 좌표·체류 시간 결과를 캐시한다 (테스트에서 clearParkingCache 로 비울 수 있음)
-const parkingCache = new Map();
-export function clearParkingCache() {
-  parkingCache.clear();
-}
+// 캐시는 utils/parkingCache 가 가진다 (계획 경비 합계와 함께 쓴다). 테스트용으로 비우기를 그대로 내보낸다
+export { clearParkingCache } from '@/utils/parkingCache';
 </script>
 
 <template>

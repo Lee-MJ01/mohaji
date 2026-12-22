@@ -291,7 +291,7 @@ const hoursWarn = (it) => checkHoursWarning(hoursInfo(it), props.date, props.tim
               <input :name="'stay-' + it.uid" type="text" inputmode="numeric" maxlength="5" :value="it.stayMinutes != null ? fmtHm(it.stayMinutes) : ''"
                      :placeholder="`기본 ${fmtHm(stayOf({ ...it, stayMinutes: null }, isLastOfDay(i)))}`" aria-label="체류 시간 (시:분)"
                      @change="onStay(it, $event.target)" @keydown.enter.prevent="$event.target.blur()"></label>
-            <label>비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="비용" @input="onCost(it, $event.target.value)"></label>
+            <label>1인 비용<input :name="'cost-' + it.uid" type="number" min="0" step="1000" :value="it.cost ?? ''" placeholder="0" aria-label="1인 비용" @input="onCost(it, $event.target.value)"></label>
             <input :name="'memo-' + it.uid" class="memo" maxlength="300" :value="it.memo || ''" placeholder="메모" aria-label="메모" @input="onField(it, 'memo', $event.target.value)">
             <div v-if="hoursInfo(it)?.available" class="stop-hours">
               <small v-if="hoursInfo(it).openHours">🕒 {{ hoursInfo(it).openHours }}</small>

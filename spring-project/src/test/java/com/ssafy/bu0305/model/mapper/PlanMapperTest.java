@@ -60,6 +60,61 @@ class PlanMapperTest {
     }
 
     @Test
+    void 경비는_시내_교통비와_주차비까지_더하고_공개_목록은_출발지_귀가지_쪽_요금을_뺀다() {
+        Plan plan = new Plan();
+        plan.setUserId("ssafy");
+        plan.setTitle("경비 매퍼 테스트");
+        plan.setStartDate(LocalDate.of(2026, 12, 20));
+        plan.setEndDate(plan.getStartDate());
+        plan.setIsPublic(true);
+        plan.setMoveFare(7000);
+        plan.setMoveFarePublic(2000);
+        plan.setParkingCost(3000);
+        planMapper.insert(plan);
+        int planId = plan.getPlanId();
+
+        PlanRegion first = region(planId, 1, 1);
+        PlanRegion second = region(planId, 1, 2);
+        PlanItem it = item(1, 1, planItemMapper.selectByPlan(1).get(0).getAttractionNo());
+        it.setRegionId(first.getRegionId());
+        it.setCost(10000);
+        planItemMapper.insertBatch(planId, List.of(it));
+        transitMapper.insertBatch(planId, List.of(
+                transit(first.getRegionId(), 59800),  // 출발지 → 첫 블록 (남에게 숨김)
+                transit(second.getRegionId(), 20000), // 블록 사이
+                transit(null, 80000)));               // 귀가 (남에게 숨김)
+
+        Plan mine = planMapper.selectById(planId);
+        assertEquals(10000 + 59800 + 20000 + 80000 + 7000 + 3000, mine.getTotalCost());
+        assertEquals(7000, mine.getMoveFare());
+        assertEquals(2000, mine.getMoveFarePublic());
+
+        Plan open = planMapper.selectPublic(0, 500, "latest").stream().filter(p -> p.getPlanId() == planId).findFirst().orElseThrow();
+        assertEquals(10000 + 20000 + 2000 + 3000, open.getTotalCost());
+        assertEquals(2000, open.getMoveFare()); // 공개용 값이 moveFare 자리에
+        assertEquals(null, open.getMoveFarePublic());
+    }
+
+    private PlanRegion region(int planId, int day, int seq) {
+        PlanRegion r = new PlanRegion();
+        r.setPlanId(planId);
+        r.setDayNo(day);
+        r.setSeq(seq);
+        r.setSidoCode(1);
+        r.setUid(java.util.UUID.randomUUID().toString());
+        regionMapper.insert(r);
+        return r;
+    }
+
+    private static com.ssafy.bu0305.model.dto.PlanTransit transit(Integer toRegionId, int fare) {
+        var t = new com.ssafy.bu0305.model.dto.PlanTransit();
+        t.setToRegionId(toRegionId);
+        t.setMode("TRAIN");
+        t.setFare(fare);
+        return t;
+    }
+
+    @Test
     void insertBatch_후_selectByPlan은_Day와_순서대로_돌려준다() {
         Plan plan = new Plan();
         plan.setUserId("ssafy");

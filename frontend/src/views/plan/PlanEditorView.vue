@@ -30,9 +30,11 @@ import {
 } from '@/utils/plan';
 import { ENDPOINT_FIELDS, OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
 import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, moveChangeText, parseChoice } from '@/utils/route';
-import { buildSchedule } from '@/utils/schedule';
+import { buildSchedule, stayOf } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isCarArrival, parkingMeta, sumNearestParking } from '@/utils/parking';
+import { fetchParking, parkingKey } from '@/utils/parkingCache';
+import { endpointBlockUids, legFareTotals, planCost, unpricedLinkCount } from '@/utils/planCost';
 import { buildPlanContext, pickToAttraction } from '@/utils/planContext';
 import PlanDayColumn from '@/components/plan/PlanDayColumn.vue';
 import PlanHeader from '@/components/plan/PlanHeader.vue';
@@ -58,7 +60,8 @@ import { useCheer } from '@/composables/useMascotMotion';
 // wishes : 여행방 계획안일 때 방 찜 목록 (검색 패널 위 "방 찜" 줄)
 const props = defineProps({ roomSnapshot: { type: Object, default: null }, wishes: { type: Array, default: () => [] } });
 const opContext = () => props.roomSnapshot ? { maxDays: 10 } : {};
-const emit = defineEmits(['op']);
+// cost : 여행방 계획안의 경비 값(시내 교통비·주차비)이 저장된 값과 달라졌을 때 — 감싼 쪽이 서버에 저장한다
+const emit = defineEmits(['op', 'cost']);
 
 const route = useRoute();
 const router = useRouter();
@@ -186,6 +189,9 @@ function replaceRoomSnapshot(snap) {
   state.startDate = snap.startDate;
   state.endDate = addDays(snap.startDate, days.length - 1);
   commit({ ...snap.plan, dayStart: snap.plan.dayStart?.slice(0,5), days, dayStarts: snap.dayStarts, transits });
+  const sc = snap.savedCost || {};
+  savedExtras = { moveFare: sc.moveFare ?? null, moveFarePublic: sc.moveFarePublic ?? null, parkingCost: sc.parkingCost ?? null };
+  syncCost();
   if (state.curDay >= days.length) selectDay(days.length-1);
   if (ready) redraw(false);
 }
@@ -244,7 +250,8 @@ const curDayRegion = computed(() => {
   return { sidoCode: active?.sidoCode ?? prefillSido ?? null, gugunCode: active?.gugunCode ?? null };
 });
 const transitFare = computed(() => transitFareTotal(state.transits, augLinks.value, aug.value)); // 출발지 → 첫 블록 · 귀가 교통편 포함
-const spent = computed(() => spentTotal(state.days) + transitFare.value); // 경비 = 장소 비용 + 도시 간 교통비
+/** 요금이 경비에 빠진 지역 간 이동 (교통편 미선택 · 요금 없는 열차·버스·항공) */
+const unpricedLinks = computed(() => unpricedLinkCount(state.transits, augLinks.value, aug.value));
 const totalKm = computed(() => state.days.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 
 // ---------------- 구간 이동 시간 (블록 안 이웃 장소 사이) ----------------
@@ -311,9 +318,11 @@ const returnRow = computed(() => {
     block: returnBlock.value, link: returnLink.value,
   };
 });
+/** 시내 이동 요금 (대중교통 요금 · 자동차 통행료) : all = 전체, open = 출발지·귀가지 구간 뺀 값 (공개 목록용 저장 값) */
+const legFares = computed(() => legFareTotals(legs.value, legRes, endpointBlockUids(aug.value, augLinks.value)));
 const moveTotal = computed(() => {
   const rs = legs.value.map((l) => legRes(l));
-  return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: rs.reduce((a, r) => a + (r.fare || 0), 0) };
+  return { min: rs.reduce((a, r) => a + r.minutes, 0), estimated: rs.some((r) => r.estimated), fare: legFares.value.all };
 });
 /** 불러온 장소별 주변 주차장 결과 (저장하지 않는 화면 계산값) */
 const parkingByUid = reactive({});
@@ -357,6 +366,36 @@ const carStopUids = computed(() => {
   return uids;
 });
 const parkingTotal = computed(() => sumNearestParking(carStopUids.value, parkingByUid));
+/** 경비 (1인 기준) = 장소 비용 + 도시 간 교통비 + 시내 교통비 + 주차비(추정) — 보기 화면·목록과 같은 규칙 (utils/planCost) */
+const cost = computed(() => planCost({
+  places: spentTotal(state.days), intercity: transitFare.value, local: legFares.value.all, parking: parkingTotal.value.sum,
+}));
+
+// 자동차로 도착하는 장소의 주변 주차장을 미리 불러와 경비에 넣는다 (펼치지 않아도). 결과는 StopParking 과 같은 캐시
+const carStops = computed(() => {
+  const set = new Set(carStopUids.value);
+  const out = [];
+  state.days.forEach((blocks) => blocks.forEach((blk) => blk.items.forEach((it, i) => {
+    if (!set.has(it.uid)) return;
+    const stay = schedule.value.items[it.uid]?.stay ?? stayOf(it, i === blk.items.length - 1);
+    out.push({ it, key: parkingKey(it, stay), stay });
+  })));
+  return out;
+});
+let parkingRun = 0;
+const loadParkingEstimates = useDebounce(async () => {
+  if (!auth.isLoggedIn) return;
+  const run = ++parkingRun;
+  const todo = carStops.value.filter((s) => parkingByUid[s.it.uid]?.key !== s.key);
+  for (const s of todo) { // 하나씩 (주차장 조회가 몰리지 않게)
+    if (run !== parkingRun) return; // 그 사이 일정이 바뀌었다
+    try {
+      const r = await fetchParking(s.it, s.stay);
+      if (run === parkingRun) parkingByUid[s.it.uid] = { live: r.live, items: r.items, key: s.key };
+    } catch { /* 주차 정보는 덧붙이는 값 — 실패하면 경비에서 빠진다 */ }
+  }
+}, 800);
+watch(() => carStops.value.map((s) => `${s.it.uid}@${s.key}`).join(';'), () => loadParkingEstimates());
 /** 지도에 주차장 🅿 핀 표시 (첫 번째 곳은 펼칠 때, 선택한 곳은 강조·이동) */
 function focusParking(payload) {
   if (!parkingLayer) return;
@@ -1237,9 +1276,11 @@ async function save({ auto = false } = {}) {
   saving.value = true;
   const seq = editSeq;
   try {
-    const body = buildPlanBody(state);
+    const extras = costExtras.value;
+    const body = buildPlanBody(state, extras);
     if (state.planId) {
       await plansApi.update(state.planId, body);
+      savedExtras = extras;
       saveError.value = false;
       savedAt.value = new Date();
       if (editSeq === seq) dirty.value = false;
@@ -1248,6 +1289,7 @@ async function save({ auto = false } = {}) {
       return;
     } else {
       const res = await plansApi.create(body);
+      savedExtras = extras;
       clearSnapshot();
       guestSave.cancel();
       state.planId = res.planId;
@@ -1275,6 +1317,21 @@ const { cheering: saveCheer, cheer: cheerSaved } = useCheer();
 watch(savedAt, () => cheerSaved());
 const saveError = ref(false);
 const autoSave = useDebounce(() => save({ auto: true }), 1500);
+/**
+ * 목록 합계용 경비 값 (시내 교통비 · 주차비) — 길찾기·주차 결과는 열고 나서 늦게 도착하므로,
+ * 서버에 있는 값과 달라지면 바뀐 내용이 없어도 자동 저장으로 맞춘다
+ */
+const costExtras = computed(() => ({ moveFare: legFares.value.all, moveFarePublic: legFares.value.open, parkingCost: parkingTotal.value.sum }));
+const extrasKey = (e) => [e.moveFare, e.moveFarePublic, e.parkingCost].map((v) => v ?? '').join('|');
+let savedExtras = null; // 서버에 있는 값 (불러온 뒤 · 저장한 뒤)
+const syncCost = useDebounce(() => {
+  if (!savedExtras || !auth.isLoggedIn || extrasKey(costExtras.value) === extrasKey(savedExtras)) return;
+  if (props.roomSnapshot) { // 여행방 : op 가 아니라 경비 값만 따로 저장 (ProposalEditor → PUT …/cost)
+    savedExtras = costExtras.value;
+    emit('cost', savedExtras);
+  } else if (state.planId && !dirty.value) save({ auto: true });
+}, 3000);
+watch(() => extrasKey(costExtras.value), () => { if (savedExtras) syncCost(); });
 const saveLabel = computed(() => {
   if (!auth.isLoggedIn || !state.planId) return '';
   if (saving.value) return '저장 중…';
@@ -1318,6 +1375,7 @@ onMounted(async () => {
         return;
       }
       const p = res.plan;
+      savedExtras = { moveFare: p.moveFare ?? null, moveFarePublic: p.moveFarePublic ?? null, parkingCost: p.parkingCost ?? null };
       Object.assign(state, {
         title: p.title, startDate: String(p.startDate).slice(0, 10), endDate: String(p.endDate).slice(0, 10),
         budget: p.budget || 0, memo: p.memo || '', isPublic: !!p.isPublic,
@@ -1450,7 +1508,7 @@ async function startOver() {
       <aside id="sheet" ref="sideEl" class="planner-side" :class="{ expanded: sheetOpen }">
         <button class="sheet-handle" type="button" :aria-expanded="sheetOpen" :aria-label="sheetOpen ? '목록 접기' : '목록 펼치기'" @click="toggleSheet"></button>
         <PlanHeader :plan="state" :room="!!roomSnapshot" :logged-in="auth.isLoggedIn" :title-invalid="titleInvalid"
-                    :date-invalid="dateInvalid" :spent="spent" :transit-fare="transitFare"
+                    :date-invalid="dateInvalid" :cost="cost" :unpriced-links="unpricedLinks"
                     @set-plan="setHeaderPlan" @dates="onDates" @public-change="setPublic"
                     @open-endpoint="openEndpoint" @return-mode="setReturnMode"
                     @add-day="addDay"
@@ -1496,7 +1554,7 @@ async function startOver() {
         </div>
         <div ref="footEl" class="planner-foot">
           <span :title="routeLegs.live.value === false ? '길찾기 정보를 받지 못해 직선거리로 어림잡았어요' : '시간은 도로·경로 기준, km 는 장소 사이 직선거리 합계예요 (도시 간 이동 제외)'">
-            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · 직선 {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="불러온 주변 주차장 중 가장 가까운 곳의 예상 주차비 합계예요 (저장하지 않는 화면 계산값)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
+            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · 직선 {{ totalKm.toFixed(1) }}km<template v-if="moveTotal.fare"> · 시내 교통비 {{ won(moveTotal.fare) }}</template><template v-if="parkingTotal.count"> · <span title="자동차로 도착하는 장소마다 가장 가까운 주차장의 예상 주차비를 더한 값이에요 (경비에 포함)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
           </span>
           <button v-if="!roomSnapshot && !state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>

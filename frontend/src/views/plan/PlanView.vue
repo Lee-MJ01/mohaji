@@ -20,6 +20,7 @@ import { buildSchedule } from '@/utils/schedule';
 import { useRouteLegs } from '@/composables/useRouteLegs';
 import { transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isPlanCachedOffline } from '@/utils/pwa';
+import { costBreakdownText, costText, legFareTotals, planCost, unpricedLinkCount } from '@/utils/planCost';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 import PlanExportMenu from '@/components/plan/PlanExportMenu.vue';
 import PlanChecklistPanel from '@/components/plan/PlanChecklistPanel.vue';
@@ -85,7 +86,6 @@ const dayOf = (uid) => aug.value.findIndex((bs) => bs.some((b) => b.items.some((
 const originDay = computed(() => (plan.value.origin ? dayOf('@origin') : -1));
 const returnDay = computed(() => (returnPlace(plan.value) ? dayOf('@return') : -1));
 const returnBlock = computed(() => aug.value.flat().find((b) => b.uid === RETURN) || null);
-const spent = computed(() => res.value.items.reduce((a, it) => a + (Number(it.cost) || 0), 0) + transitFare.value);
 
 // 일정 : 구간 이동 시간(로그인하지 않았으면 직선거리 추정) → 장소별 도착 시각
 const routeLegs = useRouteLegs();
@@ -119,8 +119,21 @@ const schedule = computed(() => buildSchedule(aug.value, {
   },
 }));
 const dayIso = (d) => addDays(String(plan.value.startDate).slice(0, 10), d);
-const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (spent.value / plan.value.budget) * 100) : 0));
-const over = computed(() => plan.value.budget > 0 && spent.value > plan.value.budget);
+/** 시내 이동 요금 (이 화면에서 받은 길찾기 결과) — 남의 계획은 출발지·귀가지 구간이 이미 빠져 있다 */
+const liveFare = computed(() => legFareTotals(legs.value, (l) => effectiveLeg(l, routeLegs)).all);
+/**
+ * 경비 (1인 기준, 편집 화면과 같은 규칙 utils/planCost). 시내 교통비·주차비는 편집 화면이 저장한 값을 쓴다
+ * (로그인하지 않으면 길찾기·주차 조회를 못 해 목록 합계와 달라지므로). 저장 값이 없는 예전 계획만 이 화면에서 계산
+ */
+const cost = computed(() => planCost({
+  places: res.value.items.reduce((a, it) => a + (Number(it.cost) || 0), 0),
+  intercity: transitFare.value,
+  local: plan.value.moveFare ?? liveFare.value,
+  parking: plan.value.parkingCost ?? 0,
+}));
+const unpricedLinks = computed(() => unpricedLinkCount(transits.value, augLinks.value, aug.value));
+const ratio = computed(() => (plan.value.budget > 0 ? Math.min(100, (cost.value.total / plan.value.budget) * 100) : 0));
+const over = computed(() => plan.value.budget > 0 && cost.value.total > plan.value.budget);
 const totalKm = computed(() => days.value.reduce((a, d) => a + dayKm(dayItems(d)), 0));
 const moveTotal = computed(() => {
   const vals = Object.values(legRes.value.inner);
@@ -389,7 +402,7 @@ async function remove() {
         </div>
         <MascotStroll class="no-print" page="plan-view" :lines="['좋은 일정이다!', '멍! 나도 데려가', '첫날이 제일 설레']" />
         <div class="plan-head-acts no-print" style="display:flex;gap:8px;flex-wrap:wrap">
-          <PlanExportMenu :plan="plan" :days="days" :schedule="schedule" :spent="spent" :total-items="res.items.length" />
+          <PlanExportMenu :plan="plan" :days="days" :schedule="schedule" :spent="cost.total" :spent-about="cost.about" :total-items="res.items.length" />
           <template v-if="res.mine">
             <RouterLink v-if="online" class="btn btn-coral" :to="`/plans/${id}/edit`">✎ 수정</RouterLink>
             <button v-if="online" class="btn btn-danger" type="button" @click="remove">삭제</button>
@@ -413,8 +426,9 @@ async function remove() {
               <span class="tag sky">{{ n }}일</span>
               <span v-if="res.mine && offlineCached" class="tag plain no-print" title="오프라인에서도 이 일정을 다시 열 수 있어요">📡 오프라인 보기 가능</span>
             </div>
-            <div class="sum-cost">경비 <b>{{ won(spent) }}</b> / 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b>
-              <small v-if="transitFare" class="muted"> (도시 간 교통비 {{ won(transitFare) }} 포함)</small></div>
+            <div class="sum-cost">경비 <b>{{ costText(cost) }}</b> / 1인 예산 <b>{{ plan.budget ? won(plan.budget) : '미정' }}</b>
+              <small class="muted plan-cost-note">1인 기준<template v-if="costBreakdownText(cost)"> · {{ costBreakdownText(cost) }}</template><template v-if="cost.parking || cost.local"> (통행료·주차비는 차 1대 기준)</template></small>
+              <small v-if="unpricedLinks" class="cost-warn">요금을 모르는 지역 간 이동 {{ unpricedLinks }}곳은 경비에 빠져 있어요.</small></div>
             <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
             <p v-if="plan.memo" class="muted sum-memo">{{ plan.memo }}</p>
             <p class="sum-stats">이동 <template v-if="moveTotal.count"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.min) }}</b> · </template>직선 <b>{{ totalKm.toFixed(1) }}km</b> · 장소 <b>{{ res.items.length }}</b>곳

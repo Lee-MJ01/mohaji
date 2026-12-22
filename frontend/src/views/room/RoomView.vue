@@ -30,6 +30,7 @@ const toast = useToastStore();
 const auth = useAuthStore();
 const roomId = route.params.id;
 const proposalRevision = ref(0);
+const costRevision = ref(0); // 계획안 경비 값만 바뀜 (PROPOSAL_COST)
 const expenseRevision = ref(0);
 
 const loadError = ref('');
@@ -92,6 +93,7 @@ const socket = useRoomSocket(roomId, {
     if (e.type === 'OWNER_CHANGED') room.loadPermissionState(roomId);
     if (['PROPOSALS_CHANGED', 'PROPOSAL_OP', 'OWNER_CHANGED', 'TRIP_DATES_SET', 'BUDGET_SET'].includes(e.type)) proposalRevision.value++;
     if (['EXPENSE_CHANGED', 'BUDGET_SET'].includes(e.type)) expenseRevision.value++;
+    if (e.type === 'PROPOSAL_COST') costRevision.value++;
     if (e.type === 'PROPOSAL_OP' && e.actor?.userId !== room.myId && tab.value === 'plans')
       toast.show((e.actor?.name || '멤버') + (e.payload?.op?.type === 'MOVE_ITEM' ? '님이 장소를 옮겼어요.' : '님이 계획안을 수정했어요.'));
     const f = flashOf(e, room.myId);
@@ -164,7 +166,7 @@ watch(chatOpen, (v) => { if (v) unread.value = 0; });
           <RoomOverview v-if="tab === 'overview'" @goto="selectTab" />
           <DatePoll v-else-if="tab === 'dates'" />
           <WishBoard v-else-if="tab === 'wishes'" />
-          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" @viewing="viewingProposal = $event" />
+          <ProposalBoard v-else-if="tab === 'plans'" :room-id="roomId" :revision="proposalRevision" :cost-revision="costRevision" :budget="room.snapshot?.room?.budgetPerPerson" @editing="editingPlan = $event" @viewing="viewingProposal = $event" />
           <TaskList v-else-if="tab === 'tasks'" />
           <TasteBoard v-else-if="tab === 'taste'" />
           <ExpenseBoard v-else-if="tab === 'expenses'" :revision="expenseRevision" />
