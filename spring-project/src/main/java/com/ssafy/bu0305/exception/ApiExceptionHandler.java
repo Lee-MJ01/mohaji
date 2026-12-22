@@ -32,7 +32,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ExternalApiException.class)
     public ResponseEntity<Map<String, String>> handleExternal(ExternalApiException e) {
-        log.warn("외부 API 오류 : {}", e.getMessage(), e.getCause());
+        log.warn("외부 API 오류 : {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", e.getMessage()));
     }
 
@@ -47,7 +47,7 @@ public class ApiExceptionHandler {
     /** FK 때문에 지울 수 없는 경우 등 (DuplicateKeyException 보다 일반적인 예외) */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleIntegrity(DataIntegrityViolationException e) {
-        log.warn("데이터 무결성 오류", e);
+        log.warn("데이터 무결성 오류: {}", e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", "다른 데이터에서 사용 중이라 처리할 수 없어요."));
     }
 
@@ -58,7 +58,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleEtc(Exception e) {
-        log.error("API 처리 중 오류", e);
+        log.error("API 처리 중 오류: {}", e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("message", "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."));

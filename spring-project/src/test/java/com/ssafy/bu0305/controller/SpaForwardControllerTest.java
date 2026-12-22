@@ -33,7 +33,9 @@ class SpaForwardControllerTest {
         while (m.find()) {
             String top = m.group(1);
             if (top.equals("/")) continue;
-            if (!mapped.contains(top) && !mapped.contains(top + "/**")) missing.add(top);
+            if (mapped.stream().noneMatch(path -> path.equals(top) || path.startsWith(top + "/"))) {
+                missing.add(top);
+            }
         }
         assertThat(missing).as("SpaForwardController 에 빠진 화면 주소").isEmpty();
     }

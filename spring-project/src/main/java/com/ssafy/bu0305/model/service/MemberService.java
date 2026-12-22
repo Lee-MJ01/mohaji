@@ -31,13 +31,11 @@ public interface MemberService {
 
     // F108 로그인 관리
     /** 아이디/비밀번호가 맞으면 비밀번호를 뺀 회원 정보, 틀리면 null */
-    Member login(String userId, String userPw);
+    Member login(String userId, String userPw, boolean admin);
 
     /** 이름 + 이메일로 찾은 아이디 (일부 마스킹), 없으면 null */
     String findUserId(Member member);
 
-    /** 아이디 + 이름 + 이메일이 맞으면 임시 비밀번호를 발급해 반환, 없으면 null */
-    String resetPassword(Member member);
 
     /** 마이페이지 : 내 계획·핫플·게시글 수 */
     Map<String, Integer> activityCounts(String userId);

@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.auth.LoginAdmin;
+import com.ssafy.bu0305.auth.LoginAttemptLimiter;
+import com.ssafy.bu0305.auth.MemberSessionRegistry;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.AdminPasswordForm;
@@ -34,14 +36,24 @@ public class AdminAuthRestController {
 
     private final AdminService adminService;
     private final RoomSocketRegistry roomSockets;
+    private final LoginAttemptLimiter loginAttempts;
+    private final MemberSessionRegistry sessions;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
-        Member admin = adminService.login(req.getUserId(), req.getUserPw());
-        if (admin == null) {
-            // 없는 아이디·틀린 비밀번호·일반 회원 모두 같은 메시지 (계정 종류를 노출하지 않는다)
+        Member result = loginAttempts.authenticate(request.getRemoteAddr(), req.getUserId(), () -> {
+            synchronized (sessions.accountLock(req.getUserId())) {
+                Member admin = adminService.login(req.getUserId(), req.getUserPw());
+                return admin == null ? null : establishSession(admin, request);
+            }
+        });
+        if (result == null) {
             throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
         }
+        return result;
+    }
+
+    private Member establishSession(Member admin, HttpServletRequest request) {
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
         HttpSession session = request.getSession();
         String oldId = session.getId();
@@ -68,8 +80,12 @@ public class AdminAuthRestController {
     }
 
     @PutMapping("/password")
-    public Map<String, String> changePassword(@LoginAdmin Member admin, @Valid @RequestBody AdminPasswordForm form) {
-        adminService.changePassword(admin, form.currentPassword(), form.newPassword());
+    public Map<String, String> changePassword(@LoginAdmin Member admin, @Valid @RequestBody AdminPasswordForm form,
+            HttpSession session) {
+        synchronized (sessions.accountLock(admin.getUserId())) {
+            adminService.changePassword(admin, form.currentPassword(), form.newPassword());
+            sessions.revoke(admin.getUserId(), session);
+        }
         return Map.of("message", "비밀번호를 바꿨어요.");
     }
 }

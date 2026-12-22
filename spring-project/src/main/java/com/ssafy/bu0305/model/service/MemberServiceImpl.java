@@ -26,7 +26,6 @@ public class MemberServiceImpl implements MemberService {
     private static final Pattern EMAIL_ID_RULE = Pattern.compile("^[A-Za-z0-9._%+-]{1,50}$");
     private static final Pattern DOMAIN_RULE = Pattern.compile("^[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final int PW_MIN = 8;
-    private static final int TEMP_PW_LENGTH = 10;
 
     private final MemberMapper memberMapper;
     private final HotplaceMapper hotplaceMapper;
@@ -150,12 +149,21 @@ public class MemberServiceImpl implements MemberService {
     // ======================= F108 로그인 관리 =======================
 
     @Override
-    public Member login(String userId, String userPw) {
-        if (userId == null || userPw == null) {
+    @Transactional
+    public Member login(String userId, String userPw, boolean admin) {
+        Member member = userId == null ? null : memberMapper.selectById(userId.trim());
+        String stored = member == null ? null : member.getUserPw();
+        if (!PasswordUtil.verifyLogin(userPw, stored)) {
             return null;
         }
-        Member member = memberMapper.selectById(userId.trim());
-        if (member == null || !PasswordUtil.matches(userPw, member.getUserPw())) {
+        if (member.isAdmin() != admin) {
+            if (PasswordUtil.isLegacy(stored)) {
+                PasswordUtil.dummyCheck();
+            }
+            return null;
+        }
+        if (PasswordUtil.isLegacy(stored)
+                && memberMapper.replacePassword(member.getUserId(), stored, PasswordUtil.hash(userPw)) == 0) {
             return null;
         }
         member.setUserPw(null);
@@ -169,17 +177,6 @@ public class MemberServiceImpl implements MemberService {
         return userId == null ? null : mask(userId);
     }
 
-    @Override
-    @Transactional
-    public String resetPassword(Member member) {
-        trim(member);
-        if (memberMapper.countForPasswordReset(member) == 0) {
-            return null;
-        }
-        String temp = PasswordUtil.tempPassword(TEMP_PW_LENGTH);
-        memberMapper.updatePassword(member.getUserId(), PasswordUtil.hash(temp));
-        return temp;
-    }
 
     @Override
     public java.util.Map<String, Integer> activityCounts(String userId) {
@@ -190,9 +187,7 @@ public class MemberServiceImpl implements MemberService {
     // ======================= 내부 =======================
 
     private void validatePassword(String pw) {
-        if (pw == null || pw.length() < PW_MIN) {
-            throw ApiException.badRequest("비밀번호는 8자 이상이어야 해요.");
-        }
+        PasswordUtil.validateNew(pw, PW_MIN);
     }
 
     private void validateProfile(Member m) {

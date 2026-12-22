@@ -218,7 +218,7 @@ class AdminApiTest {
     void 일반_가입_요청에_role_ADMIN을_넣어도_USER로_만들어진다() throws Exception {
         mockMvc.perform(post("/api/members").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":\"sneaky01\",\"userName\":\"이름\",\"userPw\":\"password1\","
-                        + "\"emailId\":\"sneaky01\",\"emailDomain\":\"ssafy.com\",\"role\":\"ADMIN\"}"))
+                        + "\"agreedTerms\":true,\"emailId\":\"sneaky01\",\"emailDomain\":\"ssafy.com\",\"role\":\"ADMIN\"}"))
                 .andExpect(status().isCreated());
 
         assertEquals("USER", jdbc.queryForObject("SELECT role FROM members WHERE user_id = 'sneaky01'", String.class));

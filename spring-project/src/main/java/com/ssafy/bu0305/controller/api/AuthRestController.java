@@ -12,7 +12,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.bu0305.ai.chat.ConversationService;
+import com.ssafy.bu0305.ai.chat.SessionChatStore;
+import com.ssafy.bu0305.ai.chat.SessionDraftStore;
 import com.ssafy.bu0305.auth.LoginMember;
+import com.ssafy.bu0305.auth.LoginAttemptLimiter;
+import com.ssafy.bu0305.auth.MemberSessionRegistry;
 import com.ssafy.bu0305.config.SessionConst;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
@@ -34,14 +38,24 @@ public class AuthRestController {
     private final MemberService memberService;
     private final ConversationService conversationService;
     private final RoomSocketRegistry roomSockets;
+    private final LoginAttemptLimiter loginAttempts;
+    private final MemberSessionRegistry sessions;
 
     @PostMapping("/login")
     public Member login(@RequestBody Member req, HttpServletRequest request) {
-        Member member = memberService.login(req.getUserId(), req.getUserPw());
-        // 관리자 계정은 사용자 사이트로 로그인할 수 없다 (계정 종류를 노출하지 않으려고 같은 메시지)
-        if (member == null || member.isAdmin()) {
+        Member result = loginAttempts.authenticate(request.getRemoteAddr(), req.getUserId(), () -> {
+            synchronized (sessions.accountLock(req.getUserId())) {
+                Member member = memberService.login(req.getUserId(), req.getUserPw(), false);
+                return member == null ? null : establishSession(member, request);
+            }
+        });
+        if (result == null) {
             throw ApiException.unauthorized("아이디 또는 비밀번호가 맞지 않아요.");
         }
+        return result;
+    }
+
+    private Member establishSession(Member member, HttpServletRequest request) {
         // 세션 고정 공격 방지 : 로그인 시 세션 ID 를 새로 발급
         HttpSession session = request.getSession();
         String oldId = session.getId();
@@ -49,6 +63,7 @@ public class AuthRestController {
         Member prev = (Member) session.getAttribute(SessionConst.LOGIN_MEMBER);
         boolean switchingUser = prev != null && !Objects.equals(prev.getUserId(), member.getUserId());
         if (switchingUser) {
+            session.removeAttribute(SessionConst.LOGIN_MEMBER);
             roomSockets.closeHttpSession(oldId);
         }
         request.changeSessionId();
@@ -70,9 +85,13 @@ public class AuthRestController {
         HttpSession session = request.getSession(false);
         if (session != null) {
             // 이 로그인으로 열린 실시간 연결(여행방)을 모두 끊는다
+            // 쿠키(JSESSIONID)는 관리자 세션과 같이 쓴다.
+            synchronized (session) {
+                session.removeAttribute(SessionConst.LOGIN_MEMBER);
+                session.removeAttribute(SessionChatStore.ATTR);
+                session.removeAttribute(SessionDraftStore.ATTR);
+            }
             roomSockets.closeHttpSession(session.getId());
-            // 쿠키(JSESSIONID)를 관리자 세션과 같이 쓰므로 invalidate() 하지 않고 자기 키만 지운다
-            session.removeAttribute(SessionConst.LOGIN_MEMBER);
         }
         return Map.of("message", "로그아웃했어요.");
     }

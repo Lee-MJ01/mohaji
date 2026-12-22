@@ -68,7 +68,7 @@ public class PlanRestController {
 
     @GetMapping("/{id:\\d+}")
     public PlanDetail detail(@LoginMember(required = false) Member login, @PathVariable int id, Viewer viewer) {
-        PlanDetail detail = planService.get(id, login); // 비공개 계획을 남이 열면 여기서 403 → 세지 않음
+        PlanDetail detail = planService.get(id, login); // 비공개 계획을 남이 열면 여기서 404 → 세지 않음
         if (viewCountService.countView(ViewTarget.PLAN, id, viewer)) {
             detail.getPlan().setHit(detail.getPlan().getHit() + 1);
         }

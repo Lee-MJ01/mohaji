@@ -13,15 +13,23 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class SpaForwardController {
 
     @GetMapping({
-            "/", "/attractions", "/attractions/**", "/plans", "/plans/**", "/hotplaces", "/hotplaces/**",
-            "/boards", "/boards/**", "/rooms", "/rooms/**", "/notices", "/notices/**", "/qna", "/qna/**", "/news", "/chargers",
-            "/members/**", "/ai", "/taste", "/bookmarks", "/friends" })
+            "/", "/attractions", "/attractions/{no:\\d+}",
+            "/plans", "/plans/new", "/plans/{id:\\d+}", "/plans/{id:\\d+}/edit",
+            "/hotplaces", "/hotplaces/new", "/hotplaces/{id:\\d+}", "/hotplaces/{id:\\d+}/edit",
+            "/boards", "/boards/new", "/boards/{id:\\d+}", "/boards/{id:\\d+}/edit",
+            "/rooms", "/rooms/{id:[^.]+}", "/rooms/join/{token:[^.]+}",
+            "/notices", "/notices/{id:\\d+}", "/qna", "/qna/new", "/qna/{id:\\d+}", "/qna/{id:\\d+}/edit",
+            "/news", "/chargers", "/members/login", "/members/join", "/members/find-id", "/members/find-pw",
+            "/members/mypage", "/members/modify", "/ai", "/taste", "/bookmarks", "/friends", "/terms", "/privacy" })
     public String spa() {
         return "forward:/index.html";
     }
 
     /** 관리자 화면은 별도 빌드(admin.html) */
-    @GetMapping({ "/admin", "/admin/**" })
+    @GetMapping({ "/admin", "/admin/login", "/admin/notices", "/admin/notices/new",
+            "/admin/notices/{id:\\d+}/edit", "/admin/qna", "/admin/qna/{id:\\d+}", "/admin/contents",
+            "/admin/attractions", "/admin/attractions/new", "/admin/attractions/{no:\\d+}/edit",
+            "/admin/news", "/admin/accounts" })
     public String adminSpa() {
         return "forward:/admin.html";
     }

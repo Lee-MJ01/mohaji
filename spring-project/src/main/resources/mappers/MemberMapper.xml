@@ -51,11 +51,15 @@
         WHERE user_name = #{userName} AND email_id = #{emailId} AND email_domain = #{emailDomain}
     </select>
 
-    <select id="countForPasswordReset" parameterType="Member" resultType="int">
-        SELECT COUNT(*) FROM members
-        WHERE user_id = #{userId} AND user_name = #{userName}
-          AND email_id = #{emailId} AND email_domain = #{emailDomain}
+    <select id="selectSeedCandidates" resultType="Member">
+        SELECT user_id, user_pw, role FROM members WHERE user_id &gt; #{after}
+        ORDER BY user_id LIMIT 100
     </select>
+
+    <update id="replacePassword">
+        UPDATE members SET user_pw = #{userPw}
+        WHERE user_id = #{userId} AND BINARY user_pw = BINARY #{oldPw}
+    </update>
 
     <update id="updatePassword">
         UPDATE members SET user_pw = #{userPw} WHERE user_id = #{userId}

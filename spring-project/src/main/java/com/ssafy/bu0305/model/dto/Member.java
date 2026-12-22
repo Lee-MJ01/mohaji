@@ -4,6 +4,9 @@ import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+
+import tools.jackson.databind.JsonNode;
 
 import lombok.Data;
 
@@ -15,7 +18,17 @@ public class Member {
 
     /** 요청으로만 받고 응답(JSON)에는 내보내지 않는다 */
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @lombok.ToString.Exclude
     private String userPw;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    private boolean agreedTerms;
+
+    @JsonSetter("agreedTerms")
+    public void readAgreedTerms(JsonNode value) {
+        agreedTerms = value != null && value.isBoolean() && value.asBoolean();
+    }
 
     private String emailId;
     private String emailDomain;

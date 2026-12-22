@@ -23,7 +23,7 @@ import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.dto.Sido;
 import com.ssafy.bu0305.model.mapper.NewsMapper;
 import com.ssafy.bu0305.model.mapper.RegionMapper;
-import com.ssafy.bu0305.util.PasswordUtil;
+import com.ssafy.bu0305.util.HashUtil;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -104,7 +104,7 @@ public class NewsServiceImpl implements NewsService {
             var articles = fetched.items().stream().filter(news -> NewsCrawler.validLink(news.getLink())).toList();
             if (!articles.isEmpty()) {
                 articles.forEach(news -> {
-                    news.setLinkHash(PasswordUtil.hash(news.getLink()));
+                    news.setLinkHash(HashUtil.sha256(news.getLink()));
                     observations.add(new CrawlSnapshot.Observation(feed.code() == null ? 0 : feed.code(),
                             feed.name(), news));
                 });

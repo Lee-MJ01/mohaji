@@ -8,6 +8,15 @@ public final class GeoUtil {
     private GeoUtil() {
     }
 
+    /** 공유 캐시의 키와 외부 조회에 같은 좌표를 쓴다 */
+    public static double round(double value, int scale) {
+        return Math.round(value * scale) / (double) scale;
+    }
+
+    public static int meters(double lat1, double lng1, double lat2, double lng2) {
+        return (int) Math.round(km(lat1, lng1, lat2, lng2) * 1000);
+    }
+
     /** 두 지점 사이의 직선거리(km) */
     public static double km(double lat1, double lng1, double lat2, double lng2) {
         double r = Math.PI / 180;

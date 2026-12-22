@@ -28,8 +28,10 @@ public interface MemberMapper {
     /** 아이디 찾기 : 이름 + 이메일 */
     String findUserId(Member member);
 
-    /** 비밀번호 찾기 : 아이디 + 이름 + 이메일이 모두 일치하는 회원 수 */
-    int countForPasswordReset(Member member);
+    java.util.List<Member> selectSeedCandidates(@Param("after") String after);
+
+    int replacePassword(@Param("userId") String userId, @Param("oldPw") String oldPw,
+            @Param("userPw") String userPw);
 
     int updatePassword(@Param("userId") String userId, @Param("userPw") String userPw);
 }
