@@ -168,6 +168,8 @@ Day 별 출발 시각 (`16_day_plan.sql`) : `dayStarts` 는 Day 순서대로 `"H
 
 출발지·귀가지 (`18_plan_endpoints.sql`, 설계 `CUSTOM_PLACES_PLAN.md` 4절) : 요청 `origin`(위치 또는 null), `returnMode`(`SAME` 출발지로·기본 / `PLACE` returnTo 로 / `NONE` 편도), `returnTo`(PLACE 일 때 필수, 아니면 버림), `returnTransit`(귀가 교통편 하나, 귀가지가 없으면 400), `returnLegMode`·`returnLegChoice`(마지막 장소 → 같은 지역 귀가지 구간의 이동 수단 `CAR·TRANSIT·WALK`·고른 경로 JSON, null = 자동, 귀가지가 없으면 버림 — `21_return_leg.sql`). 위치 검사는 직접 고른 위치와 같고 종류는 `HOME`, `sidoName·gugunName` 은 서버가 DB 이름으로 채운다. 출발지가 있으면 `transits` 에 `toRegionIdx: 0`(출발지 → 첫 블록) 도 받는다(없으면 400). 응답은 `plan.origin·returnMode·returnTo·returnLegMode·returnLegChoice` 와 `returnTransit`(따로) — **내 계획이 아니면** 출발지·귀가지·귀가 교통편·귀가 구간·첫 블록으로 오는 교통편·첫 장소 고른 경로를 빼고 준다. 남의 계획을 복사할 때도 가져오지 않는다.
 
+경비 (`38_plan_cost_extras.sql`) : 요청 `moveFare`(1인 시내 교통비)·`moveFarePublic`(그중 출발지·귀가지 구간을 뺀 값)·`parkingCost`(예상 주차비). 편집 화면이 계산해 보내며 0~1억 원, null = 모름, 범위 밖은 400. 남의 계획 응답은 `moveFare` 에 공개용 값을 담고 `totalCost` 도 그 값으로 계산한다.
+
 `PlanItem` : `itemId, uid(안정 ID), planId, dayNo, seq, regionIdx, attractionNo(직접 위치면 null), place(관광지면 null), visitTime(도착 고정), stayMinutes(체류 시간 분 0~1440 — 구경·식사·쉬는 시간 포함, null = 유형별 기본), cost, memo, pinned, legMode` + 조인(`title, firstImage1, latitude, longitude, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName`)
 
 ## 직접 고른 위치 (로드맵 3-1, 카카오 로컬)
@@ -474,6 +476,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | GET / POST | `/proposals` | 투표 현황 조회(`{ status, confirmedProposalId, owner, canManage, proposals }` — `canManage` = 방장 또는 공동 방장, `owner` 는 방장 본인만 true) / 제목으로 빈 안 만들기. 내 계획의 `planId` 또는 내 AI 초안의 `draftId`를 보내 복사할 수도 있다. 날짜 미정 초안도 제안할 수 있으며, 여행방이 정한 시작일(없으면 날짜 후보 첫날 또는 오늘)과 초안의 일차 수를 사용한다. |
 | GET / DELETE | `/proposals/{pid}` | 버전과 일정을 포함한 스냅샷 조회 / 계획안 삭제 |
 | POST | `/proposals/{pid}/ops` | `{opId, baseVersion, op}` 적용. 같은 요청은 원래 버전으로 응답한다. |
+| PUT | `/proposals/{pid}/cost` | `{moveFare, moveFarePublic, parkingCost}` — 편집 화면이 계산한 시내 교통비·주차비를 저장한다(경비 표시용, 버전은 그대로). |
 | PUT / DELETE | `/vote` | `{proposalId}`에 내 한 표를 둔다 / 내 표를 취소한다. |
 | POST / DELETE | `/confirm` | 방장·공동 방장이 `{proposalId}`로 확정 / 확정 해제 (확정·해제 시 방 대화에 시스템 메시지 기록) |
 | POST | `/takeaway` | 확정 안의 비공개 개인 복사본 `{planId}` 반환(제목 `(복사)` 없이 원본 제목 유지). 반복하면 이미 가져간 복사본을 연다. |

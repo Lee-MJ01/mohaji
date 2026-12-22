@@ -26,8 +26,10 @@
 | ![홈](spring-project/docs/screenshots/final/01-home.jpg)<br>**홈** · 펼친 캐리어의 계획 시작 폼과 취향 게임·AI에게 묻기·친구와 여행방 포켓 카드 | ![여행지 찾기](spring-project/docs/screenshots/final/s05-attractions.jpg)<br>**여행지 찾기** · 조건을 바꾸며 목록과 지도를 함께 탐색 |
 | ![계획 편집기](spring-project/docs/screenshots/final/s02-plan-editor.jpg)<br>**계획 편집기** · 작은 캐리어로 묶은 날짜별 장소와 방문 순서 조정 | ![계획 보기](spring-project/docs/screenshots/final/s02-plan-view.jpg)<br>**계획 보기** · 저장한 일정과 동선 확인 |
 | ![AI 도우미 시작](spring-project/docs/screenshots/final/s03-ai-start.jpg)<br>**AI 도우미 시작** · 대화 또는 양식으로 여행 조건 입력 | ![AI 일정 초안](spring-project/docs/screenshots/final/s03-ai-draft.jpg)<br>**AI 일정 초안** · 날짜별 코스와 추천 이유 검토 |
+| ![도시 간 교통편](spring-project/docs/screenshots/final/s14-transit.jpg)<br>**도시 간 교통편** · 열차·버스·항공 시간표를 비교해 일정에 반영 | ![추천 계획](spring-project/docs/screenshots/final/s17-home-plans.jpg)<br>**추천 계획** · 운영자 추천과 좋아요 많은 계획을 끌어서 넘겨 보기 |
 | ![여행방 한눈에](spring-project/docs/screenshots/final/s04-room.jpg)<br>**여행방 한눈에** · 현재 단계와 다음 할 일 확인 | ![여행방 찜](spring-project/docs/screenshots/final/05-room-wishes.jpg)<br>**여행방 찜** · 장소를 찾아 담고 10개씩 모아 보기 |
 | ![계획안 투표](spring-project/docs/screenshots/final/s04b-room-proposals.jpg)<br>**계획안 투표** · 후보 일정 비교와 투표 | ![계획안 확정](spring-project/docs/screenshots/final/s09-room-confirm.jpg)<br>**계획안 확정** · 최종 일정 확인과 확정 |
+| ![취향 맞춤 추천](spring-project/docs/screenshots/final/s15-room-taste.jpg)<br>**취향 맞춤 추천** · 멤버 취향을 모아 장소와 이유 추천 | ![지출·정산](spring-project/docs/screenshots/final/s16-room-expenses.jpg)<br>**지출·정산** · 부담 금액과 송금할 사람 계산 |
 | ![비로그인 초대](spring-project/docs/screenshots/final/s08-room-invite-guest.jpg)<br>**비로그인 초대** · 방을 미리 보고 로그인 뒤 입장 | ![커뮤니티](spring-project/docs/screenshots/final/s06-community.jpg)<br>**커뮤니티** · 게시글 검색과 여행 후기 탐색 |
 | ![관리자](spring-project/docs/screenshots/final/s07-admin.jpg)<br>**관리자** · 운영 현황과 관리 메뉴 | ![브리핑 PDF](spring-project/docs/screenshots/final/s10-briefing-pdf.jpg)<br>**브리핑 PDF** · 지역별 이슈와 기사 원문 링크 |
 
@@ -194,8 +196,8 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 
 | 대상 | 실행 위치 | 명령 | 규모 |
 | --- | --- | --- | --- |
-| 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 953건 통과, 3건 건너뜀 (2026-12-21 기준) |
-| 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 65개 파일, 500건 통과 (2026-12-22) |
+| 백엔드 | `spring-project/` | `.\mvnw.cmd test` (Windows), `./mvnw test` (macOS·Linux) | 967건 통과, 3건 건너뜀 (2026-12-22 기준) |
+| 프런트엔드 | `frontend/` | `npm ci` 후 `npm test` | 70개 파일, 557건 통과 (2026-12-22) |
 
 백엔드 통합 테스트에는 `00`~`36`을 적용한 MySQL 테스트 DB가 필요합니다. 기본 DB 대신 테스트 DB를 사용하려면 환경변수 `SPRING_DATASOURCE_URL`로 JDBC URL을 지정합니다.
 

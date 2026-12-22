@@ -31,6 +31,8 @@
 | 34 | `34_board_places.sql` | 게시글 장소 후기 : `boards.rating`(별점 1~5, NULL 가능) + 글↔관광지 태그 `board_places` (있으면 건너뜀) |
 | 35 | `35_community_more.sql` | 화면 확인·시연용 샘플 보강(34번 이후 실행) : 회원 6명, 자유게시판 30건(장소 후기 18건은 태그·별점 포함), 댓글 100건 이상, 공지 6건, QnA 12건. 제목(회원은 아이디) 기준으로 건너뛰어 여러 번 실행해도 중복되지 않음. 추가 회원 비밀번호는 시연용 `sample1234` |
 | 36 | `36_batch_briefing.sql` | 지역 여행 이슈 브리핑(F135). Batch JDBC 메타 9개와 업무 테이블 3개, 재실행 시 기존 시퀀스 ID 보존 |
+| 37 | `37_sample_more.sql` | 시연 데이터 보강 : 공개 여행 계획, 커뮤니티·찜·취향·인기 지역, 여행방 |
+| 38 | `38_plan_cost_extras.sql` | 계획 경비용 컬럼 : `plans.move_fare`·`move_fare_public`·`parking_cost`. **한 번만** 실행 |
 
 ```powershell
 $m = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
@@ -141,6 +143,7 @@ room_wishes 1 ── N room_wish_likes N ── 1 members
 | plan_items (17_custom_places.sql) | attraction_no → NULL 허용, + place_name, place_addr, place_lat, place_lng, place_sido, place_gugun, place_kind(PLACE·HOTEL), kakao_id | CHECK(관광지 또는 위치 둘 중 하나) | 직접 고른 위치 (카카오 검색·지도 찍기) — 조회는 attractions LEFT JOIN |
 | plans · plan_transits (18_plan_endpoints.sql) | + origin TEXT, return_mode VARCHAR(5) 기본 'SAME', return_to TEXT · to_region_id → NULL 허용 | | 출발지·귀가지(위치 JSON, 귀가 SAME·PLACE·NONE), 귀가 교통편 = to_region_id NULL 행 하나 |
 | plans (21_return_leg.sql) | + return_leg_mode VARCHAR(10) NULL, return_leg_choice TEXT NULL | | 마지막 장소 → 귀가지(같은 지역) 이동 수단·고른 경로. 장소 사이 구간은 도착 장소의 leg_mode·leg_choice 에 두지만 귀가지는 장소 행이 없어 계획에 둔다. NULL = 자동 |
+| plans (38_plan_cost_extras.sql) | + move_fare INT NULL, move_fare_public INT NULL, parking_cost INT NULL | | 1인 기준 시내 교통비, 그중 출발지·귀가지 구간을 뺀 공개용 값, 예상 주차비 합계. 편집 화면이 계산해 저장할 때 보낸다. NULL = 아직 계산한 적 없음 |
 | plans · plan_items (11) | + day_start(기본 09:00) · + stay_minutes(NULL = 유형별 기본) | | 일정 계산 |
 
 기존 계획은 SQL 로 이관하지 않는다 : `region_id` 가 비어 있으면 서버가 조회할 때 묶어서 보여 주고, 저장하면 블록으로 저장된다.
