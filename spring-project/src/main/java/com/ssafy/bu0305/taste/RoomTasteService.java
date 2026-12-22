@@ -27,12 +27,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RoomTasteService {
 
-    static final int CANDIDATES = 3000;
+    /** 한 지역에서 유형(관광지·문화시설·레포츠·쇼핑·음식점)마다 뽑는 후보 수. 번호 순으로 자르면 뒤쪽 유형이 통째로 빠진다 */
+    static final int CANDIDATES_PER_TYPE = 600;
     static final int RECOMMEND = 12;
     /** 한 유형이 추천을 다 차지하지 않게 */
     static final int PER_TYPE = 4;
-    /** 전국 추천 : 시도마다 후보를 이만큼만 뽑고, 결과에는 시도당 최대 PER_SIDO 곳 */
-    static final int NATIONWIDE_PER_SIDO_CANDIDATES = 300;
+    /** 전국 추천 : 시도마다 유형별로 후보를 이만큼만 뽑고, 결과에는 시도당 최대 PER_SIDO 곳 */
+    static final int NATIONWIDE_PER_TYPE_CANDIDATES = 60;
     static final int PER_SIDO = 2;
 
     /** 음식점 몇 곳 : 먹방 쪽이면 4, 반반이면 2, 구경 쪽이면 1 */
@@ -113,7 +114,7 @@ public class RoomTasteService {
             throw ApiException.badRequest("추천받을 지역(시도)을 골라 주세요.");
         }
         Map<Integer, String> names = sidoNames();
-        List<Pick> scored = score(mapper.candidates(roomId, sido, gugunCode, CANDIDATES), s.group().means(), names);
+        List<Pick> scored = score(mapper.candidates(roomId, sido, gugunCode, CANDIDATES_PER_TYPE), s.group().means(), names);
         List<Pick> picks = select(scored, s.group().means(), roomId, Integer.MAX_VALUE);
         return withAi(roomId, sido + "-" + gugunCode, s, picks, sido, gugunCode, "REGION");
     }
@@ -124,7 +125,7 @@ public class RoomTasteService {
         Map<Integer, String> names = sidoNames();
         List<Integer> codes = new ArrayList<>(names.keySet());
         List<Pick> scored = codes.isEmpty() ? List.of()
-                : score(mapper.candidatesNationwide(roomId, codes, NATIONWIDE_PER_SIDO_CANDIDATES), s.group().means(), names);
+                : score(mapper.candidatesNationwide(roomId, codes, NATIONWIDE_PER_TYPE_CANDIDATES), s.group().means(), names);
         List<Pick> picks = select(scored, s.group().means(), roomId, PER_SIDO);
         return withAi(roomId, "ALL", s, picks, 0, null, "ALL");
     }
