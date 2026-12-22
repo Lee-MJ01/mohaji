@@ -57,6 +57,8 @@ class RoomExpenseServiceImplTest {
     RoomEventPublisher publisher;
     @Mock
     FileStorageService fileStorage;
+    @Mock
+    ReceiptFiles receiptFiles;
 
     RoomExpenseServiceImpl service;
 
@@ -65,7 +67,12 @@ class RoomExpenseServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new RoomExpenseServiceImpl(expenseMapper, roomMapper, access, publisher, fileStorage);
+        var receiptValidation = new ReceiptFiles(access, roomMapper, expenseMapper, fileStorage,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
+        org.mockito.Mockito.lenient().when(receiptFiles.validateAttachment(any(), any(), any()))
+                .thenAnswer(call -> receiptValidation.validateAttachment(
+                        call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+        service = new RoomExpenseServiceImpl(expenseMapper, roomMapper, access, publisher, receiptFiles);
         room = new TripRoom();
         room.setRoomId("room-1");
         room.setBudgetPerPerson(200_000);
@@ -184,7 +191,7 @@ class RoomExpenseServiceImplTest {
 
     @Test
     void remove_expenseFromOtherRoom_forbidden() {
-        when(access.requireMember("room-1", "u1")).thenReturn(room);
+        when(access.requireMember("room-1", "u1", true)).thenReturn(room);
         RoomExpense other = new RoomExpense();
         other.setExpenseId(99);
         other.setRoomId("room-other");
@@ -204,7 +211,7 @@ class RoomExpenseServiceImplTest {
         exp.setCreatedBy("u1");
         exp.setPayerId("u2");
         when(expenseMapper.findExpense(7)).thenReturn(exp);
-        when(access.requireMember("room-1", "u3")).thenReturn(room);
+        when(access.requireMember("room-1", "u3", true)).thenReturn(room);
         RoomMember plain = member("u3", "현우");
         plain.setRole("MEMBER");
         when(roomMapper.findMember("room-1", "u3")).thenReturn(plain);
@@ -212,7 +219,7 @@ class RoomExpenseServiceImplTest {
         ApiException ex = assertThrows(ApiException.class, () -> service.remove("room-1", "u3", 7));
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
 
-        when(access.requireMember("room-1", "u2")).thenReturn(room);
+        when(access.requireMember("room-1", "u2", true)).thenReturn(room);
         service.remove("room-1", "u2", 7);
 
         plain.setRole("MANAGER");
@@ -227,7 +234,7 @@ class RoomExpenseServiceImplTest {
         when(roomMapper.listMembers("room-1")).thenReturn(members);
 
         for (String bad : new String[] { "/uploads/hotplaces/2026/12/a.jpg", "/uploads/receipts/../x.jpg",
-                "http://evil.com/a.jpg", "C:/secret.png" }) {
+                "/uploads/receipts/room-2/a.jpg", "/uploads/receipts/2026/12/a.jpg", "https://example.test/a.jpg" }) {
             ApiException ex = assertThrows(ApiException.class, () -> service.add("room-1", "u1",
                     new ExpenseRequest("u1", "식비", "FOOD", 10_000, null, null, null, null, bad)));
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
@@ -247,12 +254,13 @@ class RoomExpenseServiceImplTest {
         stored.setExpenseId(11);
         when(expenseMapper.findExpense(11)).thenReturn(stored);
 
-        service.add("room-1", "u1", new ExpenseRequest("u1", "식비", "FOOD", 10_000, null, null, null, null,
-                "/uploads/receipts/2026/12/a.jpg"));
+        String path = "/uploads/receipts/room-1/a.jpg";
+        when(fileStorage.receiptExists(path)).thenReturn(true);
+        service.add("room-1", "u1", new ExpenseRequest("u1", "식비", "FOOD", 10_000, null, null, null, null, path));
 
         ArgumentCaptor<RoomExpense> captor = ArgumentCaptor.forClass(RoomExpense.class);
         verify(expenseMapper).insertExpense(captor.capture());
-        assertEquals("/uploads/receipts/2026/12/a.jpg", captor.getValue().getReceiptPath());
+        assertEquals(path, captor.getValue().getReceiptPath());
     }
 
     @Test
@@ -263,10 +271,10 @@ class RoomExpenseServiceImplTest {
         exp.setCreatedBy("u1");
         exp.setReceiptPath("/uploads/receipts/2026/12/b.jpg");
         when(expenseMapper.findExpense(8)).thenReturn(exp);
-        when(access.requireMember("room-1", "u1")).thenReturn(room);
+        when(access.requireMember("room-1", "u1", true)).thenReturn(room);
 
         service.remove("room-1", "u1", 8);
-        verify(fileStorage).delete("/uploads/receipts/2026/12/b.jpg");
+        verify(receiptFiles).deleteUnused("room-1", "/uploads/receipts/2026/12/b.jpg");
     }
 
     @Test
@@ -284,11 +292,11 @@ class RoomExpenseServiceImplTest {
         // null = 그대로 둔다
         service.update("room-1", "u1", 9, new ExpenseRequest("u1", "식비", "FOOD", 10_000, null, null, null, null, null));
         assertEquals("/uploads/receipts/2026/12/old.jpg", exp.getReceiptPath());
-        verify(fileStorage, org.mockito.Mockito.never()).delete(any());
+        verify(receiptFiles, org.mockito.Mockito.never()).deleteUnused(any(), any());
 
         // 빈 문자열 = 빼기
         service.update("room-1", "u1", 9, new ExpenseRequest("u1", "식비", "FOOD", 10_000, null, null, null, null, ""));
         assertEquals(null, exp.getReceiptPath());
-        verify(fileStorage).delete("/uploads/receipts/2026/12/old.jpg");
+        verify(receiptFiles).deleteUnused("room-1", "/uploads/receipts/2026/12/old.jpg");
     }
 }

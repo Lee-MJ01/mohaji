@@ -22,6 +22,12 @@ public interface RoomExpenseMapper {
 
     int countExpenses(@Param("roomId") String roomId);
 
+    boolean hasReceiptInRoom(@Param("roomId") String roomId, @Param("path") String path);
+
+    boolean hasReceipt(@Param("path") String path);
+
+    List<String> listReceiptPaths(@Param("roomId") String roomId);
+
     int insertExpense(RoomExpense expense);
 
     int updateExpense(RoomExpense expense);

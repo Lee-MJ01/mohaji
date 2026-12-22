@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
-import com.ssafy.bu0305.model.service.FileStorageService;
 import com.ssafy.bu0305.room.dto.ExpenseRequest;
 import com.ssafy.bu0305.room.dto.RoomExpense;
 import com.ssafy.bu0305.room.dto.RoomExpenseShare;
@@ -37,14 +36,13 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
     static final int MAX_TITLE = 80;
     static final int MAX_MEMO = 150;
     static final int MAX_AMOUNT = 100_000_000;
-    static final String RECEIPT_PREFIX = "/uploads/receipts/";
     private static final Set<String> CATEGORIES = Set.of("LODGING", "FOOD", "TRANSPORT", "ACTIVITY", "ETC");
 
     private final RoomExpenseMapper expenseMapper;
     private final TripRoomMapper roomMapper;
     private final RoomAccess access;
     private final RoomEventPublisher publisher;
-    private final FileStorageService fileStorage;
+    private final ReceiptFiles receiptFiles;
 
     @Override
     @Transactional(readOnly = true)
@@ -73,7 +71,7 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
             throw ApiException.conflict("지출 기록은 방마다 " + MAX_EXPENSES + "건까지 남길 수 있어요.");
         }
         List<RoomMember> members = roomMapper.listMembers(roomId);
-        ValidatedExpense v = validate(request, userId, members);
+        ValidatedExpense v = validate(request, userId, members, roomId, null);
 
         RoomExpense exp = new RoomExpense();
         exp.setRoomId(roomId);
@@ -101,7 +99,8 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
         RoomExpense existing = requireInRoom(roomId, expenseId);
         requireEditor(room, roomId, userId, existing);
         List<RoomMember> members = roomMapper.listMembers(roomId);
-        ValidatedExpense v = validate(request, existing.getPayerId() != null ? existing.getPayerId() : userId, members);
+        ValidatedExpense v = validate(request, existing.getPayerId() != null ? existing.getPayerId() : userId,
+                members, roomId, existing.getReceiptPath());
 
         existing.setPayerId(v.payer.getUserId());
         existing.setPayerName(v.payer.getUserName());
@@ -117,7 +116,7 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
         }
         expenseMapper.updateExpense(existing);
         if (request.receiptPath() != null && oldReceipt != null && !oldReceipt.equals(v.receiptPath)) {
-            fileStorage.delete(oldReceipt);
+            receiptFiles.deleteUnused(roomId, oldReceipt);
         }
         expenseMapper.deleteShares(expenseId);
         expenseMapper.insertShares(expenseId, v.shares);
@@ -130,11 +129,11 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
 
     @Override
     public void remove(String roomId, String userId, int expenseId) {
-        TripRoom room = access.requireMember(roomId, userId);
+        TripRoom room = access.requireMember(roomId, userId, true);
         RoomExpense existing = requireInRoom(roomId, expenseId);
         requireEditor(room, roomId, userId, existing);
         expenseMapper.deleteExpense(expenseId);
-        fileStorage.delete(existing.getReceiptPath());
+        receiptFiles.deleteUnused(roomId, existing.getReceiptPath());
         roomMapper.touchActivity(roomId);
         publisher.publish("EXPENSE_CHANGED", roomId, actor(roomId, userId), Map.of("expenseId", expenseId));
     }
@@ -206,7 +205,8 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
 
     // ======================= 검증·분배 =======================
 
-    private ValidatedExpense validate(ExpenseRequest req, String defaultPayerId, List<RoomMember> members) {
+    private ValidatedExpense validate(ExpenseRequest req, String defaultPayerId, List<RoomMember> members,
+            String roomId, String existingReceipt) {
         if (req == null) {
             throw ApiException.badRequest("지출 내용을 입력해 주세요.");
         }
@@ -239,22 +239,10 @@ public class RoomExpenseServiceImpl implements RoomExpenseService {
             throw ApiException.badRequest("결제한 사람은 방 멤버 중에서 골라 주세요.");
         }
 
-        String receiptPath = validateReceiptPath(req.receiptPath());
+        String receiptPath = receiptFiles.validateAttachment(req.receiptPath(), roomId, existingReceipt);
 
         List<RoomExpenseShare> shares = buildShares(amount, req.participantIds(), req.shares(), byId, members);
         return new ValidatedExpense(payer, title, category, amount, memo, receiptPath, shares);
-    }
-
-    /** 영수증 경로는 이 서비스가 저장한 영수증 폴더 안의 값만 받는다 (남의 파일 경로 주입 방지). 비어 있으면 null */
-    static String validateReceiptPath(String path) {
-        if (path == null || path.isBlank()) {
-            return null;
-        }
-        String p = path.trim();
-        if (!p.startsWith(RECEIPT_PREFIX) || p.length() > 255 || p.contains("..") || p.contains("\\")) {
-            throw ApiException.badRequest("영수증 사진을 다시 올려 주세요.");
-        }
-        return p;
     }
 
     private List<RoomExpenseShare> buildShares(int amount, List<String> participantIds,

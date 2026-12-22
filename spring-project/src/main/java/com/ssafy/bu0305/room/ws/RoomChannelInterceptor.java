@@ -43,8 +43,13 @@ public class RoomChannelInterceptor implements ChannelInterceptor {
             case UNSUBSCRIBE -> registry.unsubscribed(accessor.getSessionId(), accessor.getSubscriptionId());
             case SUBSCRIBE -> {
                 String roomId = match(SUBSCRIBE_DEST, accessor.getDestination());
-                requireMember(accessor, roomId);
+                String userId = requireMember(accessor, roomId);
                 registry.subscribed(accessor.getSessionId(), accessor.getSubscriptionId(), roomId);
+                // 멤버 검사와 구독 등록 사이에 퇴장·강퇴가 커밋될 수 있다
+                if (mapper.findMember(roomId, userId) == null) {
+                    registry.closeUserInRoom(userId, roomId);
+                    throw denied();
+                }
             }
             case SEND -> requireMember(accessor, match(PRESENCE_DEST, accessor.getDestination()));
             default -> throw denied();
@@ -64,12 +69,13 @@ public class RoomChannelInterceptor implements ChannelInterceptor {
         return m.group(1);
     }
 
-    private void requireMember(StompHeaderAccessor accessor, String roomId) {
+    private String requireMember(StompHeaderAccessor accessor, String roomId) {
         Map<String, Object> attrs = accessor.getSessionAttributes();
         Object userId = attrs == null ? null : attrs.get(RoomSocketRegistry.ATTR_USER_ID);
         if (!(userId instanceof String uid) || mapper.findMember(roomId, uid) == null) {
             throw denied();
         }
+        return uid;
     }
 
     private MessageDeliveryException denied() {

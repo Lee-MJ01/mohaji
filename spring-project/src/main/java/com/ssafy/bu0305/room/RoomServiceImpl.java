@@ -51,6 +51,7 @@ public class RoomServiceImpl implements RoomService {
     private final RoomChatService chat;
     private final RoomPresence presence;
     private final FriendService friends;
+    private final ReceiptFiles receiptFiles;
     private NotificationService notifications;
     /** 27_wishes_and_bookmarks.sql 적용 감지 */
     private volatile boolean customWishReady = false;
@@ -126,10 +127,14 @@ public class RoomServiceImpl implements RoomService {
     @Transactional
     public String resetInviteToken(String roomId, String userId) {
         access.requireManager(roomId, userId, true);
+        mapper.touchActivity(roomId);
+        return rotateInviteToken(roomId, actor(roomId, userId));
+    }
+
+    private String rotateInviteToken(String roomId, Actor actor) {
         String token = newToken();
         mapper.updateInviteToken(roomId, token);
-        mapper.touchActivity(roomId);
-        publisher.publish("INVITE_RESET", roomId, actor(roomId, userId), Map.of("inviteToken", token));
+        publisher.publish("INVITE_RESET", roomId, actor, Map.of("inviteToken", token));
         return token;
     }
 
@@ -217,8 +222,7 @@ public class RoomServiceImpl implements RoomService {
                     throw ApiException.badRequest("방장은 방장을 넘긴 뒤 나갈 수 있어요.");
                 }
                 Actor actor = actor(roomId, requesterId);
-                deleteRoomAndPlans(roomId); // 혼자 남은 방장이 나가면 방 삭제
-                publisher.publish("ROOM_DELETED", roomId, actor, Map.of());
+                deleteLastMemberRoom(roomId, requesterId, actor);
                 return;
             }
             leave(room, requesterId, "MEMBER_LEFT", "님이 나갔어요", requesterId);
@@ -273,8 +277,7 @@ public class RoomServiceImpl implements RoomService {
             if (userId.equals(room.getOwnerId())) {
                 RoomMember next = mapper.findEarliestOtherMember(roomId, userId);
                 if (next == null) {
-                    deleteRoomAndPlans(roomId);
-                    publisher.publish("ROOM_DELETED", roomId, me == null ? null : actorOf(me), Map.of());
+                    deleteLastMemberRoom(roomId, userId, actorOf(me));
                     continue;
                 }
                 changeOwner(room, next);
@@ -314,12 +317,23 @@ public class RoomServiceImpl implements RoomService {
         mapper.clearTaskAssignee(roomId, targetId);
         mapper.deleteMember(roomId, targetId);
         mapper.touchActivity(roomId);
-        publisher.publish(eventType, roomId, actorOf(actorMember), Map.of("userId", targetId));
+        Actor actor = actorOf(actorMember);
+        publisher.publish(eventType, roomId, actor, Map.of("userId", targetId));
+        if ("MEMBER_KICKED".equals(eventType)) {
+            rotateInviteToken(roomId, actor);
+        }
         chat.system(roomId, target.getUserName() + messageSuffix);
     }
 
-    /** 방장 역할 교환 (예전 방장은 편집자로) */
+    /** 마지막 멤버가 나가면 소켓을 닫는 퇴장 이벤트를 방 삭제 이벤트보다 먼저 발행한다 */
+    private void deleteLastMemberRoom(String roomId, String userId, Actor actor) {
+        deleteRoomAndPlans(roomId);
+        publisher.publish("MEMBER_LEFT", roomId, actor, Map.of("userId", userId));
+        publisher.publish("ROOM_DELETED", roomId, actor, Map.of());
+    }
+
     private void deleteRoomAndPlans(String roomId) {
+        receiptFiles.deleteRoomAfterCommit(roomId);
         mapper.deleteProposalPlans(roomId);
         mapper.deleteRoom(roomId);
     }

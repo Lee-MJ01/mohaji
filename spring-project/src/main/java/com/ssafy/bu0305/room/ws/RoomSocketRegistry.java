@@ -15,7 +15,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
+import com.ssafy.bu0305.config.SessionConst;
+import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.room.RoomPresence;
+
+import jakarta.servlet.http.HttpSession;
 import com.ssafy.bu0305.room.event.RoomEventPublisher;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +38,7 @@ public class RoomSocketRegistry implements RoomPresence {
     static final String ATTR_USER_ID = "userId";
     static final String ATTR_USER_NAME = "userName";
     static final String ATTR_HTTP_SESSION = "httpSessionId";
+    static final String ATTR_HTTP_SESSION_REF = "httpSession";
 
     private final RoomEventPublisher publisher;
 
@@ -70,6 +75,20 @@ public class RoomSocketRegistry implements RoomPresence {
         }
         String http = attrs.get(ATTR_HTTP_SESSION) instanceof String s ? s : null;
         conns.put(socket.getId(), new Conn(uid, http, socket));
+        // 핸드셰이크 도중 로그아웃·만료·세션 변경이 있었으면 연결을 받지 않는다.
+        if (attrs.get(ATTR_HTTP_SESSION_REF) instanceof HttpSession session && !isCurrentLogin(session, http, uid)) {
+            unregister(socket.getId());
+            close(socket);
+        }
+    }
+
+    private static boolean isCurrentLogin(HttpSession session, String id, String userId) {
+        try {
+            return session.getId().equals(id) && session.getAttribute(SessionConst.LOGIN_MEMBER) instanceof Member member
+                    && userId.equals(member.getUserId());
+        } catch (IllegalStateException expired) {
+            return false;
+        }
     }
 
     public void unregister(String wsSessionId) {
@@ -149,6 +168,15 @@ public class RoomSocketRegistry implements RoomPresence {
         closeWhere(c -> c.userId.equals(userId) && c.inRoom(roomId));
     }
 
+    public void closeNonMembers(String roomId, Set<String> memberIds) {
+        closeWhere(c -> c.inRoom(roomId) && !memberIds.contains(c.userId));
+    }
+
+    boolean isSubscribed(String sessionId, String roomId) {
+        Conn conn = sessionId == null ? null : conns.get(sessionId);
+        return conn != null && conn.inRoom(roomId);
+    }
+
     /** 방이 없어질 때: 그 방 구독자 전부 */
     public void closeRoom(String roomId) {
         closeWhere(c -> c.inRoom(roomId));
@@ -180,13 +208,15 @@ public class RoomSocketRegistry implements RoomPresence {
                 targets.add(e);
             }
         }
+        Set<String> rooms = new TreeSet<>();
         for (Map.Entry<String, Conn> e : targets) {
             // 접속 중 표시에서 바로 빠지도록 먼저 목록에서 지우고 소켓을 닫는다 (이후 해제 콜백은 할 일이 없다)
             if (conns.remove(e.getKey(), e.getValue())) {
-                e.getValue().subs.values().stream().distinct().forEach(this::publishPresence);
+                rooms.addAll(e.getValue().subs.values());
                 close(e.getValue().socket);
             }
         }
+        rooms.forEach(this::publishPresence);
     }
 
     private void close(WebSocketSession socket) {

@@ -78,4 +78,15 @@
     <delete id="deleteShares">
         DELETE FROM room_expense_shares WHERE expense_id = #{expenseId}
     </delete>
+    <select id="hasReceiptInRoom" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM room_expenses WHERE room_id = #{roomId} AND BINARY receipt_path = BINARY #{path})
+    </select>
+
+    <select id="hasReceipt" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM room_expenses WHERE receipt_path = #{path})
+    </select>
+
+    <select id="listReceiptPaths" resultType="string">
+        SELECT DISTINCT receipt_path FROM room_expenses WHERE room_id = #{roomId} AND receipt_path IS NOT NULL
+    </select>
 </mapper>

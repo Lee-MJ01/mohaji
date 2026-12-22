@@ -1,10 +1,17 @@
 package com.ssafy.bu0305.room.ws;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
@@ -35,11 +42,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         this.brokerScheduler = brokerScheduler;
     }
 
+    @Value("${enjoytrip.web.websocket-origins:http://localhost:5173,http://localhost:8080}")
+    private String[] allowedOrigins;
+
     @Override
     public void registerStompEndpoints(StompEndpointRegistry endpoints) {
-        // 개발 서버(5173)와 로컬 실행(8080)만 다른 출처로 허용한다. 운영은 같은 주소라 해당 없음
+        // 운영에서 허용할 출처는 APP_ORIGIN 으로 지정한다.
         endpoints.addEndpoint("/ws")
-                .setAllowedOriginPatterns("http://localhost:5173", "http://localhost:8080")
+                .setAllowedOrigins(allowedOrigins)
                 .addInterceptors(new LoginHandshakeInterceptor());
     }
 
@@ -56,6 +66,25 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(new RoomChannelInterceptor(mapper, registry));
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(new ExecutorChannelInterceptor() {
+            @Override
+            public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+                var headers = message.getHeaders();
+                String destination = SimpMessageHeaderAccessor.getDestination(headers);
+                String prefix = "/topic/rooms/";
+                if (SimpMessageHeaderAccessor.getMessageType(headers) == SimpMessageType.MESSAGE
+                        && destination != null && destination.startsWith(prefix)
+                        && !registry.isSubscribed(SimpMessageHeaderAccessor.getSessionId(headers),
+                                destination.substring(prefix.length()))) {
+                    return null;
+                }
+                return message;
+            }
+        });
     }
 
     @Override

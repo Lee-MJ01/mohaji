@@ -29,6 +29,7 @@ public class LoginHandshakeInterceptor implements HandshakeInterceptor {
                 attributes.put(RoomSocketRegistry.ATTR_USER_ID, member.getUserId());
                 attributes.put(RoomSocketRegistry.ATTR_USER_NAME, member.getUserName());
                 attributes.put(RoomSocketRegistry.ATTR_HTTP_SESSION, session.getId());
+                attributes.put(RoomSocketRegistry.ATTR_HTTP_SESSION_REF, session);
                 return true;
             }
         }
