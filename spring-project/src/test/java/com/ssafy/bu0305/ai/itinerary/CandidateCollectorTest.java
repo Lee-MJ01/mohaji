@@ -98,6 +98,22 @@ class CandidateCollectorTest {
     }
 
     @Test
+    void hasPosition_rejectsMissingAndOutsideKorea() {
+        assertThat(CandidateCollector.hasPosition(at(35.1587, 129.1604))).isTrue();
+        assertThat(CandidateCollector.hasPosition(at(33.1180, 126.2670))).isTrue(); // 마라도
+        assertThat(CandidateCollector.hasPosition(at(37.2410, 131.8650))).isTrue(); // 독도
+        assertThat(CandidateCollector.hasPosition(at(19.69442748, 117.9925662504))).isFalse();
+        assertThat(CandidateCollector.hasPosition(at(null, 129.1604))).isFalse();
+    }
+
+    private static com.ssafy.bu0305.model.dto.Attraction at(Double lat, Double lng) {
+        var a = new com.ssafy.bu0305.model.dto.Attraction();
+        a.setLatitude(lat);
+        a.setLongitude(lng);
+        return a;
+    }
+
+    @Test
     void undated_skipsWeatherButStillCollectsCandidates() {
         NormalizedRequest undated = new NormalizedRequest(BUSAN, TODAY, TODAY.plusDays(1), 2, null, null,
                 List.of(), null, null, List.of(), true);
