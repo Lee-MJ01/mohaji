@@ -130,7 +130,7 @@ public class ParkingFeeIndex {
                 }
             } catch (RuntimeException e) {
                 anyError = true;
-                log.warn("공공데이터 전국주차장 요금 색인을 불러오지 못했어요: {}", e.getMessage());
+                log.warn("공공데이터 전국주차장 요금 색인을 불러오지 못했어요: {}", e.getClass().getSimpleName());
             }
 
             // 2) 부산 공영주차장 (전국 표준데이터에서 요금이 빈 부산 주차장을 보충)
@@ -154,7 +154,7 @@ public class ParkingFeeIndex {
                     }
                 } catch (RuntimeException e) {
                     anyError = true;
-                    log.warn("부산 공영주차장 요금 색인을 불러오지 못했어요: {}", e.getMessage());
+                    log.warn("부산 공영주차장 요금 색인을 불러오지 못했어요: {}", e.getClass().getSimpleName());
                 }
             }
 

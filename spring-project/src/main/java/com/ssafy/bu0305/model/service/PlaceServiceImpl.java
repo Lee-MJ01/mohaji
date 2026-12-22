@@ -3,7 +3,6 @@ package com.ssafy.bu0305.model.service;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -19,6 +18,7 @@ import com.ssafy.bu0305.model.dto.Gugun;
 import com.ssafy.bu0305.model.dto.PlaceDtos.PlaceResult;
 import com.ssafy.bu0305.model.dto.PlaceDtos.PlaceSearchResponse;
 import com.ssafy.bu0305.model.mapper.RegionMapper;
+import com.ssafy.bu0305.util.GeoUtil;
 import com.ssafy.bu0305.util.TtlCache;
 
 import lombok.RequiredArgsConstructor;
@@ -73,20 +73,26 @@ public class PlaceServiceImpl implements PlaceService {
             return new PlaceSearchResponse(List.of(), false, NOT_LIVE);
         }
         // 지도 범위나 중심이 다른 검색은 서로 다른 결과를 쓴다
-        String center = near ? (bounds == null ? String.format(Locale.ROOT, "%.2f,%.2f", lat, lng) : lat + "," + lng) : "";
+        int scale = bounds == null ? 100 : 100_000;
+        Double centerLat = near ? GeoUtil.round(lat, scale) : null;
+        Double centerLng = near ? GeoUtil.round(lng, scale) : null;
+        String center = near ? centerLat + "," + centerLng : "";
         String key = query + "|" + center + "|" + (bounds == null ? "" : bounds);
         List<PlaceResult> list = searchCache.get(key, () -> {
             List<PlaceResult> out = new ArrayList<>();
-            for (LocalPlace p : kakao.search(query, lat, lng, bounds, SIZE, props.kakaoKey())) {
+            for (LocalPlace p : kakao.search(query, centerLat, centerLng, bounds, SIZE, props.kakaoKey())) {
                 PlaceResult r = toResult(p.id(), p.name(), p.addr(), p.lat(), p.lng(), p.region1(), p.region2(), p.category(),
-                        p.lodging(), p.distance());
+                        p.lodging(), null);
                 if (r != null) {
                     out.add(r);
                 }
             }
             return out;
         });
-        return new PlaceSearchResponse(list, true, list.isEmpty() ? "검색 결과가 없어요." : null);
+        List<PlaceResult> results = near
+                ? list.stream().map(p -> forRequest(p, p.lat(), p.lng(), GeoUtil.meters(lat, lng, p.lat(), p.lng()))).toList()
+                : list;
+        return new PlaceSearchResponse(results, true, results.isEmpty() ? "검색 결과가 없어요." : null);
     }
 
     private static String searchRect(String rect) {
@@ -118,15 +124,23 @@ public class PlaceServiceImpl implements PlaceService {
         if (!available()) {
             throw ApiException.badRequest("지금은 지도에서 장소를 고를 수 없어요.");
         }
-        String key = String.format(Locale.ROOT, "%.5f,%.5f", lat, lng);
+        double roundedLat = GeoUtil.round(lat, 100_000);
+        double roundedLng = GeoUtil.round(lng, 100_000);
+        String key = roundedLat + "," + roundedLng;
         PlaceResult r = reverseCache.get(key, () -> {
-            LocalAddress a = kakao.reverse(lat, lng, props.kakaoKey());
-            return a == null ? null : toResult(null, a.name(), a.addr(), lat, lng, a.region1(), a.region2(), null, false, null);
+            LocalAddress a = kakao.reverse(roundedLat, roundedLng, props.kakaoKey());
+            return a == null ? null : toResult(null, a.name(), a.addr(), roundedLat, roundedLng,
+                    a.region1(), a.region2(), null, false, null);
         }, v -> v != null);
         if (r == null) {
             throw ApiException.badRequest("이 위치는 넣을 수 없어요 (주소가 없는 곳).");
         }
-        return r;
+        return forRequest(r, lat, lng, null);
+    }
+
+    private static PlaceResult forRequest(PlaceResult r, double lat, double lng, Integer distance) {
+        return new PlaceResult(r.kakaoId(), r.name(), r.addr(), lat, lng, r.sidoCode(), r.gugunCode(),
+                r.sidoName(), r.gugunName(), r.category(), r.kind(), distance);
     }
 
     /** 지역을 못 맞추면 null (결과에서 뺀다) */

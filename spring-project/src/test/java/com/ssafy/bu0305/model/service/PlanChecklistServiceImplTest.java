@@ -62,7 +62,7 @@ class PlanChecklistServiceImplTest {
         assertTrue(service.list(owner, 10).isEmpty());
 
         ApiException ex = assertThrows(ApiException.class, () -> service.list(other, 10));
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
 
     @Test

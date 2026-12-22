@@ -140,7 +140,8 @@ public class PlanChecklistServiceImpl implements PlanChecklistService {
 
     private Plan requireOwnedPersonalPlan(Member login, int planId, boolean lock) {
         Plan plan = lock ? planMapper.lockPlan(planId) : planMapper.selectById(planId);
-        if (plan == null || (!lock && planMapper.isRoomProposal(planId))) {
+        if (plan == null || (!lock && planMapper.isRoomProposal(planId))
+                || (!Boolean.TRUE.equals(plan.getIsPublic()) && !plan.getUserId().equals(login.getUserId()))) {
             throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
         }
         if (!plan.getUserId().equals(login.getUserId())) {

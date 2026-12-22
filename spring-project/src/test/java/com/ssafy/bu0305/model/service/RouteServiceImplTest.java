@@ -229,4 +229,24 @@ class RouteServiceImplTest {
     private Stop stop(Point p, boolean pinned, String time) {
         return new Stop(p.lat(), p.lng(), pinned, time);
     }
+
+    @Test
+    void 저장_경로는_반올림한_좌표를_쓰고_응답의_양끝은_현재_요청으로_채운다() {
+        Point first = new Point(37.566301, 126.9779);
+        Point second = new Point(37.566304, 126.9779);
+        var path = List.of(new double[] { CITY_HALL.lat(), CITY_HALL.lng() }, new double[] { GANGNAM.lat(), GANGNAM.lng() });
+        when(kakao.route("CAR", CITY_HALL, GANGNAM, "k"))
+                .thenReturn(new RouteLeg("CAR", 21, 1000, null, path, false));
+        MapStore store = new MapStore();
+        RouteServiceImpl svc = new RouteServiceImpl(kakao, new RouteProperties("k"), store);
+
+        RouteLeg a = svc.legs(legs(new LegRequest(first, GANGNAM, "CAR"))).legs().getFirst();
+        RouteLeg b = svc.legs(legs(new LegRequest(second, GANGNAM, "CAR"))).legs().getFirst();
+
+        assertEquals(first.lat(), a.path().getFirst()[0]);
+        assertEquals(second.lat(), b.path().getFirst()[0]);
+        assertEquals(CITY_HALL.lat(), store.saved.values().iterator().next().path().getFirst()[0]);
+        verify(kakao, times(1)).route("CAR", CITY_HALL, GANGNAM, "k");
+    }
+
 }

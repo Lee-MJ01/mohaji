@@ -202,7 +202,7 @@ public class TransitServiceImpl implements TransitService {
 
     private List<TransitOption> fetch(String mode, String from, String to, LocalDate date, String fromName, String toName, String key) {
         // 빈 결과는 캐시하지 않는다 : TAGO 가 잠깐 빈 목록을 주면 10분 동안 "시간표 없음" 으로 굳는 일이 있었다 (2026-12-03)
-        return timetableCache.get(mode + ":" + from + ">" + to + "@" + date, () -> {
+        List<TransitOption> options = timetableCache.get(mode + ":" + from + ">" + to + "@" + date, () -> {
             try {
                 TAGO_SLOTS.acquire(); // TAGO 동시 호출 제한
             } catch (InterruptedException e) {
@@ -212,17 +212,20 @@ public class TransitServiceImpl implements TransitService {
             try {
                 pace();
                 try {
-                    return sorted(tago.timetable(mode, from, to, date, fromName, toName, key));
+                    return sorted(tago.timetable(mode, from, to, date, null, null, key));
                 } catch (ExternalApiException e) {
                     // 초당 요청 한도(429) 등 잠깐의 실패 : 1초 쉬고 한 번 더
                     sleep(RETRY_MS);
                     pace();
-                    return sorted(tago.timetable(mode, from, to, date, fromName, toName, key));
+                    return sorted(tago.timetable(mode, from, to, date, null, null, key));
                 }
             } finally {
                 TAGO_SLOTS.release();
             }
         }, list -> !list.isEmpty());
+        return options.stream().map(o -> new TransitOption(o.mode(), o.carrier(), o.vehicleNo(),
+                o.depName() == null ? fromName : o.depName(), o.arrName() == null ? toName : o.arrName(),
+                o.depTime(), o.arrTime(), o.minutes(), o.fare())).toList();
     }
 
     // ------------------------------------------------------------------ 고속·시외버스 : 같은 이름 터미널 · 노선 찾기

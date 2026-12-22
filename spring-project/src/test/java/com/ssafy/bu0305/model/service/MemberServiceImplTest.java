@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +27,7 @@ import com.ssafy.bu0305.model.mapper.HotplaceMapper;
 import com.ssafy.bu0305.model.mapper.MemberMapper;
 import com.ssafy.bu0305.model.mapper.PlanMapper;
 import com.ssafy.bu0305.room.RoomService;
+import com.ssafy.bu0305.util.HashUtil;
 import com.ssafy.bu0305.util.PasswordUtil;
 
 /** 내 정보 수정 : 새 비밀번호를 정할 때 현재 비밀번호 확인 */
@@ -44,6 +48,24 @@ class MemberServiceImplTest {
         current.setEmailDomain("b.com");
         when(memberMapper.selectById("traveler1")).thenReturn(current);
         when(memberMapper.selectPasswordHash("traveler1")).thenReturn(PasswordUtil.hash(OLD_PW));
+    }
+
+    @Test
+    void 기존_비밀번호는_올바른_로그인_입구에서_성공했을_때만_BCrypt로_교체한다() {
+        String legacy = HashUtil.sha256(OLD_PW);
+        Member stored = memberMapper.selectById("traveler1");
+        stored.setUserPw(legacy);
+        assertNull(service.login("traveler1", OLD_PW, true));
+        verify(memberMapper, never()).replacePassword(anyString(), anyString(), anyString());
+
+        when(memberMapper.replacePassword(eq("traveler1"), eq(legacy), anyString())).thenReturn(1);
+        Member loggedIn = service.login("traveler1", OLD_PW, false);
+        assertEquals("traveler1", loggedIn.getUserId());
+        assertNull(loggedIn.getUserPw());
+        ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
+        verify(memberMapper).replacePassword(eq("traveler1"), eq(legacy), hash.capture());
+        assertTrue(hash.getValue().startsWith("$2"));
+        assertTrue(PasswordUtil.matches(OLD_PW, hash.getValue()));
     }
 
     private static Member form(String newPw) {
@@ -75,7 +97,7 @@ class MemberServiceImplTest {
     void newPasswordWithRightCurrent_changes() {
         Member m = form("newpass123");
         service.modify(m, OLD_PW);
-        assertEquals(PasswordUtil.hash("newpass123"), m.getUserPw());
+        assertTrue(PasswordUtil.matches("newpass123", m.getUserPw()));
         verify(memberMapper).update(m);
     }
 

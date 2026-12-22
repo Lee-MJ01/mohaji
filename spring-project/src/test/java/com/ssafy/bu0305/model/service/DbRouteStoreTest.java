@@ -23,8 +23,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DbRouteStoreTest {
 
+    @Test
+    void 저장을_끄면_DB를_읽지도_쓰지도_않는다() {
+        var disabled = new DbRouteStore(mapper, JsonMapper.builder().build(), false);
+        assertTrue(disabled.find("CAR:a>b").isEmpty());
+        disabled.save("CAR:a>b", new RouteLeg("CAR", 10, 1000, null, List.of(), false));
+        org.mockito.Mockito.verifyNoInteractions(mapper);
+    }
+
     private final RouteCacheMapper mapper = mock(RouteCacheMapper.class);
-    private final DbRouteStore store = new DbRouteStore(mapper, JsonMapper.builder().build());
+    private final DbRouteStore store = new DbRouteStore(mapper, JsonMapper.builder().build(), true);
 
     @Test
     void 저장한_JSON_을_그대로_다시_읽는다() {

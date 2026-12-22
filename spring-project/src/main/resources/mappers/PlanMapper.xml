@@ -7,7 +7,6 @@
     <sql id="summaryColumns">
         p.plan_id, p.user_id, m.user_name, p.title, p.start_date, p.end_date, p.budget, p.memo, p.is_public,
         p.default_mode, p.auto_walk, p.day_start, p.day_starts AS day_starts_csv,
-        p.origin AS origin_json, p.return_mode, p.return_to AS return_to_json, p.return_leg_mode, p.return_leg_choice,
         p.hit, p.engaged_hit, p.like_count, p.featured, p.featured_note,
         p.created_at, p.updated_at,
         (SELECT COUNT(*) FROM plan_items i WHERE i.plan_id = p.plan_id) AS item_count,
@@ -59,7 +58,8 @@
     </sql>
 
     <select id="selectMine" parameterType="string" resultType="Plan">
-        SELECT <include refid="summaryColumns"><property name="costView" value="owner"/></include>
+        SELECT <include refid="summaryColumns"><property name="costView" value="owner"/></include>,
+            p.origin AS origin_json, p.return_mode, p.return_to AS return_to_json, p.return_leg_mode, p.return_leg_choice
         FROM plans p JOIN members m ON m.user_id = p.user_id
         WHERE p.user_id = #{userId} AND NOT EXISTS (SELECT 1 FROM room_proposals rp WHERE rp.plan_id=p.plan_id)
         ORDER BY p.start_date DESC, p.plan_id DESC

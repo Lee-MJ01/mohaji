@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.model.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -83,7 +84,7 @@ class PlanServiceImplTest {
         when(planMapper.lockPlan(8)).thenReturn(planWithVisibility(8, false));
 
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class, () -> service.like(owner, 7)).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.like(owner, 8)).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.like(owner, 8)).getStatus());
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.like(owner, 9)).getStatus());
         verify(planMapper, never()).insertLike(anyInt(), any());
     }
@@ -416,12 +417,17 @@ class PlanServiceImplTest {
 
     @Test
     void 계획에_담기는_마지막_블록이_같은_지역이면_이어_붙이고_아니면_새_블록() {
+        when(planMapper.lockPlan(6)).thenReturn(plan(6, "ssafy", false));
         when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false)); // 3일 계획
         when(planItemMapper.selectByPlan(6)).thenReturn(new ArrayList<>(List.of(stored(3, 1, 3, null))));
         when(planRegionMapper.selectByPlan(6)).thenReturn(List.of());
         when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(50, 6, 2)));
 
         service.addItem(member("ssafy"), 6, 50); // 서울 블록 뒤에 부산 → 새 블록
+        var ordered = org.mockito.Mockito.inOrder(planMapper, planItemMapper);
+        ordered.verify(planMapper).lockPlan(6);
+        ordered.verify(planMapper).selectById(6);
+        ordered.verify(planItemMapper).selectByPlan(6);
 
         List<PlanRegion> regions = savedRegions(2);
         assertEquals(List.of(1, 6), regions.stream().map(PlanRegion::getSidoCode).toList());
@@ -435,6 +441,7 @@ class PlanServiceImplTest {
 
     @Test
     void 계획에_담기는_같은_지역이면_마지막_블록에_이어_붙인다() {
+        when(planMapper.lockPlan(6)).thenReturn(plan(6, "ssafy", false));
         when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false));
         when(planItemMapper.selectByPlan(6)).thenReturn(new ArrayList<>(List.of(stored(3, 1, 3, null))));
         when(planRegionMapper.selectByPlan(6)).thenReturn(List.of());
@@ -553,7 +560,7 @@ class PlanServiceImplTest {
 
     @Test
     void 수정해도_uid는_유지된다() {
-        when(planMapper.selectById(6)).thenReturn(plan(6, "ssafy", false));
+        when(planMapper.lockPlan(6)).thenReturn(plan(6, "ssafy", false));
         when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(10, 1, 1)));
         PlanItem a = item(1, 10);
         a.setUid("keep-me");
@@ -617,12 +624,12 @@ class PlanServiceImplTest {
     @Test
     void 비공개_남의_계획은_복사할_수_없다() {
         when(planMapper.selectById(8)).thenReturn(plan(8, "traveler1", false));
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.copy(member("ssafy"), 8, "x")).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.copy(member("ssafy"), 8, "x")).getStatus());
     }
 
     @Test
     void 타인의_계획을_수정하면_403() {
-        when(planMapper.selectById(1)).thenReturn(plan(1, "ssafy", true));
+        when(planMapper.lockPlan(1)).thenReturn(plan(1, "ssafy", true));
 
         ApiException e = assertThrows(ApiException.class, () -> service.update(member("traveler1"), 1,
                 request(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22))));
@@ -631,24 +638,25 @@ class PlanServiceImplTest {
     }
 
     @Test
-    void 비공개_계획을_타인이_조회하면_403_소유자는_가능() {
+    void 비공개_계획은_없는_계획과_같이_보이고_소유자는_조회할_수_있다() {
         when(planMapper.selectById(2)).thenReturn(plan(2, "ssafy", false));
 
         ApiException e = assertThrows(ApiException.class, () -> service.get(2, member("traveler1")));
-        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
+        assertEquals(assertThrows(ApiException.class, () -> service.get(99, null)).getMessage(), e.getMessage());
         assertThrows(ApiException.class, () -> service.get(2, null));
 
         assertEquals(true, service.get(2, member("ssafy")).isMine());
     }
 
     @Test
-    void 비공개_계획은_관리자라도_사용자_API로는_403() {
+    void 비공개_계획은_관리자라도_사용자_API로는_404() {
         when(planMapper.selectById(2)).thenReturn(plan(2, "ssafy", false));
         Member admin = member("admin");
         admin.setRole("ADMIN");
 
         ApiException e = assertThrows(ApiException.class, () -> service.get(2, admin));
-        assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
     }
 
     @Test
@@ -980,6 +988,10 @@ class PlanServiceImplTest {
         assertNull(detail.getItems().get(0).getLegChoice()); // 출발지 → 첫 장소 경로
         assertNull(detail.getPlan().getReturnLegChoice()); // 마지막 장소 → 귀가지 경로
         assertNull(detail.getPlan().getReturnLegMode());
+        var json = tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(detail.getPlan());
+        for (String field : List.of("origin", "returnTo", "returnMode", "returnLegMode", "returnLegChoice")) {
+            assertFalse(json.has(field), field);
+        }
     }
 
     @Test
@@ -1016,4 +1028,73 @@ class PlanServiceImplTest {
         assertEquals("EXPRESS", rows.getValue().get(0).getMode());
         assertNull(savedItems().get(0).getLegChoice());
     }
+
+    @Test
+    void 방장이_자신의_개인_계획을_가져와도_양끝_구간을_복사하지_않는다() {
+        stubOthersPlanWithHome();
+        when(planItemMapper.selectAreas(anyCollection())).thenReturn(List.of(area(903, 1, 3), area(901, 6, 1)));
+        stubInsert(99);
+
+        assertEquals(99, service.copyFor(member("traveler1"), 7, null));
+
+        ArgumentCaptor<Plan> plan = ArgumentCaptor.forClass(Plan.class);
+        verify(planMapper).insert(plan.capture());
+        assertNull(plan.getValue().getOrigin());
+        assertNull(plan.getValue().getReturnTo());
+        assertNull(plan.getValue().getReturnLegMode());
+        assertNull(plan.getValue().getReturnLegChoice());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<PlanTransit>> rows = ArgumentCaptor.forClass(List.class);
+        verify(planTransitMapper).insertBatch(anyInt(), rows.capture());
+        assertEquals(List.of("EXPRESS"), rows.getValue().stream().map(PlanTransit::getMode).toList());
+        assertNull(savedItems().get(0).getLegChoice());
+    }
+
+    @Test
+    void 기존_여행방_계획안을_방장이_읽어도_양끝_구간을_숨긴다() {
+        stubOthersPlanWithHome();
+
+        PlanDetail detail = service.getRoomPlan(7, member("traveler1"));
+
+        assertNull(detail.getPlan().getOrigin());
+        assertNull(detail.getPlan().getReturnTo());
+        assertNull(detail.getPlan().getReturnLegChoice());
+        assertNull(detail.getReturnTransit());
+        assertNull(detail.getItems().get(0).getLegChoice());
+        assertEquals(List.of(1), detail.getTransits().stream().map(PlanTransit::getToRegionIdx).toList());
+    }
+
+
+    @Test
+    void 타인의_공개_계획을_복사하면_일반_장소_좌표만_유지한다() {
+        when(planMapper.selectById(7)).thenReturn(plan(7, "traveler1", true));
+        PlanRegion region = region(1, 35, 2);
+        region.setRegionId(70);
+        when(planRegionMapper.selectByPlan(7)).thenReturn(List.of(region));
+        PlanItem hotel = custom(1, "별빛 호텔", 35, 2, "HOTEL");
+        PlanItem place = custom(1, "산책로", 35, 2, "PLACE");
+        for (PlanItem item : List.of(hotel, place)) {
+            item.setRegionId(70);
+            item.setAreaCode(35);
+            item.setSiGunGuCode(2);
+            item.setLegChoice("숙소 좌표가 포함된 경로");
+        }
+        place.getPlace().setLat(35.831234);
+        when(planItemMapper.selectByPlan(7)).thenReturn(List.of(hotel, place));
+        when(planItemMapper.selectRegionName(35, 2)).thenReturn(regionName(35, 2, "경주시"));
+        stubInsert(99);
+
+        service.copy(member("ssafy"), 7, null);
+
+        List<PlanItem> copy = savedItems();
+        assertEquals("숙소", copy.get(0).getTitle());
+        assertNull(copy.get(0).getLatitude());
+        assertNull(copy.get(0).getPlace().getAddr());
+        assertNull(copy.get(0).getPlace().getKakaoId());
+        assertNull(copy.get(1).getLegChoice());
+        assertEquals("산책로", copy.get(1).getTitle());
+        assertEquals(35.831234, copy.get(1).getLatitude());
+        assertNull(copy.get(1).getPlace().getAddr());
+    }
+
 }

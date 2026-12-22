@@ -70,9 +70,9 @@ class AdminServiceImplTest {
 
     @Test
     void 관리자_로그인은_ADMIN만_통과하고_USER는_null() {
-        when(memberService.login("admin", "pw")).thenReturn(member("admin", "ADMIN"));
-        when(memberService.login("user1", "pw")).thenReturn(member("user1", "USER"));
-        when(memberService.login("nobody", "pw")).thenReturn(null);
+        when(memberService.login("admin", "pw", true)).thenReturn(member("admin", "ADMIN"));
+        when(memberService.login("user1", "pw", true)).thenReturn(null);
+        when(memberService.login("nobody", "pw", true)).thenReturn(null);
 
         assertNotNull(service.login("admin", "pw"));
         assertNull(service.login("user1", "pw"));

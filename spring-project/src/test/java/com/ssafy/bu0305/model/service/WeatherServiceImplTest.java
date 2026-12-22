@@ -2,19 +2,37 @@ package com.ssafy.bu0305.model.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import com.ssafy.bu0305.config.EnjoyTripProperties;
+import com.ssafy.bu0305.config.RequestBudget;
+import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.DailyWeather;
 import com.ssafy.bu0305.model.dto.OwmForecast;
 import com.ssafy.bu0305.model.dto.WeatherResponse;
 
 class WeatherServiceImplTest {
+
+    @Test
+    void 한국_범위_밖_좌표와_NaN은_400이다() {
+        var props = new EnjoyTripProperties(new EnjoyTripProperties.Api("", "", false),
+                new EnjoyTripProperties.Upload("./uploads"));
+        var service = new WeatherServiceImpl(null, props, new RequestBudget(Clock.systemUTC()));
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class,
+                () -> service.forecast(41, 127)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class,
+                () -> service.forecast(37, 122)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class,
+                () -> service.forecast(Double.NaN, 127)).getStatus());
+    }
 
     private OwmForecast.Item item(String utc, double min, double max, double pop, String icon) {
         return new OwmForecast.Item(utc, new OwmForecast.Main(min, max),
@@ -25,7 +43,8 @@ class WeatherServiceImplTest {
     void 키가_없으면_unavailable_이고_외부_호출을_하지_않는다() {
         EnjoyTripProperties props = new EnjoyTripProperties(
                 new EnjoyTripProperties.Api("", "", false), new EnjoyTripProperties.Upload("./uploads"));
-        WeatherServiceImpl service = new WeatherServiceImpl(null, props); // RestClient 가 null 이어도 호출되지 않아야 한다
+        WeatherServiceImpl service = new WeatherServiceImpl(null, props,
+                new RequestBudget(Clock.systemUTC())); // RestClient 가 null 이어도 호출되지 않아야 한다
 
         WeatherResponse res = service.forecast(37.5, 127.0);
 
@@ -72,7 +91,8 @@ class WeatherServiceImplTest {
         EnjoyTripProperties props = new EnjoyTripProperties(
                 new EnjoyTripProperties.Api("", "", true), new EnjoyTripProperties.Upload("./uploads"));
 
-        WeatherResponse res = new WeatherServiceImpl(null, props).forecast(37.5, 127.0);
+        WeatherResponse res = new WeatherServiceImpl(null, props,
+                new RequestBudget(Clock.systemUTC())).forecast(37.5, 127.0);
 
         assertTrue(res.available());
         assertEquals(5, res.days().size());

@@ -6,6 +6,11 @@
     <sql id="where">
         <where>
             <if test="word != null and word != ''">
+                <if test="!admin">
+                    AND (q.is_secret = 0
+                    <if test="viewerId != null">OR q.user_id = #{viewerId}</if>
+                    )
+                </if>
                 <choose>
                     <when test="key == 'content'">AND q.content LIKE CONCAT('%', #{word}, '%')</when>
                     <when test="key == 'writer'">AND m.user_name LIKE CONCAT('%', #{word}, '%')</when>

@@ -4,12 +4,16 @@ import java.time.LocalDateTime;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import com.ssafy.bu0305.auth.OwnerIdSerializer;
+
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /** 공지사항 (F109) — pinned 도 래퍼 Boolean 으로 둔다 (JSON 키가 pinned 로 나오도록) */
 @Data
 public class Notice {
     private Integer noticeId;
+    @JsonSerialize(using = OwnerIdSerializer.class)
     private String userId;
     private String userName;
 

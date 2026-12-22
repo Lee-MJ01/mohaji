@@ -5,12 +5,16 @@ import java.util.List;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import com.ssafy.bu0305.auth.OwnerIdSerializer;
+
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /** 공유게시판 글 (F110) */
 @Data
 public class Board {
     private Integer boardId;
+    @JsonSerialize(using = OwnerIdSerializer.class)
     private String userId;
     private String userName;
 

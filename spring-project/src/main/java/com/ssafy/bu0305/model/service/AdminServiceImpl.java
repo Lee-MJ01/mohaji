@@ -56,8 +56,7 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public Member login(String userId, String userPw) {
-        Member member = memberService.login(userId, userPw);
-        return member != null && member.isAdmin() ? member : null;
+        return memberService.login(userId, userPw, true);
     }
 
     @Override

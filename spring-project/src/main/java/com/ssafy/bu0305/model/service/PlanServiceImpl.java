@@ -54,6 +54,7 @@ public class PlanServiceImpl implements PlanService {
     static final int MAX_PLACE_ADDR = 200;
     /** 관광지 숙박 유형 — 직접 고른 숙소도 같게 취급 (다음 날 출발 기준) */
     static final int HOTEL_TYPE = 32;
+    private static final String PLAN_NOT_FOUND = "여행 계획을 찾을 수 없어요.";
     private static final int MAX_SIZE = 50;
     private static final int SHOWCASE_SIZE = 12;
     private static final String DEFAULT_MODE = TravelMode.TRANSIT.name();
@@ -87,7 +88,7 @@ public class PlanServiceImpl implements PlanService {
     public LikeResult like(Member login, int planId) {
         lockLikingMember(login);
         Plan plan = lockPersonalPlan(planId);
-        requirePublicForLike(plan);
+        requirePublicPlan(plan);
         if (plan.getUserId().equals(login.getUserId())) {
             throw ApiException.badRequest("내 계획에는 좋아요를 누를 수 없어요.");
         }
@@ -99,7 +100,7 @@ public class PlanServiceImpl implements PlanService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LikeResult unlike(Member login, int planId) {
         lockLikingMember(login);
-        requirePublicForLike(lockPersonalPlan(planId));
+        requirePublicPlan(lockPersonalPlan(planId));
         planMapper.deleteLike(planId, login.getUserId());
         return refreshLikeCount(planId, false);
     }
@@ -111,9 +112,9 @@ public class PlanServiceImpl implements PlanService {
         }
     }
 
-    private static void requirePublicForLike(Plan plan) {
+    private static void requirePublicPlan(Plan plan) {
         if (!Boolean.TRUE.equals(plan.getIsPublic())) {
-            throw ApiException.forbidden("비공개 계획이에요.");
+            throw ApiException.notFound(PLAN_NOT_FOUND);
         }
     }
 
@@ -126,7 +127,7 @@ public class PlanServiceImpl implements PlanService {
     private Plan lockPersonalPlan(int planId) {
         Plan plan = planMapper.lockPlan(planId);
         if (plan == null) {
-            throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
+            throw ApiException.notFound(PLAN_NOT_FOUND);
         }
         return plan;
     }
@@ -175,7 +176,7 @@ public class PlanServiceImpl implements PlanService {
     @Override
     public PlanDetail get(int planId, Member login) {
         requirePersonalPlan(planId);
-        PlanDetail detail = getRoomPlan(planId, login);
+        PlanDetail detail = readPlan(planId, login, false);
         if (login != null) {
             detail.getPlan().setLikedByMe(planMapper.existsLike(planId, login.getUserId()));
         }
@@ -184,27 +185,47 @@ public class PlanServiceImpl implements PlanService {
 
     @Override
     public PlanDetail getRoomPlan(int planId, Member login) {
+        return readPlan(planId, login, true);
+    }
+
+    private PlanDetail readPlan(int planId, Member login, boolean roomPlan) {
         Plan plan = findPlan(planId);
         boolean owner = login != null && plan.getUserId().equals(login.getUserId());
-        boolean visible = Boolean.TRUE.equals(plan.getIsPublic()) || owner;
-        if (!visible) {
-            throw ApiException.forbidden("비공개 계획이에요.");
+        if (!owner) {
+            requirePublicPlan(plan);
         }
         List<PlanItem> items = planItemMapper.selectByPlan(planId);
         List<PlanRegion> regions = PlanRegions.attach(planRegionMapper.selectByPlan(planId), items);
         List<PlanTransit> all = planTransitMapper.selectByPlan(planId);
         List<PlanTransit> transits = attachTransits(regions, all);
         PlanTransit back = returnTransitOf(all);
-        if (!owner) { // 남의 계획 : 출발지·귀가지(집 주소일 수 있다)와 그 좌표가 담긴 길은 보이지 않는다
-            plan.setOriginJson(null);
-            plan.setReturnToJson(null);
-            plan.setReturnLegMode(null);
-            plan.setReturnLegChoice(null); // 고른 경로에 귀가지 좌표가 들어 있다
+        if (!owner || roomPlan) {
+            boolean hasPrivateCost = !owner || hasEndpoints(plan, back);
+            transits = hideEndpoints(plan, transits, items);
             back = null;
-            transits = withoutOriginLegs(transits, items);
-            hidePrivateCost(plan, items, transits);
+            if (hasPrivateCost) {
+                hidePrivateCost(plan, items, transits);
+            }
+        }
+        if (!owner && !roomPlan) {
+            hideCustomPlaceDetails(items, transits);
         }
         return new PlanDetail(plan, regions, items, transits, back, owner);
+    }
+
+    private static boolean hasEndpoints(Plan plan, PlanTransit back) {
+        return plan.getOriginJson() != null || plan.getReturnToJson() != null
+                || plan.getReturnLegChoice() != null || back != null;
+    }
+
+    /** 출발지·귀가지와 그 좌표가 들어간 경로를 가린다 */
+    private static List<PlanTransit> hideEndpoints(Plan plan, List<PlanTransit> transits, List<PlanItem> items) {
+        plan.setOriginJson(null);
+        plan.setReturnToJson(null);
+        plan.setReturnMode(null);
+        plan.setReturnLegMode(null);
+        plan.setReturnLegChoice(null);
+        return withoutOriginLegs(transits, items);
     }
 
     /**
@@ -212,9 +233,52 @@ public class PlanServiceImpl implements PlanService {
      * 첫 장소의 고른 경로(출발지 → 첫 장소). items 는 첫 장소의 legChoice 만 비운다
      */
     static List<PlanTransit> withoutOriginLegs(List<PlanTransit> transits, List<PlanItem> items) {
-        items.stream().filter(it -> it.getRegionIdx() != null && it.getRegionIdx() == 0).findFirst()
+        items.stream().findFirst()
                 .ifPresent(it -> it.setLegChoice(null));
         return transits.stream().filter(t -> t.getToRegionIdx() == null || t.getToRegionIdx() != 0).toList();
+    }
+
+    /** 숙소 좌표는 앞뒤 장소나 역까지의 저장 경로에도 들어갈 수 있다 */
+    private static void hideCustomPlaceDetails(List<PlanItem> items, List<PlanTransit> transits) {
+        Map<Integer, PlanItem> first = new HashMap<>();
+        Map<Integer, PlanItem> last = new HashMap<>();
+        for (PlanItem item : items) {
+            Integer region = item.getRegionIdx();
+            first.putIfAbsent(region, item);
+            if (isCustomHotel(last.put(region, item))) {
+                item.setLegChoice(null);
+            }
+            CustomPlace place = item.getPlace();
+            if (place != null) {
+                place.setAddr(null);
+                place.setKakaoId(null);
+                if (isCustomHotel(item)) {
+                    place.setKind(CustomPlace.HOTEL);
+                    place.setName("숙소");
+                    place.setLat(null);
+                    place.setLng(null);
+                    item.setTitle(place.getName());
+                    item.setLatitude(null);
+                    item.setLongitude(null);
+                    item.setLegChoice(null);
+                }
+            }
+        }
+        for (PlanTransit transit : transits) {
+            int to = transit.getToRegionIdx();
+            if (isCustomHotel(last.get(to - 1))) {
+                transit.setInChoice(null);
+            }
+            if (isCustomHotel(first.get(to))) {
+                transit.setOutChoice(null);
+            }
+        }
+    }
+
+    private static boolean isCustomHotel(PlanItem item) {
+        return item != null && item.getPlace() != null
+                && (CustomPlace.HOTEL.equals(item.getPlace().getKind())
+                        || Integer.valueOf(HOTEL_TYPE).equals(item.getContentTypeId()));
     }
 
     /**
@@ -256,17 +320,21 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public void update(Member login, int planId, PlanRequest req) {
-        requirePersonalPlan(planId);
-        updateRoomPlan(login, planId, req);
+        requireOwner(lockPersonalPlan(planId), login);
+        saveUpdate(planId, req);
     }
 
     @Override
     @Transactional
     public void updateRoomPlan(Member login, int planId, PlanRequest req) {
-        Plan current = findOwned(planId, login);
+        findOwned(planId, login);
+        saveUpdate(planId, req);
+    }
+
+    private void saveUpdate(int planId, PlanRequest req) {
         validate(req);
         Plan plan = toPlan(req);
-        plan.setPlanId(current.getPlanId());
+        plan.setPlanId(planId);
         planMapper.update(plan);
         replaceAll(planId, req.getRegions(), req.getItems(), req.getTransits(), req.getReturnTransit());
     }
@@ -282,8 +350,8 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public void addItem(Member login, int planId, int attractionNo) {
-        requirePersonalPlan(planId);
-        Plan plan = findOwned(planId, login);
+        requireOwner(lockPersonalPlan(planId), login);
+        Plan plan = findPlan(planId);
         List<Attraction> found = planItemMapper.selectAreas(Set.of(attractionNo));
         if (found.size() != 1) {
             throw ApiException.badRequest("없는 관광지예요.");
@@ -330,32 +398,36 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public int copy(Member login, int planId, String title) {
-        get(planId, login); // 볼 수 있는 계획만 (공개 · 내 계획 · 관리자)
-        return copyFor(login, planId, title);
+        requirePersonalPlan(planId);
+        return copyDetail(login, readPlan(planId, login, false), title);
     }
 
     @Override
     @Transactional
     public int copyFor(Member owner, int planId, String title) {
+        // 여행방과 개인 계획 사이를 복사할 때는 소유자가 같아도 개인 출발지·귀가지를 가린다
         Plan src = findPlan(planId);
         List<PlanItem> items = planItemMapper.selectByPlan(planId);
         List<PlanRegion> regions = PlanRegions.attach(planRegionMapper.selectByPlan(planId), items);
         List<PlanTransit> all = planTransitMapper.selectByPlan(planId);
-        boolean own = src.getUserId().equals(owner.getUserId());
-        // 남의 계획을 복사하면 출발지·귀가지와 그 길은 가져오지 않는다 (집 주소일 수 있다)
-        PlanRequest req = toCopyRequest(src, regions, items, own ? attachTransits(regions, all) : withoutOriginLegs(attachTransits(regions, all), items), title);
-        PlanTransit back = own ? returnTransitOf(all) : null;
+        boolean hasPrivateCost = !src.getUserId().equals(owner.getUserId()) || hasEndpoints(src, returnTransitOf(all));
+        List<PlanTransit> transits = hideEndpoints(src, attachTransits(regions, all), items);
+        if (hasPrivateCost) {
+            hidePrivateCost(src, items, transits);
+        }
+        return copyDetail(owner, new PlanDetail(src, regions, items, transits, false), title);
+    }
+
+    private int copyDetail(Member owner, PlanDetail detail, String title) {
+        Plan src = detail.getPlan();
+        PlanRequest req = toCopyRequest(src, detail.getRegions(), detail.getItems(), detail.getTransits(), title);
+        PlanTransit back = detail.getReturnTransit();
         req.setReturnTransit(back == null ? null : copyTransit(back));
-        // 경비 값도 그대로 (남의 계획은 출발지·귀가지 구간을 뺀 값). 고치면 편집 화면이 다시 계산해 저장한다
-        req.setMoveFare(own ? src.getMoveFare() : src.getMoveFarePublic());
-        req.setMoveFarePublic(src.getMoveFarePublic());
+        req.setMoveFare(src.getMoveFare());
+        req.setMoveFarePublic(detail.isMine() ? src.getMoveFarePublic() : src.getMoveFare());
         req.setParkingCost(src.getParkingCost());
-        if (!own) {
-            req.setOrigin(null);
+        if (!detail.isMine()) {
             req.setReturnMode("SAME");
-            req.setReturnTo(null);
-            req.setReturnLegMode(null);
-            req.setReturnLegChoice(null);
         }
         return create(owner, req);
     }
@@ -445,23 +517,28 @@ public class PlanServiceImpl implements PlanService {
     // ------------------------------------------------------------------
 
     private void requirePersonalPlan(int id) {
-        if (planMapper.isRoomProposal(id)) throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
+        if (planMapper.isRoomProposal(id)) throw ApiException.notFound(PLAN_NOT_FOUND);
     }
 
     private Plan findPlan(int planId) {
         Plan plan = planMapper.selectById(planId);
         if (plan == null) {
-            throw ApiException.notFound("여행 계획을 찾을 수 없어요.");
+            throw ApiException.notFound(PLAN_NOT_FOUND);
         }
         return plan;
     }
 
     private Plan findOwned(int planId, Member login) {
         Plan plan = findPlan(planId);
+        requireOwner(plan, login);
+        return plan;
+    }
+
+    private static void requireOwner(Plan plan, Member login) {
         if (!plan.getUserId().equals(login.getUserId())) {
+            requirePublicPlan(plan);
             throw ApiException.forbidden("내 계획만 고칠 수 있어요.");
         }
-        return plan;
     }
 
     private Plan toPlan(PlanRequest req) {
@@ -603,7 +680,9 @@ public class PlanServiceImpl implements PlanService {
         if (tooLong(p.getAddr(), MAX_PLACE_ADDR)) {
             throw ApiException.badRequest("주소가 너무 길어요.");
         }
-        if (p.getLat() == null || p.getLng() == null || badCoord(p.getLat(), p.getLng())) {
+        boolean hiddenHotel = CustomPlace.HOTEL.equals(p.getKind()) && "숙소".equals(name)
+                && p.getLat() == null && p.getLng() == null && p.getAddr() == null && p.getKakaoId() == null;
+        if (!hiddenHotel && (p.getLat() == null || p.getLng() == null || badCoord(p.getLat(), p.getLng()))) {
             throw ApiException.badRequest("위치 좌표를 확인해 주세요.");
         }
         if (p.getSidoCode() == null) {

@@ -321,4 +321,21 @@ class TransitServiceImplTest {
         assertThrows(ApiException.class, () -> s.timetable("TRAIN", "NAT01&x=1", "NAT014445", tomorrow(), null, null));
         assertTrue(TransitServiceImpl.TAGO_MODES.contains("AIR"));
     }
+
+    @Test
+    void 같은_시간표_캐시에서도_누락된_역_이름은_현재_요청으로_채운다() {
+        LocalDate date = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(1);
+        var option = new TransitOption("TRAIN", "KTX", "001", null, null, date.atTime(10, 0),
+                date.atTime(12, 0), 120, 50000);
+        when(tago.timetable("TRAIN", "FROM", "TO", date, null, null, "key")).thenReturn(List.of(option));
+        TransitServiceImpl s = service("key");
+
+        assertEquals("첫 출발역", s.timetable("TRAIN", "FROM", "TO", date, "첫 출발역", "첫 도착역")
+                .options().getFirst().depName());
+        var second = s.timetable("TRAIN", "FROM", "TO", date, "둘째 출발역", "둘째 도착역").options().getFirst();
+        assertEquals("둘째 출발역", second.depName());
+        assertEquals("둘째 도착역", second.arrName());
+        verify(tago).timetable("TRAIN", "FROM", "TO", date, null, null, "key");
+    }
+
 }

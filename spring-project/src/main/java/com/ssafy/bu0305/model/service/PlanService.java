@@ -30,7 +30,7 @@ public interface PlanService {
 
     void setFeatured(Member admin, int planId, boolean featured, String note);
 
-    /** 공개 계획이거나 내 계획(관리자 포함)만 볼 수 있다. login 은 null 가능 */
+    /** 공개 계획이거나 내 계획만 볼 수 있다. login 은 null 가능 */
     PlanDetail get(int planId, Member login);
 
     /** 방 멤버 검사를 통과한 호출에서만 사용한다. */
@@ -47,14 +47,14 @@ public interface PlanService {
     void addItem(Member login, int planId, int attractionNo);
 
     /**
-     * 계획 복사 (가져가기). 볼 수 있는 계획(공개 · 내 계획 · 관리자)만, 비공개로 새로 만든다.
+     * 계획 복사 (가져가기). 볼 수 있는 계획(공개 · 내 계획)만, 비공개로 새로 만든다.
      * 블록·장소·교통편과 고른 경로·머무는 시간·고정까지 복사하고 ID·uid 는 새로. title 이 비면 "원래 제목 (복사)"
      * @return 새 planId
      */
     int copy(Member login, int planId, String title);
 
     /**
-     * 볼 권한 확인 없이 owner 의 계획으로 복사 — <b>호출하는 쪽이 권한을 확인한다</b> (예 : 여행방 계획안을 멤버가 가져가기)
+     * 여행방과 개인 계획 사이를 복사한다. <b>호출하는 쪽이 권한을 확인한다.</b>
      */
     int copyFor(Member owner, int planId, String title);
 }

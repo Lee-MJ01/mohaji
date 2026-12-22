@@ -105,7 +105,7 @@ public class EvChargerServiceImpl implements EvChargerService {
                     if (data != null) {
                         last.put(z, new Snapshot(data, System.currentTimeMillis()));
                     } else {
-                        log.warn("충전소 정보 받기 실패 (zcode {}): {}", z, err == null ? "응답 없음" : err.getMessage());
+                        log.warn("충전소 정보 받기 실패 (zcode {}): {}", z, err == null ? "응답 없음" : err.getClass().getSimpleName());
                     }
                 }));
     }

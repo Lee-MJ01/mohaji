@@ -39,12 +39,15 @@ public class QnaServiceImpl implements QnaService {
     @Override
     public PageResponse<QnaQuestion> list(QnaSearch cond, Member login) {
         normalize(cond);
+        cond.setAdmin(false);
+        cond.setViewerId(login == null ? null : login.getUserId());
         int total = qnaMapper.count(cond);
         List<QnaQuestion> items = total == 0 ? List.of() : qnaMapper.search(cond);
         // 비밀 질문 제목 가림 (본문은 목록 쿼리에서 아예 가져오지 않는다)
         items.forEach(q -> {
             if (Boolean.TRUE.equals(q.getIsSecret()) && !canRead(q, login)) {
                 q.setTitle(SECRET_TITLE);
+                q.setUserName("비공개");
             }
         });
         return new PageResponse<>(items, total, cond.getPage(), cond.getSize());
@@ -54,6 +57,8 @@ public class QnaServiceImpl implements QnaService {
     @Override
     public PageResponse<QnaQuestion> adminList(QnaSearch cond) {
         normalize(cond);
+        cond.setAdmin(true);
+        cond.setViewerId(null);
         if (!"views".equals(cond.getSort())) {
             cond.setSort("admin");
         }

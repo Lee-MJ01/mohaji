@@ -53,10 +53,10 @@ public class RouteServiceImpl implements RouteService {
     private final RouteStore store;
 
     /** 경로 후보 캐시 (구간·수단별 하루) */
-    private final TtlCache<String, List<RouteOption>> optionCache = new TtlCache<>(Duration.ofHours(24), 2000);
+    private final TtlCache<String, List<RouteOption>> optionCache = new TtlCache<>(Duration.ofMinutes(10), 2000);
 
     /** 구간 결과 캐시 (좌표 소수 5자리 ≈ 1m + 수단, 하루) — 실패는 캐시하지 않는다. 그 뒤에 DB(store) */
-    private final TtlCache<String, RouteLeg> cache = new TtlCache<>(Duration.ofHours(24), 5000);
+    private final TtlCache<String, RouteLeg> cache = new TtlCache<>(Duration.ofMinutes(10), 5000);
 
     @Override
     public LegsResponse legs(LegsRequest req) {
@@ -91,7 +91,10 @@ public class RouteServiceImpl implements RouteService {
     }
 
     private RouteLeg cached(String mode, Point from, Point to) {
-        String key = mode + ":" + k(from) + ">" + k(to);
+        Point roundedFrom = rounded(from);
+        Point roundedTo = rounded(to);
+        // 새 키는 정밀 좌표로 받아 저장했던 예전 DB 경로와 섞이지 않는다
+        String key = "v2:" + mode + ":" + k(roundedFrom) + ">" + k(roundedTo);
         RouteLeg hit = cache.get(key, () -> {
             RouteLeg saved = store.find(key).orElse(null);
             if (saved != null) {
@@ -100,7 +103,7 @@ public class RouteServiceImpl implements RouteService {
             try {
                 KAKAO_SLOTS.acquire();
                 try {
-                    RouteLeg r = kakao.route(mode, from, to, props.kakaoKey());
+                    RouteLeg r = kakao.route(mode, roundedFrom, roundedTo, props.kakaoKey());
                     if (r != null) {
                         store.save(key, r);
                     }
@@ -113,7 +116,9 @@ public class RouteServiceImpl implements RouteService {
                 throw new ExternalApiException("길찾기를 중단했어요.", e);
             }
         });
-        return hit == NONE ? null : hit;
+        return hit == NONE ? null : new RouteLeg(hit.mode(), hit.minutes(),
+                requestMeters(hit.meters(), hit.path(), from, to, roundedFrom, roundedTo), hit.fare(),
+                requestPath(hit.path(), from, to), hit.estimated());
     }
 
     /** "경로 없음" 도 하루 캐시해 같은 구간을 다시 묻지 않는다 */
@@ -123,7 +128,7 @@ public class RouteServiceImpl implements RouteService {
         try {
             return f.get();
         } catch (ExecutionException e) {
-            log.warn("카카오 길찾기 실패 → 추정값 ({}): {}", l.mode(), e.getCause().getMessage());
+            log.warn("카카오 길찾기 실패 → 추정값 ({}): {}", l.mode(), e.getCause().getClass().getSimpleName());
             return estimate(l.from(), l.to(), l.mode());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -148,11 +153,13 @@ public class RouteServiceImpl implements RouteService {
             return new OptionsResponse(List.of(estimateOption(l)), false);
         }
         try {
-            List<RouteOption> list = optionCache.get(l.mode() + ":" + k(l.from()) + ">" + k(l.to()), () -> {
+            Point roundedFrom = rounded(l.from());
+            Point roundedTo = rounded(l.to());
+            List<RouteOption> list = optionCache.get(l.mode() + ":" + k(roundedFrom) + ">" + k(roundedTo), () -> {
                 try {
                     KAKAO_SLOTS.acquire();
                     try {
-                        return kakao.options(l.mode(), l.from(), l.to(), props.kakaoKey());
+                        return kakao.options(l.mode(), roundedFrom, roundedTo, props.kakaoKey());
                     } finally {
                         KAKAO_SLOTS.release();
                     }
@@ -161,9 +168,12 @@ public class RouteServiceImpl implements RouteService {
                     throw new ExternalApiException("길찾기를 중단했어요.", e);
                 }
             });
-            return new OptionsResponse(list.isEmpty() ? List.of(estimateOption(l)) : list, true);
+            List<RouteOption> options = list.stream().map(o -> new RouteOption(o.mode(), o.label(), o.minutes(),
+                    requestMeters(o.meters(), o.path(), l.from(), l.to(), roundedFrom, roundedTo), o.fare(), o.taxiFare(),
+                    o.transfers(), o.walkMinutes(), o.steps(), requestPath(o.path(), l.from(), l.to()), o.estimated())).toList();
+            return new OptionsResponse(options.isEmpty() ? List.of(estimateOption(l)) : options, true);
         } catch (ExternalApiException e) {
-            log.warn("카카오 경로 후보 실패 → 추정값 ({}): {}", l.mode(), e.getMessage());
+            log.warn("카카오 경로 후보 실패 → 추정값 ({}): {}", l.mode(), e.getClass().getSimpleName());
             return new OptionsResponse(List.of(estimateOption(l)), true);
         }
     }
@@ -265,6 +275,39 @@ public class RouteServiceImpl implements RouteService {
 
     private static double km(Point a, Point b) {
         return GeoUtil.km(a.lat(), a.lng(), b.lat(), b.lng());
+    }
+
+    private static Point rounded(Point p) {
+        return new Point(GeoUtil.round(p.lat(), 100_000), GeoUtil.round(p.lng(), 100_000));
+    }
+
+    /** 카카오 클라이언트가 붙인 양 끝을 현재 요청 좌표로 교체한다 */
+    private static List<double[]> requestPath(List<double[]> cached, Point from, Point to) {
+        if (cached.size() < 2) {
+            return cached;
+        }
+        List<double[]> path = new ArrayList<>(cached);
+        path.set(0, new double[] { from.lat(), from.lng() });
+        path.set(path.size() - 1, new double[] { to.lat(), to.lng() });
+        return path;
+    }
+
+    private static int requestMeters(int meters, List<double[]> path, Point from, Point to, Point roundedFrom, Point roundedTo) {
+        if (path.size() < 2) {
+            return meters;
+        }
+        double delta;
+        if (path.size() == 2) {
+            delta = km(from, to) - km(roundedFrom, roundedTo);
+        } else {
+            double[] first = path.get(1);
+            double[] last = path.get(path.size() - 2);
+            delta = GeoUtil.km(from.lat(), from.lng(), first[0], first[1])
+                    - GeoUtil.km(roundedFrom.lat(), roundedFrom.lng(), first[0], first[1])
+                    + GeoUtil.km(to.lat(), to.lng(), last[0], last[1])
+                    - GeoUtil.km(roundedTo.lat(), roundedTo.lng(), last[0], last[1]);
+        }
+        return Math.max(0, meters + (int) Math.round(delta * 1000));
     }
 
     private static String k(Point p) {

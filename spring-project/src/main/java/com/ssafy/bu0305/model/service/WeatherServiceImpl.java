@@ -12,21 +12,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import com.ssafy.bu0305.config.EnjoyTripProperties;
+import com.ssafy.bu0305.config.RequestBudget;
+import com.ssafy.bu0305.config.RequestBudget.Quota;
+import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.exception.ExternalApiException;
 import com.ssafy.bu0305.model.dto.DailyWeather;
 import com.ssafy.bu0305.model.dto.OwmForecast;
 import com.ssafy.bu0305.model.dto.WeatherResponse;
 import com.ssafy.bu0305.util.TtlCache;
 
-import lombok.RequiredArgsConstructor;
 
 @Service
-@RequiredArgsConstructor
 public class WeatherServiceImpl implements WeatherService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -35,10 +37,21 @@ public class WeatherServiceImpl implements WeatherService {
 
     private final RestClient restClient;
     private final EnjoyTripProperties props;
+    private final RequestBudget budget;
     private final TtlCache<String, WeatherResponse> cache = new TtlCache<>(Duration.ofMinutes(30), 500);
+
+    @Autowired
+    public WeatherServiceImpl(RestClient restClient, EnjoyTripProperties props, RequestBudget budget) {
+        this.restClient = restClient;
+        this.props = props;
+        this.budget = budget;
+    }
 
     @Override
     public WeatherResponse forecast(double lat, double lng) {
+        if (!(lat >= 32 && lat <= 40 && lng >= 123 && lng <= 133)) {
+            throw ApiException.badRequest("한국 범위 안의 좌표를 입력해 주세요.");
+        }
         String key = props.api().openweatherKey();
         if (key == null || key.isBlank()) {
             // ENJOYTRIP_MOCK=true 이면 발표·시연용 샘플 날씨, 아니면 안내 문구만
@@ -63,6 +76,9 @@ public class WeatherServiceImpl implements WeatherService {
     }
 
     private OwmForecast fetch(double lat, double lng, String key) {
+        if (!budget.tryAcquire(Quota.day("weather-global", "", 900))) {
+            throw ApiException.tooManyRequests("오늘의 날씨 조회 한도를 다 썼어요. 내일 다시 시도해 주세요.");
+        }
         try {
             OwmForecast res = restClient.get().uri(URL, lat, lng, key).retrieve().body(OwmForecast.class);
             if (res == null || res.list() == null) {

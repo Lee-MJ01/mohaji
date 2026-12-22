@@ -2,7 +2,6 @@ package com.ssafy.bu0305.model.service;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 
@@ -15,6 +14,7 @@ import com.ssafy.bu0305.external.KakaoLocalClient.NearPlace;
 import com.ssafy.bu0305.model.dto.ParkingDtos.ParkingFee;
 import com.ssafy.bu0305.model.dto.ParkingDtos.ParkingLot;
 import com.ssafy.bu0305.model.dto.ParkingDtos.ParkingResponse;
+import com.ssafy.bu0305.util.GeoUtil;
 import com.ssafy.bu0305.util.TtlCache;
 
 import lombok.RequiredArgsConstructor;
@@ -53,11 +53,13 @@ public class ParkingServiceImpl implements ParkingService {
         if (!routeProps.live()) {
             return new ParkingResponse(false, List.of());
         }
-        String coordKey = String.format(Locale.ROOT, "%.4f,%.4f", lat, lng);
+        double roundedLat = GeoUtil.round(lat, 10_000);
+        double roundedLng = GeoUtil.round(lng, 10_000);
+        String coordKey = roundedLat + "," + roundedLng;
         List<NearPlace> places;
         try {
             places = nearCache.get(coordKey,
-                    () -> kakao.categorySearch(PARKING_CODE, lat, lng, RADIUS_METERS, MAX_LOTS, routeProps.kakaoKey()));
+                    () -> kakao.categorySearch(PARKING_CODE, roundedLat, roundedLng, RADIUS_METERS, MAX_LOTS, routeProps.kakaoKey()));
         } catch (ExternalApiException e) {
             return new ParkingResponse(false, List.of());
         }
@@ -66,7 +68,8 @@ public class ParkingServiceImpl implements ParkingService {
                 .limit(MAX_LOTS)
                 .map(p -> {
                     ParkingFee fee = dataKey == null ? null : feeIndex.find(p, dataKey);
-                    return new ParkingLot(p.name(), p.addr(), p.distance(), p.lat(), p.lng(), p.placeUrl(),
+                    int distance = GeoUtil.meters(lat, lng, p.lat(), p.lng());
+                    return new ParkingLot(p.name(), p.addr(), distance, p.lat(), p.lng(), p.placeUrl(),
                             fee, ParkingFee.estimate(fee, stayMinutes));
                 })
                 .toList();

@@ -9,6 +9,7 @@
             <arg column="title" javaType="String"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
             <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+            <arg column="room_id" javaType="String"/>
         </constructor>
     </resultMap>
 
@@ -24,18 +25,18 @@
     </resultMap>
 
     <insert id="insertConversation">
-        INSERT INTO ai_conversations (conversation_id, user_id, title)
-        VALUES (#{conversationId}, #{userId}, #{title})
+        INSERT INTO ai_conversations (conversation_id, user_id, title, room_id)
+        VALUES (#{conversationId}, #{userId}, #{title}, #{roomId})
     </insert>
 
     <select id="findConversation" resultMap="conversationMap">
-        SELECT conversation_id, user_id, title, created_at, updated_at
+        SELECT conversation_id, user_id, title, created_at, updated_at, room_id
         FROM ai_conversations
         WHERE conversation_id = #{id}
     </select>
 
     <select id="listConversations" resultMap="conversationMap">
-        SELECT conversation_id, user_id, title, created_at, updated_at
+        SELECT conversation_id, user_id, title, created_at, updated_at, room_id
         FROM ai_conversations
         WHERE user_id = #{userId}
         ORDER BY updated_at DESC, conversation_id

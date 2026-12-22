@@ -1,8 +1,10 @@
 package com.ssafy.bu0305.model.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -247,4 +249,30 @@ class QnaServiceImplTest {
 
         assertNull(cond.getStatus());
     }
+
+    @Test
+    void 비밀_질문_검색은_목록과_개수에_같은_권한_조건을_쓴다() throws Exception {
+        var config = new org.apache.ibatis.session.Configuration();
+        config.getTypeAliasRegistry().registerAlias(QnaSearch.class);
+        config.getTypeAliasRegistry().registerAlias(QnaQuestion.class);
+        config.getTypeAliasRegistry().registerAlias(QnaAnswer.class);
+        String resource = "mappers/QnaMapper.xml";
+        try (var xml = org.apache.ibatis.io.Resources.getResourceAsStream(resource)) {
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(xml, config, resource, config.getSqlFragments()).parse();
+        }
+        var condition = new QnaSearch();
+        condition.setWord("검색어");
+        condition.setKey("content");
+        for (String method : List.of("search", "count")) {
+            var query = config.getMappedStatement(QnaMapper.class.getName() + "." + method);
+            condition.setAdmin(false);
+            condition.setViewerId(null);
+            assertTrue(query.getBoundSql(condition).getSql().contains("q.is_secret = 0"));
+            condition.setViewerId("writer");
+            assertTrue(query.getBoundSql(condition).getSql().contains("OR q.user_id = ?"));
+            condition.setAdmin(true);
+            assertFalse(query.getBoundSql(condition).getSql().contains("q.is_secret = 0"));
+        }
+    }
+
 }

@@ -3,12 +3,17 @@ package com.ssafy.bu0305.model.dto;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.ssafy.bu0305.auth.OwnerIdSerializer;
+
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /** 회원 핫플레이스 (F105) : 사진 + 위치 + 다녀온 날 + 유형 + 설명 */
 @Data
 public class Hotplace {
     private Integer hotplaceId;
+    @JsonSerialize(using = OwnerIdSerializer.class)
     private String userId;
     private String userName;
     private String title;
@@ -17,6 +22,7 @@ public class Hotplace {
     private LocalDate visitDate;
     private String description;
     private String imagePath;
+    @JsonIgnore
     private String originalName;
     private Double latitude;
     private Double longitude;

@@ -86,7 +86,7 @@ class PlaceServiceImplTest {
         assertEquals("경기도", p.sidoName());
         assertEquals("수원시", p.gugunName());
         assertEquals("HOTEL", p.kind());
-        assertEquals(300, p.distance());
+        assertEquals(com.ssafy.bu0305.util.GeoUtil.meters(37.5, 127.0, p.lat(), p.lng()), p.distance());
     }
 
     @Test
@@ -156,4 +156,17 @@ class PlaceServiceImplTest {
         assertEquals(PlaceServiceImpl.NOT_LIVE, res.notice());
         verify(kakao, never()).search(anyString(), any(), any(), any(), anyInt(), anyString());
     }
+
+    @Test
+    void 같은_캐시를_써도_역지오코딩_좌표는_각_요청에서_온다() {
+        when(kakao.reverse(37.579, 126.977, "k"))
+                .thenReturn(new LocalAddress("경복궁", "서울 종로구", "서울", "종로구"));
+        when(regionMapper.selectGuguns(1)).thenReturn(List.of());
+        PlaceServiceImpl s = service(true);
+
+        assertEquals(37.579001, s.reverse(37.579001, 126.977).lat());
+        assertEquals(37.579004, s.reverse(37.579004, 126.977).lat());
+        verify(kakao, times(1)).reverse(eq(37.579), eq(126.977), anyString());
+    }
+
 }

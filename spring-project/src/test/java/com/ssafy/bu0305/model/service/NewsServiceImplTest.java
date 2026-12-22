@@ -63,6 +63,7 @@ class NewsServiceImplTest {
         when(crawler.fetchResult("여행", null)).thenReturn(new FetchResult(true, List.of(article)));
         when(news.insertIgnore(article)).thenReturn(1);
         assertThat(service.crawl()).isOne();
+        assertThat(article.getLinkHash()).isEqualTo("613455beda145c1523cef08f987b5c83c87e7cb1290a3e08fb5d5a211c322f14");
         verify(locks).withLock(eq("ssafy_trip.news.crawl"), eq(0), any(), any());
     }
 
