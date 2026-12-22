@@ -41,7 +41,7 @@
 
 ### 2. DB 만들기
 
-[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `36`까지 번호순으로 한 번씩 실행합니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다.
+[SQL 스크립트 폴더](spring-project/src/main/resources/sql)에서 `00`부터 `37`까지 번호순으로 한 번씩 실행합니다. MySQL Workbench에서 관리자 계정으로 접속하고 **File → Run SQL Script…**에서 문자셋을 `utf8mb4`로 지정합니다. `00`은 로컬 개발용 DB 계정을 준비하고, `01`은 `ssafy_trip` 스키마를 만듭니다. `02`부터는 실행 창의 기본 스키마를 `ssafy_trip`으로 지정합니다. `36`까지 적용한 DB는 시연 데이터가 필요할 때 `37`만 실행하면 됩니다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -82,6 +82,7 @@
 | `34_board_places.sql` | 게시글의 장소 태그와 별점 |
 | `35_community_more.sql` | 커뮤니티 샘플 데이터 보강 |
 | `36_batch_briefing.sql` | Spring Batch 메타데이터와 브리핑 테이블 |
+| `37_sample_more.sql` | 공개 여행 계획, 커뮤니티·찜·취향·인기 지역, 여행방 시연 데이터 |
 
 ### 3. 환경 설정
 
