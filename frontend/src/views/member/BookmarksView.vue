@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm';
 import { handleApiError } from '@/utils/apiError';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -154,6 +155,7 @@ function addToPlan(it) {
       <div>
         <h1 class="title"><span class="hand">가고 싶은 곳 모아 두기</span>내 찜 폴더</h1>
       </div>
+      <MascotStroll page="bookmarks" :lines="['찜한 곳 언제 가?', '멍! 내가 지키고 있어', '여기부터 가 볼까?']" />
       <RouterLink class="btn btn-coral" to="/plans/new">🧳 새 계획 짜기</RouterLink>
     </div>
 

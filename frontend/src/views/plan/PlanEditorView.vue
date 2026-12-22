@@ -47,6 +47,8 @@ import CustomPlaceForm from '@/components/plan/CustomPlaceForm.vue';
 import EndpointPicker from '@/components/plan/EndpointPicker.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
+import MascotDog from '@/components/common/MascotDog.vue';
+import { useCheer } from '@/composables/useMascotMotion';
 
 /**
  * 편집은 모두 op(docs/ROOM_PLAN_OPS.md) 로 한다 : dispatch(op) → applyOp 로 새 상태 → 화면 반영 → 'op' 이벤트.
@@ -1256,6 +1258,8 @@ async function save({ auto = false } = {}) {
 /** 자동 저장 : 마지막으로 바꾸고 1.5초 뒤 (로그인 + 이미 저장된 계획) */
 let editSeq = 0;
 const savedAt = ref(null);
+const { cheering: saveCheer, cheer: cheerSaved } = useCheer();
+watch(savedAt, () => cheerSaved());
 const saveError = ref(false);
 const autoSave = useDebounce(() => save({ auto: true }), 1500);
 const saveLabel = computed(() => {
@@ -1437,7 +1441,14 @@ async function startOver() {
                     @set-plan="setHeaderPlan" @dates="onDates" @public-change="setPublic"
                     @open-endpoint="openEndpoint" @return-mode="setReturnMode"
                     @add-day="addDay"
-                    @remove-day="removeDay" />
+                    @remove-day="removeDay">
+          <!-- 여행방 편집기는 단계 막대에 뭉치가 있어 뺀다 -->
+          <template v-if="!roomSnapshot" #title-end>
+            <span class="title-dog" aria-hidden="true">
+              <MascotDog :pose="saving ? 'think' : saveCheer ? 'jump' : 'walk'" :size="40" />
+            </span>
+          </template>
+        </PlanHeader>
         <div ref="dayTabsEl" class="day-tabs">
           <!-- Day 가 많으면 이 칸 안에서만 가로로 넘긴다 (오른쪽 보기·비율 버튼은 늘 보이게) -->
           <div class="day-tab-list">
@@ -1526,3 +1537,11 @@ async function startOver() {
                    @save="saveTransit" @remove="removeTransit" @close="picker = null" />
   </component>
 </template>
+
+<style scoped>
+/* 제목 줄의 작은 뭉치 : 줄 높이를 키우지 않고, 좁은 화면에서는 뺀다 */
+.title-dog { flex: none; width: 40px; height: 40px; margin: -6px 0; line-height: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .title-dog { display: none; }
+}
+</style>

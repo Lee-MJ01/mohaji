@@ -37,6 +37,7 @@ function changeDayStart(input) {
     <div class="plan-title-row">
       <input name="plan-title" :value="plan.title" class="title-input" :class="{ invalid: titleInvalid }" aria-label="여행 제목" maxlength="100"
              placeholder="여행 제목" @input="set({ title: $event.target.value }, { redraw: false })">
+      <slot name="title-end" />
       <label v-if="!room" class="switch">
         <input name="plan-public" :checked="plan.isPublic" type="checkbox" @change="emit('public-change', $event.target.checked)"> 공개
       </label>

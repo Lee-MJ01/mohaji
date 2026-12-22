@@ -10,6 +10,7 @@ import { fmtShort } from '@/utils/format';
 import CommunityTabs from '@/components/common/CommunityTabs.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const SIZE = 10;
 const FIELDS = ['TITLE', 'CONTENT', 'WRITER'];
@@ -67,6 +68,7 @@ function goWrite() {
   <main id="board" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">여행자들의 수다</span>자유게시판</h1></div>
+      <MascotStroll page="boards" :lines="['무슨 얘기 하고 있어?', '멍! 후기 들려줘', '나도 할 말 있어!']" />
       <button class="btn btn-coral" type="button" @click="goWrite">✎ 글쓰기</button>
     </div>
     <CommunityTabs />

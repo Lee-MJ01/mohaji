@@ -6,7 +6,10 @@ import { Evented, latLng, latLngBounds } from 'leaflet';
 import Sortable from 'sortablejs';
 import PlanEditorView from '@/views/plan/PlanEditorView.vue';
 import AttractionSearchPanel from '@/components/plan/AttractionSearchPanel.vue';
+import MascotDog from '@/components/common/MascotDog.vue';
 import { attractionsApi } from '@/api/attractions';
+import { plansApi } from '@/api/plans';
+import { useAuthStore } from '@/stores/auth';
 
 const leaflet = vi.hoisted(() => ({ engine: null }));
 vi.mock('@/composables/useLeafletMap', () => ({
@@ -54,6 +57,7 @@ async function open(path) {
     history: createMemoryHistory(),
     routes: [
       { path: '/plans/new', component: PlanEditorView },
+      { path: '/plans/:id/edit', component: PlanEditorView },
       { path: '/room-editor', component: PlanEditorView, props: { roomSnapshot } },
     ],
   });
@@ -133,12 +137,36 @@ describe('계획 편집기 머리와 지도', () => {
     expect(attractionsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ nearLat: 35.3, nearLng: 129.1 }));
   });
 
+  it('제목 줄 뭉치는 저장 중 생각하고 저장되면 잠깐 뛴 뒤 다시 걷는다', async () => {
+    const editor = await open('/plans/new?sido=6');
+    const pose = () => editor.getComponent('.title-dog .mascot-dog').props('pose');
+    useAuthStore().user = { userId: 'tester' };
+    await editor.get('[name="plan-title"]').setValue('부산 여행');
+    expect(pose()).toBe('walk');
+    let done;
+    vi.spyOn(plansApi, 'create').mockReturnValue(new Promise((resolve) => { done = resolve; }));
+    vi.useFakeTimers();
+    try {
+      const saveBtn = editor.findAll('.planner-foot button').find((b) => b.text().includes('저장'));
+      await saveBtn.trigger('click');
+      expect(pose()).toBe('think');
+      done({ planId: 1 });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(pose()).toBe('jump');
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(pose()).toBe('walk');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('여행방도 실제 편집기를 쓰며 날짜 대신 하루를 추가하고 삭제하는 op를 보낸다', async () => {
     const editor = await open('/room-editor');
     const head = editor.get('.planner-head');
     expect(head.get('[name="plan-title"]').element.value).toBe('함께 만드는 계획안');
     expect(head.find('[name="plan-public"]').exists()).toBe(false);
     expect(head.find('[name="plan-start-date"]').exists()).toBe(false);
+    expect(head.findComponent(MascotDog).exists()).toBe(false);
     await head.findAll('.dates button')[0].trigger('click');
     expect(editor.findAll('.day-tab-list button')).toHaveLength(2);
     await head.findAll('.dates button')[1].trigger('click');

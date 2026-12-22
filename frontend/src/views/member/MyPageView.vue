@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useConfirmStore } from '@/stores/confirm';
 import { handleApiError } from '@/utils/apiError';
 import { fmtDate } from '@/utils/format';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -49,7 +50,9 @@ async function withdraw() {
 
 <template>
   <main id="mypage" class="wrap">
-    <div class="page-head"><div><h1 class="title"><span class="hand">나의 여행 여권</span>내 정보</h1></div></div>
+    <div class="page-head"><div><h1 class="title"><span class="hand">나의 여행 여권</span>내 정보</h1></div>
+      <MascotStroll page="mypage" :lines="['여권 챙겼어?', '멍! 반가워', '오늘도 좋은 날이야']" />
+    </div>
     <div class="profile">
       <div class="id-card">
         <span class="avatar">{{ member ? (member.userName || '?').charAt(0) : '·' }}</span>

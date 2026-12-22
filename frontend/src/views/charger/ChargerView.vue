@@ -9,6 +9,7 @@ import { usePopIn } from '@/composables/usePopIn';
 import { evIcon } from '@/utils/mapIcons';
 import { SIDO_CENTER as CENTER } from '@/utils/sidoCenter';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const route = useRoute();
 const toast = useToastStore();
@@ -98,6 +99,7 @@ onMounted(() => {
         <p>상태는 5분마다 새로 받아요 <span v-if="mock" class="tag plain">예시 정보</span></p>
         <p v-if="notice" class="muted" style="font-size:13px">{{ notice }}</p>
       </div>
+      <MascotStroll page="chargers" :lines="['나도 충전 중!', '멍! 쉬었다 가자', '간식 시간인가?']" />
       <button class="btn" type="button" @click="locate">📍 내 위치</button>
     </div>
     <div class="explore">

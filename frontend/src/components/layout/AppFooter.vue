@@ -2,8 +2,10 @@
 import { computed, inject } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import MascotDog from '@/components/common/MascotDog.vue';
+import { useMascotMotion } from '@/composables/useMascotMotion';
 
 const route = inject(routeLocationKey, null);
+const { rest, reduced, toggleRest } = useMascotMotion();
 const hideGreeting = computed(() => route && (!route.matched.length || route.meta.hideFooterGreeting));
 </script>
 
@@ -26,9 +28,13 @@ const hideGreeting = computed(() => route && (!route.matched.length || route.met
         <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noopener">데이터 출처</a>
       </nav>
       <span class="footer-greeting" :class="{ 'footer-greeting-hidden': hideGreeting }">
-        <MascotDog pose="wave" :size="40" :animated="false" />
+        <MascotDog pose="wave" :size="40" />
         뭉치랑 같이 떠나요
       </span>
+      <!-- OS 에서 동작 줄이기를 켰으면 이미 멈춰 있어 버튼이 필요 없다 -->
+      <button v-if="!reduced" type="button" class="btn btn-sm mascot-rest" @click="toggleRest">
+        {{ rest ? '뭉치 다시 놀기' : '뭉치 쉬게 하기' }}
+      </button>
       <span>© 2026 뭐하지 · SSAFY Spring PJT</span>
     </div>
   </footer>

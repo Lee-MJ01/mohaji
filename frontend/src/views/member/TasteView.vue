@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { tasteApi } from '@/api/taste';
 import { useAuthStore } from '@/stores/auth';
@@ -9,6 +9,8 @@ import { handleApiError } from '@/utils/apiError';
 import { barPercent, fromAnswerString, leanText, pickedCount, toAnswerString } from '@/utils/taste';
 import { keepTasteAnswers, savePendingTaste } from '@/utils/tastePending';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotDog from '@/components/common/MascotDog.vue';
+import { useCheer, useMascotMotion } from '@/composables/useMascotMotion';
 
 // 여행 취향 밸런스 게임 : 한 문제씩 둘 중 하나 → 6개 축 점수와 유형 이름.
 // 결과는 친구·여행방에서 취향을 맞출 때 쓴다.
@@ -38,6 +40,13 @@ const q = computed(() => questions.value[step.value]);
 const axisOf = (key) => meta.value?.axes.find((a) => a.key === key);
 const picked = computed(() => pickedCount(answers.value));
 const needMore = computed(() => Math.max(0, (meta.value?.minPicked || 0) - picked.value));
+const progress = computed(() => ((step.value + 1) / (questions.value.length || 1)) * 100);
+// 뭉치: 이전 문제로 가면 왼쪽을 보고, 결과가 나오면 폴짝 뛴 뒤 앉는다
+const facing = ref(1);
+watch(step, (now, before) => { facing.value = now < before ? -1 : 1; });
+const { cheering, cheer } = useCheer();
+const { still } = useMascotMotion();
+watch(mode, (value) => { if (value === 'result') cheer(); });
 
 async function load() {
   error.value = '';
@@ -135,14 +144,20 @@ async function reset() {
     <div v-else-if="mode === 'loading'" class="skeleton" style="height:320px;border-radius:var(--r-lg)"></div>
 
     <section v-else-if="mode === 'intro'" class="panel intro">
+      <MascotDog pose="wave" :size="96" />
       <b class="big">🎯 나는 어떤 여행자일까?</b>
       <p class="muted">고민하지 말고 먼저 끌리는 쪽을 골라 주세요. 정말 둘 다 좋으면 "상관없어요"도 괜찮아요.</p>
       <button class="btn btn-coral" type="button" @click="start()">시작하기</button>
     </section>
 
     <section v-else-if="mode === 'play' && q" class="panel play" aria-live="polite">
+      <div class="trail" aria-hidden="true">
+        <span class="trail-dog" :class="{ still }" :style="{ left: `${progress}%`, transform: `translateX(-${progress}%) scaleX(${facing})` }">
+          <MascotDog pose="walk" :size="48" />
+        </span>
+      </div>
       <div class="progress" :aria-label="`${step + 1} / ${questions.length}`">
-        <span :style="{ width: `${((step + 1) / questions.length) * 100}%` }"></span>
+        <span :style="{ width: `${progress}%` }"></span>
       </div>
       <small class="muted">{{ step + 1 }} / {{ questions.length }}</small>
       <b class="ask">여행 가서 더 끌리는 쪽은?</b>
@@ -168,6 +183,7 @@ async function reset() {
         <button class="btn btn-coral" type="button" @click="loginAndSave">로그인하고 저장하기</button>
       </div>
       <div class="panel card">
+        <MascotDog :pose="cheering && !still ? 'jump' : 'sit'" :size="96" />
         <small class="muted">나의 여행 유형</small>
         <b class="type">{{ profile.typeName }}</b>
         <div class="tags"><span v-for="t in profile.tags" :key="t" class="tag">{{ t }}</span></div>
@@ -202,6 +218,9 @@ async function reset() {
 .intro { display: grid; gap: 12px; justify-items: start; padding: 28px; }
 .big { font-family: var(--disp); font-weight: 400; font-size: 26px; }
 .play { display: grid; gap: 10px; padding: 24px; max-width: 760px; margin: 0 auto; }
+.trail { position: relative; height: 48px; margin-bottom: -8px; }
+.trail-dog { position: absolute; bottom: 0; line-height: 0; transition: left .25s, transform .25s; }
+.trail-dog.still { transition: none; }
 .progress { height: 10px; border: var(--bd); border-radius: 999px; background: var(--white); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--mustard); transition: width .25s; }
 .ask { font-family: var(--disp); font-weight: 400; font-size: 24px; text-align: center; margin-top: 8px; }
@@ -227,6 +246,7 @@ async function reset() {
 .result-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
 @media (prefers-reduced-motion: reduce) {
   .pick:hover:not(:disabled) { translate: none; }
+  .trail-dog { transition: none; }
 }
 @media (max-width: 560px) {
   .vs { grid-template-columns: 1fr; }

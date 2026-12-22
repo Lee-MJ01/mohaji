@@ -3,8 +3,10 @@
  * 방 진행 단계 막대: 날짜 정하기 → 장소 모으기 → 계획안 고르기 → 확정.
  * 방이 '확정'으로 바뀌는 길은 계획안 확정 하나뿐이라는 걸 "다음 할 일" 문구로 알려 준다.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import http from '@/api/http';
+import MascotDog from '@/components/common/MascotDog.vue';
+import { useCheer, useMascotMotion } from '@/composables/useMascotMotion';
 import { useRoomStore } from '@/stores/room';
 
 const props = defineProps({ roomId: String, revision: { type: Number, default: 0 } });
@@ -42,6 +44,50 @@ const currentIndex = computed(() => {
   return i === -1 ? 3 : i;
 });
 
+// 뭉치: 단계가 바뀌면 그 자리로 걸어가고, 새로 확정되면 도착해서 한 번 뛰고 앉는다.
+// 이미 확정된 방을 열 때는 바로 앉고, 쉬는 중에는 걷기·점프 없이 그 자리에 있다.
+const WALK_MS = 800;
+const { still } = useMascotMotion();
+const { cheering, cheer, stop: stopCheer } = useCheer();
+const moving = ref(false);
+const facing = ref(1);
+let moveTimer = null;
+let jumpOnArrival = false;
+function settle() {
+  clearTimeout(moveTimer);
+  moving.value = false;
+  jumpOnArrival = false;
+}
+function arrive() {
+  moving.value = false;
+  if (jumpOnArrival) cheer();
+  jumpOnArrival = false;
+}
+watch([currentIndex, confirmed], ([index, done], [beforeIndex, wasDone]) => {
+  if (!done) { jumpOnArrival = false; stopCheer(); }
+  if (still.value) return;
+  if (index !== beforeIndex) {
+    facing.value = index < beforeIndex ? -1 : 1;
+    moving.value = true;
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(arrive, WALK_MS);
+  }
+  if (done && !wasDone) {
+    if (moving.value) jumpOnArrival = true;
+    else cheer();
+  }
+});
+watch(still, (on) => {
+  if (!on) return;
+  settle();
+  stopCheer();
+});
+onBeforeUnmount(settle);
+const dogPose = computed(() => {
+  if (moving.value || !confirmed.value) return 'walk';
+  return cheering.value ? 'jump' : 'sit';
+});
+
 const guide = computed(() => {
   switch (currentIndex.value) {
     case 0:
@@ -65,6 +111,13 @@ const guide = computed(() => {
 
 <template>
   <nav class="stage" aria-label="방 진행 단계">
+    <div class="dog-lane" aria-hidden="true">
+      <div class="dog-slot" :class="{ still }" :style="{ transform: `translateX(calc(${currentIndex} * (100% + 8px)))` }">
+        <span class="dog-face" :style="{ transform: dogPose === 'walk' && facing < 0 ? 'scaleX(-1)' : 'none' }">
+          <MascotDog :pose="dogPose" :size="44" />
+        </span>
+      </div>
+    </div>
     <ol class="steps">
       <li
         v-for="(s, i) in steps" :key="s.key" class="step"
@@ -85,6 +138,13 @@ const guide = computed(() => {
 
 <style scoped>
 .stage { background: var(--lining); border: var(--bd); border-radius: var(--r-xl); box-shadow: var(--ledge); padding: 14px 18px; display: grid; gap: 10px; margin: 4px 0 10px; }
+.dog-lane { height: 44px; margin-bottom: -8px; pointer-events: none; }
+.dog-slot { width: calc((100% - 24px) / 4); display: flex; justify-content: center; transition: transform .8s linear; }
+.dog-slot.still { transition: none; }
+.dog-face { line-height: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .dog-slot { transition: none; }
+}
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .step { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--muted); font-weight: 700; font-size: 14px; }
 .dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--white); border: 1.5px solid var(--line); font-size: 12px; flex: none; }

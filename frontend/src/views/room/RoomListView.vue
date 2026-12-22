@@ -5,6 +5,7 @@ import { roomsApi } from '@/api/rooms';
 import { handleApiError } from '@/utils/apiError';
 import { fmtShort } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const router = useRouter();
 const rooms = ref(null);
@@ -63,6 +64,7 @@ const confirmed = (r) => r.status === 'CONFIRMED';
         <h1 class="title"><span class="hand">같이 정해요</span>여행방</h1>
         <p>친구들과 날짜·장소·할 일을 한곳에서 맞춰 보세요.</p>
       </div>
+      <MascotStroll page="rooms" :lines="['친구들이랑 같이 가자!', '멍! 누구랑 갈까?', '날짜부터 맞춰 볼까?']" />
       <div class="head-acts">
         <RouterLink class="btn" to="/taste">🎯 여행 취향</RouterLink>
         <RouterLink class="btn" to="/friends">👥 친구</RouterLink>

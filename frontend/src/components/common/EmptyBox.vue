@@ -11,7 +11,7 @@ defineProps({
 <template>
   <div class="empty">
     <div class="empty-art" aria-hidden="true">
-      <MascotDog pose="sit" :size="88" :animated="false" />
+      <MascotDog :pose="em === '😢' ? 'lost' : 'sit'" :size="88" animated />
       <span v-show="em?.trim()" class="em">{{ em }}</span>
     </div>
     <b>{{ title }}</b>

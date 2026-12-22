@@ -9,6 +9,8 @@ import '@/assets/css/tokens.css';
 import '@/assets/css/app.css';
 import './assets/admin.css';
 
+// 관리자 화면에는 쉬게 하기 버튼이 없어 뭉치를 움직이지 않는다
+document.documentElement.dataset.mascotRest = '1';
 const pinia = createPinia();
 createApp(App).use(pinia).use(router).mount('#app');
 installAdminAuthSync(pinia, router, { safeRedirect });

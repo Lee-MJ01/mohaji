@@ -24,6 +24,7 @@ import EmptyBox from '@/components/common/EmptyBox.vue';
 import PlanExportMenu from '@/components/plan/PlanExportMenu.vue';
 import PlanChecklistPanel from '@/components/plan/PlanChecklistPanel.vue';
 import PlanDaySection from '@/components/plan/PlanDaySection.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 // 계획 보기 (읽기 전용) : Day 목록 + 지도, 소유자에게만 수정·삭제, 공유 링크 복사
 const route = useRoute();
@@ -386,6 +387,7 @@ async function remove() {
             <span v-if="res.mine"> · ❤️ {{ (plan.likeCount ?? 0).toLocaleString() }}</span>
           </p>
         </div>
+        <MascotStroll class="no-print" page="plan-view" :lines="['좋은 일정이다!', '멍! 나도 데려가', '첫날이 제일 설레']" />
         <div class="plan-head-acts no-print" style="display:flex;gap:8px;flex-wrap:wrap">
           <PlanExportMenu :plan="plan" :days="days" :schedule="schedule" :spent="spent" :total-items="res.items.length" />
           <template v-if="res.mine">

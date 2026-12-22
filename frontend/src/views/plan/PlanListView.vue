@@ -9,6 +9,7 @@ import { fmtShort, won } from '@/utils/format';
 import { DAY_MS, toDate } from '@/utils/plan';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const route = useRoute();
 const { query, apply } = useListQuery({ tab: 'mine', sort: 'latest', page: 1 });
@@ -59,6 +60,7 @@ const move = (page) => { apply({ page }); window.scrollTo({ top: 0 }); };
           <span class="hand">{{ isMine() ? '떠날 날을 세어 봐요' : '다른 여행자의 일정' }}</span>{{ isMine() ? '내 여행 계획' : '공개된 여행 계획' }}
         </h1>
       </div>
+      <MascotStroll page="plans" :lines="['멍! 어디 갈까?', '짐은 내가 챙길게!', '다음 여행은 언제야?']" />
       <RouterLink class="btn btn-yellow" to="/plans/new">+ 새 여행 계획</RouterLink>
     </div>
     <div class="stickers" style="margin-bottom:22px">

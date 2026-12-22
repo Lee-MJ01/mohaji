@@ -9,6 +9,7 @@ import { avatarColor, avatarLabel } from '@/utils/avatar';
 import { freshSuggestions } from '@/utils/friends';
 import { fmtDate } from '@/utils/format';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 // 가벼운 친구 기능 : 아이디로 요청 · 받은 요청 수락/거절 · 보낸 요청 취소 · 친구 끊기.
 // 친구가 되면 여행방에서 링크 없이 바로 넣을 수 있다.
@@ -139,6 +140,7 @@ async function unfriend(f) {
         <h1 class="title"><span class="hand">같이 떠나요</span>친구</h1>
         <p>친구가 되면 여행방에 링크 없이 바로 초대할 수 있어요.</p>
       </div>
+      <MascotStroll page="friends" :lines="['친구 좋아!', '멍! 누구를 부를까?', '같이 걸으면 더 재밌어']" />
       <div class="head-acts">
         <RouterLink class="btn btn-yellow" to="/taste">🎯 내 여행 취향</RouterLink>
         <RouterLink class="btn" to="/rooms">여행방으로</RouterLink>

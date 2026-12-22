@@ -13,6 +13,7 @@ import { fmtShort } from '@/utils/format';
 import { CONTENT_TYPES } from '@/utils/constants';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -72,6 +73,7 @@ async function like(h) {
   <main id="hot" ref="root" class="wrap">
     <div class="page-head">
       <div><h1 class="title"><span class="hand">회원들이 붙여 둔 사진들</span>핫플레이스</h1></div>
+      <MascotStroll page="hotplaces" :lines="['사진 구경하자!', '멍! 여기 가 봤어?', '나도 찍어 줘!']" />
       <button class="btn btn-coral" type="button" @click="goWrite">📷 내 핫플 붙이기</button>
     </div>
     <div class="list-tools">

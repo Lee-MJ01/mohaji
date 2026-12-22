@@ -20,6 +20,7 @@ import SkeletonCards from '@/components/common/SkeletonCards.vue';
 import PagerNav from '@/components/common/PagerNav.vue';
 import EmptyBox from '@/components/common/EmptyBox.vue';
 import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
 
 const PAGE_SIZE = 12;
 const AI_CHIPS = ['아이랑 가기 좋은 곳', '비 오는 날 실내', '바다 보이는 카페', '야경 명소', '조용한 산책길'];
@@ -273,6 +274,7 @@ const move = (page) => { exitAiMode(); apply({ page }); window.scrollTo({ top: 0
             <h1 class="title"><span class="hand">어디로 가 볼까?</span>관광지 찾기</h1>
             <p>지역·테마·이름으로 찾고 지도에서 위치를 확인하세요.</p>
           </div>
+          <MascotStroll page="attractions" :lines="['멍! 어디 갈까?', '바다 냄새 맡고 싶어', '저기 재밌어 보여!']" />
           <RouterLink v-if="auth.isLoggedIn" class="btn btn-sm" to="/bookmarks">🔖 내 찜 폴더</RouterLink>
         </div>
 

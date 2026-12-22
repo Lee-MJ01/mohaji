@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiApi, streamChat } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
@@ -11,6 +11,9 @@ import ConversationList from '@/components/ai/ConversationList.vue';
 import StepPanel from '@/components/ai/StepPanel.vue';
 import DraftCard from '@/components/ai/DraftCard.vue';
 import TripRequestForm from '@/components/ai/TripRequestForm.vue';
+import MascotStroll from '@/components/common/MascotStroll.vue';
+import MascotDog from '@/components/common/MascotDog.vue';
+import { useCheer } from '@/composables/useMascotMotion';
 
 // AI 여행 도우미 : 지난 대화 + 대화 창. 답변·초안은 모두 텍스트 바인딩으로만 보여 준다
 const EXAMPLES = ['부산 2박 3일 짜 줘', '이번 주말 강릉 날씨 어때?', '제주 비 오는 날 갈 곳'];
@@ -27,6 +30,12 @@ const conversationId = ref('');
 const turns = ref([]); // { role: 'user'|'assistant', text, steps, draft, running }
 const message = ref(String(route.query.q || '').slice(0, MAX_LEN));
 const sending = ref(false);
+const { cheering, cheer, stop: stopCheer } = useCheer(); // 일정 초안이 새로 완성되면 잠깐 폴짝
+const cheerTurn = shallowRef(null); // 초안을 받은 그 답변
+function clearCheer() {
+  stopCheer();
+  cheerTurn.value = null;
+}
 const msgEl = ref(null);
 const logEl = ref(null);
 const mode = ref(route.query.mode === 'form' ? 'form' : 'chat');
@@ -147,6 +156,7 @@ watch(() => auth.isLoggedIn, (on) => {
     briefingLoading.value = false;
     pendingGreeting.value = '';
     sending.value = false;
+    clearCheer();
     conversationId.value = '';
     turns.value = [];
   }
@@ -161,6 +171,7 @@ function newConversation() {
   briefingController?.abort();
   briefingLoading.value = false;
   pendingGreeting.value = '';
+  clearCheer();
   conversationId.value = '';
   turns.value = [];
   msgEl.value?.focus();
@@ -173,6 +184,7 @@ async function selectConversation(id, { toChat = true } = {}) {
     const detail = await aiApi.getConversation(id);
     if (auth.user?.userId !== userId || sending.value) return;
     const drafts = new Map((detail.drafts || []).map((d) => [d.draftId, d]));
+    clearCheer();
     conversationId.value = id;
     if (toChat) selectMode('chat');
     turns.value = (detail.messages || []).map((m) => {
@@ -238,6 +250,8 @@ function retryLast(turn) {
 
 async function runRequest(req, turn) {
   sending.value = true;
+  clearCheer();
+  let drafted = false;
   Object.assign(turn, { text: '', steps: [], draft: null, running: true, retry: null });
   controller = new AbortController();
   const { signal } = controller;
@@ -254,7 +268,7 @@ async function runRequest(req, turn) {
         }
       }
       else if (name === 'step') turn.steps.push(data.text);
-      else if (name === 'draft') turn.draft = data;
+      else if (name === 'draft') { turn.draft = data; drafted = true; }
       else if (name === 'answer') turn.text = cleanAnswer(data.text || '', null);
       else if (name === 'error') {
         turn.text = turn.text || data.message || '문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
@@ -272,6 +286,12 @@ async function runRequest(req, turn) {
     turn.running = false;
     sending.value = false;
     controller = null;
+    // 진행 중에는 StepPanel 뭉치가 움직이므로, 스트림이 끝난 뒤에 뛴다
+    if (drafted && !signal.aborted && turns.value.includes(turn)) {
+      cheerTurn.value = turn;
+      cheer();
+      scrollToEnd(); // 뭉치가 붙어 늘어난 만큼
+    }
     if (!signal.aborted && !turn.text && !turn.draft && turns.value.includes(turn)) {
       turn.text = '답변을 받지 못했어요. 다시 물어봐 주세요.';
       turn.retry = { ...req, conversationId: conversationId.value };
@@ -288,6 +308,7 @@ async function runRequest(req, turn) {
         <h1 class="title"><span class="hand">무엇이든 물어봐요</span>AI 여행 도우미</h1>
         <p>가고 싶은 여행을 알려 주면 날짜가 미정이어도 일정을 짜 드려요</p>
       </div>
+      <MascotStroll page="ai" :lines="['뭐든 물어봐!', '멍! 같이 짜 보자', '바다? 산? 골라 줘']" />
     </div>
 
     <div class="ai-layout">
@@ -300,21 +321,25 @@ async function runRequest(req, turn) {
             <p class="muted">방 상황을 살펴보는 중이에요… 👀</p>
           </div>
           <div v-else-if="!turns.length && mode === 'chat'" class="ai-empty">
+            <MascotDog pose="wave" :size="96" />
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
             </div>
           </div>
-          <p v-else-if="!turns.length && mode === 'form'" class="muted ai-empty-form">
-            아래 양식을 채워 보내면 여기에서 일정이 만들어져요.
-          </p>
+          <div v-else-if="!turns.length && mode === 'form'" class="muted ai-empty-form">
+            <MascotDog pose="wave" :size="96" />
+            <p>아래 양식을 채워 보내면 여기에서 일정이 만들어져요.</p>
+          </div>
           <template v-for="(t, i) in turns" :key="i">
             <div v-if="t.role === 'user'" class="ai-msg user"><p>{{ t.text }}</p></div>
             <div v-else class="ai-msg bot">
               <StepPanel :steps="t.steps" :running="t.running" />
               <DraftCard v-if="t.draft" :key="t.draft.draftId" :draft="t.draft" @update:draft="t.draft = $event" />
               <p v-if="t.text" class="ai-answer-text">{{ t.text }}</p>
-              <p v-else-if="t.running && !t.steps.length" class="muted">생각하고 있어요…</p>
+              <!-- 단계가 뜨면 StepPanel 의 뭉치가 이어받는다 -->
+              <p v-else-if="t.running && !t.steps.length" class="muted ai-thinking"><MascotDog pose="think" :size="56" /> 생각하고 있어요…</p>
+              <MascotDog v-if="cheering && t === cheerTurn" pose="jump" :size="64" />
               <button v-if="t.retry && i === turns.length - 1" type="button" class="btn btn-sm" :disabled="sending"
                       @click="retryLast(t)">같은 조건으로 다시 시도</button>
             </div>
@@ -354,4 +379,5 @@ async function runRequest(req, turn) {
 .ai-tabs [aria-selected="true"] { background: var(--mustard-s); }
 #ai .ai-log.is-compact { min-height: 0; padding: 6px 2px; }
 .ai-empty-form { margin: 0; font-size: 14px; }
+.ai-thinking { display: flex; align-items: center; gap: 8px; margin: 0; }
 </style>
