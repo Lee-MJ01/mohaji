@@ -51,6 +51,33 @@ class AttractionMapperTest {
         assertThat(found.get(0).getTitle()).isEqualTo("부산 감천문화마을");
     }
 
+    /** 이름이 짧은 식당("불국사밀면")이 요청한 관광지를 밀어내지 않는다 */
+    @Test
+    void selectByTitleKeyword_prefersRequestedSightOverSimilarNames() {
+        assertThat(firstTitle(35, "불국사")).isEqualTo("경주 불국사 [유네스코 세계유산]");
+        assertThat(firstTitle(38, "오동도")).isEqualTo("한려해상국립공원 (오동도)");
+        assertThat(firstTitle(31, "수원화성")).isEqualTo("수원 화성 [유네스코 세계유산]");
+        assertThat(firstTitle(32, "경포대")).isEqualTo("강릉 경포대");
+        // 앞말이 지역 이름이 아니면 같은 곳으로 보지 않는다 ("한화리조트 해운대")
+        assertThat(firstTitle(BUSAN, "해운대")).startsWith("해운대");
+    }
+
+    @Test
+    void selectByTitleKeyword_exactRestaurantName_isKept() {
+        assertThat(firstTitle(35, "불국사밀면")).isEqualTo("불국사밀면");
+    }
+
+    /** 원본 좌표가 한국 밖(위도 19.69)으로 잘못된 곳 */
+    @Test
+    void selectByTitleKeyword_outsideKorea_isNotReturned() {
+        assertThat(attractionMapper.selectByNo(57648).getLatitude()).isLessThan(33);
+        assertThat(attractionMapper.selectByTitleKeyword(2, "부평 굴포누리 기후변화체험관", 1)).isEmpty();
+    }
+
+    private String firstTitle(int sidoCode, String keyword) {
+        return attractionMapper.selectByTitleKeyword(sidoCode, keyword, 1).get(0).getTitle();
+    }
+
     @Test
     void selectByTitleKeyword_ignoresSpaces() {
         List<Attraction> found = attractionMapper.selectByTitleKeyword(BUSAN, "감천 문화 마을", 1);

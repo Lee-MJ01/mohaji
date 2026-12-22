@@ -22,6 +22,10 @@ final class DraftWarnings {
         return name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
+    private static boolean isSight(Candidate c) {
+        return c.contentTypeId() != 39 && c.contentTypeId() != 32;
+    }
+
     static String notPlaced(String name) {
         return "요청한 '" + name + "'은(는) 일정에 넣지 못했어요";
     }
@@ -62,7 +66,9 @@ final class DraftWarnings {
                     continue;
                 }
                 List<Candidate> hits = pool.attractions().stream().filter(c -> key(c.name()).contains(k)).toList();
-                if (!hits.isEmpty() && hits.stream().noneMatch(c -> placed.contains(c.attractionNo()))) {
+                // 후보는 요청 장소가 맨 앞이다. 관광지를 요청했는데 이름이 비슷한 식당·숙소만 들어갔으면 넣은 것으로 보지 않는다
+                if (!hits.isEmpty() && hits.stream().noneMatch(c -> placed.contains(c.attractionNo())
+                        && (isSight(c) || !isSight(hits.getFirst())))) {
                     warned.add(k);
                     warnings.add(notPlaced(name));
                 }
