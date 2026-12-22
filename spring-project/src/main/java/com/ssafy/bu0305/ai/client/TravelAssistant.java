@@ -67,6 +67,8 @@ public class TravelAssistant {
                     .toolContext(ctx)
                     .call().content();
             return AiChatResponse.of(req.mode(), answer, trace.records(), List.of(), List.of(), true, start);
+        } catch (AiDailyBudget.Exhausted e) {
+            throw e;
         } catch (RuntimeException e) { // 네트워크·인증·모델 오류
             throw new ExternalApiException("AI 응답을 잠시 받을 수 없어요.", e);
         }

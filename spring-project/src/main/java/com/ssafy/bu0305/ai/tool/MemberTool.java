@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.resource.dto.MemberProfile;
 import com.ssafy.bu0305.ai.resource.dto.PlanSummary;
+import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.Plan;
 import com.ssafy.bu0305.model.service.MemberService;
@@ -63,7 +64,7 @@ public class MemberTool {
         return AiToolSupport.trace(ctx).record("getMyTaste", AiToolSupport.args(),
                 () -> {
                     if (userId == null) {
-                        throw new IllegalStateException("로그인이 필요해요");
+                        throw ApiException.unauthorized("로그인이 필요해요");
                     }
                     TasteProfile profile = tasteService.mine(userId);
                     if (profile == null) {
@@ -82,7 +83,7 @@ public class MemberTool {
 
     private Member requireMember(String userId) {
         if (userId == null) {
-            throw new IllegalStateException("로그인이 필요해요");
+            throw ApiException.unauthorized("로그인이 필요해요");
         }
         Member m = memberService.getMember(userId);
         if (m == null) {

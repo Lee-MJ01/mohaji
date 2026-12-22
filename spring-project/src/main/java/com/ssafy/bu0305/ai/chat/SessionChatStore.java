@@ -61,6 +61,11 @@ public class SessionChatStore {
         session.removeAttribute(ATTR);
     }
 
+    /** 로그아웃·이전으로 제거된 대화의 비동기 답변을 다시 보관하지 않는다 */
+    public boolean isCurrent(HttpSession session, String conversationId) {
+        return session.getAttribute(ATTR) instanceof GuestChat g && g.conversationId.equals(conversationId);
+    }
+
     /** 이 세션의 대화 id (없으면 만든다) */
     public String conversationId(HttpSession session) {
         return chat(session).conversationId;

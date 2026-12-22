@@ -31,6 +31,7 @@ import com.ssafy.bu0305.ai.chat.DraftStore;
 import com.ssafy.bu0305.ai.chat.SessionChatStore;
 import com.ssafy.bu0305.ai.chat.SessionDraftStore;
 import com.ssafy.bu0305.ai.client.AiRateLimiter;
+import com.ssafy.bu0305.ai.client.AiDailyBudget;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
@@ -70,6 +71,8 @@ public class ChatStreamService {
     private final SessionChatStore sessionChat;
     private final AiProperties aiProps;
     private final AiRateLimiter rateLimiter;
+    @Nullable
+    private final AiDailyBudget dailyBudget;
     private final JsonMapper json;
     @Nullable
     private final RoomBriefingService roomBriefing;
@@ -80,9 +83,10 @@ public class ChatStreamService {
     @Autowired
     public ChatStreamService(ConversationService conversations, TravelAgent agent, DbChatMemoryRepository dbMemory,
             DbDraftStore dbDrafts, SessionChatStore sessionChat, AiProperties aiProps, AiRateLimiter rateLimiter,
-            JsonMapper json, @Autowired(required = false) @Nullable RoomBriefingService roomBriefing) {
+            JsonMapper json, @Autowired(required = false) @Nullable RoomBriefingService roomBriefing,
+            AiDailyBudget dailyBudget) {
         this(conversations, agent, dbMemory, dbDrafts, sessionChat, aiProps, rateLimiter, json, roomBriefing, newPool(),
-                () -> new SseEmitter(TIMEOUT_MS));
+                () -> new SseEmitter(TIMEOUT_MS), dailyBudget);
     }
 
     /** 테스트용 : 실행기와 emitter 공급자를 직접 넣는다 */
@@ -97,6 +101,14 @@ public class ChatStreamService {
             DbDraftStore dbDrafts, SessionChatStore sessionChat, AiProperties aiProps, AiRateLimiter rateLimiter,
             JsonMapper json, @Nullable RoomBriefingService roomBriefing, Executor executor,
             Supplier<SseEmitter> emitters) {
+        this(conversations, agent, dbMemory, dbDrafts, sessionChat, aiProps, rateLimiter, json, roomBriefing, executor,
+                emitters, null);
+    }
+
+    private ChatStreamService(ConversationService conversations, TravelAgent agent, DbChatMemoryRepository dbMemory,
+            DbDraftStore dbDrafts, SessionChatStore sessionChat, AiProperties aiProps, AiRateLimiter rateLimiter,
+            JsonMapper json, @Nullable RoomBriefingService roomBriefing, Executor executor,
+            Supplier<SseEmitter> emitters, @Nullable AiDailyBudget dailyBudget) {
         this.conversations = conversations;
         this.agent = agent;
         this.dbMemory = dbMemory;
@@ -104,6 +116,7 @@ public class ChatStreamService {
         this.sessionChat = sessionChat;
         this.aiProps = aiProps;
         this.rateLimiter = rateLimiter;
+        this.dailyBudget = dailyBudget;
         this.json = json;
         this.roomBriefing = roomBriefing;
         this.executor = executor;
@@ -150,7 +163,16 @@ public class ChatStreamService {
             roomContext = roomBriefing.buildContextNote(roomId, login.getUserId());
         }
 
-        AiConversation conv = conversations.startOrGet(login, session, req.conversationId(), req.message());
+        AiConversation conv = roomContext == null
+                ? conversations.startOrGet(login, session, req.conversationId(), req.message())
+                : conversations.startRoom(login, roomId, req.message());
+        String linkedRoomId = roomContext == null ? conv.roomId() : roomId;
+        if (linkedRoomId != null && roomContext == null) {
+            if (login == null || roomBriefing == null) {
+                throw ApiException.forbidden(RoomAccess.NOT_ALLOWED);
+            }
+            roomBriefing.requireMember(linkedRoomId, login.getUserId());
+        }
         String conversationId = conv.conversationId();
         boolean existing = login != null && existingReq;
 
@@ -158,6 +180,7 @@ public class ChatStreamService {
                 : existing ? dbMemory.findByConversationId(conversationId) : List.of();
         boolean isNew = login == null ? history.isEmpty() : !existing;
 
+        java.time.LocalDate reservedDay = aiProps.available() && dailyBudget != null ? dailyBudget.reserve() : null;
         List<Message> agentHistory = history;
         if (isNew && roomContext != null) {
             List<Message> enriched = new ArrayList<>();
@@ -172,10 +195,11 @@ public class ChatStreamService {
         }
 
         saveUser(login, session, conversationId, req.message());
-        DraftStore drafts = login == null ? new SessionDraftStore(session) : dbDrafts;
+        DraftStore drafts = login == null
+                ? new SessionDraftStore(session, () -> sessionChat.isCurrent(session, conversationId)) : dbDrafts;
 
         SseEmitter emitter = emitters.get();
-        Run run = new Run(emitter);
+        Run run = new Run(emitter, linkedRoomId, login == null ? null : login.getUserId());
         emitter.onCompletion(run::cancel);
         emitter.onTimeout(() -> {
             run.cancel();
@@ -184,7 +208,8 @@ public class ChatStreamService {
         emitter.onError(e -> run.cancel());
         List<Message> historyForAgent = agentHistory;
         try {
-            executor.execute(() -> work(run, req.message(), login, session, conv, isNew, historyForAgent, drafts));
+            Runnable task = () -> work(run, req.message(), login, session, conv, isNew, historyForAgent, drafts);
+            executor.execute(reservedDay == null ? task : () -> dailyBudget.withReservation(reservedDay, task));
         } catch (RejectedExecutionException e) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
         }
@@ -205,6 +230,9 @@ public class ChatStreamService {
     private void work(Run run, String message, Member login, HttpSession session, AiConversation conv, boolean isNew,
             List<Message> history, DraftStore drafts) {
         try {
+            if (!run.canSend()) {
+                return;
+            }
             if (isNew) {
                 run.send(new ChatEvent.Conversation(conv.conversationId(), conv.title()));
             }
@@ -222,14 +250,19 @@ public class ChatStreamService {
             String answer = AnswerCleaner.clean(reply.answer());
             ItineraryDraft draft = reply.draftId() == null ? null : drafts.find(reply.draftId()).orElse(null);
             String stored = draft == null ? answer : answer + "\n\n" + DraftSummary.of(draft);
+            if (!run.canSend()) {
+                return;
+            }
             saveAssistant(login, session, conv.conversationId(), stored, draft == null ? null : draft.draftId());
             if (draft != null) {
                 run.send(new ChatEvent.Draft(draft));
             }
             run.send(new ChatEvent.Answer(answer));
             run.send(new ChatEvent.Done());
+        } catch (AiDailyBudget.Exhausted e) {
+            run.send(new ChatEvent.Error(AiDailyBudget.MESSAGE));
         } catch (Exception e) {
-            log.warn("대화 스트림 처리 중 오류", e);
+            log.warn("대화 스트림 처리 중 오류: {}", e.getClass().getSimpleName());
             run.send(new ChatEvent.Error(ERROR));
         } finally {
             run.complete();
@@ -254,24 +287,49 @@ public class ChatStreamService {
                 appendGuest(session, conversationId, new AssistantMessage(text));
             }
         } catch (RuntimeException e) {
-            log.warn("도우미 답변 저장 실패", e);
+            log.warn("도우미 답변 저장 실패" + ": {}", e.getClass().getSimpleName());
         }
     }
 
     private void appendGuest(HttpSession session, String conversationId, Message message) {
-        ChatMemoryRepository repo = sessionChat.forSession(session);
-        List<Message> all = new ArrayList<>(repo.findByConversationId(conversationId));
-        all.add(message);
-        repo.saveAll(conversationId, all);
+        synchronized (session) {
+            if (!sessionChat.isCurrent(session, conversationId)) {
+                return;
+            }
+            ChatMemoryRepository repo = sessionChat.forSession(session);
+            List<Message> all = new ArrayList<>(repo.findByConversationId(conversationId));
+            all.add(message);
+            repo.saveAll(conversationId, all);
+        }
     }
 
     /** 스트림 하나의 전송 상태. 끊김이 확인되면 이후 send 는 하지 않고, 예외도 밖으로 내보내지 않는다 */
     private final class Run {
         private final SseEmitter emitter;
+        private final String roomId;
+        private final String userId;
         volatile boolean cancelled;
 
-        Run(SseEmitter emitter) {
+        Run(SseEmitter emitter, String roomId, String userId) {
             this.emitter = emitter;
+            this.roomId = roomId;
+            this.userId = userId;
+        }
+
+        boolean canSend() {
+            if (cancelled) {
+                return false;
+            }
+            if (roomId != null) {
+                try {
+                    roomBriefing.requireMember(roomId, userId);
+                } catch (RuntimeException e) {
+                    cancel();
+                    complete();
+                    return false;
+                }
+            }
+            return true;
         }
 
         void cancel() {
@@ -279,7 +337,7 @@ public class ChatStreamService {
         }
 
         synchronized void send(ChatEvent event) {
-            if (cancelled) {
+            if (!canSend()) {
                 return;
             }
             try {
@@ -287,7 +345,7 @@ public class ChatStreamService {
                         .data(json.writeValueAsString(event.payload()), MediaType.TEXT_PLAIN));
             } catch (IOException | RuntimeException e) {
                 cancelled = true;
-                log.debug("대화 스트림 전송 중단: {}", e.toString());
+                log.debug("대화 스트림 전송 중단: {}", e.getClass().getSimpleName());
             }
         }
 
@@ -295,7 +353,7 @@ public class ChatStreamService {
             try {
                 emitter.complete();
             } catch (RuntimeException e) {
-                log.debug("대화 스트림 종료 중 오류: {}", e.toString());
+                log.debug("대화 스트림 종료 중 오류: {}", e.getClass().getSimpleName());
             }
         }
     }

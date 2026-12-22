@@ -1,42 +1,42 @@
 package com.ssafy.bu0305.ai.client;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.concurrent.ConcurrentHashMap;
+import java.time.Clock;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.config.AiProperties;
+import com.ssafy.bu0305.config.RequestBudget;
+import com.ssafy.bu0305.config.RequestBudget.Quota;
 import com.ssafy.bu0305.exception.ApiException;
 
-import lombok.RequiredArgsConstructor;
-
-/** 세션별 분당 요청 제한 (LLM 비용·남용 방지). 한도를 넘으면 429 */
+/** 대화·추천·배치가 쓰는 분당 한도와 HTTP AI 요청의 IP 한도. */
 @Component
-@RequiredArgsConstructor
 public class AiRateLimiter {
 
-    private static final long WINDOW_MS = 60_000;
-
     private final AiProperties props;
-    private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
+    private final RequestBudget budget;
+
+    @Autowired
+    public AiRateLimiter(AiProperties props, RequestBudget budget) {
+        this.props = props;
+        this.budget = budget;
+    }
+
+    public AiRateLimiter(AiProperties props) {
+        this(props, new RequestBudget(Clock.systemUTC()));
+    }
 
     public void check(String sessionId) {
         int limit = props.rateLimitPerMinute();
-        if (limit <= 0) {
-            return;
+        if (limit > 0 && !budget.tryAcquire(Quota.minute("ai-session", sessionId, limit))) {
+            throw ApiException.tooManyRequests("잠시 후 다시 시도해 주세요.");
         }
-        long now = System.currentTimeMillis();
-        Deque<Long> deque = hits.computeIfAbsent(sessionId, k -> new ArrayDeque<>());
-        synchronized (deque) {
-            while (!deque.isEmpty() && now - deque.peekFirst() > WINDOW_MS) {
-                deque.pollFirst();
-            }
-            if (deque.size() >= limit) {
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요.");
-            }
-            deque.addLast(now);
+    }
+
+    public void checkIp(String ip) {
+        if (!budget.tryAcquire(Quota.minute("ai-ip", ip, 20), Quota.day("ai-ip", ip, 100))) {
+            throw ApiException.tooManyRequests("잠시 후 다시 시도해 주세요.");
         }
     }
 }

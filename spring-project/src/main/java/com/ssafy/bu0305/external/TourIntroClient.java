@@ -54,7 +54,7 @@ public class TourIntroClient {
             }
             return Optional.of(extractFields(item, contentTypeId));
         } catch (RuntimeException e) {
-            log.debug("관광공사 detailIntro2 조회 생략 (contentId={}): {}", contentId, e.getMessage());
+            log.debug("관광공사 detailIntro2 조회 생략 (contentId={}): {}", contentId, e.getClass().getSimpleName());
             return Optional.empty();
         }
     }

@@ -48,7 +48,7 @@ import com.ssafy.bu0305.external.NewsCrawler;
 import com.ssafy.bu0305.model.dto.News;
 import com.ssafy.bu0305.model.service.NewsServiceImpl;
 import com.ssafy.bu0305.exception.ApiException;
-import com.ssafy.bu0305.util.PasswordUtil;
+import com.ssafy.bu0305.util.HashUtil;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
@@ -224,7 +224,7 @@ class BriefingJobIntegrationTest {
             var doc = Jsoup.parse(input, "UTF-8", "", Parser.xmlParser());
             List<News> articles = ReflectionTestUtils.invokeMethod(new NewsCrawler(), "parse", doc, "부산 여행", 26);
             articles.forEach(article -> {
-                article.setLinkHash(PasswordUtil.hash(article.getLink()));
+                article.setLinkHash(HashUtil.sha256(article.getLink()));
                 if (article.getPublishedAt() != null) {
                     article.setPublishedAt(CUTOFF.minusHours(1));
                 }

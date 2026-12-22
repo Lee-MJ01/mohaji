@@ -114,7 +114,7 @@ public class TasteAiExplainer {
             return parse(raw, places);
         } catch (Exception e) {
             future.cancel(true);
-            log.warn("취향 추천 AI 설명 생성 실패, 규칙 문장으로 대체: {}", e.toString());
+            log.warn("취향 추천 AI 설명 생성 실패, 규칙 문장으로 대체: {}", e.getClass().getSimpleName());
             return null;
         }
     }

@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import com.ssafy.bu0305.exception.ApiException;
+
 /** 요청 1건 동안의 Tool 실행 기록. LLM 이 Tool 을 병렬로 부를 수 있어 thread-safe */
 public class ToolTrace {
 
@@ -38,7 +40,8 @@ public class ToolTrace {
             records.add(new ToolCallRecord(order, tool, input, true, summary, elapsedMs(start)));
             return result;
         } catch (Exception e) {
-            String message = e.getMessage() == null ? "조회에 실패했어요" : e.getMessage();
+            // 우리가 사용자용으로 쓴 문구만 보여 주고, 다른 예외 원문은 숨긴다
+            String message = e instanceof ApiException && e.getMessage() != null ? e.getMessage() : "조회에 실패했어요";
             records.add(new ToolCallRecord(order, tool, input, false, message, elapsedMs(start)));
             return fallback.apply(e);
         }

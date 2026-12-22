@@ -43,7 +43,7 @@ public class AnswerComposer {
                             .param("skipped", skipped.isEmpty() ? "없음" : String.join("\n", skipped)))
                     .call().content(); // .tools() 없음 → Tool 루프 없음, 서버 주도 유지
         } catch (RuntimeException e) {
-            log.warn("답변 생성 실패, 템플릿 답변으로 대체", e);
+            log.warn("답변 생성 실패, 템플릿 답변으로 대체" + ": {}", e.getClass().getSimpleName());
             return fallback.format(resources, skipped) + "\n\n(AI 응답을 받지 못해 조회 결과만 정리했어요)";
         }
     }

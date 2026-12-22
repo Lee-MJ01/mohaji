@@ -30,7 +30,7 @@ public class IntentAnalyzer {
                     .call().entity(TravelIntent.class);
             return intent == null ? rules.analyze(question) : normalize(intent);
         } catch (RuntimeException e) {
-            log.warn("의도 분석 실패, 규칙으로 대체", e);
+            log.warn("의도 분석 실패, 규칙으로 대체" + ": {}", e.getClass().getSimpleName());
             return rules.analyze(question);
         }
     }

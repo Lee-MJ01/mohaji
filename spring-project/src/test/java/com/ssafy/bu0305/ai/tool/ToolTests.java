@@ -143,7 +143,7 @@ class ToolTests {
 
         assertThat(result).isEmpty();
         assertThat(trace.records().get(0).success()).isFalse();
-        assertThat(trace.records().get(0).summary()).contains("DB 오류");
+        assertThat(trace.records().get(0).summary()).isEqualTo("조회에 실패했어요").doesNotContain("DB 오류");
     }
 
     @Test

@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class EvChargerClient {
 
-    private static final String ENDPOINT = "http://apis.data.go.kr/B552584/EvCharger/getChargerInfo";
+    private static final String ENDPOINT = "https://apis.data.go.kr/B552584/EvCharger/getChargerInfo";
 
     private final RestClient restClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();

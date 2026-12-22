@@ -239,7 +239,7 @@ public class PlaceRecommender {
         try {
             sidos = regionMapper == null ? List.of() : regionMapper.selectSidos();
         } catch (RuntimeException e) {
-            log.warn("추천 시도 목록 조회 실패", e);
+            log.warn("추천 시도 목록 조회 실패" + ": {}", e.getClass().getSimpleName());
             return new RegionHint(null, null, false, Set.of());
         }
         if (sidos == null || sidos.isEmpty()) {
@@ -319,7 +319,7 @@ public class PlaceRecommender {
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("추천 구군 목록 조회 실패", e);
+            log.warn("추천 구군 목록 조회 실패" + ": {}", e.getClass().getSimpleName());
         }
         return new RegionHint(matchedSido.getSidoCode(), gugunCode, true, matchedTokens);
     }
@@ -529,7 +529,7 @@ public class PlaceRecommender {
             log.warn("화면 속 AI 추천 중단 → 규칙 대체");
             return ruleFallback(candidates, limit, nearLat, nearLng);
         } catch (ExecutionException | RuntimeException e) {
-            log.warn("화면 속 AI 추천 실패 → 규칙 대체", e);
+            log.warn("화면 속 AI 추천 실패 → 규칙 대체" + ": {}", e.getClass().getSimpleName());
             return ruleFallback(candidates, limit, nearLat, nearLng);
         }
 

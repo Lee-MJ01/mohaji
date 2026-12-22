@@ -3,6 +3,7 @@ package com.ssafy.bu0305.ai.chat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 
@@ -15,9 +16,15 @@ public class SessionDraftStore implements DraftStore {
     static final int MAX = 5;
 
     private final HttpSession session;
+    private final BooleanSupplier current;
 
     public SessionDraftStore(HttpSession session) {
+        this(session, () -> true);
+    }
+
+    public SessionDraftStore(HttpSession session, BooleanSupplier current) {
         this.session = session;
+        this.current = current;
     }
 
     @SuppressWarnings("unchecked")
@@ -34,6 +41,9 @@ public class SessionDraftStore implements DraftStore {
     @Override
     public void save(ItineraryDraft draft) {
         synchronized (session) {
+            if (!current.getAsBoolean()) {
+                return;
+            }
             LinkedHashMap<String, ItineraryDraft> drafts = drafts();
             drafts.put(draft.draftId(), draft);
             Iterator<String> oldest = drafts.keySet().iterator();
@@ -47,7 +57,7 @@ public class SessionDraftStore implements DraftStore {
     @Override
     public Optional<ItineraryDraft> find(String draftId) {
         synchronized (session) {
-            return Optional.ofNullable(drafts().get(draftId));
+            return current.getAsBoolean() ? Optional.ofNullable(drafts().get(draftId)) : Optional.empty();
         }
     }
 }

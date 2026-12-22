@@ -300,7 +300,7 @@ class ItineraryRoutePlanner {
                             || distance(previous, c) < distance(previous, original))
                     .orElse(original);
         } catch (RuntimeException e) {
-            log.warn("일정 주변 식당 조회 실패", e);
+            log.warn("일정 주변 식당 조회 실패" + ": {}", e.getClass().getSimpleName());
             return original;
         }
     }

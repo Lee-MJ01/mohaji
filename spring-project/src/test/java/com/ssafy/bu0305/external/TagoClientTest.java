@@ -101,4 +101,13 @@ class TagoClientTest {
                 "{ \"response\": { \"header\": { \"resultCode\": \"03\", \"resultMsg\": \"NO_DATA\" } } }")));
         assertNull(TagoClient.time("2026"));
     }
+
+    @Test
+    void 오류_원문은_응답에서_빼고_로그의_키를_가린다() {
+        var error = assertThrows(ExternalApiException.class, () -> TagoClient.items(read(
+                "{\"response\":{\"header\":{\"resultCode\":\"03\",\"resultMsg\":\"UPSTREAM_DETAIL\"}}}")));
+        assertEquals("교통편 정보를 불러오지 못했어요.", error.getMessage());
+        assertEquals("요청 거절 [가림] [가림]", TagoClient.safeResultMessage("요청 거절 demo%2Bkey demo+key", "demo%2Bkey"));
+    }
+
 }

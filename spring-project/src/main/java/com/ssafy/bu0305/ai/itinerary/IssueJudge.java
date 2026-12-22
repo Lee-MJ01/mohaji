@@ -61,7 +61,7 @@ public class IssueJudge {
                             .param("weather", w.length() == 0 ? "없음" : w.toString()))
                     .call().entity(Result.class);
         } catch (RuntimeException e) {
-            log.warn("이슈 판단 실패", e);
+            log.warn("이슈 판단 실패" + ": {}", e.getClass().getSimpleName());
             throw new AiStepException("이슈 판단에 실패했어요", e);
         }
         if (result == null || result.issues() == null) {

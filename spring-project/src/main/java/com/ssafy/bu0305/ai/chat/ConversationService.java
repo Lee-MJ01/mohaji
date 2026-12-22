@@ -18,6 +18,9 @@ public interface ConversationService {
      */
     AiConversation startOrGet(Member login, HttpSession session, String conversationId, String firstMessage);
 
+    /** 호출자가 방 멤버임을 확인한 뒤 방에 연결된 대화를 만든다 */
+    AiConversation startRoom(Member login, String roomId, String firstMessage);
+
     List<AiConversation> list(String userId);
 
     /** 본인 대화가 아니거나 없으면 같은 403 */

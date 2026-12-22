@@ -307,6 +307,8 @@ class ChatStreamServiceTest {
     void roomStream_newConversation_injectsServerContextAndSavesGreeting() {
         RoomBriefingService briefing = mock(RoomBriefingService.class);
         when(briefing.buildContextNote("r1", "u1")).thenReturn("방 이름: 부산 여행. 1인 예산 30만 원.");
+        when(conversations.startRoom(any(), eq("r1"), anyString()))
+                .thenReturn(new AiConversation("new-conv", "u1", "제목", null, null, "r1"));
         when(agent.reply(eq("new-conv"), eq("바다 보면서 쉬고 싶어요"), any(), any(), any(), any()))
                 .thenReturn(new AgentReply("부산 바다 코스로 짜 볼게요!", null));
 
@@ -332,4 +334,25 @@ class ChatStreamServiceTest {
                         && am.getText().length() == 500),
                 any(), any());
     }
+
+    @Test
+    void 답변이_완성되기_전에_강퇴되면_기존_방_대화의_스트림을_종료한다() {
+        RoomBriefingService briefing = mock(RoomBriefingService.class);
+        when(conversations.startOrGet(any(), any(), eq("room-conv"), anyString()))
+                .thenReturn(new AiConversation("room-conv", "u1", "제목", null, null, "r1"));
+        when(agent.reply(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            org.mockito.Mockito.doThrow(ApiException.forbidden("들어갈 수 없는 방이에요."))
+                    .when(briefing).requireMember("r1", "u1");
+            return new AgentReply("여행방 정보", null);
+        });
+        ChatStreamService svc = new ChatStreamService(conversations, agent, dbMemory, dbDrafts, sessionChat, props,
+                new AiRateLimiter(props), JsonMapper.builder().build(), briefing, Runnable::run, () -> emitter);
+
+        svc.stream(new ChatStreamRequest("room-conv", "계속 알려 줘"), member("u1"), session);
+
+        assertThat(emitter.names()).isEmpty();
+        assertThat(emitter.completed).isTrue();
+        verify(conversations, never()).recordAssistant(anyString(), anyString(), any());
+    }
+
 }

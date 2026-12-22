@@ -74,7 +74,7 @@ public class TravelAgent {
                 .tools(toolRegistry.all().toArray())
                 .toolContext(ctx)
                 .call().content();
-        trace.records().forEach(r -> log.info("도구 {} 성공={} {}ms {}", r.tool(), r.success(), r.elapsedMs(), r.summary()));
+        trace.records().forEach(r -> log.debug("도구 {} 성공={} {}ms", r.tool(), r.success(), r.elapsedMs()));
         ItineraryDraft draft = draftHolder.get();
         return new AgentReply(answer == null || answer.isBlank() ? EMPTY_ANSWER : answer,
                 draft == null ? null : draft.draftId());

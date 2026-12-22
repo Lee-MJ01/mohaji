@@ -75,8 +75,18 @@ public class ConversationServiceImpl implements ConversationService {
         if (conversationId != null && !conversationId.isBlank()) {
             return owned(login.getUserId(), conversationId);
         }
+        return createConversation(login, null, firstMessage);
+    }
+
+    @Override
+    @Transactional
+    public AiConversation startRoom(Member login, String roomId, String firstMessage) {
+        return createConversation(login, roomId, firstMessage);
+    }
+
+    private AiConversation createConversation(Member login, String roomId, String firstMessage) {
         AiConversation created = new AiConversation(UUID.randomUUID().toString(), login.getUserId(),
-                title(firstMessage), null, null);
+                title(firstMessage), null, null, roomId);
         mapper.insertConversation(created);
         return mapper.findConversation(created.conversationId());
     }

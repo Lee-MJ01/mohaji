@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test;
 class ToolTraceTest {
 
     @Test
+    void 실패_요약에_예외_원문이_노출되지_않는다() {
+        ToolTrace trace = new ToolTrace();
+        trace.record("lookup", null, () -> { throw new IllegalStateException("private error"); },
+                null, e -> "fallback");
+        assertThat(trace.last().summary()).isEqualTo("조회에 실패했어요");
+    }
+
+    @Test
     void callBeyondCap_returnsFallbackWithoutRunningBody() {
         ToolTrace trace = new ToolTrace(6);
         AtomicInteger bodyRuns = new AtomicInteger();

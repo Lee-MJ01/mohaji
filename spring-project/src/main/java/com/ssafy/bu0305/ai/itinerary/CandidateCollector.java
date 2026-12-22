@@ -160,7 +160,7 @@ public class CandidateCollector {
                 .exceptionally(e -> {
                     boolean timedOut = e instanceof TimeoutException || e.getCause() instanceof TimeoutException;
                     String text = timedOut ? timeoutNote : note;
-                    log.warn("일정 자료 수집 실패: {} ({})", text, e.toString());
+                    log.warn("일정 자료 수집 실패: {} ({})", text, e.getClass().getSimpleName());
                     synchronized (notes) {
                         notes.add(text);
                     }

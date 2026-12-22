@@ -63,6 +63,10 @@ public class RoomBriefingService {
     public record Briefing(String greeting, String contextNote) {
     }
 
+    public void requireMember(String roomId, String userId) {
+        access.requireMember(roomId, userId);
+    }
+
     /** 멤버 확인 후 방 상황 요약(500자 이내)을 서버에서 다시 만든다 */
     public String buildContextNote(String roomId, String userId) {
         TripRoom room = access.requireMember(roomId, userId);
@@ -88,7 +92,7 @@ public class RoomBriefingService {
                 return new Briefing(truncate(cleaned, MAX_GREETING_LEN), summary.contextNote());
             }
         } catch (Exception e) {
-            log.warn("여행방 AI 브리핑 생성 실패, 규칙 문장으로 대체: {}", e.toString());
+            log.warn("여행방 AI 브리핑 생성 실패, 규칙 문장으로 대체: {}", e.getClass().getSimpleName());
         }
         return new Briefing(fallback, summary.contextNote());
     }

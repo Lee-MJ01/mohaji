@@ -1,6 +1,9 @@
 package com.ssafy.bu0305.external;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -10,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -22,6 +26,7 @@ import com.ssafy.bu0305.model.dto.TransitDtos.Station;
 import com.ssafy.bu0305.model.dto.TransitDtos.TransitOption;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 국토교통부 TAGO (공공데이터포털, DATA_GO_KR_KEY). 2026-11 기준 경로 :
@@ -34,6 +39,7 @@ import lombok.RequiredArgsConstructor;
  * </ul>
  * 응답 필드 이름의 대소문자가 서비스마다 달라(열차는 소문자) 모두 소문자 키로 읽는다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class TagoClient {
@@ -53,22 +59,22 @@ public class TagoClient {
 
     /** 열차역 (시도 하나, 이미 시도로 거른 목록이라 city 는 비운다) */
     public List<Station> trainStations(String cityCode, String key) {
-        return items(call("TrainInfo/GetCtyAcctoTrainSttnList", key, Map.of("cityCode", cityCode), 500)).stream()
+        return items(call("TrainInfo/GetCtyAcctoTrainSttnList", key, Map.of("cityCode", cityCode), 500), key).stream()
                 .map(m -> new Station(s(m, "nodeid"), s(m, "nodename"), null, false)).toList();
     }
 
     public List<Station> expressTerminals(String key) {
-        return items(call("ExpBusInfo/GetExpBusTrminlList", key, Map.of(), 1000)).stream()
+        return items(call("ExpBusInfo/GetExpBusTrminlList", key, Map.of(), 1000), key).stream()
                 .map(m -> new Station(s(m, "terminalid"), s(m, "terminalnm"), null, false)).toList();
     }
 
     public List<Station> intercityTerminals(String key) {
-        return items(call("SuburbsBusInfo/GetSuberbsBusTrminlList", key, Map.of(), 3000)).stream()
+        return items(call("SuburbsBusInfo/GetSuberbsBusTrminlList", key, Map.of(), 3000), key).stream()
                 .map(m -> new Station(s(m, "terminalid"), s(m, "terminalnm"), s(m, "cityname"), false)).toList();
     }
 
     public List<Station> airports(String key) {
-        return items(call("DmstcFlightNvgInfo/GetArprtList", key, Map.of(), 100)).stream()
+        return items(call("DmstcFlightNvgInfo/GetArprtList", key, Map.of(), 100), key).stream()
                 .map(m -> new Station(s(m, "airportid"), s(m, "airportnm"), null, false)).toList();
     }
 
@@ -106,7 +112,7 @@ public class TagoClient {
             default -> throw new IllegalArgumentException(mode);
         }
         List<TransitOption> out = new ArrayList<>();
-        for (Map<String, Object> m : items(call(path, key, q, 300))) {
+        for (Map<String, Object> m : items(call(path, key, q, 300), key)) {
             out.add(toOption(mode, m, fromName, toName));
         }
         return out;
@@ -146,13 +152,18 @@ public class TagoClient {
      * response.body.items.item (배열 또는 한 건이면 객체, 없으면 "" ) → 소문자 키 Map 목록.
      * resultCode 가 00 이 아니면 예외.
      */
-    @SuppressWarnings("unchecked")
     static List<Map<String, Object>> items(Map<String, Object> res) {
+        return items(res, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> items(Map<String, Object> res, String key) {
         Map<?, ?> response = res != null && res.get("response") instanceof Map<?, ?> r ? r : Map.of();
         Map<?, ?> header = response.get("header") instanceof Map<?, ?> h ? h : Map.of();
         Object code = header.get("resultCode");
         if (code != null && !"00".equals(String.valueOf(code))) {
-            throw new ExternalApiException("교통편 정보를 불러오지 못했어요. (" + header.get("resultMsg") + ")");
+            log.warn("TAGO 응답 오류: {}", safeResultMessage(header.get("resultMsg"), key));
+            throw new ExternalApiException("교통편 정보를 불러오지 못했어요.");
         }
         Object items = response.get("body") instanceof Map<?, ?> body ? body.get("items") : null;
         Object item = items instanceof Map<?, ?> im ? im.get("item") : null;
@@ -166,6 +177,28 @@ public class TagoClient {
             }
         }
         return out;
+    }
+
+    static String safeResultMessage(Object message, String key) {
+        String safe = String.valueOf(message);
+        if (key != null && !key.isBlank()) {
+            safe = redactKey(safe, key);
+            try {
+                // URLDecoder 가 키의 리터럴 + 문자를 공백으로 바꾸지 않게 한다
+                String decoded = URLDecoder.decode(key.replace("+", "%2B"), StandardCharsets.UTF_8);
+                safe = redactKey(redactKey(safe, decoded), URLEncoder.encode(decoded, StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException ignored) {
+                // 인코딩되지 않은 값은 이미 가렸다
+            }
+        }
+        safe = safe.replaceAll("(?i)(?:https?://|https?%3a%2f%2f)[^\\s]+", "[URL]")
+                .replaceAll("(?i)((?:service[_-]?key|api[_-]?key|access[_-]?token)[\\s\"']*[=:][\\s\"']*)[^&\\s\"']+", "$1[가림]")
+                .replaceAll("[\\p{Cntrl}]", " ");
+        return safe.substring(0, Math.min(safe.length(), 300));
+    }
+
+    private static String redactKey(String message, String key) {
+        return Pattern.compile(Pattern.quote(key), Pattern.CASE_INSENSITIVE).matcher(message).replaceAll("[가림]");
     }
 
     /**

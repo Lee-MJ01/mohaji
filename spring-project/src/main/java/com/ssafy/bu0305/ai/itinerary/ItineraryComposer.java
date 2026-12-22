@@ -104,7 +104,7 @@ public class ItineraryComposer {
                             .param("retry", retryReason == null || retryReason.isBlank() ? "없음" : retryReason))
                     .call().entity(Out.class);
         } catch (RuntimeException e) {
-            log.warn("일정 작성 실패", e);
+            log.warn("일정 작성 실패" + ": {}", e.getClass().getSimpleName());
             throw new AiStepException("일정 작성에 실패했어요", e);
         }
         if (out == null || out.days() == null || out.days().isEmpty()) {
@@ -148,7 +148,7 @@ public class ItineraryComposer {
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("구군 이름 조회 실패", e);
+            log.warn("구군 이름 조회 실패" + ": {}", e.getClass().getSimpleName());
         }
         return names;
     }

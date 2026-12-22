@@ -36,7 +36,7 @@ public class TourPhotoClient {
         try {
             return cache.get(contentId, () -> fetch(contentId, key));
         } catch (RuntimeException e) {
-            log.warn("관광공사 사진 조회 실패 (무시) : {}", contentId, e);
+            log.warn("관광공사 사진 조회 실패 ({}): {}", contentId, e.getClass().getSimpleName());
             return List.of();
         }
     }
