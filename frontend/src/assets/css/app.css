@@ -748,6 +748,9 @@ button.leg small { color: var(--case-d); font-weight: 700; white-space: nowrap; 
 .plan-editor .planner-foot { position: sticky; bottom: 0; left: 0; z-index: 6; flex: none; flex-wrap: nowrap; }
 /* 요약이 길어도 저장 버튼이 다음 줄로 밀리지 않게 : 요약 칸만 줄어들며 줄바꿈 */
 .plan-editor .planner-foot > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.foot-stats { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0; row-gap: 2px; }
+.foot-stat { white-space: nowrap; }
+.foot-stat + .foot-stat::before { content: '·'; margin: 0 6px; color: var(--muted); }
 .plan-editor .planner-foot > button, .plan-editor .planner-foot > small { flex: none; white-space: nowrap; }
 .plan-editor .day-list { flex: 1 0 auto; overflow: visible; }
 .plan-editor .tl-head { top: calc(var(--day-tabs-height) + var(--sheet-handle-height)); }

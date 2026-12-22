@@ -430,7 +430,7 @@ async function remove() {
               <small v-if="unpricedLinks" class="cost-warn">요금을 모르는 지역 간 이동 {{ unpricedLinks }}곳은 경비에 빠져 있어요.</small></div>
             <div class="budget-bar" :class="{ over }"><i :style="{ width: ratio + '%' }"></i></div>
             <p v-if="plan.memo" class="muted sum-memo">{{ plan.memo }}</p>
-            <p class="sum-stats">이동 <template v-if="moveTotal.minutes"><b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b><template v-if="moveTotal.intercityMinutes"> (도시 간 {{ fmtMinutes(moveTotal.intercityMinutes) }})</template> · </template>직선 <b>{{ moveTotal.km.toFixed(1) }}km</b><template v-if="cost.intercity + cost.local"> · 교통비 <b>{{ won(cost.intercity + cost.local) }}</b></template> · 장소 <b>{{ res.items.length }}</b>곳
+            <p class="sum-stats">이동 <template v-if="moveTotal.minutes"><b :title="`시내 ${fmtMinutes(moveTotal.localMinutes)} + 도시 간 ${fmtMinutes(moveTotal.intercityMinutes)} (탑승 시간)`">{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b> · </template>직선 <b>{{ moveTotal.km.toFixed(1) }}km</b><template v-if="cost.intercity + cost.local"> · 교통비 <b>{{ won(cost.intercity + cost.local) }}</b></template> · 장소 <b>{{ res.items.length }}</b>곳
               <small v-if="routeLegs.live.value === false" class="muted"> · 길찾기 정보를 받지 못해 직선거리로 어림잡았어요.</small></p>
             <details v-if="res.mine" class="sum-check no-print">
               <summary>🧳 준비물 체크리스트 보기</summary>

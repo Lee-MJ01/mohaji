@@ -1560,8 +1560,13 @@ async function startOver() {
                          @parking-loaded="onParkingLoaded" @focus-parking="focusParking" />
         </div>
         <div ref="footEl" class="planner-foot">
-          <span :title="moveTitle">
-            이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b><template v-if="moveTotal.intercityMinutes"> (도시 간 {{ fmtMinutes(moveTotal.intercityMinutes) }})</template> · 직선 {{ moveTotal.km.toFixed(1) }}km<template v-if="fareTotal"> · <span :title="`1인 기준 · 도시 간 ${won(transitFare)} + 시내 ${won(legFares.all)}`">교통비 {{ won(fareTotal) }}</span></template><template v-if="parkingTotal.count"> · <span title="자동차로 도착하는 장소마다 가장 가까운 주차장의 예상 주차비를 더한 값이에요 (경비에 포함)">주차 약 {{ won(parkingTotal.sum) }}</span></template> · 장소 <b>{{ allItems.length }}</b>곳
+          <!-- 항목마다 끊기지 않게 묶고, 줄이 모자라면 항목 사이에서만 바꾼다. 내역은 툴팁 -->
+          <span class="foot-stats">
+            <span class="foot-stat" :title="moveTitle">이동 <b>{{ moveTotal.estimated ? '약 ' : '' }}{{ fmtMinutes(moveTotal.minutes) }}</b></span>
+            <span class="foot-stat" title="이동 구간의 직선거리 합계 (도시 간은 역·터미널·공항 사이)">직선 {{ moveTotal.km.toFixed(1) }}km</span>
+            <span v-if="fareTotal" class="foot-stat" :title="`1인 기준 · 도시 간 ${won(transitFare)} + 시내 ${won(legFares.all)}`">교통비 {{ won(fareTotal) }}</span>
+            <span v-if="parkingTotal.count" class="foot-stat" title="자동차로 도착하는 장소마다 가장 가까운 주차장의 예상 주차비를 더한 값이에요 (경비에 포함)">주차 약 {{ won(parkingTotal.sum) }}</span>
+            <span class="foot-stat">장소 <b>{{ allItems.length }}</b>곳</span>
           </span>
           <button v-if="!roomSnapshot && !state.planId" class="linkish" type="button" style="margin-left:auto" @click="startOver">새로 시작</button>
           <small v-if="!roomSnapshot && saveLabel" class="save-state" :class="{ err: saveError }" aria-live="polite">{{ saveLabel }}</small>
