@@ -171,6 +171,21 @@ class ItineraryPolishTest {
                 List.of(day(item(1, 5, "10:00", null))))).isEmpty();
     }
 
+    /** 불국사를 요청했는데 이름이 비슷한 식당만 들어가면 알린다 */
+    @Test
+    void warnings_onlySimilarRestaurantPlaced_isNotCountedAsRequested() {
+        Candidate temple = new Candidate(5, "경주 불국사 [유네스코 세계유산]", 12, 35, 129, 1, "a", 1);
+        Candidate noodle = new Candidate(6, "불국사밀면", 39, 35, 129, 1, "a", 1);
+        CandidatePool p = pool(temple, noodle);
+        assertThat(DraftWarnings.build(List.of(), List.of(), List.of(), List.of("불국사"), p,
+                List.of(day(item(1, 6, "12:00", null))))).containsExactly("요청한 '불국사'은(는) 일정에 넣지 못했어요");
+        assertThat(DraftWarnings.build(List.of(), List.of(), List.of(), List.of("불국사"), p,
+                List.of(day(item(1, 5, "10:00", null), item(2, 6, "12:00", null))))).isEmpty();
+        // 식당을 요청했으면 식당이 들어간 것으로 충분하다
+        assertThat(DraftWarnings.build(List.of(), List.of(), List.of(), List.of("불국사밀면"), p,
+                List.of(day(item(1, 6, "12:00", null))))).isEmpty();
+    }
+
     // ---- T5
     @Test
     void newsTitle_cleaning() {

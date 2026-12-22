@@ -244,10 +244,20 @@
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>
         WHERE a.area_code = #{sidoCode}
-          AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+          AND a.latitude BETWEEN 33 AND 39 AND a.longitude BETWEEN 124 AND 132
           AND a.content_type_id IN (12, 14, 39, 32)
           AND REPLACE(a.title, ' ', '') LIKE CONCAT('%', REPLACE(#{keyword}, ' ', ''), '%')
-        ORDER BY (REPLACE(a.title, ' ', '') = REPLACE(#{keyword}, ' ', '')) DESC, CHAR_LENGTH(a.title), a.no
+        ORDER BY (REPLACE(a.title, ' ', '') = REPLACE(#{keyword}, ' ', '')) DESC,
+                 <!-- 괄호 설명을 뺀 이름이 같거나("수원 화성 [유네스코 …]") 앞에 지역 이름만 붙은 곳("경주 불국사 […]") -->
+                 (REPLACE(REGEXP_REPLACE(a.title, '\\[[^\\]]*\\]|\\([^)]*\\)', ''), ' ', '') IN (
+                     REPLACE(#{keyword}, ' ', ''),
+                     CONCAT(LEFT(s.sido_name, 2), REPLACE(#{keyword}, ' ', '')),
+                     CONCAT(REGEXP_REPLACE(COALESCE(g.gugun_name, ''), '[시군구]$', ''), REPLACE(#{keyword}, ' ', '')))) DESC,
+                 <!-- 괄호 안이 요청 이름인 곳("한려해상국립공원 (오동도)") -->
+                 (a.content_type_id IN (12, 14)
+                  AND REPLACE(a.title, ' ', '') LIKE CONCAT('%(', REPLACE(#{keyword}, ' ', ''), ')%')) DESC,
+                 (a.content_type_id IN (12, 14)) DESC,
+                 CHAR_LENGTH(a.title), a.no
         LIMIT #{limit}
     </select>
 
