@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
-import { buildLegs, estimateMinutes, fmtMinutes, resolveMode } from '@/utils/route';
+import { buildLegs, estimateMinutes, fmtMinutes, moveChangeText, resolveMode } from '@/utils/route';
 
 vi.mock('@/api/routes', () => ({ routesApi: { legs: vi.fn(), optimize: vi.fn() } }));
 const { routesApi } = await import('@/api/routes');
@@ -62,6 +62,19 @@ describe('route utils', () => {
   });
 });
 
+describe('moveChangeText — 순서 최적화 알림', () => {
+  const r = (minutes, estimated = false) => ({ minutes, estimated });
+  it('화면 합계와 같은 구간 값의 차이를 말한다', () => {
+    expect(moveChangeText([r(66), r(50), r(53), r(29), r(24)], [r(28), r(53), r(23), r(22), r(26)])).toBe('이동 1시간 10분 줄어요');
+    expect(moveChangeText([r(20)], [r(25)])).toBe('이동 5분 늘어요');
+    expect(moveChangeText([r(20)], [r(20)])).toBe('이동 시간은 같아요');
+  });
+  it('추정 구간이 섞이면 약', () => {
+    expect(moveChangeText([r(66), r(50, true)], [r(80)])).toBe('이동 약 36분 줄어요');
+    expect(moveChangeText([r(20)], [r(20, true)])).toBe('이동 시간은 거의 같아요');
+  });
+});
+
 describe('useRouteLegs', () => {
   let api;
   const legsOf = (...pairs) => pairs.map(([a, b]) => buildLegs([[{ uid: 'b', mode: 'CAR', items: [a, b] }]], { defaultMode: 'CAR', autoWalk: false })[0]);
@@ -91,6 +104,26 @@ describe('useRouteLegs', () => {
     expect(routesApi.legs).toHaveBeenCalledTimes(1);
     expect(api.get(leg)).toMatchObject({ minutes: 7, estimated: false });
     expect(api.live.value).toBe(true);
+  });
+
+  it('settled 는 결과가 올 때까지, 안 오면 정한 시간까지만 기다린다', async () => {
+    api = setup();
+    const [a, b] = legsOf([CITY_HALL, GWANGHWAMUN], [GWANGHWAMUN, DEOKSUGUNG]);
+    api.refresh([a]);
+    const done = vi.fn();
+    api.settled([a]).then(done);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toHaveBeenCalled();
+    expect(api.get(a).estimated).toBe(false);
+
+    const late = vi.fn();
+    api.settled([b], 1000).then(late);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(late).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(late).toHaveBeenCalled();
   });
 
   it('이미 아는 구간은 다시 묻지 않는다', async () => {

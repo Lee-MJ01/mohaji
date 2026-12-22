@@ -29,7 +29,7 @@ import {
   isCustom, itemFromPlace, samePlace, ORIGIN, RETURN, returnPlace, withEndpoints, linksByUid,
 } from '@/utils/plan';
 import { ENDPOINT_FIELDS, OpError, PLAN_FIELDS, applyOp } from '@/utils/planOps';
-import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, parseChoice } from '@/utils/route';
+import { blockAnchors, buildLegs, effectiveLeg, estimateMinutes, fmtMinutes, legKm, moveChangeText, parseChoice } from '@/utils/route';
 import { buildSchedule } from '@/utils/schedule';
 import { locateTransit, needsCoords, transitFareTotal, transitsByBlock } from '@/utils/transit';
 import { isCarArrival, parkingMeta, sumNearestParking } from '@/utils/parking';
@@ -941,6 +941,17 @@ function setDayStart(d, v) { dispatch({ type: 'SET_DAY_START', dayNo: d + 1, sta
 /** 장소 칸 입력 (머무는 분·비용·메모·도착 고정) — 타이핑 중엔 지도를 다시 그리지 않는다 */
 function setItem(uid, set) { updateItem(uid, set, { redraw: 'placeName' in set }); } // 이름을 바꾸면 지도 핀 이름도
 
+const legsKey = (ls) => ls.map((l) => l.key).join('|');
+/** 순서를 바꾸기 전후의 이동 시간 차이 문구 : 화면 합계와 같은 길찾기 값으로 (늦으면 추정값). 기다리는 사이 일정이 또 바뀌면 빈 문자열 */
+async function moveChange(beforeLegs) {
+  const afterLegs = legs.value;
+  await routeLegs.settled(afterLegs.filter((l) => !l.choice));
+  if (legsKey(legs.value) !== legsKey(afterLegs)) return '';
+  return ` · ${moveChangeText(beforeLegs.map(legRes), afterLegs.map(legRes))}`;
+}
+/** 최적화 직후의 순서 그대로일 때만 되돌린다 (그 사이 다른 사람이 바꾼 순서를 덮지 않게) */
+const sameOrder = (blockUid, order) => findBlock(blockUid)?.items.map((it) => it.uid).join('|') === order.join('|');
+
 /** 블록 안 순서 최적화 → 바로 반영 + 토스트 "되돌리기" */
 async function optimize(d, b) {
   if (!auth.isLoggedIn) return; // 서버 길찾기가 필요해요 (버튼도 막혀 있음)
@@ -956,10 +967,15 @@ async function optimize(d, b) {
       if (!dispatch({ type: 'REORDER_BLOCK', blockUid, order }, { quiet: true })) { toast.show(msg, 'err'); return false; }
       return true;
     };
-    if (!reorder(r.order.map((i) => before[i]), '계산하는 사이 장소가 바뀌었어요. 다시 눌러 주세요')) return;
-    toast.show(`순서를 바꿨어요 · 약 ${fmtMinutes(r.beforeMin)} → ${fmtMinutes(r.afterMin)}`, 'ok', {
+    const beforeLegs = legs.value;
+    const after = r.order.map((i) => before[i]);
+    if (!reorder(after, '계산하는 사이 장소가 바뀌었어요. 다시 눌러 주세요')) return;
+    toast.show(`순서를 바꿨어요${await moveChange(beforeLegs)}`, 'ok', {
       label: '되돌리기',
-      run: () => reorder(before, '그 사이 장소가 바뀌어 되돌릴 수 없어요'),
+      run: () => {
+        if (!sameOrder(blockUid, after)) { toast.show('그 사이 장소가 바뀌어 되돌릴 수 없어요', 'err'); return; }
+        reorder(before, '그 사이 장소가 바뀌어 되돌릴 수 없어요');
+      },
     });
   } catch (e) {
     handleApiError(e);
@@ -991,27 +1007,24 @@ async function optimizeDay(d) {
   const before = state.days[d].map((b) => ({ blockUid: b.uid, order: b.items.map((it) => it.uid) }));
   let work = { days: state.days, transits: state.transits }; // 앞 블록 결과를 반영해 가며 앞뒤 위치를 계산
   const ops = [];
-  let beforeMin = 0; let afterMin = 0;
   try {
     for (let b = 0; b < work.days[d].length; b++) {
       const blk = work.days[d][b];
       const anchors = blockAnchors(work.days, d, b, work.transits, optimizeEnds());
       if (blk.items.length < (anchors.start ? 2 : 3)) continue; // 옮길 수 있는 장소가 없다
       const r = await routesApi.optimize(blk, state, anchors);
-      beforeMin += r.beforeMin; afterMin += r.afterMin;
       if (r.order.every((v, i) => v === i)) continue;
       const op = { type: 'REORDER_BLOCK', blockUid: blk.uid, order: r.order.map((i) => blk.items[i].uid) };
       work = applyOp(work, op, opContext());
       ops.push(op);
     }
     if (!ops.length) { toast.show(`Day ${d + 1} 은(는) 이미 가장 빠른 순서예요`, 'ok'); return; }
+    const beforeLegs = legs.value;
     if (!dispatch(ops, { quiet: true })) { toast.show('계산하는 사이 장소가 바뀌었어요. 다시 눌러 주세요', 'err'); return; }
     const undo = before.filter((x) => ops.some((op) => op.blockUid === x.blockUid)).map((x) => ({ type: 'REORDER_BLOCK', ...x }));
-    // 블록마다 앞뒤 위치까지의 이동이 들어 있어 블록 사이 구간은 두 번 셈해진다 → 합계 대신 줄어든 시간만
-    const saved = beforeMin - afterMin;
-    toast.show(`Day ${d + 1} 순서를 바꿨어요 (블록 ${ops.length}개)${saved > 0 ? ` · 이동 약 ${fmtMinutes(saved)} 줄어요` : ''}`, 'ok', {
+    toast.show(`Day ${d + 1} 순서를 바꿨어요 (블록 ${ops.length}개)${await moveChange(beforeLegs)}`, 'ok', {
       label: '되돌리기',
-      run: () => { if (!dispatch(undo, { quiet: true })) toast.show('그 사이 장소가 바뀌어 되돌릴 수 없어요', 'err'); },
+      run: () => { if (!ops.every((op) => sameOrder(op.blockUid, op.order)) || !dispatch(undo, { quiet: true })) toast.show('그 사이 장소가 바뀌어 되돌릴 수 없어요', 'err'); },
     });
   } catch (e) {
     if (e instanceof OpError) toast.show('계산하는 사이 장소가 바뀌었어요. 다시 눌러 주세요', 'err');

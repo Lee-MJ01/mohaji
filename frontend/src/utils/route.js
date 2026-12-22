@@ -180,3 +180,15 @@ export function fmtMinutes(min) {
   if (!h) return `${m}분`;
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 }
+
+/**
+ * 순서를 바꾼 뒤 알림 문구 : 화면 아래 "이동" 합계와 같은 값(구간 결과)의 전후 차이.
+ * 하나라도 추정 구간이 섞이면 "약". 최적화는 추정식으로 고르므로 실제 길찾기로는 늘 수도 있어 그대로 알린다.
+ */
+export function moveChangeText(before, after) {
+  const sum = (rs) => rs.reduce((a, r) => a + r.minutes, 0);
+  const diff = sum(before) - sum(after);
+  const about = [...before, ...after].some((r) => r.estimated) ? '약 ' : '';
+  if (diff === 0) return about ? '이동 시간은 거의 같아요' : '이동 시간은 같아요';
+  return `이동 ${about}${fmtMinutes(Math.abs(diff))} ${diff > 0 ? '줄어요' : '늘어요'}`;
+}

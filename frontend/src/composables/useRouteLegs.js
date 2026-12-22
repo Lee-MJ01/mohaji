@@ -79,7 +79,15 @@ export function useRouteLegs({ delay = 300, onUpdate, enabled = () => true } = {
     timer = setTimeout(() => fetchMissing(legs), delay);
   }
 
+  /** 이 구간들의 서버 결과가 다 올 때까지 기다린다 (비로그인·실패·지연이면 maxMs 뒤 추정값인 채로 끝낸다) */
+  async function settled(legs, maxMs = 4000) {
+    const until = Date.now() + maxMs;
+    while (enabled() && live.value !== false && legs.some((l) => !results.has(l.key)) && Date.now() < until) {
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+  }
+
   onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(retryTimer); controller?.abort(); });
 
-  return { get, refresh, live, loading, results };
+  return { get, refresh, settled, live, loading, results };
 }
