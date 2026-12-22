@@ -50,6 +50,9 @@ export const routes = [
   { path: '/qna/new', name: 'qna-new', component: () => import('@/views/qna/QnaFormView.vue'), meta: { title: '질문하기', nav: 'community', requiresAuth: true } },
   { path: '/qna/:id(\\d+)', name: 'qna-detail', component: () => import('@/views/qna/QnaDetailView.vue'), meta: { title: 'QnA', nav: 'community' } },
   { path: '/qna/:id(\\d+)/edit', name: 'qna-edit', component: () => import('@/views/qna/QnaFormView.vue'), meta: { title: '질문 수정', nav: 'community', requiresAuth: true } },
+  // 서비스 안내 (이용약관 · 개인정보 처리방침)
+  { path: '/terms', name: 'terms', component: () => import('@/views/legal/TermsView.vue'), meta: { title: '이용약관' } },
+  { path: '/privacy', name: 'privacy', component: () => import('@/views/legal/PrivacyView.vue'), meta: { title: '개인정보 처리방침' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '404', hideFooterGreeting: true } },
 ];
 

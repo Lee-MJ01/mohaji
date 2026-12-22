@@ -25,7 +25,9 @@ const hideGreeting = computed(() => route && (!route.matched.length || route.met
         <RouterLink to="/notices">공지사항</RouterLink>
         <RouterLink to="/boards">자유게시판</RouterLink>
         <RouterLink to="/qna">QnA</RouterLink>
-        <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noopener">데이터 출처</a>
+        <RouterLink to="/terms">이용약관</RouterLink>
+        <RouterLink to="/privacy">개인정보 처리방침</RouterLink>
+        <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noopener noreferrer">데이터 출처</a>
       </nav>
       <span class="footer-greeting" :class="{ 'footer-greeting-hidden': hideGreeting }">
         <MascotDog pose="wave" :size="40" />

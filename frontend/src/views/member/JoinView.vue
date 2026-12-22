@@ -17,10 +17,11 @@ const auth = useAuthStore();
 const toast = useToastStore();
 
 const form = reactive({
-  userId: '', userPw: '', userPw2: '', userName: '', emailId: '', emailDomain: '', sidoCode: '', gugunCode: '',
+  userId: '', userPw: '', userPw2: '', userName: '', emailId: '', emailDomain: '', sidoCode: '', gugunCode: '', agreedTerms: false,
 });
 const idHint = ref({ cls: 'hint', text: '' });
 const pwHint = ref({ cls: 'hint', text: '' });
+const termsErr = ref('');
 const busy = ref(false);
 let checkedId = null; // 중복 확인을 통과한 아이디
 
@@ -56,6 +57,10 @@ watch(() => [form.userPw, form.userPw2], () => {
   else pwHint.value = { cls: 'hint ok', text: '사용할 수 있는 길이예요. 확인 칸에도 한 번 더 입력해 주세요.' };
 });
 
+watch(() => form.agreedTerms, (v) => {
+  if (v) termsErr.value = '';
+});
+
 async function submit() {
   if (busy.value) return;
   const userId = form.userId.trim();
@@ -63,6 +68,11 @@ async function submit() {
   if (!checkPw()) return;
   if (!form.userName.trim()) { toast.show('이름을 입력해 주세요.', 'err'); return; }
   if (!validEmail(form.emailId.trim(), form.emailDomain.trim())) { toast.show('이메일을 올바르게 입력해 주세요.', 'err'); return; }
+  if (!form.agreedTerms) {
+    termsErr.value = '이용약관과 개인정보 처리방침에 동의해 주세요.';
+    toast.show(termsErr.value, 'err');
+    return;
+  }
   const userPw = form.userPw;
   const redirect = route.query.redirect;
   busy.value = true;
@@ -72,6 +82,7 @@ async function submit() {
       emailId: form.emailId.trim(), emailDomain: form.emailDomain.trim(),
       sidoCode: form.sidoCode ? Number(form.sidoCode) : null,
       gugunCode: form.gugunCode ? Number(form.gugunCode) : null,
+      agreedTerms: form.agreedTerms,
     });
   } catch (e) {
     toast.show(e.message, 'err');
@@ -115,7 +126,7 @@ async function submit() {
           <span class="full" :class="pwHint.cls">{{ pwHint.text }}</span>
           <div class="field full">
             <label for="userName">이름<span class="req">*</span></label>
-            <input id="userName" v-model="form.userName" class="input" maxlength="30" required>
+            <input id="userName" v-model="form.userName" class="input" maxlength="30" autocomplete="name" required>
           </div>
           <div class="field full">
             <span id="join-email-label" class="label">이메일<span class="req">*</span></span>
@@ -124,6 +135,24 @@ async function submit() {
           <div class="field full">
             <span id="join-region-label" class="label">관심 지역 <small class="muted">(선택)</small></span>
             <RegionSelect v-model:sido="form.sidoCode" v-model:gugun="form.gugunCode" role="group" aria-labelledby="join-region-label" />
+          </div>
+          <div class="field full">
+            <div class="agree-row">
+              <input
+                id="agreedTerms"
+                v-model="form.agreedTerms"
+                name="agreedTerms"
+                type="checkbox"
+                required
+                :aria-invalid="Boolean(termsErr)"
+                :aria-describedby="termsErr ? 'join-terms-err' : undefined"
+              >
+              <label for="agreedTerms">
+                <RouterLink class="agree-link" to="/terms" target="_blank" rel="noopener noreferrer">이용약관</RouterLink>과
+                <RouterLink class="agree-link" to="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</RouterLink>에 동의해요<span class="req">*</span>
+              </label>
+            </div>
+            <span v-if="termsErr" id="join-terms-err" class="hint err" role="alert">{{ termsErr }}</span>
           </div>
         </div>
         <button class="btn btn-coral btn-lg btn-block" type="submit" :disabled="busy">가입하기</button>
@@ -136,4 +165,8 @@ async function submit() {
 <style scoped>
 .auth-page { padding-top: 76px; }
 .auth-card { position: relative; }
+.agree-row { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; font-size: 14px; color: var(--navy); }
+.agree-row input { width: 18px; height: 18px; margin-top: 3px; flex: none; accent-color: var(--coral); cursor: pointer; }
+.agree-row label { cursor: pointer; line-height: 1.5; }
+.agree-link { color: var(--case); text-decoration: underline; text-underline-offset: 3px; }
 </style>

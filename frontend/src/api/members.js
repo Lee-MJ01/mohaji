@@ -8,5 +8,4 @@ export const membersApi = {
   update: (body) => http.put('/members/me', body).then((r) => r.data),
   withdraw: () => http.delete('/members/me').then((r) => r.data),
   findId: (body) => http.post('/members/find-id', body).then((r) => r.data),
-  findPw: (body) => http.post('/members/find-pw', body).then((r) => r.data),
 };
