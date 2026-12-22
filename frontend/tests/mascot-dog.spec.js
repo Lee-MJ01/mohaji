@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import MascotDog from '@/components/common/MascotDog.vue';
+import HeroJejuScene from '@/components/home/HeroJejuScene.vue';
 
 describe('MascotDog', () => {
   it('기본값은 wave 포즈, 96px, animated=true, 장식용 aria-hidden이다', () => {
@@ -24,6 +25,9 @@ describe('MascotDog', () => {
     ['sit', '.dog-prop-carrier', '0 0 160 160', '96'],
     ['lost', '.dog-prop-map', '0 0 160 160', '96'],
     ['think', '.dog-thought-bubble', '0 0 160 160', '96'],
+    ['walk', '.dog-walk-leg', '0 0 160 160', '96'],
+    ['sleep', '.dog-sleep-marks', '0 0 160 160', '96'],
+    ['jump', '.dog-jump-paw', '0 0 160 160', '96'],
   ])('%s 포즈별 전용 요소와 공용 귀·스카프를 렌더링한다', (pose, selector, expectedViewBox, expectedHeight) => {
     const w = mount(MascotDog, { props: { pose } });
     const svg = w.get('svg.mascot-dog');
@@ -41,6 +45,31 @@ describe('MascotDog', () => {
     if (pose === 'lost') {
       expect(w.find('.dog-lost-mark').exists()).toBe(true);
     }
+  });
+
+  it('빼꼼 포즈를 여러 개 그려도 상자와 SVG 참조를 만들지 않는다', () => {
+    const w = mount({
+      components: { MascotDog },
+      template: '<div><MascotDog pose="peek" /><MascotDog pose="peek" :size="48" /></div>',
+    });
+
+    expect(w.findAll('.dog-peek-paws > g')).toHaveLength(4);
+    expect(w.find('rect, [id], use').exists()).toBe(false);
+  });
+
+  it('산책은 오른쪽을 향하고 네 다리를 대각선끼리 번갈아 움직인다', () => {
+    const w = mount(MascotDog, { props: { pose: 'walk' } });
+
+    expect(w.get('.dog-walk').attributes('transform')).toBe('translate(160 0) scale(-1 1)');
+    expect(w.findAll('.dog-walk-leg').map((leg) => leg.classes().includes('dog-walk-leg-offset')))
+      .toEqual([false, true, true, false]);
+  });
+
+  it('폴짝 포즈에 두 앞발과 크게 웃는 입을 그린다', () => {
+    const w = mount(MascotDog, { props: { pose: 'jump' } });
+
+    expect(w.findAll('.dog-jump-paw')).toHaveLength(2);
+    expect(w.find('.dog-jump-smile').exists()).toBe(true);
   });
 
   it('label이 있으면 role="img"와 aria-label을 제공하고 aria-hidden을 제거한다', () => {
@@ -81,7 +110,7 @@ describe('MascotDog', () => {
   it('잘못된 pose·size·비문자열 label이 들어와도 안전하게 폴백한다', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const badPose = mount(MascotDog, { props: { pose: 'jump' } });
+      const badPose = mount(MascotDog, { props: { pose: 'unknown' } });
       expect(badPose.get('svg.mascot-dog').attributes('data-pose')).toBe('wave');
       expect(badPose.find('.dog-wave-paw').exists()).toBe(true);
 
@@ -98,6 +127,23 @@ describe('MascotDog', () => {
       expect(svg.attributes('aria-label')).toBeUndefined();
     } finally {
       warn.mockRestore();
+    }
+  });
+});
+
+describe('HeroJejuScene의 뭉치', () => {
+  it('차체 안에 눈과 바람에 날리는 귀·스카프를 그린다', () => {
+    const w = mount(HeroJejuScene, { props: { driving: true, paused: true } });
+    try {
+      const car = w.get('.jeju-car-travel .jeju-car-body');
+      const dog = car.get('.jeju-dog');
+
+      expect(w.classes()).toContain('is-driving');
+      expect(dog.findAll('.jeju-dog-eye')).toHaveLength(2);
+      expect(dog.findAll('.jeju-dog-ear')).toHaveLength(2);
+      expect(dog.find('.jeju-dog-scarf').exists()).toBe(true);
+    } finally {
+      w.unmount();
     }
   });
 });

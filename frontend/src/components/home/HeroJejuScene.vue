@@ -758,32 +758,53 @@ onBeforeUnmount(() => {
               <path d="M138 28h108l-18-52 10-2 27 63H136" fill="#173855" />
               <path d="m217-16 11-8 18 51-41-3z" fill="#97ebf7" />
 
-              <!-- 강아지 -->
-              <path d="M131 35q-10-31 17-44l30 3 16 29 20 5v13" fill="#fff8e4" />
-              <path d="M137-7c-30-8-31-30-21-39 3-28 39-36 61-24 14 7 13 27 26 29 22 1 9 29-10 35-9 5-31 8-56-1" fill="#fffaeb" />
-              <g transform="translate(134 -66)">
-                <g class="jeju-dog-ear">
-                  <path transform="translate(-134 66)" d="M134-66q-20-16-40 3t-34 3q3 26 39 20 16-3 35-26" fill="#914820" />
+              <!-- 뭉치 얼굴과 스카프 -->
+              <path d="M132 40Q126 19 148 6L177 5Q190 18 202 40Z" fill="#fff" stroke="#182849" stroke-width="2.7" />
+              <g class="jeju-dog" transform="translate(43 -87) scale(1.32 1.13)" stroke-linecap="round" stroke-linejoin="round">
+                <g transform="translate(56 93)">
+                  <g class="jeju-dog-scarf">
+                    <path d="M4-2Q-18-10-43 1L-31 5L-36 12Q-10 9 5 4Z" fill="#c93449" stroke="#182849" stroke-width="2.25" />
+                  </g>
                 </g>
-              </g>
-              <path d="M107-55q42-14 85-6" stroke="#182849" stroke-width="6" fill="none" />
-              <path d="M141-58h28q2 23-13 22t-15-22m34-2h16q5 18-4 19-10 1-12-19" fill="#182849" />
-              <path d="m149-44 9-10m22 5 5-7" stroke="#5c99c6" stroke-width="3" />
-              <ellipse cx="208" cy="-38" rx="9" ry="7" fill="#172b44" />
-              <path d="M172-25q10 11 27 5" fill="none" stroke="#492e31" stroke-width="3" stroke-linecap="round" />
-              <path d="M178-20q1 14 8 10l5-9" fill="#f5776f" />
-              <path d="M137-8q20 12 48 3l-7 13-27 3z" fill="#f03e22" />
-              <g transform="translate(142 -6)">
-                <g class="jeju-dog-scarf">
-                  <path transform="translate(-142 6)" d="M142-6q-41-8-61 7l18 1-9 10q25-14 58-9" fill="#f03e22" />
+                <path d="M49 85Q72 95 104 85L104 94Q91 100 72 100L64 105L60 98Q53 96 49 93Z" fill="#e54b56" stroke="#182849" stroke-width="2.25" />
+                <path d="M48 36Q48 27 57 25Q57 20 66 20Q69 15 76 17L80 11Q83 13 83 19Q88 14 92 17L91 21Q100 19 104 25Q114 26 115 37L116 59Q121 71 112 80Q108 88 100 88Q93 96 80 93Q70 96 62 90Q50 90 46 81Q36 74 43 60Z" fill="#fff" stroke="#182849" stroke-width="2.25" />
+                <path d="M46 56Q47 68 53 73Q59 85 77 86Q96 88 108 77L115 66Q118 75 109 82Q105 87 99 87Q91 94 80 92Q70 94 62 89Q52 89 47 80Q39 74 43 65Z" fill="#e8eef8" />
+                <g transform="translate(49 36)">
+                  <g class="jeju-dog-ear">
+                    <g transform="translate(-49 -36)">
+                      <path d="M54 32Q45 26 36 33Q27 37 28 48L25 53L29 53Q23 62 29 67Q28 72 34 74Q37 80 44 77Q51 74 49 64Q49 56 53 47Q56 38 54 32Z" fill="#fff" stroke="#182849" stroke-width="2.25" />
+                      <path d="M29 61Q32 69 38 67Q42 66 43 59Q45 49 51 43Q45 55 48 65Q49 74 42 76Q35 76 34 72Q28 71 30 66Z" fill="#e8eef8" />
+                      <path d="M34 57Q38 50 41 41" fill="none" stroke="#c5d2e7" stroke-width="1.45" />
+                    </g>
+                  </g>
                 </g>
+                <g transform="translate(110 37)">
+                  <g class="jeju-dog-ear">
+                    <g transform="translate(-110 -37)">
+                      <path d="M107 32Q116 26 124 34Q134 40 132 48L136 55L132 55Q137 63 131 68Q132 74 125 76Q122 81 115 77Q108 74 110 64Q110 55 107 48Q103 38 107 32Z" fill="#fff" stroke="#182849" stroke-width="2.25" />
+                      <path d="M109 44Q116 49 117 61Q120 72 130 65L130 69Q130 73 124 75Q120 79 116 76Q111 73 111 65Q112 56 109 44Z" fill="#e8eef8" />
+                      <path d="M125 58Q123 49 119 43" fill="none" stroke="#c5d2e7" stroke-width="1.45" />
+                    </g>
+                  </g>
+                </g>
+                <path d="M65 34Q67 29 72 27M75 35Q78 30 80 22M85 33Q88 28 93 28" fill="none" stroke="#c5d2e7" stroke-width="1.45" />
+                <g v-for="x in [62, 98]" :key="x" class="jeju-dog-eye" :transform="`translate(${x} 55)`">
+                  <ellipse rx="7.1" ry="7.9" fill="#141927" />
+                  <circle cx="-2.1" cy="-2.7" r="2.1" fill="#fff" />
+                  <circle cx="2.6" cy="2.2" r=".9" fill="#b3c9e1" />
+                </g>
+                <path d="M80 64Q75 61 70 62Q58 61 53 68Q46 71 48 78Q52 87 65 88Q73 91 80 87Q87 92 95 88Q108 87 112 78Q113 71 107 68Q102 61 91 62Q85 61 80 64Z" fill="#e8eef8" />
+                <path d="M80 65Q74 59 69 61Q59 60 55 67Q48 70 50 77Q56 84 66 83Q75 86 80 80Q86 86 94 83Q105 84 110 77Q112 71 106 67Q101 60 92 61Q86 59 80 65Z" fill="#fff" />
+                <path d="M80 74V79Q76 84 72 80M80 79Q84 84 88 80" fill="none" stroke="#39435a" stroke-width="1.7" />
+                <path d="M70 69Q69 63 80 62Q91 62 90 69Q89 74 82 77Q80 78 78 77Q71 74 70 69Z" fill="#141927" />
+                <path d="M73 67Q77 63 84 65Q85 67 80 67Q76 67 74 69Q72 69 73 67Z" fill="#4f576b" />
               </g>
 
               <path d="M128 37q59 1 128 0l60 11-9 17H142z" fill="#ff8233" />
               <path d="M134 38v52q0 12 11 12h75q9 0 9-10V41" fill="none" stroke="#bf491d" stroke-width="2" />
               <path d="M-3 48h252m-135 9h102" stroke="#ffce71" stroke-width="5" />
               <rect x="149" y="54" width="20" height="5" rx="2" fill="#163450" />
-              <path d="M152 26q0 17 20 20 19 4 17-6-3-9-20-13m24-2 21 8q8 11-12 10l-18-6" fill="#fff9df" />
+              <path d="M152 26q0 17 20 20 19 4 17-6-3-9-20-13m24-2 21 8q8 11-12 10l-18-6" fill="#fff" />
               <rect x="313" y="62" width="26" height="27" rx="10" fill="#fffbd7" stroke="#cd431a" stroke-width="4" />
               <path d="M-12 82h18V62h-16" fill="#b22f21" />
               <path d="M-12 62H4" stroke="#fff4cd" stroke-width="9" />
