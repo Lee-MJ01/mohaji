@@ -1,0 +1,12 @@
+*
+!frontend
+!spring-project
+frontend/node_modules
+frontend/dist
+frontend/dist-demo
+spring-project/target
+spring-project/uploads
+spring-project/reports
+spring-project/docs
+spring-project/src/main/resources/sql
+**/.env

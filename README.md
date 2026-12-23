@@ -207,6 +207,7 @@ macOS·Linux에서는 마지막 명령을 `./mvnw spring-boot:run`으로 실행�
 
 | 문서 | 내용 |
 | --- | --- |
+| [서버 배포](deploy/README.md) | Docker Compose 구성, 설치·백업·복원 |
 | [REST API 명세](spring-project/docs/API.md) · [DB 명세](spring-project/docs/DB.md) | 요청·응답, 권한, 테이블 제약과 인덱스 |
 | [프로젝트 기획 명세](spring-project/docs/planning/PROJECT_SPEC.md) · [계획안 공동 편집](spring-project/docs/ROOM_PLAN_OPS.md) · [브리핑 배치](spring-project/docs/batch/README.md) | 기능 설계와 구현 흐름 |
 | [요구사항 정의서](spring-project/docs/design/requirements.md) · [유스케이스 다이어그램](spring-project/docs/images/usecase.png) | 기능 범위와 인수 기준 |
