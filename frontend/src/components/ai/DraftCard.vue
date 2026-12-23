@@ -6,6 +6,7 @@ import { aiApi } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { durationText, todayInKorea } from '@/utils/tripRequest';
+import { fmtMinutes } from '@/utils/route';
 import DraftMapPreview from './DraftMapPreview.vue';
 
 // 일정 초안 카드 : 모든 문구는 텍스트 바인딩, 링크는 새 탭. 지도 미리보기·장소 1클릭 교체(F3) 지원
@@ -145,6 +146,46 @@ function goLogin() {
   router.push({ name: 'login', query: { redirect: route.fullPath } });
 }
 const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
+
+// 여러 도시 일정 표시 (시도가 2곳 이상일 때만 일차 도시 이름과 이동 줄을 보여 준다)
+const isMultiCity = computed(() => {
+  const regions = currentDraft.value?.dayRegions;
+  if (!Array.isArray(regions) || regions.length < 2) return false;
+  return new Set(regions.map((r) => r?.sidoCode).filter((c) => c != null)).size >= 2;
+});
+const dayCityName = (dayNo) => (isMultiCity.value ? (currentDraft.value?.dayRegions?.[dayNo - 1]?.name || '') : '');
+const MOVE_ICON = { TRAIN: '🚄', EXPRESS: '🚌', INTERCITY: '🚌', AIR: '✈️', CAR: '🚗', TRANSIT: '🚄' };
+const movesByDay = computed(() => {
+  const map = new Map();
+  const list = currentDraft.value?.moves;
+  if (!Array.isArray(list)) return map;
+  for (const m of list) {
+    if (m && m.dayNo != null && !map.has(m.dayNo)) map.set(m.dayNo, m);
+  }
+  return map;
+});
+const moveOf = (dayNo) => movesByDay.value.get(dayNo) || null;
+const moveIcon = (m) => MOVE_ICON[m?.mode] || '🚄';
+const moveTime = (m) => {
+  if (!m || m.estimated) return '';
+  if (m.depTime && m.arrTime) return `${m.depTime} → ${m.arrTime}`;
+  return m.depTime || m.arrTime || '';
+};
+const moveMeta = (m) => {
+  if (!m) return '';
+  const parts = [];
+  if (!m.estimated) {
+    const ride = [m.carrier, m.vehicleNo].filter(Boolean).join(' ');
+    if (ride) parts.push(ride);
+    else if (m.mode === 'CAR') parts.push('자동차');
+    const stations = m.depName && m.arrName ? `${m.depName} → ${m.arrName}` : (m.depName || m.arrName || '');
+    if (stations) parts.push(stations);
+  }
+  const mins = Number(m.minutes);
+  if (Number.isFinite(mins) && mins > 0) parts.push(`${m.estimated ? '약 ' : ''}${fmtMinutes(mins)}`);
+  if (!m.estimated && m.fare != null && Number(m.fare) > 0) parts.push(`${Number(m.fare).toLocaleString()}원`);
+  return parts.join(' · ');
+};
 </script>
 
 <template>
@@ -173,15 +214,25 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
       </li>
     </ul>
 
-    <DraftMapPreview v-if="hasMapPoints" :days="currentDraft.days || []" :focus-key="focusKey" />
+    <DraftMapPreview v-if="hasMapPoints" :days="currentDraft.days || []"
+                     :day-regions="isMultiCity ? (currentDraft.dayRegions || []) : []" :focus-key="focusKey" />
 
     <p class="muted ai-time-note">🕐 시각은 이동 거리로 어림한 예상 시각이에요. 계획으로 저장하면 길찾기 결과로 다시 계산해요.</p>
 
     <div v-for="day in currentDraft.days || []" :key="day.dayNo" class="ai-day">
       <h3 class="ai-day-h">
-        {{ day.dayNo }}일차 <span v-if="!currentDraft.undated" class="muted">{{ md(day.date) }}</span>
+        {{ day.dayNo }}일차 <span v-if="dayCityName(day.dayNo)" class="ai-day-city">{{ dayCityName(day.dayNo) }}</span><span v-if="!currentDraft.undated" class="muted">{{ md(day.date) }}</span>
         <span v-if="!currentDraft.undated && day.weather?.summary" class="ai-weather">{{ day.weather.icon }} {{ day.weather.summary }}</span>
       </h3>
+      <div v-if="moveOf(day.dayNo)" class="ai-move" role="note" aria-label="도시 이동편">
+        <div class="ai-move-main">
+          <b>{{ moveIcon(moveOf(day.dayNo)) }} {{ moveOf(day.dayNo).from }} → {{ moveOf(day.dayNo).to }}</b>
+          <span v-if="moveTime(moveOf(day.dayNo))" class="ai-move-time">{{ moveTime(moveOf(day.dayNo)) }}</span>
+          <span v-if="moveOf(day.dayNo).estimated" class="ai-move-badge est">어림값</span>
+          <span v-else-if="moveOf(day.dayNo).reference" class="ai-move-badge ref">참고 시간표</span>
+        </div>
+        <p v-if="moveMeta(moveOf(day.dayNo))" class="ai-move-meta muted">{{ moveMeta(moveOf(day.dayNo)) }}</p>
+      </div>
       <ol class="ai-items">
         <li v-for="item in day.items || []" :key="`${day.dayNo}-${item.seq}-${item.attractionNo}`" class="ai-item">
           <span class="ai-time">{{ item.time }}</span>
@@ -305,4 +356,20 @@ const md = (d) => (d ? String(d).slice(5).replace('-', '/') : '');
 .ai-swap-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ai-swap-info b { font-size: 13.5px; overflow-wrap: anywhere; }
 .ai-swap-info small { font-size: 12px; overflow-wrap: anywhere; }
+.ai-day-city {
+  font-size: 13px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); color: var(--ink);
+}
+.ai-move {
+  margin: 0 0 10px; padding: 8px 10px; background: var(--paper);
+  border: 1.5px solid var(--line); border-radius: 10px; display: grid; gap: 3px;
+}
+.ai-move-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.ai-move-time { font-weight: 700; color: var(--ink); }
+.ai-move-meta { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ai-move-badge {
+  font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--white); color: var(--ink); white-space: nowrap;
+}
+.ai-move-badge.ref { background: var(--mustard); }
 </style>
