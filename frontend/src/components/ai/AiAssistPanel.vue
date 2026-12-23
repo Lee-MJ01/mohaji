@@ -39,7 +39,9 @@ const items = ref([]);
 const broken = reactive({});
 // 인라인(챗봇) 모드의 대화 : 최근 몇 턴만 보인다
 const MAX_BUBBLES = 8;
-const turns = ref([]); // [{ id, role: 'user' | 'bot', text }]
+const turns = ref([]); // [{ id, role: 'user' | 'bot', text, kind, query }]
+const notice = ref(null); // 장소 추천이 아닌 답 (서랍형) : { text, kind, query }
+const helperLink = (q) => `/ai?${new URLSearchParams({ q, send: '1' })}`;
 const logEl = ref(null);
 let turnSeq = 0;
 
@@ -62,9 +64,9 @@ function cleanReason(item) {
   return raw;
 }
 
-function pushTurn(role, text) {
+function pushTurn(role, text, extra = {}) {
   if (!props.inline) return;
-  turns.value = [...turns.value, { id: ++turnSeq, role, text }].slice(-MAX_BUBBLES);
+  turns.value = [...turns.value, { id: ++turnSeq, role, text, ...extra }].slice(-MAX_BUBBLES);
 }
 
 function scrollLogDown() {
@@ -140,6 +142,20 @@ async function ask(rawText) {
   try {
     const res = await aiApi.recommend(body, { signal: current.signal });
     if (controller !== current || current.signal.aborted) return;
+    notice.value = null;
+    // 인사·날씨·여행과 무관한 질문 등은 서버 안내만 보여 준다. 인라인은 앞서 찾은 결과를 지우지 않는다
+    if (res?.kind && res.kind !== 'PLACE') {
+      const extra = { kind: res.kind, query: q };
+      lastSuccessKey = key;
+      pushTurn('bot', res.message, extra);
+      if (!props.inline) {
+        notice.value = { text: res.message, ...extra };
+        items.value = [];
+        searched.value = true;
+        emit('results', [], { query: q, message: res.message, ai: res.ai !== false });
+      }
+      return;
+    }
     items.value = Array.isArray(res?.items) ? res.items : [];
     message.value = res?.message || '';
     aiUsed.value = res?.ai !== false;
@@ -185,6 +201,7 @@ function reset() {
   error.value = '';
   message.value = '';
   items.value = [];
+  notice.value = null;
   lastSuccessKey = '';
 }
 
@@ -222,7 +239,7 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
         <span class="aic-avatar" aria-hidden="true">
           <MascotDog pose="think" :size="32" :animated="false" />
         </span>
-        <p class="aic-bubble">어떤 여행을 하고 싶어요? 분위기나 하고 싶은 걸 편하게 말해 주세요 😊</p>
+        <p class="aic-bubble">어떤 여행을 하고 싶어요? 지역이나 분위기, 하고 싶은 걸 말하면 여행지·맛집·숙소를 골라 드려요 😊</p>
       </div>
       <div v-if="chips.length" class="aic-row bot">
         <span class="aic-avatar ghost" aria-hidden="true"></span>
@@ -238,7 +255,15 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
         <span v-if="t.role === 'bot'" class="aic-avatar" aria-hidden="true">
           <MascotDog pose="think" :size="32" :animated="false" />
         </span>
-        <p class="aic-bubble">{{ t.text }}</p>
+        <div v-if="t.kind" class="aic-bubble aic-suggest">
+          <span>{{ t.text }}</span>
+          <a v-if="t.kind === 'HELP'" class="linkish" :href="helperLink(t.query)" target="_blank" rel="noopener noreferrer">AI 여행 도우미에게 물어보기 →</a>
+          <div v-else-if="t.kind !== 'TALK' && chips.length" class="ai-assist-chips" role="group" aria-label="물어볼 수 있는 예시">
+            <button v-for="chip in chips" :key="chip" type="button" class="sticker ai-chip"
+                    :disabled="loading" @click="pickChip(chip)">{{ chip }}</button>
+          </div>
+        </div>
+        <p v-else class="aic-bubble">{{ t.text }}</p>
       </div>
       <div v-if="loading" class="aic-row bot">
         <span class="aic-avatar" aria-hidden="true">
@@ -340,6 +365,12 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
 
         <p v-else-if="error" class="ai-assist-error" role="alert">{{ error }}</p>
 
+        <div v-else-if="notice" class="ai-assist-notice" role="status">
+          <p>{{ notice.text }}</p>
+          <a v-if="notice.kind === 'HELP'" class="linkish" :href="helperLink(notice.query)" target="_blank" rel="noopener noreferrer">AI 여행 도우미에게 물어보기 →</a>
+          <p v-else-if="notice.kind !== 'TALK' && chips.length" class="muted">위의 빠른 질문을 눌러 보세요.</p>
+        </div>
+
         <p v-else-if="searched && !items.length" class="muted ai-assist-empty" role="status">
           조건에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.
         </p>
@@ -373,7 +404,7 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
         </template>
 
         <p v-else class="muted ai-assist-hint">
-          위의 빠른 질문을 누르거나 원하는 조건을 입력해 보세요.
+          여행지·맛집·숙소를 골라 드려요. 위의 빠른 질문을 누르거나 원하는 조건을 입력해 보세요.
         </p>
       </div>
     </aside>
@@ -389,6 +420,8 @@ defineExpose({ reset, openDrawer, closeDrawer, ask });
   background: transparent;
   overflow: hidden;
 }
+.ai-assist-notice { display: grid; gap: 6px; }
+.ai-assist-notice p { margin: 0; }
 .ai-day-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .ai-day-lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
 .ai-day-btn { padding: 3px 9px; font-size: 12px; }

@@ -178,4 +178,59 @@ describe('AiAssistPanel', () => {
     expect(wrapper.text()).not.toContain('질문 0');
     expect(wrapper.findAll('.aic-row.bot .aic-bubble').at(-1).text()).toContain('못 찾았어요');
   });
+
+  it('인라인 첫 안내는 무엇을 말하면 되는지 알려 준다', () => {
+    const wrapper = mount(AiAssistPanel, { props: { page: 'attractions', inline: true, chips: ['야경 명소'] } });
+    expect(wrapper.get('.aic-bubble').text()).toContain('지역이나 분위기, 하고 싶은 걸 말하면 여행지·맛집·숙소를 골라 드려요');
+  });
+
+  it('인라인은 여행과 무관한 질문이면 안내와 예시만 보여 주고 앞서 찾은 결과를 건드리지 않는다', async () => {
+    aiApi.recommend.mockResolvedValue({ kind: 'OFF_TOPIC', message: '저는 여행 관련 질문에만 답할 수 있어요 😊', items: [], ai: false });
+    const wrapper = mount(AiAssistPanel, {
+      props: { page: 'attractions', inline: true, hideResults: true, chips: ['야경 명소'] },
+    });
+    await wrapper.get('.aic-input').setValue('삼성전자 주가');
+    await wrapper.get('.aic-form').trigger('submit');
+    await flushPromises();
+    const answer = wrapper.findAll('.aic-row.bot').at(-1);
+    expect(answer.text()).toContain('여행 관련 질문에만 답할 수 있어요');
+    expect(answer.text()).not.toContain('맞는 곳');
+    expect(wrapper.emitted('results')).toBeUndefined();
+
+    aiApi.recommend.mockResolvedValue({ kind: 'PLACE', message: '', items: [samplePick], ai: true });
+    await answer.get('.ai-chip').trigger('click');
+    await flushPromises();
+    expect(aiApi.recommend.mock.calls[1][0].query).toBe('야경 명소');
+    expect(wrapper.emitted('results')).toHaveLength(1);
+  });
+
+  it('날씨 같은 여행 질문은 AI 여행 도우미로 이어 준다', async () => {
+    aiApi.recommend.mockResolvedValue({ kind: 'HELP', message: 'AI 여행 도우미가 답해 드려요.', items: [], ai: true });
+    const wrapper = mount(AiAssistPanel, { props: { page: 'attractions', inline: true, chips: ['야경 명소'] } });
+    await wrapper.get('.aic-input').setValue('부산 날씨 & 바람');
+    await wrapper.get('.aic-form').trigger('submit');
+    await flushPromises();
+    const url = new URL(wrapper.get('.aic-row.bot a').attributes('href'), 'http://x');
+    expect(url.pathname).toBe('/ai');
+    expect(url.searchParams.get('q')).toBe('부산 날씨 & 바람');
+    expect(url.searchParams.get('send')).toBe('1');
+  });
+
+  it('서랍형도 여행과 무관한 질문이면 카드 대신 안내를 보여 주고 다음 추천에서는 사라진다', async () => {
+    aiApi.recommend.mockResolvedValue({ kind: 'OFF_TOPIC', message: '저는 여행 관련 질문에만 답할 수 있어요 😊', items: [], ai: false });
+    const wrapper = mount(AiAssistPanel, { props: { page: 'editor', chips: ['근처 카페'] } });
+    await wrapper.get('.ai-assist-fab').trigger('click');
+    expect(wrapper.get('.ai-assist-hint').text()).toContain('여행지·맛집·숙소를 골라 드려요');
+    await wrapper.get('.ai-assist-form input').setValue('로또 번호');
+    await wrapper.get('.ai-assist-form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('.ai-assist-notice').text()).toContain('여행 관련 질문에만 답할 수 있어요');
+    expect(wrapper.find('.ai-card').exists()).toBe(false);
+
+    aiApi.recommend.mockResolvedValue({ kind: 'PLACE', message: '', items: [samplePick], ai: true });
+    await wrapper.get('.ai-chip').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.ai-assist-notice').exists()).toBe(false);
+    expect(wrapper.findAll('.ai-card')).toHaveLength(1);
+  });
 });

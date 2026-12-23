@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 
 vi.mock('@/api/ai', () => ({
   aiApi: { listConversations: vi.fn(), getConversation: vi.fn(), roomBriefing: vi.fn() },
@@ -195,6 +196,39 @@ describe('AI 화면 이어가기', () => {
       expect.any(Function),
       expect.any(AbortSignal),
     );
+    wrapper.unmount();
+  });
+
+  it('처음 열면 무엇을 물어볼 수 있는지와 예시를 보여 준다', async () => {
+    const { wrapper } = await openAi();
+    const intro = wrapper.get('.ai-empty').text();
+    expect(intro).toContain('여행 질문에 답하는 AI 도우미');
+    expect(intro).toContain('여행과 관련된 질문만 받을 수 있어요');
+    expect(wrapper.findAll('.ai-empty .sticker')).toHaveLength(4);
+    wrapper.unmount();
+  });
+
+  it('여행과 무관한 질문이면 안내와 예시 버튼을 보여 주고, 예시를 누르면 입력창에 채운다', async () => {
+    let thinkingAfterAnswer;
+    streamChat.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent('answer', { text: '저는 여행 관련 질문에만 답할 수 있어요 😊', offTopic: true });
+    }).mockImplementationOnce(async (_request, onEvent) => {
+      onEvent('answer', { text: '부산은 맑아요.', offTopic: false });
+      await nextTick();
+      thinkingAfterAnswer = wrapper.find('.ai-thinking').exists();
+    });
+    const { wrapper } = await openAi();
+    await wrapper.get('#ai-message').setValue('파이썬 코드 짜 줘');
+    await wrapper.get('.ai-form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('.ai-msg.bot').text()).toContain('여행 관련 질문에만 답할 수 있어요');
+    await wrapper.get('.ai-msg.bot .sticker').trigger('click');
+    expect(wrapper.get('#ai-message').element.value).toBe('부산 2박 3일 짜 줘');
+
+    await wrapper.get('.ai-form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.findAll('.ai-msg.bot').at(-1).find('.sticker').exists()).toBe(false);
+    expect(thinkingAfterAnswer).toBe(false);
     wrapper.unmount();
   });
 });
