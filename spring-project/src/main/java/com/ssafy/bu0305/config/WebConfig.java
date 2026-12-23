@@ -2,12 +2,16 @@ package com.ssafy.bu0305.config;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
@@ -39,6 +43,8 @@ public class WebConfig implements WebMvcConfigurer {
     private final EnjoyTripProperties props;
     private final AiRateLimiter aiRateLimiter;
     private final RequestBudget budget;
+    @Value("${spring.web.resources.static-locations}")
+    private String[] staticLocations;
 
     @Bean
     ServletListenerRegistrationBean<MemberSessionRegistry> memberSessionListener(MemberSessionRegistry sessions) {
@@ -96,6 +102,10 @@ public class WebConfig implements WebMvcConfigurer {
     /** 정적 업로드는 공개 사진 분류만 제공한다. */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry r) {
+        // 이름에 내용 해시가 들어간 빌드 파일은 바뀌지 않으므로 다시 받지 않게 한다
+        r.addResourceHandler("/assets/**")
+                .addResourceLocations(Arrays.stream(staticLocations).map(l -> l + (l.endsWith("/") ? "" : "/") + "assets/").toArray(String[]::new))
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
         Path base = Path.of(props.upload().dir()).toAbsolutePath().normalize();
         for (String category : FileStorageService.PUBLIC_CATEGORIES) {
             String location = base.resolve(category).toUri().toString();
