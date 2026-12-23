@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.bu0305.exception.ApiException;
@@ -20,7 +21,8 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+// 조회는 트랜잭션을 열지 않는다 : DB 가 멀면 시작·종료 왕복이 조회보다 오래 걸린다
+@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 public class PhotoServiceImpl implements PhotoService {
 
     private static final double HOTPLACE_KM = 3.0;

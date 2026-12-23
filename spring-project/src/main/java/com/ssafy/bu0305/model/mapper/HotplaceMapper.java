@@ -30,6 +30,9 @@ public interface HotplaceMapper {
     /** 좋아요 변경 전에 핫플 행을 잠근다 (없으면 null) */
     Integer lockHotplace(int hotplaceId);
 
+    /** 이 회원이 좋아요한 핫플 번호 (잠금 순서를 맞추려고 번호순) */
+    List<Integer> selectLikedIds(String userId);
+
     /** INSERT IGNORE : 새로 눌렀으면 1, 이미 눌렀으면 0 */
     int insertLike(@Param("hotplaceId") int hotplaceId, @Param("userId") String userId);
 

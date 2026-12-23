@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -20,13 +21,15 @@ import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.model.dto.PageResponse;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
 import com.ssafy.bu0305.model.mapper.HotplaceMapper;
+import com.ssafy.bu0305.model.mapper.PlanMapper;
 import com.ssafy.bu0305.util.GeoUtil;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+// 조회는 트랜잭션을 열지 않는다 : DB 가 멀면 시작·종료 왕복이 조회보다 오래 걸린다
+@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 public class HotplaceServiceImpl implements HotplaceService {
 
     private static final int MAX_SIZE = 50;
@@ -36,6 +39,7 @@ public class HotplaceServiceImpl implements HotplaceService {
     private final HotplaceMapper hotplaceMapper;
     private final AttractionMapper attractionMapper;
     private final FileStorageService fileStorage;
+    private final PlanMapper planMapper; // 회원 행 잠금(lockLikeMember) 재사용
 
     @Override
     public PageResponse<Hotplace> list(HotplaceSearch cond, Member login) {
@@ -149,6 +153,10 @@ public class HotplaceServiceImpl implements HotplaceService {
     @Override
     @Transactional
     public Map<String, Object> like(Member login, int hotplaceId, boolean on) {
+        // 탈퇴와 순서를 맞추도록 회원 행부터 잠근다.
+        if (planMapper.lockLikeMember(login.getUserId()) == null) {
+            throw ApiException.unauthorized("다시 로그인해 주세요.");
+        }
         // 좋아요 추가의 FK 공유 잠금 뒤에 수를 고치면 동시 요청끼리 교착되므로 핫플 행부터 잠근다.
         if (hotplaceMapper.lockHotplace(hotplaceId) == null) {
             throw ApiException.notFound("핫플레이스를 찾을 수 없어요.");

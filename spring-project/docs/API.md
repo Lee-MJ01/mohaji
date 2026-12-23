@@ -275,9 +275,9 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 | Method | URL | 설명 |
 |---|---|---|
-| GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }], notice }` — 키가 있으면 시도별 마지막 실제 데이터를 바로 돌려주고 5분이 지났으면 뒤에서 새로 받음. 처음 받는 시도는 8초까지 기다리고, 늦거나 실패하면 샘플(`mock: true`) + `notice` 안내 |
+| GET | `/api/ev-chargers?lat=&lng=&radiusKm=3` | 반경(1~20km) 충전소 → `{ mock, stations: [{ statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast, distanceKm, state: "ok"\|"use"\|"off" }], notice }` — 키가 있으면 시군구별 마지막 실제 데이터를 바로 돌려주고 5분이 지났으면 뒤에서 새로 받음. 처음 받는 지역은 8초까지 기다리고, 늦거나 실패하면 샘플(`mock: true`) + `notice` 안내, 일부만 받았으면 받은 만큼(`mock: false`) + `notice`. `notice` 가 있으면 화면이 5초 간격으로 최대 4번 다시 조회 |
 
-시도별 데이터를 5분 캐시. API 키(`DATA_GO_KR_KEY`)가 없거나 `ENJOYTRIP_MOCK=true` 면 `resources/sample/ev-sample.json` 샘플(`mock:true`).
+좌표에서 가까운 시군구부터 `zcode`(시도 2자리)+`zscode`(시군구 5자리)로 3곳씩 조회하고, 찾은 50곳보다 먼 시군구는 조회하지 않는다. 9,999건이 넘으면 다음 쪽까지 받는다. 시군구 범위는 `resources/data/ev-districts.csv`. 시군구별 데이터를 5분 캐시(최대 80곳). API 키(`DATA_GO_KR_KEY`)가 없거나 `ENJOYTRIP_MOCK=true` 면 `resources/sample/ev-sample.json` 샘플(`mock:true`).
 
 ## 조회수 (2단계, 유튜브식 2단계 집계)
 

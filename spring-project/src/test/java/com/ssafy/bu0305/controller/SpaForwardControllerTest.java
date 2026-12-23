@@ -24,7 +24,7 @@ class SpaForwardControllerTest {
     void everyTopLevelFrontendRouteIsForwardedToIndexHtml() throws Exception {
         assumeTrue(Files.exists(ROUTER), "frontend 소스가 없는 환경에서는 건너뛴다");
 
-        Set<String> mapped = Arrays.stream(SpaForwardController.class.getMethod("spa")
+        Set<String> mapped = Arrays.stream(SpaForwardController.class.getMethod("spa", jakarta.servlet.http.HttpServletResponse.class)
                 .getAnnotation(GetMapping.class).value())
                 .collect(Collectors.toSet());
 

@@ -56,7 +56,7 @@ class EvChargerServiceImplTest {
     void 서비스는_키가_없으면_mock_표시와_함께_샘플을_돌려준다() {
         EnjoyTripProperties props = new EnjoyTripProperties(
                 new EnjoyTripProperties.Api("", "", false), new EnjoyTripProperties.Upload("./uploads"));
-        EvChargerServiceImpl service = new EvChargerServiceImpl(client, props, null);
+        EvChargerServiceImpl service = new EvChargerServiceImpl(client, props);
 
         EvChargerResponse res = service.stations(37.5775, 126.9769, 5);
 
@@ -70,9 +70,7 @@ class EvChargerServiceImplTest {
     private EvChargerServiceImpl live(EvChargerClient c) {
         EnjoyTripProperties props = new EnjoyTripProperties(
                 new EnjoyTripProperties.Api("", "key", false), new EnjoyTripProperties.Upload("./uploads"));
-        com.ssafy.bu0305.model.mapper.HotplaceMapper mapper = org.mockito.Mockito.mock(com.ssafy.bu0305.model.mapper.HotplaceMapper.class);
-        org.mockito.Mockito.when(mapper.nearestSido(org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble())).thenReturn(1);
-        EvChargerServiceImpl s = new EvChargerServiceImpl(c, props, mapper);
+        EvChargerServiceImpl s = new EvChargerServiceImpl(c, props);
         s.firstWaitMs = 300;
         return s;
     }
@@ -81,7 +79,10 @@ class EvChargerServiceImplTest {
         EvChargerClient c = org.mockito.Mockito.mock(EvChargerClient.class);
         org.mockito.Mockito.when(c.loadSample()).thenReturn(sample);
         org.mockito.Mockito.when(c.fetch(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(inv -> fetch.get());
+                .thenAnswer(inv -> {
+                    List<RawCharger> rows = fetch.get();
+                    return "11110".equals(inv.getArgument(0)) ? rows : List.of(); // 경복궁이 있는 종로구에만 있다
+                });
         return c;
     }
 
@@ -127,7 +128,7 @@ class EvChargerServiceImplTest {
         assertEquals(EvChargerServiceImpl.LOADING_NOTICE, first.notice());
 
         gate.countDown();
-        s.refresh("11", "key").get(2, java.util.concurrent.TimeUnit.SECONDS); // 진행 중인 같은 요청을 기다린다
+        s.refresh("11110", "key").get(2, java.util.concurrent.TimeUnit.SECONDS); // 진행 중인 같은 요청을 기다린다
         EvChargerResponse second = s.stations(37.5775, 126.9769, 5);
         assertFalse(second.mock());
         assertEquals(1, second.stations().size());
@@ -141,23 +142,70 @@ class EvChargerServiceImplTest {
             return realOne();
         });
         EvChargerServiceImpl s = live(c);
-        s.stations(37.5775, 126.9769, 5);   // 1회 : 처음 받기
+        s.stations(37.5775, 126.9769, 5);   // 처음 받기
+        int first = calls.get();
         s.stations(37.5775, 126.9769, 5);   // 신선함 → 다시 안 받음
-        assertEquals(1, calls.get());
+        assertEquals(first, calls.get());
 
         s.freshMs = 0;
         Thread.sleep(5);
         EvChargerResponse stale = s.stations(37.5775, 126.9769, 5); // 오래됨 → 바로 응답 + 뒤에서 받기
         assertFalse(stale.mock());
-        s.refresh("11", "key").get(2, java.util.concurrent.TimeUnit.SECONDS);
-        assertTrue(calls.get() >= 2);
+        s.refresh("11110", "key").get(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(calls.get() > first);
+    }
+
+    private static RawCharger charger(String id, double lat, double lng) {
+        return new RawCharger(id, id, "01", "04", "주소", String.valueOf(lat), String.valueOf(lng), null, null, "2", null);
+    }
+
+    @Test
+    void 가까운_50곳을_찾으면_먼_시군구는_받지_않는다() {
+        List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        EvChargerClient c = org.mockito.Mockito.mock(EvChargerClient.class);
+        org.mockito.Mockito.when(c.fetch(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> {
+                    asked.add(inv.getArgument(0));
+                    return java.util.stream.IntStream.range(0, 60)
+                            .mapToObj(i -> charger(inv.getArgument(0) + "-" + i, 37.5665, 126.978)).toList();
+                });
+        EvChargerResponse res = live(c).stations(37.5665, 126.978, 20);
+
+        assertEquals(50, res.stations().size());
+        int near = com.ssafy.bu0305.util.EvDistricts.within(37.5665, 126.978, 20).size();
+        assertTrue(asked.size() <= 9 && asked.size() < near, asked.size() + " / " + near);
+    }
+
+    @Test
+    void 일부_시군구만_받으면_실제_정보와_안내를_함께_준다() {
+        EvChargerClient c = org.mockito.Mockito.mock(EvChargerClient.class);
+        org.mockito.Mockito.when(c.fetch(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> {
+                    if ("11140".equals(inv.getArgument(0))) {
+                        return List.of(charger("A", 37.5665, 126.978));
+                    }
+                    throw new com.ssafy.bu0305.exception.ExternalApiException("x");
+                });
+        EvChargerResponse res = live(c).stations(37.5665, 126.978, 1);
+
+        assertFalse(res.mock());
+        assertEquals(1, res.stations().size());
+        assertEquals(EvChargerServiceImpl.PARTIAL_NOTICE, res.notice());
+    }
+
+    @Test
+    void 광주도_시군구를_찾고_바다에서는_빈_목록이다() {
+        var gwangju = com.ssafy.bu0305.util.EvDistricts.within(35.16, 126.85, 5);
+        assertFalse(gwangju.isEmpty());
+        assertTrue(gwangju.stream().allMatch(d -> d.zscode().startsWith("12")));
+        assertTrue(com.ssafy.bu0305.util.EvDistricts.within(35.0, 130.5, 20).isEmpty());
     }
 
     @Test
     void 반경은_1에서_20_사이로_보정된다() {
         EnjoyTripProperties props = new EnjoyTripProperties(
                 new EnjoyTripProperties.Api("", "", true), new EnjoyTripProperties.Upload("./uploads"));
-        EvChargerServiceImpl service = new EvChargerServiceImpl(client, props, null);
+        EvChargerServiceImpl service = new EvChargerServiceImpl(client, props);
 
         // 서울 시내 3곳이 20km 안, 반경 999 를 줘도 20km 로 보정 (부산 등 멀리 있는 충전소는 제외)
         List<EvStation> near = service.stations(37.5665, 126.9780, 999).stations();
