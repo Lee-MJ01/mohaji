@@ -10,7 +10,7 @@ public class NewsSearch {
     private int page = 1;
     private int size = 12;
 
-    public int getOffset() {
-        return (Math.max(page, 1) - 1) * size;
+    public long getOffset() {
+        return (Math.max(page, 1) - 1L) * size;
     }
 }

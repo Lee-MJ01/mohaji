@@ -19,7 +19,7 @@ public class BoardSearch {
     private int size = 10;
 
     /** LIMIT 시작 위치 */
-    public int getOffset() {
-        return (Math.max(page, 1) - 1) * size;
+    public long getOffset() {
+        return (Math.max(page, 1) - 1L) * size;
     }
 }

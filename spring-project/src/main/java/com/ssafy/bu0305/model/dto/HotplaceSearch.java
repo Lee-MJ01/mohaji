@@ -17,7 +17,7 @@ public class HotplaceSearch {
     /** 서비스가 채운다 : 내 핫플 필터용 (요청 파라미터로 받지 않는다) */
     private String authorUserId;
 
-    public int getOffset() {
-        return (Math.max(page, 1) - 1) * size;
+    public long getOffset() {
+        return (Math.max(page, 1) - 1L) * size;
     }
 }
