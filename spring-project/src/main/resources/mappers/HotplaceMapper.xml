@@ -109,6 +109,10 @@
         SELECT hotplace_id FROM hotplaces WHERE hotplace_id = #{hotplaceId} FOR UPDATE
     </select>
 
+    <select id="selectLikedIds" resultType="int">
+        SELECT hotplace_id FROM hotplace_likes WHERE user_id = #{userId} ORDER BY hotplace_id
+    </select>
+
     <select id="selectLikeCount" parameterType="int" resultType="int">
         SELECT like_count FROM hotplaces WHERE hotplace_id = #{hotplaceId}
     </select>
