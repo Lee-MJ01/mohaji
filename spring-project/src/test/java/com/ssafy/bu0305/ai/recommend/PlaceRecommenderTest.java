@@ -363,6 +363,18 @@ class PlaceRecommenderTest {
         assertThat(named.items()).extracting(RecommendResponse.Pick::attractionNo).containsExactly(1);
     }
 
+    @ParameterizedTest
+    @CsvSource({ "오늘 부산 날씨 어때?, HELP", "부산 2박 3일 일정 짜 줘, HELP", "부산까지 KTX로 얼마나 걸려?, HELP",
+            "날씨 좋은 날 갈 만한 곳, PLACE", "버스로 가기 좋은 카페, PLACE", "부산 야경 명소, PLACE" })
+    void aiFailure_guidesWeatherAndPlanQuestions_butKeepsPlacesForPlaceQuestions(String query, Kind kind) {
+        ChatClient client = mockChatClient(null, new IllegalStateException("model down"));
+
+        RecommendResponse res = recommender(popularPlaces(), client, WITH_KEY).recommend(anywhere(query));
+
+        assertThat(res.kind()).isEqualTo(kind);
+        assertThat(res.items().isEmpty()).isEqualTo(kind == Kind.HELP);
+    }
+
     @Test
     void aiFailure_onUnknownQuestion_doesNotShowPopularPlaces() {
         ChatClient client = mockChatClient(null, new IllegalStateException("model down"));

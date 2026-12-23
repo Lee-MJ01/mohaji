@@ -67,6 +67,9 @@ public class PlaceRecommender {
     private static final Pattern LODGING_NEAR = Pattern.compile("(숙소|호텔|펜션|리조트|숙박)\\s*(근처|주변|앞|인근)");
     private static final Pattern STANDALONE_MOUNTAIN = Pattern.compile("(?<![가-힣])산(?![가-힣])|등산|산행|오름|산길");
     private static final Pattern THANKS = Pattern.compile("고마|고맙|감사|땡큐|thank", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HELP_WORDS = Pattern.compile(
+            "날씨|기온|교통|기차|열차|KTX|SRT|버스|일정|예산|경비|준비물|충전소", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PLACE_WORDS = Pattern.compile("곳|명소|여행지|관광지|가볼|갈\\s*만한|갈\\s*데|놀러");
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern TOKEN_SPLIT = Pattern.compile("[^가-힣a-zA-Z0-9]+");
@@ -166,10 +169,17 @@ public class PlaceRecommender {
         }
         boolean clear = verdict == Verdict.TRAVEL || region.fromQuery() || !hints.contentTypeIds().isEmpty();
         List<Attraction> ruleCandidates = clear ? candidates : titleMatches(candidates, hints);
-        if (!aiProps.available() || chatClient == null) {
-            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
-        }
-        return pickWithAi(req, query, candidates, ruleCandidates, limit, nearLat, nearLng);
+        RecommendResponse res = !aiProps.available() || chatClient == null
+                ? ruleFallback(ruleCandidates, limit, nearLat, nearLng)
+                : pickWithAi(req, query, candidates, ruleCandidates, limit, nearLat, nearLng);
+        // AI 답을 못 받아도 날씨·일정 질문에 장소를 늘어놓지 않는다 (서버가 막 켜지면 첫 AI 답이 늦다)
+        return !res.ai() && asksForHelp(query, hints)
+                ? RecommendResponse.notice(Kind.HELP, HELP_MESSAGE, false) : res;
+    }
+
+    private static boolean asksForHelp(String query, QueryHints hints) {
+        return hints.contentTypeIds().isEmpty() && HELP_WORDS.matcher(query).find()
+                && !PLACE_WORDS.matcher(query).find();
     }
 
     /** 여행 질문인지 알 수 없을 때 : 질문의 낱말(3글자 이상)이 이름에 들어 있는 곳만 남긴다 */
