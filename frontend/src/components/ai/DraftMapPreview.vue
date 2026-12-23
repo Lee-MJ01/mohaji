@@ -2,14 +2,19 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useLeafletMap } from '@/composables/useLeafletMap';
 import { dayColor } from '@/utils/constants';
+import { haversineKm } from '@/utils/geo';
 import { numIcon } from '@/utils/mapIcons';
 
 // AI 초안 지도 미리보기 (F3) : 일차별 번호 핀과 동선 선을 보여 주고, 일차별로 걸러 볼 수 있다
 const props = defineProps({
   days: { type: Array, default: () => [] },
+  /** 여러 도시 초안일 때 일차별 지역 목록 (비어 있으면 일차 번호만 표시) */
+  dayRegions: { type: Array, default: () => [] },
   /** "dayNo:seq" 형식으로 특정 장소를 지도에서 강조·이동 */
   focusKey: { type: String, default: '' },
 });
+
+const INTERCITY_SPLIT_KM = 100;
 
 const open = ref(true);
 const selectedDay = ref(0); // 0 = 전체, 1..N = 해당 일차
@@ -19,7 +24,8 @@ const map = useLeafletMap(mapEl, { center: [36.35, 127.8], zoom: 7 });
 const plottedDays = computed(() => (props.days || [])
   .map((day) => {
     const items = (day.items || []).filter((it) => Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lng)));
-    return { dayNo: day.dayNo, color: dayColor(Math.max(0, (day.dayNo || 1) - 1)), items };
+    const city = props.dayRegions?.[day.dayNo - 1]?.name || '';
+    return { dayNo: day.dayNo, city, color: dayColor(Math.max(0, (day.dayNo || 1) - 1)), items };
   })
   .filter((d) => d.items.length > 0));
 
@@ -34,18 +40,24 @@ function draw(fit = true) {
   markersByKey = new Map();
   const bounds = [];
   visibleDays.value.forEach((day) => {
-    const pts = [];
+    // 같은 일차 안에서만 선을 잇고, 도시 사이처럼 100km 를 넘는 구간은 직선으로 잇지 않는다
+    let seg = [];
     day.items.forEach((it) => {
       const pt = [Number(it.lat), Number(it.lng)];
-      pts.push(pt);
       bounds.push(pt);
+      if (seg.length && haversineKm(seg[seg.length - 1], pt) > INTERCITY_SPLIT_KM) {
+        if (seg.length > 1) map.addRoute(seg, day.color, { weight: 3, opacity: 0.85, dashArray: '4 6' });
+        seg = [pt];
+      } else {
+        seg.push(pt);
+      }
       const tip = document.createElement('span');
       tip.textContent = `${day.dayNo}일차 · ${it.seq}. ${it.name}${it.time ? ` (${it.time})` : ''}`;
       const marker = map.addMarker(pt, numIcon(it.seq, day.color), { tooltip: tip });
       if (marker) markersByKey.set(`${day.dayNo}:${it.seq}`, { marker, pt });
     });
-    if (pts.length > 1) {
-      map.addRoute(pts, day.color, { weight: 3, opacity: 0.85, dashArray: '4 6' });
+    if (seg.length > 1) {
+      map.addRoute(seg, day.color, { weight: 3, opacity: 0.85, dashArray: '4 6' });
     }
   });
   if (fit && bounds.length) {
@@ -97,7 +109,7 @@ watch(() => props.focusKey, async (key) => {
         <button type="button" class="ai-map-chip" :class="{ on: selectedDay === 0 }" @click="selectedDay = 0">전체</button>
         <button v-for="d in plottedDays" :key="d.dayNo" type="button" class="ai-map-chip"
                 :class="{ on: selectedDay === d.dayNo }" @click="selectedDay = d.dayNo">
-          <i class="ai-map-dot" :style="{ background: d.color }" aria-hidden="true"></i>{{ d.dayNo }}일차
+          <i class="ai-map-dot" :style="{ background: d.color }" aria-hidden="true"></i>{{ d.city ? `${d.dayNo}일차 ${d.city}` : `${d.dayNo}일차` }}
         </button>
       </div>
       <button type="button" class="btn btn-ghost btn-sm ai-map-toggle" :aria-expanded="open" @click="open = !open">

@@ -7,12 +7,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -71,7 +73,10 @@ final class DraftEditor {
     private final List<String> asked; // 이번에 이름으로 부탁한 곳
     private int maxShift = 120;
     private boolean onlyAvoided;
+    private Set<Integer> mustSee = Set.of(); // 느슨하게 할 때 남길 대표 명소
     private final List<String> keepNames; // 사용자가 부탁해 넣은 곳 이름 : 느슨하게 할 때 먼저 빼지 않는다
+    private Map<Integer, Integer> openFromByDay = Map.of(); // 이동하는 날(0-based)의 시작 가능 시각(분)
+    private double maxCityKm = Double.MAX_VALUE; // 여러 도시 초안일 때 그날 장소에서 허용하는 최대 거리(km)
 
     DraftEditor(List<ItineraryDraft.Day> base, CandidatePool pool, EditNote note, NormalizedRequest req,
             List<String> keepNames) {
@@ -102,9 +107,26 @@ final class DraftEditor {
         onlyAvoided = true;
     }
 
+    /** 느슨하게 할 때 AI 가 대표 명소로 꼽은 곳은 다른 볼거리가 있는 한 빼지 않는다 */
+    void mustSee(List<Integer> attractionNos) {
+        mustSee = new HashSet<>(attractionNos);
+    }
+
     /** 새로 짠 일정을 채울 때는 식사 시각이 크게 밀리지 않게 더 엄하게 본다 */
     DraftEditor maxShift(int minutes) {
         maxShift = minutes;
+        return this;
+    }
+
+    /** 여러 도시 이동일(0-based)은 openFrom 전에는 아무것도 두지 않는다 */
+    DraftEditor openFrom(Map<Integer, Integer> openFromByDay) {
+        this.openFromByDay = openFromByDay == null ? Map.of() : openFromByDay;
+        return this;
+    }
+
+    /** 여러 도시 초안에서 그날 장소들과 너무 먼(60km 초과) 후보는 넣거나 옮기지 않는다 */
+    DraftEditor maxCityKm(double km) {
+        this.maxCityKm = km;
         return this;
     }
 
@@ -177,8 +199,14 @@ final class DraftEditor {
     private void replace(EditOp o) {
         int[] at = find(o.attractionNo());
         Candidate next = fresh(o.newNo());
-        if (at != null && next != null && removable(at) && swap(at, next, o.reason())) {
-            dismissed.add(o.attractionNo());
+        if (at != null && next != null && removable(at)) {
+            if (tooFar(at[0], next)) {
+                warnings.add((at[0] + 1) + "일차 일정과 너무 멀어 " + next.name() + "으(로) 바꾸지 못했어요");
+                return;
+            }
+            if (swap(at, next, o.reason())) {
+                dismissed.add(o.attractionNo());
+            }
         }
     }
 
@@ -195,6 +223,7 @@ final class DraftEditor {
             // 느슨하게 할 때 식사·숙소·부탁받아 넣은 곳은 남기고 볼거리부터, 너무 비지 않을 만큼만 줄인다
             Work w = days.get(at[0]);
             return typeOf(it) != LODGING && !isMeal(it) && !ItineraryTheme.requested(keepNames, it.name())
+                    && (typeOf(it) == RESTAURANT || spare(sights(w.items)).contains(it))
                     && visits(w.items).size() > Math.max(2, relaxTarget(visitsBefore.getOrDefault(w.origin, 0)));
         }
         return true;
@@ -208,6 +237,10 @@ final class DraftEditor {
         ItineraryDraft.Item it = days.get(at[0]).items.get(at[1]);
         if (!note.mentions(it.name())
                 && !(note.mayMove() && note.allows(at[0] + 1) && note.allows(o.toDayNo()))) {
+            return;
+        }
+        if (tooFar(o.toDayNo() - 1, place(it))) {
+            warnings.add(o.toDayNo() + "일차 일정과 너무 멀어 " + it.name() + "을(를) 옮기지 못했어요");
             return;
         }
         boolean timed = valid(o.time());
@@ -263,6 +296,10 @@ final class DraftEditor {
                 warnings.add("식당이 이미 있어요 (" + (day + 1) + "일차 " + meal.time() + " " + meal.name() + ")");
                 return;
             }
+        }
+        if (tooFar(day, place)) {
+            warnings.add((day + 1) + "일차 일정과 너무 멀어 " + place.name() + "을(를) 넣지 못했어요");
+            return;
         }
         int stay = o.stayMin() != null && o.stayMin() > 0 && o.stayMin() <= 6 * 60 ? o.stayMin() : stayOf(place);
         String reason = o.reason() == null || o.reason().isBlank() || place != c ? "요청해서 넣은 곳이에요" : o.reason();
@@ -329,7 +366,9 @@ final class DraftEditor {
                     : days.get(d).items.stream().filter(this::isMeal).findFirst().orElse(null);
             Candidate here = meal == null ? null : place(meal);
             if (here != null) {
+                int dayIdx = d;
                 want.hits().stream().filter(DraftEditor::isMeal).filter(c -> fresh(c.attractionNo(), c) != null)
+                        .filter(c -> !tooFar(dayIdx, c))
                         .forEach(c -> swaps.add(new Swap(find(meal.attractionNo()), c, dist(here, c))));
             }
         }
@@ -410,7 +449,7 @@ final class DraftEditor {
                 for (Near n : nearest(hits, List.of(d), it.time()).stream().limit(1).toList()) {
                     List<ItineraryDraft.Item> next = new ArrayList<>(items);
                     next.set(i, item(n.place(), it.time(), it.stayMin(), "", false));
-                    if (n.km() < best && schedule(next, i) != null) {
+                    if (n.km() < best && schedule(d, next, i) != null) {
                         best = n.km();
                         hint = (d + 1) + "일차 " + plain(it.name());
                     }
@@ -441,7 +480,7 @@ final class DraftEditor {
                 Candidate prev = i > 0 ? place(items.get(i - 1)) : null;
                 Candidate next = i + 1 < items.size() ? place(items.get(i + 1)) : null;
                 for (Candidate c : hits) {
-                    if (fresh(c.attractionNo(), c) != null) {
+                    if (fresh(c.attractionNo(), c) != null && !tooFar(d, c)) {
                         swaps.add(new Swap(new int[] { d, i }, c, dist(prev, c) + dist(c, next)));
                     }
                 }
@@ -482,11 +521,25 @@ final class DraftEditor {
         List<ItineraryDraft.Item> free = visits(w.items).stream()
                 .filter(it -> !it.fixedTime() && before.containsKey(it.attractionNo())
                         && !ItineraryTheme.requested(keepNames, it.name())).toList();
-        List<ItineraryDraft.Item> sights = free.stream().filter(it -> typeOf(it) != RESTAURANT).toList();
+        List<ItineraryDraft.Item> sights = spare(free.stream().filter(it -> typeOf(it) != RESTAURANT).toList());
         List<ItineraryDraft.Item> cafes = free.stream().filter(it -> typeOf(it) == RESTAURANT && !isMeal(it)).toList();
         long allSights = w.items.stream().filter(it -> typeOf(it) != RESTAURANT && typeOf(it) != LODGING).count();
         List<ItineraryDraft.Item> from = allSights > 1 && !sights.isEmpty() ? sights : !cafes.isEmpty() ? cafes : free;
         return from.stream().max(Comparator.comparingDouble(it -> saved(w.items, it))).orElse(null);
+    }
+
+    /** 먼저 빼도 되는 볼거리 : 대표 명소가 아닌 곳. 모두 대표 명소면 전부 */
+    private List<ItineraryDraft.Item> spare(List<ItineraryDraft.Item> sights) {
+        List<ItineraryDraft.Item> plain = sights.stream().filter(it -> !landmark(it)).toList();
+        return plain.isEmpty() ? sights : plain;
+    }
+
+    private boolean landmark(ItineraryDraft.Item it) {
+        return mustSee.contains(it.attractionNo()) || it.name().contains("세계유산");
+    }
+
+    private static List<ItineraryDraft.Item> sights(List<ItineraryDraft.Item> items) {
+        return items.stream().filter(it -> typeOf(it) != RESTAURANT && typeOf(it) != LODGING).toList();
     }
 
     /** 그곳을 빼면 줄어드는 이동 거리(km) */
@@ -587,13 +640,18 @@ final class DraftEditor {
 
     /** 새로 생긴 날에 방문할 곳이 3곳이 안 되면 채운다. filler 는 쓰지 않은 후보로 짠 하루치 */
     void fillNewDays(Function<Set<Integer>, List<ItineraryDraft.Item>> filler) {
+        fillNewDays((d, used) -> filler.apply(used));
+    }
+
+    /** 일차(0-based)마다 알맞은 도시 후보로 새 날을 채운다 */
+    void fillNewDays(BiFunction<Integer, Set<Integer>, List<ItineraryDraft.Item>> filler) {
         for (int d = 0; d < days.size(); d++) {
             if (days.get(d).origin != 0 || visits(days.get(d).items).size() >= 3) {
                 continue;
             }
             Set<Integer> used = days.stream().flatMap(w -> w.items.stream()).map(ItineraryDraft.Item::attractionNo)
                     .collect(Collectors.toSet());
-            for (ItineraryDraft.Item it : filler.apply(used)) {
+            for (ItineraryDraft.Item it : filler.apply(d, used)) {
                 Candidate c = fresh(it.attractionNo());
                 if (c != null && visits(days.get(d).items).size() < 5) {
                     insert(d, item(c, it.time(), it.stayMin(), it.reason(), false), false);
@@ -648,6 +706,9 @@ final class DraftEditor {
                 continue;
             }
             List<Candidate> near = restaurantsNear.apply(last);
+            if (near != null) {
+                near.forEach(c -> places.putIfAbsent(c.attractionNo(), c));
+            }
             addTo(d, near == null ? List.of() : near.stream().filter(DraftEditor::isMeal).toList(), "18:00", "하루를 마치고 들르기 좋은 근처 식당이에요");
         }
         if (days.size() > 1) {
@@ -664,7 +725,11 @@ final class DraftEditor {
         List<Candidate> stays = places.values().stream().filter(c -> c.contentTypeId() == LODGING).toList();
         for (int d = 0; d < days.size() - 1; d++) {
             if (!days.get(d).items.isEmpty() && days.get(d).items.stream().noneMatch(it -> typeOf(it) == LODGING)) {
-                addTo(d, stays, "20:30", (d + 1) + "일차 일정을 마치고 머물기 좋은 근처 숙소예요");
+                String reason = (d + 1) + "일차 일정을 마치고 머물기 좋은 근처 숙소예요";
+                if (!addTo(d, stays, "20:30", reason) && maxCityKm < Double.MAX_VALUE) {
+                    nearest(stays, List.of(d), "20:30").stream().limit(5)
+                            .anyMatch(n -> insert(n.day(), item(n.place(), "20:30", stayOf(n.place()), reason, false), false));
+                }
             }
         }
     }
@@ -690,6 +755,15 @@ final class DraftEditor {
 
     /** 하루 이동(직선거리 합)이 한도를 넘는 일차 */
     List<Integer> longDays(double limitKm) {
+        return longDays(d -> limitKm);
+    }
+
+    /** 여러 도시일 때 그날 도시의 이동 한도를 넘는 일차 */
+    List<Integer> longDays(List<RegionScope> dayRegions) {
+        return longDays(d -> d >= 0 && d < dayRegions.size() ? dayRegions.get(d).dailyLimitKm() : 60.0);
+    }
+
+    private List<Integer> longDays(java.util.function.IntToDoubleFunction limitOf) {
         List<Integer> out = new ArrayList<>();
         for (int d = 0; d < days.size(); d++) {
             double km = 0;
@@ -699,7 +773,7 @@ final class DraftEditor {
                 km += dist(prev, here);
                 prev = here == null ? prev : here;
             }
-            if (km > limitKm) {
+            if (km > limitOf.applyAsDouble(d)) {
                 out.add(d + 1);
             }
         }
@@ -856,13 +930,20 @@ final class DraftEditor {
     }
 
     private Plan plan(int day, ItineraryDraft.Item it, boolean exact) {
+        Candidate cand = place(it);
+        if (cand == null && it.lat() != null && it.lng() != null) {
+            cand = new Candidate(it.attractionNo(), it.name(), typeOf(it), it.lat(), it.lng(), null, null, 0);
+        }
+        if (tooFar(day, cand)) {
+            return null;
+        }
         List<ItineraryDraft.Item> items = days.get(day).items;
         List<ItineraryDraft.Item> best = null;
         int bestCost = Integer.MAX_VALUE;
-        for (Slot slot : slots(items, it, exact)) {
+        for (Slot slot : slots(day, items, it, exact)) {
             List<ItineraryDraft.Item> next = new ArrayList<>(items);
             next.add(slot.index(), slot.item());
-            List<ItineraryDraft.Item> done = schedule(next, slot.index());
+            List<ItineraryDraft.Item> done = schedule(day, next, slot.index());
             int moved = done == null ? -1 : disturbance(items, done, slot.item(), exact);
             if (moved >= 0 && slot.cost() + moved < bestCost) {
                 best = done;
@@ -872,11 +953,12 @@ final class DraftEditor {
         return best == null ? null : new Plan(day, best, bestCost);
     }
 
-    private List<Slot> slots(List<ItineraryDraft.Item> items, ItineraryDraft.Item it, boolean exact) {
+    private List<Slot> slots(int day, List<ItineraryDraft.Item> items, ItineraryDraft.Item it, boolean exact) {
         int end = items.size();
         while (end > 0 && typeOf(items.get(end - 1)) == LODGING) {
             end--;
         }
+        int floor = minStart(day);
         int time = ItineraryRoutePlanner.minutes(it.time(), -1);
         List<Slot> out = new ArrayList<>();
         if (typeOf(it) == LODGING) {
@@ -888,20 +970,20 @@ final class DraftEditor {
             return start > LATEST_LAST ? List.of() : List.of(new Slot(end, it.scheduled(0, text(start)), 0));
         }
         if (!exact && end > 0 && note.firstOfDay()) {
-            int start = Math.max(MORNING, ItineraryRoutePlanner.minutes(items.getFirst().time(), DAY_START)
+            int start = Math.max(Math.max(MORNING, floor), ItineraryRoutePlanner.minutes(items.getFirst().time(), DAY_START)
                     - travel(it, items.getFirst()) - it.stayMin());
             return List.of(new Slot(0, it.scheduled(0, text(start)), 0));
         }
         if (!exact && end > 0 && !note.laterInDay() && (time < 0 || ItineraryRoutePlanner.isDessertOrCafe(it.name()))) {
             // 볼거리와 카페는 하루의 첫 장소로도 괜찮다 (먼 곳은 오후 동선에 끼우는 것보다 덜 돌아간다)
-            int start = Math.max(MORNING, ItineraryRoutePlanner.minutes(items.getFirst().time(), DAY_START)
+            int start = Math.max(Math.max(MORNING, floor), ItineraryRoutePlanner.minutes(items.getFirst().time(), DAY_START)
                     - travel(it, items.getFirst()) - it.stayMin());
             out.add(new Slot(0, it.scheduled(0, text(start)), 30 + detour(items, 0, it)));
         }
         if (time < 0) {
             // 시각을 말하지 않은 볼거리 : 이동이 적게 느는 순서로, 저녁 늦게(19시 이후) 시작하지 않는 자리만
             for (int i = Math.min(1, end); i <= end; i++) {
-                int start = i == 0 ? DAY_START : end(items.get(i - 1)) + travel(items.get(i - 1), it);
+                int start = i == 0 ? Math.max(DAY_START, floor) : end(items.get(i - 1)) + travel(items.get(i - 1), it);
                 if (start <= LATEST_SIGHT) {
                     out.add(new Slot(i, it.scheduled(0, text(start)), detour(items, i, it)));
                 }
@@ -914,7 +996,7 @@ final class DraftEditor {
             while (i < end && ItineraryRoutePlanner.minutes(items.get(i).time(), -1) < wish) {
                 i++;
             }
-            ItineraryDraft.Item placed = exact ? it : fit(items, i, it, wish);
+            ItineraryDraft.Item placed = exact ? it : fit(day, items, i, it, wish);
             out.add(new Slot(i, placed, Math.abs(ItineraryRoutePlanner.minutes(placed.time(), wish) - time)
                     + detour(items, i, it)));
         }
@@ -948,8 +1030,8 @@ final class DraftEditor {
     }
 
     /** 앞뒤 사이 빈 시간에 들어가면 뒤 시각이 밀리지 않게 90분 안에서 시각을 맞춘다 */
-    private ItineraryDraft.Item fit(List<ItineraryDraft.Item> items, int index, ItineraryDraft.Item it, int time) {
-        int low = index == 0 ? 0 : end(items.get(index - 1)) + travel(items.get(index - 1), it);
+    private ItineraryDraft.Item fit(int day, List<ItineraryDraft.Item> items, int index, ItineraryDraft.Item it, int time) {
+        int low = index == 0 ? minStart(day) : end(items.get(index - 1)) + travel(items.get(index - 1), it);
         int high = index == items.size() ? DAY_END - it.stayMin()
                 : ItineraryRoutePlanner.minutes(items.get(index).time(), DAY_END) - travel(it, items.get(index)) - it.stayMin();
         int fitted = Math.max(low, Math.min(high, time));
@@ -957,7 +1039,7 @@ final class DraftEditor {
     }
 
     private boolean commit(int day, List<ItineraryDraft.Item> items, int from) {
-        List<ItineraryDraft.Item> scheduled = schedule(items, from);
+        List<ItineraryDraft.Item> scheduled = schedule(day, items, from);
         if (scheduled == null) {
             return false;
         }
@@ -966,21 +1048,22 @@ final class DraftEditor {
     }
 
     /** 하루에 다 들어가지 않으면 from 뒤의 볼거리를 하나씩 60분으로 줄여 가며 맞춰 본다. 그래도 안 되면 null */
-    private List<ItineraryDraft.Item> schedule(List<ItineraryDraft.Item> order, int from) {
+    private List<ItineraryDraft.Item> schedule(int day, List<ItineraryDraft.Item> order, int from) {
         List<ItineraryDraft.Item> seq = new ArrayList<>(order);
-        List<ItineraryDraft.Item> done = schedule(seq);
+        List<ItineraryDraft.Item> done = schedule(day, seq);
         for (int i = from; done == null && i < seq.size(); i++) {
             ItineraryDraft.Item it = seq.get(i);
             if (it.stayMin() > SHORT_STAY && !it.fixedTime() && typeOf(it) != RESTAURANT && typeOf(it) != LODGING) {
                 seq.set(i, copy(it, it.time(), SHORT_STAY, false));
-                done = schedule(seq);
+                done = schedule(day, seq);
             }
         }
         return done;
     }
 
     /** 앞 일정과 겹치는 곳만 뒤로 민다. 고정 시각과 부딪히면 앞의 곳을 고정 방문 뒤로 보낸다. 하루를 넘기면 null */
-    private List<ItineraryDraft.Item> schedule(List<ItineraryDraft.Item> order) {
+    private List<ItineraryDraft.Item> schedule(int day, List<ItineraryDraft.Item> order) {
+        int floor = minStart(day);
         List<ItineraryDraft.Item> seq = new ArrayList<>(order);
         for (int tries = 0; tries <= order.size() * order.size(); tries++) {
             List<ItineraryDraft.Item> out = new ArrayList<>();
@@ -988,8 +1071,8 @@ final class DraftEditor {
             for (int i = 0; i < seq.size() && conflict < 0; i++) {
                 ItineraryDraft.Item it = seq.get(i);
                 int own = ItineraryRoutePlanner.minutes(it.time(), -1);
-                int earliest = i == 0 ? 0 : end(out.getLast()) + gap(out.getLast(), it);
-                int start = own < 0 ? (i == 0 ? DAY_START : earliest) : Math.max(own, earliest);
+                int earliest = i == 0 ? floor : end(out.getLast()) + gap(out.getLast(), it);
+                int start = own < 0 ? (i == 0 ? Math.max(DAY_START, floor) : earliest) : Math.max(own, earliest);
                 if (it.fixedTime() && own >= 0 && start > own) {
                     if (i > 0 && !seq.get(i - 1).fixedTime()) {
                         conflict = i;
@@ -1013,6 +1096,23 @@ final class DraftEditor {
             Collections.swap(seq, conflict - 1, conflict);
         }
         return null;
+    }
+
+    private int minStart(int day) {
+        return openFromByDay.getOrDefault(day, 0);
+    }
+
+    private boolean tooFar(int day, Candidate c) {
+        if (maxCityKm == Double.MAX_VALUE || c == null || day < 0 || day >= days.size()) {
+            return false;
+        }
+        List<ItineraryDraft.Item> items = days.get(day).items;
+        if (items.isEmpty()) {
+            return false;
+        }
+        double minKm = items.stream().map(this::place).filter(java.util.Objects::nonNull)
+                .mapToDouble(p -> dist(p, c)).min().orElse(0);
+        return minKm > maxCityKm;
     }
 
     /** 두 곳 사이에 비워 둘 시간. 기존 초안에서 바로 이어지던 두 곳은 원래 간격이 이동 시간보다 짧아도 그대로 인정한다 */
@@ -1054,7 +1154,9 @@ final class DraftEditor {
                 continue;
             }
             for (int d : dayIndexes) {
-                out.add(new Near(d, c, km(d, c, time)));
+                if (!tooFar(d, c)) {
+                    out.add(new Near(d, c, km(d, c, time)));
+                }
             }
         }
         out.sort(Comparator.comparingDouble(Near::km));
@@ -1081,7 +1183,7 @@ final class DraftEditor {
                     .map(it -> text(Math.min(LATEST_LAST, end(it)))).orElse("18:00");
         }
         if (note.firstOfDay()) {
-            return "09:00";
+            return text(Math.max(MORNING, minStart(day)));
         }
         if (wanted != null) {
             return wanted;

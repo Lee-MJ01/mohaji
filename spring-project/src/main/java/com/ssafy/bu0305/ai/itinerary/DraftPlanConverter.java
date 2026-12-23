@@ -1,15 +1,20 @@
 package com.ssafy.bu0305.ai.itinerary;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.PlanItem;
 import com.ssafy.bu0305.model.dto.PlanRequest;
+import com.ssafy.bu0305.model.dto.PlanTransit;
 
 /** 일정 초안(ItineraryDraft)을 여행 계획 저장 요청(PlanRequest)으로 바꾼다. 순수 변환이라 외부 호출이 없다 */
 public final class DraftPlanConverter {
@@ -60,7 +65,7 @@ public final class DraftPlanConverter {
         req.setEndDate(endDate);
         req.setIsPublic(false);
         req.setRegions(new ArrayList<>());
-        req.setTransits(new ArrayList<>());
+        req.setTransits(transits(draft, startDate, ChronoUnit.DAYS.between(startDate, endDate) + 1));
         req.setBudget(null);
         req.setMemo(planMemo(draft));
         req.setItems(items);
@@ -129,6 +134,85 @@ public final class DraftPlanConverter {
             sb.append(" (비 오면: ").append(it.indoorAlt().name().strip()).append(")");
         }
         return blankToNull(cut(sb.toString().strip(), ITEM_MEMO_MAX));
+    }
+
+    /** 여러 도시 초안의 이동편을 PlanTransit 으로 바꾼다. 도착 블록 위치는 PlanServiceImpl 이 toDayNo 로 채운다 */
+    private static List<PlanTransit> transits(ItineraryDraft draft, LocalDate startDate, long totalDays) {
+        List<PlanTransit> out = new ArrayList<>();
+        if (draft.moves() == null || draft.moves().isEmpty()) {
+            return out;
+        }
+        Set<Integer> seenDays = new HashSet<>();
+        List<ItineraryDraft.Move> sorted = draft.moves().stream()
+                .filter(m -> m != null && m.dayNo() >= 2 && m.dayNo() <= totalDays)
+                .sorted(Comparator.comparingInt(ItineraryDraft.Move::dayNo))
+                .toList();
+        for (ItineraryDraft.Move m : sorted) {
+            if (!seenDays.add(m.dayNo())) {
+                continue;
+            }
+            String mode = blankToNull(m.mode());
+            if (mode == null || !PlanTransit.MODES.contains(mode)) {
+                mode = "TRANSIT";
+            }
+            PlanTransit t = new PlanTransit();
+            t.setToDayNo(m.dayNo());
+            t.setMode(mode);
+            if (m.minutes() != null && m.minutes() >= 0) {
+                t.setMinutes(m.minutes());
+            }
+            if (!m.estimated()) {
+                t.setCarrier(cutChars(blankToNull(m.carrier()), 50));
+                t.setVehicleNo(cutChars(blankToNull(m.vehicleNo()), 30));
+                t.setFromId(cutChars(blankToNull(m.depId()), 30));
+                t.setFromName(cutChars(blankToNull(m.depName()), 50));
+                t.setToId(cutChars(blankToNull(m.arrId()), 30));
+                t.setToName(cutChars(blankToNull(m.arrName()), 50));
+                if (m.fare() != null && m.fare() >= 0) {
+                    t.setFare(m.fare());
+                }
+                LocalDate moveDate = startDate.plusDays(m.dayNo() - 1L);
+                LocalTime dep = parseTime(m.depTime());
+                LocalTime arr = parseTime(m.arrTime());
+                if (dep != null) {
+                    t.setDepTime(LocalDateTime.of(moveDate, dep));
+                }
+                if (arr != null) {
+                    LocalDate arrDate = dep != null && arr.isBefore(dep) ? moveDate.plusDays(1) : moveDate;
+                    t.setArrTime(LocalDateTime.of(arrDate, arr));
+                }
+            }
+            out.add(t);
+        }
+        return out;
+    }
+
+    private static LocalTime parseTime(String raw) {
+        String s = blankToNull(raw);
+        if (s == null) {
+            return null;
+        }
+        String[] parts = s.split(":");
+        if (parts.length < 2 || parts.length > 3) {
+            return null;
+        }
+        try {
+            int hour = Integer.parseInt(parts[0]);
+            int minute = Integer.parseInt(parts[1]);
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+                return null;
+            }
+            return LocalTime.of(hour, minute);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String cutChars(String s, int max) {
+        if (s == null) {
+            return null;
+        }
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     private static String blankToNull(String s) {

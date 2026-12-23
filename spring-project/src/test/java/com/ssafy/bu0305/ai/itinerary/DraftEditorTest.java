@@ -143,6 +143,43 @@ class DraftEditorTest {
         assertThat(e.changes()).contains("1일차 방문 장소 7곳→4곳");
     }
 
+    /** 실서버에서 "둘째날 널널하게"에 불국사와 동궁과 월지가 빠지고 보문호·보문단지만 남았던 일정 */
+    @Test
+    void 느슨하게_해도_대표_명소는_남기고_덜_알려진_곳부터_뺀다() {
+        ItineraryDraft.Day one = day(1, item(1, 1, "경주 불국사 [유네스코 세계유산]", "관광지", "09:00", 120, false),
+                item(2, 2, "내류사", "음식점", "12:00", 60, false), item(3, 3, "경주 동궁과 월지", "관광지", "13:55", 75, false),
+                item(4, 4, "보문호", "관광지", "15:40", 60, false), item(5, 5, "경주 보문관광단지", "관광지", "16:55", 75, false),
+                item(6, 6, "보문민속식당", "음식점", "18:15", 60, false));
+        CandidatePool where = pool(spot(1, 35.7893, 129.3318, 12), spot(2, 35.7854, 129.3287, 39), spot(3, 35.8352, 129.2284, 12),
+                spot(4, 35.8443, 129.2767, 12), spot(5, 35.8437, 129.2870, 12), spot(6, 35.8449, 129.2879, 39));
+        DraftEditor e = editor("널널하게", where, List.of(), one);
+
+        e.mustSee(List.of(1, 3));
+        e.apply(List.of(remove(1, 1), remove(1, 3)), List.of(), false); // AI 가 명소를 빼라고 해도 듣지 않는다
+        e.relax(Set.of(1));
+
+        assertThat(nos(e.result(D).getFirst())).containsExactly(1, 2, 3, 6);
+    }
+
+    @Test
+    void 볼거리가_모두_대표_명소면_그중에서_줄인다() {
+        ItineraryDraft.Day one = day(1, sight(1, 1, "10:00"), sight(2, 2, "13:00"), sight(3, 3, "15:00"));
+        DraftEditor e = editor("널널하게", pool(), List.of(), one);
+
+        e.mustSee(List.of(1, 2, 3));
+        e.relax(Set.of(1));
+
+        assertThat(e.result(D).getFirst().items()).hasSize(2);
+    }
+
+    private static Candidate spot(int no, double lat, double lng, int type) {
+        return new Candidate(no, "장소" + no, type, lat, lng, 2, "경주", 0);
+    }
+
+    private static EditOp remove(int day, int no) {
+        return new EditOp("REMOVE", day, no, null, null, null, null, false, null);
+    }
+
     @Test
     void 원래_네_곳_이하면_한_곳만_줄인다() {
         ItineraryDraft.Day one = day(1, sight(1, 1, "10:00"), sight(2, 2, "13:00"), sight(3, 3, "15:00"));

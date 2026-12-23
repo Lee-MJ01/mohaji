@@ -496,14 +496,25 @@ class ItineraryScenarioTest {
     }
 
     @Test
-    void 한_날만_다른_시도로_바꿔_달라면_전체를_갈아엎지_않고_되묻는다() {
+    void 한_날만_다른_시도로_바꿔_달라면_그날만_새로_짜고_이동편을_넣는다() {
         ItineraryDraft base = busanAlone();
+        aiComposesOnly(c -> true);
 
-        PipelineResult r = pipeline.run(edit("경북 경주시", null, "둘째 날은 경주로 바꿔줘", null, null), "c1", store, x -> {
+        ItineraryDraft d = run(edit("경북 경주시", null, "둘째 날은 경주로 바꿔줘", null, null));
+
+        assertThat(d.dayRegions()).extracting(ItineraryDraft.Region::sidoCode).containsExactly(6, 35);
+        assertThat(nos(d.days().get(0))).containsAll(nos(base.days().get(0)));
+        assertThat(d.days().get(1).items()).isNotEmpty().allSatisfy(it -> {
+            assertThat(it.lat()).isBetween(35.6, 36.1);
+            assertThat(it.lng()).isBetween(128.9, 129.6);
         });
-
-        assertThat(((PipelineResult.Rejected) r).message()).contains("한 시도 안의 지역만", "그대로");
-        assertThat(store.latest("c1")).contains(base);
+        assertThat(d.moves()).singleElement().satisfies(m -> {
+            assertThat(m.dayNo()).isEqualTo(2);
+            assertThat(m.estimated()).isTrue();
+            assertThat(ItineraryRoutePlanner.minutes(d.days().get(1).items().getFirst().time(), 0))
+                    .isGreaterThanOrEqualTo(m.openFrom());
+        });
+        assertThat(store.find("base")).contains(base); // 기존 초안은 남아 있다
     }
 
     @Test
