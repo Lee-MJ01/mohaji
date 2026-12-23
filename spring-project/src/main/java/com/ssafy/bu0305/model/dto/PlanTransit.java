@@ -22,6 +22,9 @@ public class PlanTransit {
     private Integer toRegionId;
     /** 요청·응답의 regions 배열 위치 (도착 블록) */
     private Integer toRegionIdx;
+    /** 자동 지역 묶기 시 도착 블록을 찾을 일차 (응답·요청 JSON 에는 노출하지 않음) */
+    @JsonIgnore
+    private Integer toDayNo;
 
     private String mode;
     /** 고를 때의 출발·도착 지역 키 (블록 순서가 바뀌면 화면에서 "다시 선택 필요") */

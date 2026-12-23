@@ -96,8 +96,10 @@ public class DraftSwapService {
         }
         double lat = base.getLatitude();
         double lng = base.getLongitude();
+        ItineraryDraft.Region dayRegion = dayRegionOf(draft, dayNo);
         Integer sidoCode = base.getAreaCode() != null ? base.getAreaCode()
-                : (draft.region() != null ? draft.region().sidoCode() : null);
+                : (dayRegion != null ? dayRegion.sidoCode()
+                        : (draft.region() != null ? draft.region().sidoCode() : null));
         int typeId = base.getContentTypeId() != null ? base.getContentTypeId() : 12;
 
         Set<Integer> exclude = allDraftAttractionNos(draft);
@@ -201,6 +203,13 @@ public class DraftSwapService {
                 out.putIfAbsent(a.getNo(), a);
             }
         }
+    }
+
+    private static ItineraryDraft.Region dayRegionOf(ItineraryDraft draft, int dayNo) {
+        if (draft == null || draft.dayRegions() == null || dayNo < 1 || dayNo > draft.dayRegions().size()) {
+            return null;
+        }
+        return draft.dayRegions().get(dayNo - 1);
     }
 
     private static ItineraryDraft.Item findItem(ItineraryDraft draft, int dayNo, int seq) {

@@ -29,24 +29,57 @@ final class BaseDraft {
         String asked = r.region();
         Region change = Region.SAME;
         String region = base.region() == null ? asked : base.region().name();
+        int days = base.days() == null ? 0 : base.days().size();
+        List<String> dayRegions = null;
+        boolean explicitDays = !empty(r.dayRegions());
         RegionScope scope = blank(asked) || base.region() == null ? null : normalizer.scope(asked);
-        if (scope != null) {
-            change = compare(scope, base, r.refineNote());
-            boolean union = change == Region.EXPANDED && !scope.gugunCodes().isEmpty()
-                    && !scope.gugunCodes().containsAll(codes(base.region()));
-            region = union ? region + ", " + asked : change == Region.SAME && !Boolean.TRUE.equals(r.rebuild()) ? region : asked;
+
+        if (explicitDays) {
+            dayRegions = r.dayRegions();
+            change = Region.SAME;
+        } else if (base.multiCity() && !Boolean.TRUE.equals(r.rebuild())) {
+            List<String> baseNames = base.dayRegions().stream().map(ItineraryDraft.Region::name).toList();
+            String noteText = r.refineNote() == null ? "" : r.refineNote();
+            if (!blank(asked) && scope != null && onlySomeDays(noteText, base)) {
+                dayRegions = replaceDays(baseNames, EditNote.of(noteText, baseNames.size()).days(), asked);
+                change = Region.EXPANDED;
+            } else if (!blank(asked) && scope != null && !onlySomeDays(noteText, base)
+                    && INSTEAD.matcher(noteText).find() && !asked.equals(region)) {
+                // 전체를 한 도시로 바꾸자는 요청
+                region = asked;
+                change = Region.CHANGED;
+            } else {
+                dayRegions = trimForShorten(baseNames, r, noteText);
+                change = Region.SAME;
+            }
+        } else if (scope != null) {
+            if (!Boolean.TRUE.equals(r.rebuild()) && base.region() != null
+                    && scope.sidoCode() != base.region().sidoCode() && onlySomeDays(r.refineNote(), base) && days > 1) {
+                // 둘째 날만 말했는데 dayRegions 없이 다른 시도 region 만 왔으면 말한 일차에만 그 도시를 넣는다
+                List<String> baseNames = java.util.Collections.nCopies(days, base.region().name());
+                dayRegions = replaceDays(baseNames, EditNote.of(r.refineNote(), days).days(), asked);
+                change = Region.EXPANDED;
+            } else {
+                change = compare(scope, base, r.refineNote());
+                boolean union = change == Region.EXPANDED && !scope.gugunCodes().isEmpty()
+                        && !scope.gugunCodes().containsAll(codes(base.region()));
+                region = union ? region + ", " + asked
+                        : change == Region.SAME && !Boolean.TRUE.equals(r.rebuild()) ? region : asked;
+            }
         }
+
         String start = r.startDate();
         String end = r.endDate();
         Integer nights = r.nights();
-        int days = base.days() == null ? 0 : base.days().size();
+        boolean resizedByDayRegions = explicitDays && days > 0 && r.dayRegions().size() != days
+                && blank(end) && nights == null;
         if (blank(start) && base.startDate() != null) {
             start = base.startDate().toString();
-            if (blank(end) && nights == null && base.endDate() != null) {
+            if (blank(end) && nights == null && !resizedByDayRegions && base.endDate() != null) {
                 end = base.endDate().toString();
             }
         }
-        if (blank(end) && nights == null && days > 0) {
+        if (blank(end) && nights == null && !resizedByDayRegions && days > 0) {
             nights = days - 1;
         }
         String companions = blank(r.companions()) ? base.companions() : r.companions();
@@ -75,7 +108,38 @@ final class BaseDraft {
         }
         return new Merged(new ItineraryRequest(region, start, end, people, companions, style, r.baseDraftId(), note,
                 r.places(), nights, blank(r.transport()) ? base.transport() : r.transport(), wants,
-                avoid.isEmpty() ? r.avoid() : List.copyOf(avoid), r.rebuild()), change);
+                avoid.isEmpty() ? r.avoid() : List.copyOf(avoid), r.rebuild(), dayRegions), change);
+    }
+
+    /** 말한 일차(1부터)의 도시 이름만 바꾼 사본 */
+    private static List<String> replaceDays(List<String> baseNames, Set<Integer> targetDays, String newRegion) {
+        List<String> out = new ArrayList<>(baseNames);
+        for (int d : targetDays) {
+            if (d >= 1 && d <= out.size()) {
+                out.set(d - 1, newRegion);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** 여러 도시 초안의 일수를 줄일 때 dayRegions 도 함께 줄여 RequestNormalizer 가 일수를 덮어쓰지 않게 한다 */
+    private static List<String> trimForShorten(List<String> baseNames, ItineraryRequest r, String note) {
+        if (r.nights() == null || r.nights() < 0) {
+            return baseNames;
+        }
+        int keep = r.nights() + 1;
+        int over = baseNames.size() - keep;
+        if (over <= 0) {
+            return baseNames;
+        }
+        Set<Integer> drop = EditNote.of(note, baseNames.size()).dropped();
+        List<String> out = new ArrayList<>(baseNames);
+        for (int d = out.size(); d >= 1; d--) {
+            if (drop.size() == over ? drop.contains(d) : d > keep) {
+                out.remove(d - 1);
+            }
+        }
+        return List.copyOf(out);
     }
 
     /** 말하지 않았으면 기존 인원. AI 가 습관처럼 넣는 2명("한 명이 못 먹어"를 잘못 읽은 1명)은 고칠 내용에 인원 이야기가 없으면 믿지 않는다 */

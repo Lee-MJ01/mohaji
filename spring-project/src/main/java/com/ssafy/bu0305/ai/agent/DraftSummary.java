@@ -40,13 +40,60 @@ public final class DraftSummary {
             sb.append(", ").append("CAR".equals(d.transport()) ? "자동차" : "대중교통");
         }
         if (d.days() != null) {
+            boolean multi = d.multiCity();
             for (ItineraryDraft.Day day : d.days()) {
                 String names = day.items() == null ? "" : day.items().stream().limit(PER_DAY)
                         .map(it -> shortName(it.name())).collect(Collectors.joining("·"));
-                sb.append(", ").append(day.dayNo()).append("일차 ").append(names);
+                sb.append(", ").append(day.dayNo()).append("일차");
+                if (multi) {
+                    String tag = dayTag(d, day.dayNo());
+                    if (!tag.isEmpty()) {
+                        sb.append('(').append(tag).append(')');
+                    }
+                }
+                sb.append(' ').append(names);
             }
         }
         return sb.toString();
+    }
+
+    /** 여러 도시 초안의 일차 앞 괄호 표기: "부산, 08:00 KTX" 또는 "서울" */
+    private static String dayTag(ItineraryDraft d, int dayNo) {
+        int idx = dayNo - 1;
+        String city = d.dayRegions() != null && idx >= 0 && idx < d.dayRegions().size()
+                ? d.dayRegions().get(idx).name() : "";
+        ItineraryDraft.Move move = d.moves() == null ? null : d.moves().stream()
+                .filter(m -> m.dayNo() == dayNo).findFirst().orElse(null);
+        if (move == null) {
+            return city == null ? "" : city;
+        }
+        String ride = shortRide(move);
+        if (city == null || city.isBlank()) {
+            return ride;
+        }
+        return ride.isEmpty() ? city : city + ", " + ride;
+    }
+
+    private static String shortRide(ItineraryDraft.Move m) {
+        String label = m.carrier() != null && !m.carrier().isBlank() ? m.carrier() : modeLabel(m.mode());
+        if (m.estimated()) {
+            return label + " 어림";
+        }
+        return m.depTime() != null && !m.depTime().isBlank() ? m.depTime() + " " + label : label;
+    }
+
+    private static String modeLabel(String mode) {
+        if (mode == null) {
+            return "대중교통";
+        }
+        return switch (mode) {
+            case "TRAIN" -> "열차";
+            case "EXPRESS" -> "고속버스";
+            case "INTERCITY" -> "시외버스";
+            case "AIR" -> "비행기";
+            case "CAR" -> "자동차";
+            default -> "대중교통";
+        };
     }
 
     /** 괄호 설명("(부산 국가지질공원)")을 떼고 긴 이름은 자른다 */

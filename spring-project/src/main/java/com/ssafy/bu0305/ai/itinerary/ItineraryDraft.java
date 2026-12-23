@@ -30,13 +30,23 @@ public record ItineraryDraft(
         String transport,
         List<String> places,
         List<String> avoid,
-        List<Integer> removed) implements Serializable {
+        List<Integer> removed,
+        List<Region> dayRegions,
+        List<Move> moves) implements Serializable {
+
+    public ItineraryDraft(String draftId, String conversationId, String title, Region region, LocalDate startDate,
+            LocalDate endDate, int people, List<String> assumptions, String mode, List<Day> days, List<Issue> issues,
+            List<String> warnings, LocalDateTime createdAt, boolean undated, String companions, String style,
+            String transport, List<String> places, List<String> avoid, List<Integer> removed) {
+        this(draftId, conversationId, title, region, startDate, endDate, people, assumptions, mode, days, issues,
+                warnings, createdAt, undated, companions, style, transport, places, avoid, removed, null, null);
+    }
 
     public ItineraryDraft(String draftId, String conversationId, String title, Region region, LocalDate startDate,
             LocalDate endDate, int people, List<String> assumptions, String mode, List<Day> days, List<Issue> issues,
             List<String> warnings, LocalDateTime createdAt, boolean undated) {
         this(draftId, conversationId, title, region, startDate, endDate, people, assumptions, mode, days, issues,
-                warnings, createdAt, undated, null, null, null, null, null, null);
+                warnings, createdAt, undated, null, null, null, null, null, null, null, null);
     }
 
     /** 식별자만 있는 초안 (저장소 테스트용) */
@@ -45,10 +55,34 @@ public record ItineraryDraft(
                 null, false);
     }
 
-    /** 일차 내용만 바꾼 사본 */
+    /** 일차 내용만 바꾼 사본 (여러 도시 정보·이동편 유지) */
     ItineraryDraft withDays(List<Day> newDays) {
         return new ItineraryDraft(draftId, conversationId, title, region, startDate, endDate, people, assumptions, mode,
-                newDays, issues, warnings, createdAt, undated, companions, style, transport, places, avoid, removed);
+                newDays, issues, warnings, createdAt, undated, companions, style, transport, places, avoid, removed,
+                dayRegions, moves);
+    }
+
+    /** 서로 다른 시도가 2곳 이상인 여러 도시 초안인지 */
+    public boolean multiCity() {
+        return dayRegions != null && dayRegions.stream().map(Region::sidoCode).distinct().count() >= 2;
+    }
+
+    /** 도시 사이 이동편 (다음 도시 첫날 아침). mode 는 PlanTransit.MODES 값, 시각은 "HH:mm" */
+    public record Move(int dayNo, String from, String to, String mode, String carrier, String vehicleNo,
+            String depId, String depName, String arrId, String arrName, String depTime, String arrTime,
+            Integer minutes, Integer fare, boolean estimated, boolean reference) implements Serializable {
+
+        /** 도착 시각 + 여유(열차·버스·어림 30분, 비행기 60분, 자동차 0분)를 5분 단위로 올린 값(분) */
+        public int openFrom() {
+            int arr = ItineraryRoutePlanner.minutes(arrTime, -1);
+            if (arr < 0) {
+                int dep = ItineraryRoutePlanner.minutes(depTime, 9 * 60);
+                arr = dep + (minutes != null && minutes > 0 ? minutes : 60);
+            }
+            int buffer = "CAR".equals(mode) ? 0 : "AIR".equals(mode) ? 60 : 30;
+            int total = arr + buffer;
+            return ((total + 4) / 5) * 5;
+        }
     }
 
     /** gugunCodes 는 여러 구군 여행일 때만 있다 (그때 gugunCode 는 null) */

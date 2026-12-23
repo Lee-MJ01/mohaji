@@ -34,6 +34,10 @@ public class RequestNormalizer {
     private static final Pattern ALONE = Pattern.compile("혼자|홀로|솔로|혼행|혼여");
     private static final Pattern GROUP = Pattern.compile("친구들|가족|일행|단체|모임|동료|부모님|아이들|여럿|여러|동기|동아리|셋이");
     private static final Pattern REGION_SPLIT = Pattern.compile("[\\s,/&·]+");
+    private static final Pattern MULTI_SPLIT = Pattern.compile("(?:->|[\\s,/&·→]+)");
+    /** "서울에서 출발해 부산" 처럼 출발지(집)만 앞에 붙은 말은 뗀다 */
+    private static final Pattern DEPARTURE_PREFIX = Pattern
+            .compile("^[가-힣]{2,10}(?:에서)?\\s*출발(?:해|해서|하여|하는|하고)?\\s+");
     private static final Pattern ISO = Pattern.compile("(\\d{4})\\s*[-./]\\s*(\\d{1,2})\\s*[-./]\\s*(\\d{1,2})");
     private static final Pattern MD = Pattern.compile("(\\d{1,2})\\s*(?:/|월)\\s*(\\d{1,2})\\s*일?");
 
@@ -47,10 +51,44 @@ public class RequestNormalizer {
 
     public NormalizeResult normalize(ItineraryRequest r) {
         List<String> assumptions = new ArrayList<>();
-        RegionScope scope = resolveRegion(r.region(), assumptions);
-        if (scope == null) {
+        List<Sido> sidos = regionMapper.selectSidos();
+        List<String> rawDayRegions = r.dayRegions() == null ? List.of()
+                : r.dayRegions().stream().filter(s -> !isBlank(s)).map(String::trim).toList();
+        boolean explicitDayRegions = !rawDayRegions.isEmpty();
+        List<RegionScope> cities = null;
+        RegionScope scope = null;
+
+        if (explicitDayRegions) {
+            List<RegionScope> resolved = new ArrayList<>(rawDayRegions.size());
+            for (String entry : rawDayRegions) {
+                RegionScope one = resolveCityEntry(entry, sidos);
+                if (one == null) {
+                    return new Rejected("'" + entry + "' 지역을 찾지 못했어요. 서울, 부산 해운대구처럼 지역 이름을 알려주세요.");
+                }
+                resolved.add(one);
+            }
+            if (distinctSidoCount(resolved) >= 2) {
+                cities = resolved;
+            } else {
+                scope = mergeSameSido(resolved, sidos);
+            }
+        } else {
+            String cleanedRegion = stripDeparture(r.region());
+            MultiParse parsed = parseMultiCity(cleanedRegion, sidos);
+            if (parsed.distinctSidos() >= 2) {
+                cities = parsed.cities();
+            } else {
+                scope = resolveRegion(cleanedRegion, assumptions);
+                if (scope == null && parsed.allMatched() && parsed.cities().size() == 1) {
+                    scope = parsed.cities().getFirst();
+                }
+            }
+        }
+
+        if (cities == null && scope == null) {
             return new Rejected("어느 지역인지 못 찾았어요. 서울, 부산 해운대구처럼 지역 이름을 알려주세요.");
         }
+
         LocalDate today = LocalDate.now(clock);
         boolean undated = isBlank(r.startDate());
         boolean hasEnd = !undated && !isBlank(r.endDate());
@@ -62,22 +100,78 @@ public class RequestNormalizer {
         if (start == null) {
             return new Rejected("날짜를 알아듣지 못했어요. 12/20 또는 2026-12-20처럼 알려주세요.");
         }
-        LocalDate end;
         if (undated) {
             assumptions.add(UNDATED_ASSUMPTION);
-            end = start.plusDays(nights == null ? 1 : nights);
-            if (nights == null) {
-                assumptions.add("기간을 몰라 1박 2일로 짰어요");
+        }
+
+        LocalDate end;
+        List<RegionScope> dayRegions = List.of();
+        if (cities != null) {
+            boolean periodSpecified = hasEnd || nights != null;
+            int requestedDays;
+            if (hasEnd) {
+                end = parse(r.endDate(), start);
+                if (end == null) {
+                    return new Rejected("끝나는 날짜를 알아듣지 못했어요. 12/22 또는 2026-12-22처럼 알려주세요.");
+                }
+                if (end.isBefore(start)) {
+                    return new Rejected("끝나는 날짜가 시작일보다 빨라요. 날짜를 다시 알려주세요.");
+                }
+                requestedDays = (int) ChronoUnit.DAYS.between(start, end) + 1;
+            } else if (nights != null) {
+                requestedDays = nights + 1;
+            } else {
+                requestedDays = cities.size();
             }
-        } else if (hasEnd) {
-            end = parse(r.endDate(), start);
-            if (end == null) {
-                return new Rejected("끝나는 날짜를 알아듣지 못했어요. 12/22 또는 2026-12-22처럼 알려주세요.");
+
+            int dayCount;
+            if (explicitDayRegions) {
+                if (cities.size() < requestedDays) {
+                    dayRegions = padLast(cities, requestedDays);
+                    dayCount = requestedDays;
+                } else {
+                    // dayRegions 길이가 일수보다 길면 기간을 말하지 않은 것으로 보고 목록 길이를 따른다
+                    dayRegions = List.copyOf(cities);
+                    dayCount = cities.size();
+                }
+            } else if (periodSpecified) {
+                if (requestedDays < cities.size()) {
+                    return new Rejected("도시 " + cities.size() + "곳을 돌려면 " + cities.size()
+                            + "일은 필요해요. 기간을 늘리거나 도시를 줄여서 알려주세요.");
+                }
+                dayRegions = distributeDays(cities, requestedDays);
+                dayCount = requestedDays;
+            } else {
+                dayRegions = List.copyOf(cities);
+                dayCount = cities.size();
             }
+            if (dayCount > MAX_DAYS) {
+                return new Rejected("일정은 최대 " + MAX_DAYS + "일까지 만들 수 있어요. 기간을 줄여서 알려주세요.");
+            }
+            end = start.plusDays(dayCount - 1L);
+            scope = dayRegions.getFirst();
         } else {
-            end = start.plusDays(nights == null ? 0 : nights);
-            if (nights == null) {
-                assumptions.add("당일 여행으로 가정했어요");
+            if (undated) {
+                if (nights == null && explicitDayRegions) {
+                    end = start.plusDays(rawDayRegions.size() - 1L);
+                } else {
+                    end = start.plusDays(nights == null ? 1 : nights);
+                    if (nights == null) {
+                        assumptions.add("기간을 몰라 1박 2일로 짰어요");
+                    }
+                }
+            } else if (hasEnd) {
+                end = parse(r.endDate(), start);
+                if (end == null) {
+                    return new Rejected("끝나는 날짜를 알아듣지 못했어요. 12/22 또는 2026-12-22처럼 알려주세요.");
+                }
+            } else if (nights == null && explicitDayRegions) {
+                end = start.plusDays(rawDayRegions.size() - 1L);
+            } else {
+                end = start.plusDays(nights == null ? 0 : nights);
+                if (nights == null) {
+                    assumptions.add("당일 여행으로 가정했어요");
+                }
             }
         }
         if (start.isBefore(today)) {
@@ -112,7 +206,7 @@ public class RequestNormalizer {
         };
         return new Ok(new NormalizedRequest(scope, start, end, people, r.companions(), style,
                 List.copyOf(assumptions), r.baseDraftId(), r.refineNote(), cleanPlaces(r.places()), undated, transport,
-                cleanPlaces(r.wants()), cleanAvoid(r.avoid())));
+                cleanPlaces(r.wants()), cleanAvoid(r.avoid()), dayRegions));
     }
 
     /** 동행 말로 인원을 어림한다 : 혼자 1명, 친구들·가족처럼 여럿이면 3명, 그 밖에는 2명 */
@@ -133,7 +227,218 @@ public class RequestNormalizer {
 
     /** 지역 말만 범위로 바꾼다 (못 찾으면 null) */
     RegionScope scope(String region) {
-        return resolveRegion(region, null);
+        return resolveCityEntry(stripDeparture(region), regionMapper.selectSidos());
+    }
+
+    private record MultiParse(List<RegionScope> cities, boolean allMatched) {
+        long distinctSidos() {
+            return cities.stream().map(RegionScope::sidoCode).distinct().count();
+        }
+    }
+
+    private static String stripDeparture(String region) {
+        if (isBlank(region)) {
+            return region;
+        }
+        String stripped = DEPARTURE_PREFIX.matcher(region.trim()).replaceFirst("");
+        return stripped.isBlank() ? region : stripped;
+    }
+
+    private static long distinctSidoCount(List<RegionScope> list) {
+        return list.stream().map(RegionScope::sidoCode).distinct().count();
+    }
+
+    /** dayRegions 가 일수보다 짧으면 마지막 도시로 채운다 */
+    private static List<RegionScope> padLast(List<RegionScope> cities, int days) {
+        List<RegionScope> out = new ArrayList<>(days);
+        out.addAll(cities);
+        RegionScope last = cities.getLast();
+        while (out.size() < days) {
+            out.add(last);
+        }
+        return List.copyOf(out);
+    }
+
+    /** 도시 수보다 일수가 많으면 앞 도시부터 하루씩 더 준다 (같은 도시는 이어지게) */
+    private static List<RegionScope> distributeDays(List<RegionScope> cities, int days) {
+        int m = cities.size();
+        int base = days / m;
+        int rem = days % m;
+        List<RegionScope> out = new ArrayList<>(days);
+        for (int i = 0; i < m; i++) {
+            int count = base + (i < rem ? 1 : 0);
+            for (int j = 0; j < count; j++) {
+                out.add(cities.get(i));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** 한 시도 안의 여러 항목을 기존 단일 범위(구군 여럿이면 multi)로 합친다 */
+    private static RegionScope mergeSameSido(List<RegionScope> scopes, List<Sido> sidos) {
+        RegionScope first = scopes.getFirst();
+        int sidoCode = first.sidoCode();
+        String sidoName = sidos == null ? first.name()
+                : sidos.stream().filter(s -> s.getSidoCode() == sidoCode).map(Sido::getSidoName).findFirst()
+                        .orElse(first.name());
+        java.util.Map<Integer, String> guguns = new java.util.LinkedHashMap<>();
+        boolean anyWide = false;
+        for (RegionScope s : scopes) {
+            if (s.gugunCodes().isEmpty()) {
+                anyWide = true;
+            } else {
+                for (int code : s.gugunCodes()) {
+                    guguns.putIfAbsent(code, s.gugunName(code));
+                }
+            }
+        }
+        RegionScope.Kind wide = isMetro(sidoName) ? RegionScope.Kind.METRO_CITY : RegionScope.Kind.PROVINCE;
+        if (guguns.isEmpty() || (anyWide && guguns.size() == 0)) {
+            return new RegionScope(sidoCode, null, sidoName, wide);
+        }
+        if (guguns.size() == 1 && !anyWide) {
+            var e = guguns.entrySet().iterator().next();
+            return new RegionScope(sidoCode, e.getKey(), sidoName + " " + e.getValue(), RegionScope.Kind.GUGUN);
+        }
+        if (guguns.size() > 1) {
+            String names = String.join(RegionScope.GUGUN_JOIN, guguns.values());
+            return new RegionScope(sidoCode, null, sidoName + " " + names, wide, List.copyOf(guguns.keySet()));
+        }
+        return new RegionScope(sidoCode, null, sidoName, wide);
+    }
+
+    /** 도시 하나 해석: 시도 기준 → 전국 유일 구군 이름 */
+    private RegionScope resolveCityEntry(String entry, List<Sido> sidos) {
+        if (isBlank(entry)) {
+            return null;
+        }
+        RegionScope bySido = resolveRegion(entry, null, sidos);
+        if (bySido != null) {
+            return bySido;
+        }
+        return findUniqueGugun(entry.trim(), sidos, null);
+    }
+
+    /** "서울, 부산, 서울" / "전북 전주시, 전남 여수시" / "서울 → 부산" / "전주, 여수" 를 도시 목록으로 나눈다 */
+    private MultiParse parseMultiCity(String text, List<Sido> sidos) {
+        if (isBlank(text)) {
+            return new MultiParse(List.of(), false);
+        }
+        String[] rawTokens = MULTI_SPLIT.split(text.trim());
+        List<String> tokens = java.util.Arrays.stream(rawTokens).filter(t -> !t.isEmpty()).toList();
+        if (tokens.isEmpty()) {
+            return new MultiParse(List.of(), false);
+        }
+        record Entry(Sido sido, List<Gugun> guguns) {
+        }
+        List<Entry> entries = new ArrayList<>();
+        Sido currentSido = null;
+        List<Gugun> currentGuguns = null;
+        List<Gugun> allGuguns = null;
+        boolean allMatched = true;
+
+        for (String t : tokens) {
+            Sido s = findSido(t, sidos);
+            if (s != null) {
+                List<Gugun> attached = new ArrayList<>();
+                // "부산해운대구"처럼 시도 이름 뒤에 구군이 붙은 경우
+                String rem = !t.equals(s.getSidoName()) && !SIDO_ALIAS.containsKey(t) && !s.getSidoName().startsWith(t)
+                        && t.startsWith(s.getSidoName()) ? t.substring(s.getSidoName().length()) : "";
+                if (rem.length() >= 2) {
+                    List<Gugun> gs = regionMapper.selectGuguns(s.getSidoCode());
+                    if (gs != null) {
+                        gs.stream().filter(g -> g.getGugunName().equals(rem) || g.getGugunName().startsWith(rem))
+                                .findFirst().ifPresent(attached::add);
+                    }
+                }
+                entries.add(new Entry(s, attached));
+                currentSido = s;
+                currentGuguns = null;
+                continue;
+            }
+            if (currentSido != null && t.length() >= 2) {
+                if (currentGuguns == null) {
+                    currentGuguns = regionMapper.selectGuguns(currentSido.getSidoCode());
+                }
+                Gugun hit = currentGuguns == null ? null
+                        : currentGuguns.stream().filter(g -> g.getGugunName().equals(t) || g.getGugunName().startsWith(t))
+                                .findFirst().orElse(null);
+                if (hit != null) {
+                    List<Gugun> list = entries.getLast().guguns();
+                    if (list.stream().noneMatch(g -> g.getGugunCode() == hit.getGugunCode())) {
+                        list.add(hit);
+                    }
+                    continue;
+                }
+            }
+            if (t.length() >= 2) {
+                if (allGuguns == null) {
+                    allGuguns = regionMapper.selectAllGuguns();
+                }
+                Gugun unique = matchUniqueGugun(t, allGuguns);
+                if (unique != null) {
+                    Sido owner = sidos == null ? null : sidos.stream()
+                            .filter(x -> x.getSidoCode() == unique.getSidoCode()).findFirst().orElse(null);
+                    if (owner != null) {
+                        List<Gugun> attached = new ArrayList<>();
+                        attached.add(unique);
+                        entries.add(new Entry(owner, attached));
+                        currentSido = owner;
+                        currentGuguns = null;
+                        continue;
+                    }
+                }
+            }
+            allMatched = false;
+        }
+        List<RegionScope> out = new ArrayList<>(entries.size());
+        for (Entry e : entries) {
+            Sido s = e.sido();
+            RegionScope.Kind wide = isMetro(s.getSidoName()) ? RegionScope.Kind.METRO_CITY : RegionScope.Kind.PROVINCE;
+            if (e.guguns().isEmpty()) {
+                out.add(new RegionScope(s.getSidoCode(), null, s.getSidoName(), wide));
+            } else if (e.guguns().size() == 1) {
+                Gugun g = e.guguns().getFirst();
+                out.add(new RegionScope(s.getSidoCode(), g.getGugunCode(), s.getSidoName() + " " + g.getGugunName(),
+                        RegionScope.Kind.GUGUN));
+            } else {
+                String names = e.guguns().stream().map(Gugun::getGugunName)
+                        .collect(java.util.stream.Collectors.joining(RegionScope.GUGUN_JOIN));
+                out.add(new RegionScope(s.getSidoCode(), null, s.getSidoName() + " " + names, wide,
+                        e.guguns().stream().map(Gugun::getGugunCode).toList()));
+            }
+        }
+        return new MultiParse(out, allMatched);
+    }
+
+    private RegionScope findUniqueGugun(String token, List<Sido> sidos, List<Gugun> cachedAll) {
+        if (isBlank(token) || token.length() < 2 || token.contains(" ")) {
+            return null;
+        }
+        List<Gugun> all = cachedAll != null ? cachedAll : regionMapper.selectAllGuguns();
+        Gugun g = matchUniqueGugun(token, all);
+        if (g == null || sidos == null) {
+            return null;
+        }
+        Sido sido = sidos.stream().filter(s -> s.getSidoCode() == g.getSidoCode()).findFirst().orElse(null);
+        return sido == null ? null : new RegionScope(sido.getSidoCode(), g.getGugunCode(),
+                sido.getSidoName() + " " + g.getGugunName(), RegionScope.Kind.GUGUN);
+    }
+
+    /** 전국 구군 가운데 이름으로 딱 하나만 정해질 때 반환 (겹치면 null) */
+    private static Gugun matchUniqueGugun(String token, List<Gugun> allGuguns) {
+        if (allGuguns == null || allGuguns.isEmpty() || token.length() < 2) {
+            return null;
+        }
+        List<Gugun> hits = allGuguns.stream()
+                .filter(g -> g.getGugunName() != null
+                        && (g.getGugunName().equals(token) || stemGugun(g.getGugunName()).equals(token)))
+                .toList();
+        return hits.size() == 1 ? hits.getFirst() : null;
+    }
+
+    private static String stemGugun(String name) {
+        return name.length() >= 3 && name.matches(".*[시군구]$") ? name.substring(0, name.length() - 1) : name;
     }
 
     private static List<String> cleanAvoid(List<String> avoid) {
@@ -182,11 +487,14 @@ public class RequestNormalizer {
     }
 
     private RegionScope resolveRegion(String region, List<String> assumptions) {
+        return resolveRegion(region, assumptions, regionMapper.selectSidos());
+    }
+
+    private RegionScope resolveRegion(String region, List<String> assumptions, List<Sido> sidos) {
         if (isBlank(region)) {
             return null;
         }
         String text = region.trim();
-        List<Sido> sidos = regionMapper.selectSidos();
         String[] tokens = REGION_SPLIT.split(text);
         Sido sido = findSido(tokens[0], sidos);
         if (sido == null) {

@@ -20,6 +20,8 @@ final class Spoken {
     private static final Pattern TRANSPORT = Pattern.compile("차로|차\\s|자차|자가용|렌트|렌터|운전|드라이브|택시|뚜벅|걸어|도보|대중교통|지하철|전철|버스|기차|열차|KTX|ktx");
     private static final Pattern FAMILY = Pattern.compile("엄마|아빠|동생|언니|누나|오빠|형이랑|할머니|할아버지|아들|딸|아기|동기|동료|단체|모임|\\d\\s*명|명이");
     private static final Pattern REBUILD = Pattern.compile("처음부터|다시\\s?(?:짜|만들|해)|새로|전부|싹|완전히|통째로|갈아엎|다른\\s?(?:일정|코스|느낌|스타일)|마음에\\s?안|맘에\\s?안|별로");
+    /** 여러 도시 오가는 흐름을 말했는지 */
+    private static final Pattern MULTI_CITY_CUE = Pattern.compile("왔다\\s?갔다|오가|돌아오|돌아가|들렀다");
     /** 앞 질문에 대한 짧은 대답이면 AI 가 정리한 고칠 내용까지 사용자의 말로 본다 */
     private static final Pattern REPLY = Pattern.compile("^(?:응|어|네|넵|예|그래|좋아|ㅇㅇ|ㅇㅋ|오케이|ok|그렇게|그걸로|\\d+번)");
     private static final int REPLY_LENGTH = 20;
@@ -37,11 +39,64 @@ final class Spoken {
         boolean period = PERIOD.matcher(said).find();
         boolean people = EditNote.mentionsPeople(said) || FAMILY.matcher(said).find();
         boolean rebuild = Boolean.TRUE.equals(r.rebuild()) && REBUILD.matcher(said).find();
+        List<String> dayRegions = dayRegions(r.dayRegions(), base, said) ? r.dayRegions() : null;
         return new ItineraryRequest(region(r.region(), base, said) ? r.region() : null,
                 period ? r.startDate() : null, period ? r.endDate() : null, people ? r.people() : null,
                 people ? r.companions() : null, style(r.style(), said) ? r.style() : null, r.baseDraftId(),
                 BaseDraft.blank(r.refineNote()) ? text : r.refineNote(), r.places(), period ? r.nights() : null,
-                TRANSPORT.matcher(said + " ").find() ? r.transport() : null, r.wants(), r.avoid(), rebuild ? true : null);
+                TRANSPORT.matcher(said + " ").find() ? r.transport() : null, r.wants(), r.avoid(), rebuild ? true : null,
+                dayRegions);
+    }
+
+    /** AI 가 넘긴 dayRegions 는 사용자가 새 도시 이름을 말했거나 왔다갔다·돌아오 등의 말이 있을 때만 믿는다 */
+    static boolean dayRegions(List<String> dayRegions, ItineraryDraft base, String said) {
+        if (dayRegions == null || dayRegions.isEmpty()) {
+            return false;
+        }
+        if (said == null || said.isBlank()) {
+            return true;
+        }
+        if (MULTI_CITY_CUE.matcher(said).find()) {
+            return true;
+        }
+        String had = base == null || base.region() == null ? "" : Objects.toString(base.region().name(), "");
+        boolean wasMulti = base != null && base.multiCity();
+        for (String entry : dayRegions) {
+            if (entry == null || entry.isBlank()) {
+                continue;
+            }
+            for (String raw : entry.split("[\\s,/·]+")) {
+                if (mentionsToken(said, raw) && (wasMulti || !mentionsToken(had, raw))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 문장에 지역 토큰(또는 짧은 별칭)이 들어 있는지 */
+    static boolean mentionsToken(String text, String raw) {
+        if (text == null || text.isBlank() || raw == null || raw.isBlank()) {
+            return false;
+        }
+        String token = stem(raw);
+        if (token.length() >= 2 && text.contains(token)) {
+            return true;
+        }
+        String alias = shortAlias(raw.trim());
+        return alias != null && text.contains(alias);
+    }
+
+    private static String shortAlias(String t) {
+        return switch (t) {
+            case "경상남도" -> "경남";
+            case "경상북도" -> "경북";
+            case "충청남도" -> "충남";
+            case "충청북도" -> "충북";
+            case "전라남도" -> "전남";
+            case "전라북도", "전북특별자치도" -> "전북";
+            default -> null;
+        };
     }
 
     /** "당일치기", "2박 3일"처럼 기간을 또렷이 말했으면 AI 가 넘긴 기간보다 그 말을 따른다 */
@@ -87,7 +142,10 @@ final class Spoken {
     }
 
     /** "강릉시" → "강릉", "경상남도" 같은 시도 이름은 앞 두 글자 */
-    private static String stem(String token) {
+    static String stem(String token) {
+        if (token == null) {
+            return "";
+        }
         if (token.matches(".*(?:특별시|광역시|특별자치도|특별자치시|도)$")) {
             return token.substring(0, Math.min(2, token.length()));
         }

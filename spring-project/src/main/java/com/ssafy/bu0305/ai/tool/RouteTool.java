@@ -20,31 +20,26 @@ import java.util.stream.Stream;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.resource.dto.TravelTimeInfo;
 import com.ssafy.bu0305.ai.resource.dto.TravelTimeInfo.Ride;
 import com.ssafy.bu0305.ai.resource.dto.TravelTimeInfo.Route;
+import com.ssafy.bu0305.ai.tool.IntercityRides.Endpoint;
+import com.ssafy.bu0305.ai.tool.IntercityRides.Run;
 import com.ssafy.bu0305.ai.tool.PlaceFinder.Found;
 import com.ssafy.bu0305.ai.tool.PlaceFinder.Spot;
 import com.ssafy.bu0305.model.dto.RouteDtos.OptionsRequest;
 import com.ssafy.bu0305.model.dto.RouteDtos.Point;
 import com.ssafy.bu0305.model.dto.RouteDtos.RouteOption;
 import com.ssafy.bu0305.model.dto.RouteDtos.RouteStep;
-import com.ssafy.bu0305.model.dto.TransitDtos.Located;
-import com.ssafy.bu0305.model.dto.TransitDtos.RoutePair;
-import com.ssafy.bu0305.model.dto.TransitDtos.RoutesResponse;
-import com.ssafy.bu0305.model.dto.TransitDtos.Station;
-import com.ssafy.bu0305.model.dto.TransitDtos.StationsResponse;
 import com.ssafy.bu0305.model.dto.TransitDtos.TransitOption;
 import com.ssafy.bu0305.model.service.RouteService;
 import com.ssafy.bu0305.model.service.TransitService;
 
-import lombok.RequiredArgsConstructor;
-
 /** 이동 시간 Tool : 카카오 길찾기(자동차·대중교통·도보)와 TAGO 시간표(도시 사이 열차·버스·비행기) */
 @Component
-@RequiredArgsConstructor
 public class RouteTool {
 
     /** 장소 찾기와 전체 조회의 시간 제한 */
@@ -76,18 +71,22 @@ public class RouteTool {
     /** 이 위도보다 남쪽은 제주도 (추자도는 ISLAND 로 먼저 가른다) */
     private static final double JEJU_LAT = 33.7;
 
-    /** 큰 도시에서 장거리 열차가 서는 역 (시도코드 → TAGO 역 이름의 앞부분). 없는 시도는 도시 이름이 들어간 역 */
-    private static final Map<Integer, List<String>> RAIL_HUBS = Map.of(1, List.of("서울", "용산", "청량리"),
-            3, List.of("대전", "서대전"), 4, List.of("동대구", "서대구"), 5, List.of("광주송정"), 6, List.of("부산", "부전"),
-            7, List.of("울산", "태화강"));
-    /** 제주를 오가는 육지 공항 */
-    private static final List<String> AIRPORTS = List.of("김포", "김해", "대구", "광주", "청주", "여수", "울산", "원주", "군산", "사천",
-            "포항", "무안", "양양");
-    private static final int NEAR_AIRPORTS = 3;
-
     private final PlaceFinder places;
     private final RouteService routeService;
-    private final TransitService transitService;
+    private final IntercityRides intercity;
+
+    @Autowired
+    public RouteTool(PlaceFinder places, RouteService routeService, TransitService transitService,
+            IntercityRides intercity) {
+        this.places = places;
+        this.routeService = routeService;
+        this.intercity = intercity != null ? intercity : new IntercityRides(transitService);
+    }
+
+    /** 기존 테스트·호출 호환용 */
+    public RouteTool(PlaceFinder places, RouteService routeService, TransitService transitService) {
+        this(places, routeService, transitService, new IntercityRides(transitService));
+    }
 
     @Tool(name = "getTravelTime", description = "두 곳 사이의 이동 시간·거리·통행료·택시비·대중교통 요금과 가는 방법을 실제 길찾기와 열차·버스·비행기 시간표로 조회한다. "
             + "\"강릉에서 속초까지 차로 얼마나 걸려\", \"서울역에서 경복궁 어떻게 가\", \"서울에서 부산 KTX 얼마나 걸려\"처럼 이동을 물으면 상식으로 답하지 말고 반드시 쓴다. "
@@ -236,121 +235,30 @@ public class RouteTool {
     private static final Ride NO_RIDE = new Ride(null, null, null, null, 0, null, null, null, 0);
 
     private Ride train(Spot from, Spot to, long enough, long lastCall) {
-        Future<List<Station>> fromF = Parallel.start(() -> trainStations(from));
-        List<Station> tos = trainStations(to);
-        List<Station> froms = Parallel.await(fromF, lastCall);
-        if (froms == null) {
-            throw new IllegalStateException("역 목록을 받지 못했어요");
-        }
-        // 두 도시의 큰 역이 끼는 편부터 묻고, 하나도 없을 때만 나머지 역끼리 (시간표 한 번에 2~3초)
-        List<Future<List<TransitOption>>> main = new ArrayList<>();
-        for (int i = 0; i < froms.size(); i++) {
-            for (int j = 0; j < tos.size(); j++) {
-                if (i == 0 || j == 0) {
-                    main.add(timetableLater(froms.get(i), tos.get(j)));
-                }
+        List<List<Run>> groups = intercity.trainRunGroups(endpoint(from), endpoint(to), LocalDate.now(SEOUL), enough, lastCall);
+        Ride best = NO_RIDE;
+        for (List<Run> group : groups) {
+            Ride r = ride("열차", group.stream().map(Run::option).toList());
+            if (r != NO_RIDE && (best == NO_RIDE || r.fastestMinutes() < best.fastestMinutes())) {
+                best = r;
             }
         }
-        Ride r = fastest("열차", main, enough, lastCall);
-        if (r != NO_RIDE || froms.size() < 2 || tos.size() < 2) {
-            return r;
-        }
-        List<Future<List<TransitOption>>> rest = new ArrayList<>();
-        for (Station f : froms.subList(1, froms.size())) {
-            for (Station t : tos.subList(1, tos.size())) {
-                rest.add(timetableLater(f, t));
-            }
-        }
-        return fastest("열차", rest, enough, lastCall);
-    }
-
-    private Future<List<TransitOption>> timetableLater(Station from, Station to) {
-        return Parallel.start(() -> timetable("TRAIN", from, to));
-    }
-
-    /** 역 이름을 말했으면 그 역, 아니면 그 도시에서 장거리 열차가 서는 역 */
-    private List<Station> trainStations(Spot s) {
-        if (s.sidoCode() == null) {
-            return List.of();
-        }
-        StationsResponse res = transitService.stations("TRAIN", s.sidoCode(), city(s), s.region1(), null);
-        if (!res.live()) {
-            throw new IllegalStateException("역 목록을 받지 못했어요");
-        }
-        List<Station> all = res.stations();
-        if (!s.area()) {
-            String said = s.name().split(" ")[0];
-            List<Station> same = all.stream().filter(x -> said.equals(x.name() + "역")).toList();
-            if (!same.isEmpty()) {
-                return same;
-            }
-        }
-        List<String> hubs = RAIL_HUBS.get(s.sidoCode());
-        if (hubs == null) {
-            return all.stream().filter(Station::recommended).limit(2).toList();
-        }
-        return hubs.stream().flatMap(h -> all.stream().filter(x -> x.name().startsWith(h)).limit(1)).toList();
+        return best;
     }
 
     /** 고속버스, 없으면 시외버스 (둘 다 찾으면 호출이 많아 느리다) */
     private Ride bus(Spot from, Spot to) {
-        Ride express = null;
-        try {
-            express = bus("EXPRESS", "고속버스", from, to);
-        } catch (RuntimeException e) {
-            // 시외버스라도 찾아본다
-        }
-        if (express != null && express != NO_RIDE) {
-            return express;
-        }
-        Ride intercity = bus("INTERCITY", "시외버스", from, to);
-        if (intercity == NO_RIDE && express == null) {
-            throw new IllegalStateException("고속버스 시간표를 받지 못했어요");
-        }
-        return intercity;
-    }
-
-    private Ride bus(String mode, String label, Spot from, Spot to) {
-        if (from.sidoCode() == null || to.sidoCode() == null) {
+        List<Run> runs = intercity.busRuns(endpoint(from), endpoint(to), LocalDate.now(SEOUL));
+        if (runs.isEmpty()) {
             return NO_RIDE;
         }
-        RoutesResponse res = transitService.routes(mode, from.sidoCode(), city(from), from.region1(), to.sidoCode(), city(to),
-                to.region1());
-        if (!res.live()) {
-            throw new IllegalStateException("터미널 목록을 받지 못했어요");
-        }
-        if (res.pairs().isEmpty()) {
-            return NO_RIDE;
-        }
-        RoutePair p = res.pairs().getFirst(); // 편이 가장 많은 터미널
-        return ride(label, transitService.timetable(mode, p.fromId(), p.toId(), LocalDate.now(SEOUL), p.fromName(), p.toName()).options());
+        String label = "EXPRESS".equals(runs.getFirst().mode()) ? "고속버스" : "시외버스";
+        return ride(label, runs.stream().map(Run::option).toList());
     }
 
-    private List<TransitOption> timetable(String mode, Station from, Station to) {
-        return transitService.timetable(mode, from.id(), to.id(), LocalDate.now(SEOUL), from.name(), to.name()).options();
-    }
-
-    /**
-     * 여러 역 가운데 가장 빠른 편이 있는 곳. enough 까지 모두 모아 보고, 편이 하나도 없을 때만 늦는 역을 lastCall 까지 더 기다린다.
-     * 편이 없는데 받지 못한 시간표가 있으면 예외 (편 없음과 구분)
-     */
-    private static Ride fastest(String label, List<Future<List<TransitOption>>> waiting, long enough, long lastCall) {
-        Ride best = NO_RIDE;
-        for (long until : new long[] { enough, lastCall }) {
-            boolean missed = false;
-            for (Future<List<TransitOption>> f : waiting) {
-                List<TransitOption> list = Parallel.await(f, until);
-                Ride r = list == null ? NO_RIDE : ride(label, list);
-                missed |= list == null;
-                if (r != NO_RIDE && (best == NO_RIDE || r.fastestMinutes() < best.fastestMinutes())) {
-                    best = r;
-                }
-            }
-            if (best != NO_RIDE || !missed) {
-                return best;
-            }
-        }
-        throw new IllegalStateException(label + " 시간표를 받지 못했어요");
+    private static Endpoint endpoint(Spot s) {
+        String hint = s.area() ? null : s.name().split(" ")[0];
+        return new Endpoint(s.sidoCode(), city(s), s.region1(), s.lat(), s.lng(), hint);
     }
 
     /** 대표 편 : 심야를 뺀 가장 빠른 편 가운데 가장 흔한 등급 */
@@ -406,35 +314,8 @@ public class RouteTool {
 
     /** 육지 쪽에서 가까운 공항 3곳 가운데 제주 편이 있는 가장 가까운 곳 */
     private Ride flight(Spot land, boolean toJeju, long lastCall) {
-        Station jeju = airport(JEJU);
-        if (jeju == null) {
-            throw new IllegalStateException("공항 목록을 받지 못했어요");
-        }
-        record Near(String name, double km) {
-        }
-        List<Station> near = AIRPORTS.stream().map(a -> {
-            Located l = transitService.locate("AIR", a, null, null);
-            return new Near(a, l.found() ? new Spot(a, l.lat(), l.lng(), null, null, null, null, false, null).km(land) : Double.MAX_VALUE);
-        }).sorted(Comparator.comparingDouble(Near::km)).limit(NEAR_AIRPORTS).map(n -> airport(n.name())).filter(Objects::nonNull).toList();
-        List<Future<List<TransitOption>>> waiting = near.stream()
-                .map(a -> Parallel.start(() -> toJeju ? timetable("AIR", a, jeju) : timetable("AIR", jeju, a))).toList();
-        boolean failed = false;
-        for (Future<List<TransitOption>> f : waiting) { // 가까운 공항부터
-            List<TransitOption> list = Parallel.await(f, lastCall);
-            Ride r = list == null ? NO_RIDE : ride("비행기", list);
-            if (r != NO_RIDE) {
-                return r;
-            }
-            failed |= list == null;
-        }
-        if (failed) {
-            throw new IllegalStateException("비행기 시간표를 받지 못했어요");
-        }
-        return NO_RIDE;
-    }
-
-    private Station airport(String name) {
-        return transitService.stations("AIR", null, null, null, name).stations().stream().findFirst().orElse(null);
+        List<Run> runs = intercity.flightRuns(endpoint(land), toJeju, LocalDate.now(SEOUL), lastCall);
+        return runs.isEmpty() ? NO_RIDE : ride("비행기", runs.stream().map(Run::option).toList());
     }
 
     /** 육지 / 제주 / 배로만 가는 섬 이름. 서로 다르면 바다를 건너야 한다 */

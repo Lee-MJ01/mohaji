@@ -1,11 +1,13 @@
 package com.ssafy.bu0305.model.service;
 
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -640,13 +642,17 @@ public class PlanServiceImpl implements PlanService {
         fillUids(items.stream().map(it -> new UidRef(it::getUid, it::setUid)).toList(), "장소");
 
         List<PlanRegion> regions = req.getRegions() == null ? new ArrayList<>() : new ArrayList<>(req.getRegions());
-        if (regions.isEmpty()) {
+        boolean autoGrouped = regions.isEmpty();
+        if (autoGrouped) {
             items.sort(Comparator.comparingInt(PlanItem::getDayNo)); // 안정 정렬 : 같은 Day 안 순서 유지
             regions = new ArrayList<>(PlanRegions.group(items));
         }
         validateRegions(regions, items, days);
         List<PlanTransit> transits = req.getTransits() == null ? new ArrayList<>() : new ArrayList<>(req.getTransits());
         validateEndpoints(req);
+        if (autoGrouped && !transits.isEmpty()) {
+            resolveDayTransits(transits, regions, req.getStartDate());
+        }
         validateTransits(transits, regions.size(), req.getOrigin() != null);
         if (req.getReturnTransit() != null) {
             if (regions.isEmpty() || !hasReturn(req)) {
@@ -843,6 +849,67 @@ public class PlanServiceImpl implements PlanService {
 
     static String newUid() {
         return java.util.UUID.randomUUID().toString();
+    }
+
+    /**
+     * 자동 지역 묶기 직후 toDayNo 만 있는 교통편을 해당 일차 첫 블록에 붙이고 앞·뒤 지역 키와 날짜를 맞춘다.
+     * 도착 일차에 블록이 없거나 앞 블록이 없으면 버린다.
+     */
+    private static void resolveDayTransits(List<PlanTransit> transits, List<PlanRegion> regions, LocalDate startDate) {
+        Map<Integer, Integer> firstIdxByDay = new HashMap<>();
+        for (int i = 0; i < regions.size(); i++) {
+            firstIdxByDay.putIfAbsent(regions.get(i).getDayNo(), i);
+        }
+        Set<Integer> usedIdx = new HashSet<>();
+        for (PlanTransit t : transits) {
+            if (t.getToRegionIdx() != null) {
+                usedIdx.add(t.getToRegionIdx());
+            }
+        }
+        Iterator<PlanTransit> it = transits.iterator();
+        while (it.hasNext()) {
+            PlanTransit t = it.next();
+            if (t.getToRegionIdx() != null || t.getToDayNo() == null) {
+                continue;
+            }
+            int dayNo = t.getToDayNo();
+            Integer idx = firstIdxByDay.get(dayNo);
+            if (idx == null || idx < 1 || !usedIdx.add(idx)) {
+                it.remove();
+                continue;
+            }
+            t.setToRegionIdx(idx);
+            t.setToDayNo(null);
+            t.setFromKey(regionKey(regions.get(idx - 1)));
+            t.setToKey(regionKey(regions.get(idx)));
+            alignTransitDate(t, startDate.plusDays(dayNo - 1L));
+        }
+    }
+
+    /** RoomProposals 처럼 시작일이 바뀐 경로에서도 depTime·arrTime 날짜가 해당 일차와 맞게 맞춘다 */
+    private static void alignTransitDate(PlanTransit t, LocalDate targetDate) {
+        if (t.getDepTime() != null) {
+            long shift = ChronoUnit.DAYS.between(t.getDepTime().toLocalDate(), targetDate);
+            if (shift != 0) {
+                t.setDepTime(t.getDepTime().plusDays(shift));
+                if (t.getArrTime() != null) {
+                    t.setArrTime(t.getArrTime().plusDays(shift));
+                }
+            }
+        } else if (t.getArrTime() != null) {
+            long shift = ChronoUnit.DAYS.between(t.getArrTime().toLocalDate(), targetDate);
+            if (shift != 0) {
+                t.setArrTime(t.getArrTime().plusDays(shift));
+            }
+        }
+    }
+
+    /** 프론트 utils/plan.js regionKey() 와 같은 형식 ("시도" 또는 "시도-구군") */
+    static String regionKey(PlanRegion r) {
+        RegionKey key = r.key();
+        return key.sidoCode() <= 8
+                ? String.valueOf(key.sidoCode())
+                : key.sidoCode() + "-" + (key.gugunCode() == null ? "" : key.gugunCode());
     }
 
     /** 교통편 검증 : 도착 블록은 첫 블록이 아니고 블록마다 하나, 수단·요금·글자 수 */

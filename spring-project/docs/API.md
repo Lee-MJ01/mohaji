@@ -398,7 +398,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 대화·초안 조회·삭제에서 **남의 대화이거나 없는 id 는 같은 403** 이다 (존재 여부를 알려 주지 않음).
 
-**초안 → 계획 저장 규칙 (F120)**. 제목을 생략하거나 비워 보내면 초안 제목을 쓰고, 초안에도 제목이 없으면 "{지역} 여행" 또는 "AI 추천 여행"을 쓴다(최대 100자). 날짜 미정 초안은 한국 시간 기준 오늘 이후의 `startDate`가 필요하며, 끝나는 날은 시작일에 일차 수에서 1을 뺀 만큼 더해 정한다. 날짜가 있는 초안은 본문 없이 저장하면 초안 날짜를 쓰고, 새 시작일을 보내면 기존 기간만큼 옮긴다. 장소는 일차·순서대로 담고 머무는 시간(1~1440분일 때만)과 장소 메모(추천 이유와 비 올 때 실내 대안, 최대 300자)를 옮긴다. 계획 메모에는 인원과 가정한 내용을 넣는다(최대 1000자). 편집기에서 방문 시각은 하루 시작·머무는 시간·이동 시간으로 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다.
+**초안 → 계획 저장 규칙 (F120)**. 제목을 생략하거나 비워 보내면 초안 제목을 쓰고, 초안에도 제목이 없으면 "{지역} 여행" 또는 "AI 추천 여행"을 쓴다(최대 100자). 날짜 미정 초안은 한국 시간 기준 오늘 이후의 `startDate`가 필요하며, 끝나는 날은 시작일에 일차 수에서 1을 뺀 만큼 더해 정한다. 날짜가 있는 초안은 본문 없이 저장하면 초안 날짜를 쓰고, 새 시작일을 보내면 기존 기간만큼 옮긴다. 장소는 일차·순서대로 담고 머무는 시간(1~1440분일 때만)과 장소 메모(추천 이유와 비 올 때 실내 대안, 최대 300자)를 옮긴다. 여러 도시 초안에 `moves`가 있으면 해당 일차 첫 지역 블록의 교통편(`PlanTransit`)으로 함께 저장하며, `estimated=true`인 이동편은 수단(`mode`)과 소요 시간(`minutes`)만 저장한다. 계획 메모에는 인원과 가정한 내용을 넣는다(최대 1000자). 편집기에서 방문 시각은 하루 시작·머무는 시간·이동 시간으로 계산한다. 같은 초안을 다시 저장하면 새 계획이 하나 더 생긴다.
 
 모델을 부를 수 있는 HTTP 요청(대화·스트림·추천·일정 생성·여행방 인사말·취향 추천 AI 설명·영수증 읽기)은 세션당 분당 10회, IP당 분당 20회·하루 100회까지 허용한다. 비로그인은 대화·스트림·추천을 합쳐 세션당 하루 10회(`AI_GUEST_SESSION_LIMIT`, 0이면 제한 없음)까지 쓰고, 넘으면 로그인 안내와 함께 429를 받는다. AI 키가 없으면 이 횟수는 세지 않는다. 전체 모델 호출은 `enjoytrip.ai.daily-limit`(기본 500회)으로 제한하며, 배치 요약에도 적용한다. 하루 한도는 한국 시간 자정에 갱신한다. 전체 한도 초과 시 가능한 경우 규칙 기반 결과로 대체하고, 대체가 없는 요청은 429를 반환한다. 스트림이 시작된 뒤 후속 모델 호출에서 한도를 넘으면 SSE `error` 이벤트로 알린다.
 
@@ -418,12 +418,14 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | `done` | `{}` | 정상 종료 |
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
-`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated`
+`ItineraryDraft` : `draftId, conversationId, title, region { sidoCode, gugunCode, name }, startDate, endDate, people, assumptions[], mode("AI"\|"SIMPLE"), days[], issues[], warnings[], createdAt, undated, dayRegions[], moves[]`
 
 - 일차 안에서 좌표 직선거리로 방문 순서를 정리한다. 최종 식사·고정 방문·숙소 시각과 이동 시간에 맞는 순서만 적용한다. 전날 숙소가 있으면 다음 날 동선의 출발점으로 계산한다. 장소의 일차 배정은 유지한다.
 - `days[].items[].fixedTime`은 사용자가 명시한 고정 방문 시각인지 나타낸다. 일반 추천 시각과 식사 시각, 기존 초안에서 누락된 값의 기본값은 `false`다.
 - `days[]` : `{ dayNo, date, weather { summary, icon }, items[] }` · `items[]` : `{ seq, attractionNo, name, contentType, time, stayMin, reason, indoorAlt { attractionNo, name }, lat, lng, fixedTime }`
 - `undated=true`이면 `startDate`, `endDate`, 각 일차의 `date`와 `weather`가 모두 `null`이다. `days`의 길이는 요청 기간(당일은 1일)이다. 기존 초안에 `undated`가 없으면 `false`로 읽는다.
+- `dayRegions[]` : 여러 도시 초안일 때 일차 순서대로 각 날의 지역 `{ sidoCode, gugunCode, name, gugunCodes }` 목록. 한 시도 여행이거나 기존 초안이면 `null`이다.
+- `moves[]` : 여러 도시 초안의 도시 사이 이동편 목록 `{ dayNo, from, to, mode, carrier, vehicleNo, depId, depName, arrId, arrName, depTime, arrTime, minutes, fare, estimated, reference }`. `mode`는 `PlanTransit.MODES`(`TRAIN|EXPRESS|INTERCITY|AIR|CAR|TRANSIT`), 시각은 `"HH:mm"`. `reference=true`는 오늘 시간표를 참고한 경우, `estimated=true`는 시간표를 받지 못해 거리로 어림한 경우(역·시각·요금은 `null`). 한 시도 여행이거나 기존 초안이면 `null`이다.
 - `issues[]` : `{ kind(AVOID\|RECOMMEND), target, reason, source { type(NEWS\|WEATHER), newsId, link, title } }` — 피할 곳·추천은 근거(뉴스·날씨)가 있을 때만 붙는다
 - `mode=SIMPLE` 은 간단 모드(시드 기준 가까운 3곳·구군 내 음식점)
 

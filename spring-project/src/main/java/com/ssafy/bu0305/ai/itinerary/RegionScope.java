@@ -42,4 +42,16 @@ public record RegionScope(int sidoCode, Integer gugunCode, String name, Kind kin
         int i = gugunCodes.indexOf(code);
         return i >= 0 && i < names.length ? names[i] : name;
     }
+
+    /** 같은 도시(시도·구군 범위가 같음)인지 */
+    boolean sameArea(RegionScope other) {
+        return other != null && sidoCode == other.sidoCode
+                && java.util.Objects.equals(gugunCode, other.gugunCode)
+                && java.util.Objects.equals(gugunCodes, other.gugunCodes);
+    }
+
+    /** 초안 저장용 지역 객체 */
+    ItineraryDraft.Region toDraftRegion() {
+        return new ItineraryDraft.Region(sidoCode, gugunCode, name, multi() ? gugunCodes : null);
+    }
 }

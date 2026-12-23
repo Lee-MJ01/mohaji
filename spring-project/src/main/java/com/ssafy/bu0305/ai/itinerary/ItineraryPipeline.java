@@ -5,28 +5,30 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.bu0305.ai.chat.DraftStore;
 import com.ssafy.bu0305.model.service.PopularRegionService;
-import com.ssafy.bu0305.ai.itinerary.DraftValidator.Validation;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
-import com.ssafy.bu0305.ai.itinerary.ItineraryRoutePlanner.Routed;
+import com.ssafy.bu0305.ai.itinerary.ItineraryDraft.Move;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /** 요청 정리 → 자료 수집 → 이슈 판단 → 일정 작성 → 검증 → 저장 */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ItineraryPipeline {
 
     public sealed interface PipelineResult
@@ -44,8 +46,10 @@ public class ItineraryPipeline {
     }
 
     static final String EDIT_FAILED = "일정을 고치지 못했어요. 기존 일정은 그대로 남아 있어요. 고쳤다고 말하지 말고, 잠시 후 다시 부탁해 달라고 안내하세요.";
-    private static final int MIN_PER_DAY = 3;
     private static final int KEEP_NAMES = 20;
+    private static final double MULTI_CITY_MAX_KM = 60.0;
+    private static final Pattern MOVE_ASK = Pattern
+            .compile("왔다\\s?갔다|오가|돌아오|돌아가|이동|교통|기차|열차|KTX|ktx|SRT|srt|버스|비행기|항공|편");
 
     private final RequestNormalizer normalizer;
     private final CandidateCollector collector;
@@ -56,6 +60,34 @@ public class ItineraryPipeline {
     private final DraftValidator validator;
     private final Clock clock;
     private final PopularRegionService popularRegionService;
+    private final MultiCityPlanner multiCityPlanner;
+
+    @Autowired
+    public ItineraryPipeline(RequestNormalizer normalizer, CandidateCollector collector, IssueJudge judge,
+            ItineraryComposer composer, SimpleComposer simpleComposer, ItineraryRoutePlanner routePlanner,
+            DraftValidator validator, Clock clock, PopularRegionService popularRegionService,
+            MultiCityPlanner multiCityPlanner) {
+        this.normalizer = normalizer;
+        this.collector = collector;
+        this.judge = judge;
+        this.composer = composer;
+        this.simpleComposer = simpleComposer;
+        this.routePlanner = routePlanner;
+        this.validator = validator;
+        this.clock = clock;
+        this.popularRegionService = popularRegionService;
+        this.multiCityPlanner = multiCityPlanner;
+    }
+
+    /** 기존 테스트·호출 호환용 생성자 */
+    public ItineraryPipeline(RequestNormalizer normalizer, CandidateCollector collector, IssueJudge judge,
+            ItineraryComposer composer, SimpleComposer simpleComposer, ItineraryRoutePlanner routePlanner,
+            DraftValidator validator, Clock clock, PopularRegionService popularRegionService) {
+        this(normalizer, collector, judge, composer, simpleComposer, routePlanner, validator, clock,
+                popularRegionService,
+                new MultiCityPlanner(collector, judge, composer, simpleComposer, routePlanner, validator,
+                        new CityTransit(null, null, null, clock, Runnable::run, CityTransit.TIMEOUT), Runnable::run));
+    }
 
     public PipelineResult run(ItineraryRequest request, String conversationId, DraftStore store,
             StepListener steps) {
@@ -80,13 +112,13 @@ public class ItineraryPipeline {
         if (base != null) {
             req = withAssumptions(req, BaseDraft.assumptions(base, request, req, merged.region()));
             boolean rebuild = Boolean.TRUE.equals(request.rebuild());
-            if (!rebuild && merged.region() == BaseDraft.Region.CHANGED && base.region().sidoCode() != req.region().sidoCode()
-                    && BaseDraft.onlySomeDays(request.refineNote(), base)) {
-                return new PipelineResult.Rejected("한 일정에는 한 시도 안의 지역만 넣을 수 있어 고치지 않았어요. 기존 일정은 그대로예요. "
-                        + req.region().name() + " 일정을 따로 만들지 사용자에게 물어보세요.");
-            }
-            if (!baseNosOf(base).isEmpty() && !rebuild && merged.region() != BaseDraft.Region.CHANGED) {
-                return edit(req, base, merged.region(), conversationId, store, steps, message);
+            if (!baseNosOf(base).isEmpty() && !rebuild) {
+                if (base.multiCity() || req.multiCity()) {
+                    return editMultiCity(req, base, conversationId, store, steps, message);
+                }
+                if (merged.region() != BaseDraft.Region.CHANGED) {
+                    return edit(req, base, merged.region(), conversationId, store, steps, message, null, null);
+                }
             }
             if (!baseNosOf(base).isEmpty()) {
                 // 처음부터 다시 짜거나 지역이 바뀌면 조건만 이어받고 장소는 새로 고른다
@@ -94,86 +126,35 @@ public class ItineraryPipeline {
                 base = null;
             }
         }
+        if (req.multiCity()) {
+            MultiCityPlanner.Planned planned = multiCityPlanner.plan(req, removed, steps,
+                    Spoken.words(message, req.refineNote()));
+            ItineraryDraft draft = draft(req, planned.region(), planned.title(), planned.mode(), planned.days(),
+                    planned.issues(), planned.warnings(), conversationId, planned.keepNames(), removed,
+                    planned.dayRegions(), planned.moves());
+            save(draft, store);
+            return new PipelineResult.Done(draft);
+        }
+
         int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
         String title = req.region().name() + (dayCount == 1 ? " 당일치기" : " " + (dayCount - 1) + "박 " + dayCount + "일");
         steps.step(title + "로 정리했어요");
 
         List<Integer> baseNos = baseNosOf(base);
-
-        CandidatePool pool = collector.collect(req, baseNos, steps).without(removed, req.places());
-
-        List<JudgedIssue> judged;
-        try {
-            judged = judge.judge(req, pool);
-        } catch (AiStepException e) {
-            judged = List.of();
-        }
-        steps.step("통제·행사 소식을 확인했어요");
-
-        List<String> own = new ArrayList<>();
-        List<WantFinder.Found> wants = List.of();
-        try {
-            wants = findWants(req);
-            pool = pool.withWants(pickWants(wants, req));
-        } catch (AiStepException e) {
-            own.add("부탁한 종류의 장소를 지금은 찾지 못했어요");
-        }
-
-        steps.step("동선을 짜고 있어요");
-        boolean simple = false;
-        List<ItineraryDraft.Day> days;
-        List<String> missing = List.of();
-        try {
-            ItineraryComposer.Composed composed = composer.compose(req, pool, judged, base, again);
-            days = composed.days();
-            missing = composed.missing();
-        } catch (AiStepException e) {
-            simple = true;
-            days = simpleComposer.compose(req, pool);
-            own.add("간단 모드로 만들었어요");
-        }
-        Routed routed = routePlanner.plan(days, req, pool, judged, removedNosOf(base, days));
-        Validation v = validator.validate(routed.days(), judged, routed.pool(), req.region());
-
-        String reason = simple ? null : retryReason(v, routed.pool(), req.region());
-        if (reason != null) {
-            try {
-                ItineraryComposer.Composed retried = composer.compose(req, pool, judged, base, reason);
-                routed = routePlanner.plan(retried.days(), req, pool, judged, removedNosOf(base, retried.days()));
-                v = validator.validate(routed.days(), judged, routed.pool(), req.region());
-                missing = retried.missing(); // 다시 짠 결과가 기준이다
-            } catch (AiStepException e) {
-                // 첫 결과를 그대로 쓴다
-            }
-        }
-        own.addAll(routed.warnings());
-        if (v.overLimitDay() != null) {
-            own.add(v.overLimitDay() + "일차 이동이 길어요");
-        }
-        steps.step("일정을 점검했어요");
-
-        boolean few = v.days().size() < dayCount || v.days().stream().anyMatch(d -> d.items().size() < MIN_PER_DAY);
-        if (few) {
-            own.add("후보가 적어 일정이 짧아요");
-        }
-
-        List<ItineraryDraft.Day> checked = v.days();
-        if (!wants.isEmpty() || req.region().multi() || ItineraryTheme.foodie(req.style()) || DraftEditor.untidy(checked)) {
-            checked = ensureRequested(checked, routed.pool(), req, wants, own);
-        }
-        List<ItineraryDraft.Day> finalDays = IndoorAltPicker.repick(checked, routed.pool());
-        Set<String> warnings = DraftWarnings.build(pool.notes(), own, missing, req.places(), routed.pool(), finalDays);
+        MultiCityPlanner.CityRun run = multiCityPlanner.planSingleCity(req, baseNos, removed, base, again, steps);
+        Set<String> warnings = DraftWarnings.build(run.notes(), run.own(), run.missing(), req.places(), run.pool(),
+                run.days());
 
         java.util.Map<Integer, CandidatePool.Candidate> byNo = new java.util.HashMap<>();
-        if (routed.pool() != null && routed.pool().attractions() != null) {
-            for (CandidatePool.Candidate c : routed.pool().attractions()) {
+        if (run.pool() != null && run.pool().attractions() != null) {
+            for (CandidatePool.Candidate c : run.pool().attractions()) {
                 byNo.put(c.attractionNo(), c);
             }
         }
         List<ItineraryDraft.Day> filled = new ArrayList<>();
-        for (ItineraryDraft.Day d : finalDays) {
+        for (ItineraryDraft.Day d : run.days()) {
             LocalDate date = req.undated() ? null : d.date();
-            ItineraryDraft.Weather w = date == null || pool.weather() == null ? null : pool.weather().get(date);
+            ItineraryDraft.Weather w = date == null || run.pool().weather() == null ? null : run.pool().weather().get(date);
             List<ItineraryDraft.Item> withCoords = new ArrayList<>(d.items().size());
             for (ItineraryDraft.Item it : d.items()) {
                 CandidatePool.Candidate c = byNo.get(it.attractionNo());
@@ -189,8 +170,9 @@ public class ItineraryPipeline {
             filled.add(new ItineraryDraft.Day(filled.size() + 1, null, null, List.of()));
         }
 
-        ItineraryDraft draft = draft(req, regionOf(req.region()), title, simple ? "SIMPLE" : "AI", filled, v.issues(),
-                new ArrayList<>(warnings), conversationId, keepNames(req.places(), wants, filled), removed);
+        ItineraryDraft draft = draft(req, regionOf(req.region()), title, run.simple() ? "SIMPLE" : "AI", filled,
+                run.issues(), new ArrayList<>(warnings), conversationId, keepNames(req.places(), run.wants(), filled),
+                removed);
         save(draft, store);
         return new PipelineResult.Done(draft);
     }
@@ -220,12 +202,22 @@ public class ItineraryPipeline {
         }
         boolean trip = !BaseDraft.blank(r.startDate()) || !BaseDraft.blank(r.endDate()) || r.nights() != null; // 새 일정이면 보통 기간을 함께 말한다
         boolean parts = !(empty(r.wants()) && empty(r.avoid()) && empty(r.places()));
-        if (BaseDraft.blank(r.baseDraftId()) && BaseDraft.blank(r.refineNote()) && !BaseDraft.blank(r.region())
+        if (BaseDraft.blank(r.baseDraftId()) && BaseDraft.blank(r.refineNote())
+                && (!BaseDraft.blank(r.region()) || !empty(r.dayRegions()))
                 && !(parts && !trip)) {
             return null;
         }
         base = store.latest(conversationId).orElse(null);
-        if (base == null || base.region() == null || BaseDraft.blank(r.region())) {
+        if (base == null || base.region() == null) {
+            return base;
+        }
+        if (BaseDraft.onlySomeDays(r.refineNote(), base)) {
+            return base;
+        }
+        if (base.multiCity() && !empty(r.dayRegions()) && !BaseDraft.blank(r.refineNote())) {
+            return base;
+        }
+        if (BaseDraft.blank(r.region())) {
             return base;
         }
         RegionScope asked = normalizer.scope(r.region());
@@ -233,24 +225,144 @@ public class ItineraryPipeline {
                 : null;
     }
 
-    /** 기존 초안에 편집만 적용한다. 말하지 않은 장소·날·시각은 그대로 두고, 고치지 못하면 저장하지 않는다 */
-    private PipelineResult edit(NormalizedRequest req, ItineraryDraft base, BaseDraft.Region change, String conversationId,
+    /** 여러 도시 초안 고치기 (또는 한 도시 초안이 여러 도시가 되는 고치기) */
+    private PipelineResult editMultiCity(NormalizedRequest req, ItineraryDraft base, String conversationId,
             DraftStore store, StepListener steps, String message) {
         int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
+        List<RegionScope> baseScopes = scopesOf(base);
+        List<RegionScope> newScopes = req.multiCity() ? req.dayRegions()
+                : java.util.Collections.nCopies(dayCount, req.region());
+
+        if (sameOrResized(baseScopes, newScopes, req.refineNote())) {
+            return edit(req, base, BaseDraft.Region.SAME, conversationId, store, steps, message, baseScopes, newScopes);
+        }
+
+        // 일차별 도시가 달라졌으면 도시가 그대로인 날의 장소는 모두 남기고 바뀐 날만 새로 짠다
+        List<Integer> removed = base.removed() == null ? List.of() : base.removed();
+        String said = Spoken.words(message, req.refineNote());
+        MultiCityPlanner.Planned planned = multiCityPlanner.replanChangedDays(req, base, baseScopes, newScopes, removed,
+                steps, said);
+        String changes = changes(req, base, planned.region(), dayCount, "");
+        if (changes.isEmpty()) {
+            changes = "일차별 도시 변경";
+        }
+        ItineraryDraft draft = draft(req, planned.region(), planned.title(), planned.mode(), planned.days(),
+                planned.issues(), planned.warnings(), conversationId, planned.keepNames(), removed,
+                planned.dayRegions(), planned.moves());
+        save(draft, store);
+        return new PipelineResult.Done(draft, changes);
+    }
+
+    /** 일차별 도시가 같거나, 마지막 도시로 늘리거나, 특정/끝 날만 줄여 남은 날의 도시가 모두 그대로인지 */
+    private static boolean sameOrResized(List<RegionScope> baseScopes, List<RegionScope> newScopes, String note) {
+        if (baseScopes.size() == newScopes.size()) {
+            for (int i = 0; i < baseScopes.size(); i++) {
+                if (!baseScopes.get(i).sameArea(newScopes.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (newScopes.size() > baseScopes.size()) {
+            for (int i = 0; i < baseScopes.size(); i++) {
+                if (!baseScopes.get(i).sameArea(newScopes.get(i))) {
+                    return false;
+                }
+            }
+            RegionScope last = baseScopes.getLast();
+            for (int i = baseScopes.size(); i < newScopes.size(); i++) {
+                if (!last.sameArea(newScopes.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        int over = baseScopes.size() - newScopes.size();
+        Set<Integer> drop = EditNote.of(note, baseScopes.size()).dropped();
+        List<RegionScope> kept = new ArrayList<>(newScopes.size());
+        for (int d = 1; d <= baseScopes.size(); d++) {
+            boolean removed = drop.size() == over ? drop.contains(d) : d > newScopes.size();
+            if (!removed) {
+                kept.add(baseScopes.get(d - 1));
+            }
+        }
+        if (kept.size() != newScopes.size()) {
+            return false;
+        }
+        for (int i = 0; i < kept.size(); i++) {
+            if (!kept.get(i).sameArea(newScopes.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<RegionScope> scopesOf(ItineraryDraft base) {
+        if (base.multiCity()) {
+            return base.dayRegions().stream().map(ItineraryPipeline::toScope).toList();
+        }
+        int count = base.days() == null ? 0 : base.days().size();
+        return java.util.Collections.nCopies(count, toScope(base.region()));
+    }
+
+    private static RegionScope toScope(ItineraryDraft.Region r) {
+        if (r == null) {
+            return null;
+        }
+        if (r.gugunCodes() != null && r.gugunCodes().size() > 1) {
+            RegionScope.Kind wide = r.sidoCode() <= 8 ? RegionScope.Kind.METRO_CITY : RegionScope.Kind.PROVINCE;
+            return new RegionScope(r.sidoCode(), null, r.name(), wide, r.gugunCodes());
+        }
+        if (r.gugunCode() != null) {
+            return new RegionScope(r.sidoCode(), r.gugunCode(), r.name(), RegionScope.Kind.GUGUN);
+        }
+        RegionScope.Kind wide = r.sidoCode() <= 8 ? RegionScope.Kind.METRO_CITY : RegionScope.Kind.PROVINCE;
+        return new RegionScope(r.sidoCode(), null, r.name(), wide);
+    }
+
+    /** 기존 초안에 편집만 적용한다. 말하지 않은 장소·날·시각은 그대로 두고, 고치지 못하면 저장하지 않는다 */
+    private PipelineResult edit(NormalizedRequest req, ItineraryDraft base, BaseDraft.Region change, String conversationId,
+            DraftStore store, StepListener steps, String message, List<RegionScope> baseScopes,
+            List<RegionScope> newScopes) {
+        int dayCount = (int) ChronoUnit.DAYS.between(req.start(), req.end()) + 1;
         int baseDays = base.days().size();
-        ItineraryDraft.Region region = change == BaseDraft.Region.SAME && base.region() != null ? base.region()
-                : regionOf(req.region());
+        boolean multiMode = newScopes != null;
+        boolean stillMulti = multiMode && newScopes.stream().map(RegionScope::sidoCode).distinct().count() >= 2;
+        String said = Spoken.words(message, req.refineNote());
+        ItineraryDraft.Region region;
+        if (multiMode) {
+            RegionScope first = newScopes.getFirst();
+            String name = stillMulti ? MultiCityPlanner.routeName(newScopes) : first.name();
+            region = stillMulti
+                    ? new ItineraryDraft.Region(first.sidoCode(), first.gugunCode(), name,
+                            first.multi() ? first.gugunCodes() : null)
+                    : first.toDraftRegion();
+        } else {
+            region = change == BaseDraft.Region.SAME && base.region() != null ? base.region() : regionOf(req.region());
+        }
         String title = region.name() + (dayCount == 1 ? " 당일치기" : " " + (dayCount - 1) + "박 " + dayCount + "일");
         steps.step(title + " 일정을 고칠게요");
 
-        CandidatePool pool = collector.collect(req, baseNosOf(base), steps);
-        EditNote note = EditNote.of(req.refineNote(), baseDays, Spoken.words(message, req.refineNote()));
+        CandidatePool pool = multiMode ? multiCityPlanner.collectMultiPool(req, newScopes, base, steps)
+                : collector.collect(req, baseNosOf(base), steps);
+        List<Move> moves = stillMulti ? multiCityPlanner.resolveMoves(newScopes, req, base, baseScopes, said) : null;
+        Map<Integer, Integer> openFrom = new HashMap<>();
+        if (multiMode && base.moves() != null && baseDays == dayCount && moves != null) {
+            moves.forEach(m -> openFrom.put(m.dayNo() - 1, m.openFrom()));
+        } else if (multiMode && base.moves() != null) {
+            base.moves().forEach(m -> openFrom.put(m.dayNo() - 1, m.openFrom()));
+        }
+
+        EditNote note = EditNote.of(req.refineNote(), baseDays, said);
         Set<Integer> removed = new LinkedHashSet<>(base.removed() == null ? List.of() : base.removed());
         pool = pool.without(removed, req.places());
         List<String> places = req.places() == null ? List.of() : req.places();
         List<String> keep = new ArrayList<>(base.places() == null ? List.of() : base.places());
         keep.addAll(places);
         DraftEditor editor = new DraftEditor(base.days(), pool, note, req, keep);
+        if (multiMode) {
+            editor.openFrom(openFrom).maxCityKm(MULTI_CITY_MAX_KM);
+        }
         if (req.wants().isEmpty() && places.isEmpty() && !Objects.equals(req.avoid(), base.avoid() == null ? List.of() : base.avoid())) {
             editor.onlyAvoided();
         }
@@ -263,7 +375,8 @@ public class ItineraryPipeline {
         boolean needsAi = !BaseDraft.blank(req.refineNote()) || !req.wants().isEmpty() || dayCount > baseDays
                 || places.stream().anyMatch(p -> !editor.containsName(p));
         try {
-            wants = findWants(req).stream().map(w -> w.without(removed))
+            wants = (multiMode ? findMultiWants(req, newScopes) : findWants(req)).stream()
+                    .map(w -> w.without(removed))
                     .map(w -> WantFinder.isPlainMeal(w) && note.mealTime() != null ? w.at(note.mealTime()) : w).toList();
             pool = pool.withWants(editor.shortlist(wants));
             if (!sameTrip) {
@@ -282,6 +395,14 @@ public class ItineraryPipeline {
             return new PipelineResult.Rejected(EDIT_FAILED);
         }
 
+        CandidatePool finalPool = pool;
+        java.util.function.Function<CandidatePool.Candidate, List<CandidatePool.Candidate>> nearRestaurants = here -> {
+            NormalizedRequest nearReq = multiMode
+                    ? withRegion(req, multiCityPlanner.closestScope(newScopes, here, finalPool))
+                    : req;
+            return collector.restaurantsNear(nearReq, here);
+        };
+
         editor.mustSee(edits.mustSee());
         editor.apply(edits.edits(), wants, !wants.isEmpty() || !places.isEmpty());
         for (String name : places) {
@@ -294,32 +415,50 @@ public class ItineraryPipeline {
         ensureWants(editor, wants, own);
         editor.relax(note.relaxDays(edits.relaxDays()));
         if (!req.avoid().isEmpty()) {
-            editor.replaceAvoided(here -> collector.restaurantsNear(req, here));
+            editor.replaceAvoided(nearRestaurants);
         }
-        if (change == BaseDraft.Region.EXPANDED && !ensureGuguns(editor, pool, req.region(), own, false)) {
+        if (!multiMode && change == BaseDraft.Region.EXPANDED && !ensureGuguns(editor, pool, req.region(), own, false)) {
             return new PipelineResult.Rejected("새 지역에 들를 시간이 모자라 고치지 않았어요. 기존 일정은 그대로예요. ("
                     + String.join(", ", own) + ") 하루를 늘릴지, 어느 날의 어떤 곳을 뺄지 사용자에게 물어보세요.");
         }
         if (ItineraryTheme.foodie(req.style()) && !ItineraryTheme.foodie(base.style())) {
-            editor.ensureFood(here -> collector.restaurantsNear(req, here), false);
+            editor.ensureFood(nearRestaurants, false);
         }
         if (dayCount != baseDays) {
             editor.dropDays(dayCount);
-            CandidatePool all = pool;
-            editor.fillNewDays(used -> oneDay(req, all, used));
+            editor.fillNewDays((d, used) -> {
+                if (!multiMode) {
+                    return oneDay(req, finalPool, used);
+                }
+                RegionScope cityScope = newScopes.get(d);
+                CandidatePool cityPool = new CandidatePool(finalPool.attractions().stream()
+                        .filter(c -> cityScope.sameArea(multiCityPlanner.closestScope(newScopes, c, finalPool)))
+                        .toList(), List.of(), List.of(), Map.of(), List.of(), List.of());
+                return oneDay(withRegion(req, cityScope), cityPool, used);
+            });
             editor.fixLodging();
         }
         steps.step("일정을 점검했어요");
 
         own.addAll(editor.warnings());
         List<ItineraryDraft.Day> days = editor.result(req.undated() ? null : req.start());
+        if (stillMulti && moves != null) {
+            days = ensureMovesRespected(days, moves, finalPool, req, keep);
+        }
         if (days.stream().anyMatch(d -> d.items().isEmpty())) {
             own.add("후보가 적어 일정이 짧아요");
         }
-        editor.longDays(req.region().dailyLimitKm()).forEach(n -> own.add(n + "일차 이동이 길어요"));
+        List<Integer> longDayNos = multiMode ? editor.longDays(newScopes)
+                : editor.longDays(req.region().dailyLimitKm());
+        longDayNos.forEach(n -> own.add(n + "일차 이동이 길어요"));
         Set<String> warnings = DraftWarnings.build(pool.notes(), own, edits.missing(), places, pool, days);
-        String changes = changes(req, base, region, dayCount, editor.changes());
+        String changes = changes(req, base, region, dayCount, editor.changes(), moves);
         if (changes.isEmpty()) {
+            if (base.multiCity() && base.moves() != null && !base.moves().isEmpty() && MOVE_ASK.matcher(said).find()) {
+                return new PipelineResult.Rejected("일정에서 바뀐 것이 없어요. 기존 일정은 그대로예요. 이유: 이미 들어 있어요: "
+                        + briefMoves(base.moves())
+                        + " — 고쳤다고 말하지 말고 이 이유를 알린 뒤, 바꿀 수 있는 방법이 있으면 그렇게 할지 물어보세요.");
+            }
             // 자료 수집 문구 중에서는 찾지 못한 요청 장소("'X'은(는) …")만 이유가 된다
             List<String> notes = pool.notes();
             List<String> why = warnings.stream().filter(w -> w.startsWith("'") || !notes.contains(w)).toList();
@@ -334,14 +473,100 @@ public class ItineraryPipeline {
         List<String> keepAll = keepNames(keep, wants, days);
         removed.addAll(editor.dismissed());
         days.forEach(d -> d.items().forEach(it -> removed.remove(it.attractionNo())));
-        ItineraryDraft draft = draft(req, region, title, base.mode(), days, issues, new ArrayList<>(warnings), conversationId,
-                keepAll, removed);
+        List<ItineraryDraft.Region> draftDayRegions = stillMulti
+                ? newScopes.stream().map(RegionScope::toDraftRegion).toList() : null;
+        ItineraryDraft draft = draft(req, region, title, base.mode(), days, issues, new ArrayList<>(warnings),
+                conversationId, keepAll, removed, draftDayRegions, stillMulti ? moves : null);
         save(draft, store);
         return new PipelineResult.Done(draft, changes);
     }
 
+    /** 여러 도시 편집에서 이동편이 새로 생기거나 바뀐 날이 openFrom 전에 시작하면 뒤로 민다 */
+    private static List<ItineraryDraft.Day> ensureMovesRespected(List<ItineraryDraft.Day> days, List<Move> moves,
+            CandidatePool pool, NormalizedRequest req, List<String> keep) {
+        Map<Integer, Move> byDay = new HashMap<>();
+        moves.forEach(m -> byDay.put(m.dayNo(), m));
+        Map<Integer, CandidatePool.Candidate> byNo = new HashMap<>();
+        if (pool != null && pool.attractions() != null) {
+            pool.attractions().forEach(c -> byNo.put(c.attractionNo(), c));
+        }
+        List<ItineraryDraft.Day> out = new ArrayList<>(days.size());
+        for (ItineraryDraft.Day d : days) {
+            Move m = byDay.get(d.dayNo());
+            List<ItineraryDraft.Item> items = d.items();
+            if (m != null && items != null && !items.isEmpty()
+                    && ItineraryRoutePlanner.minutes(items.getFirst().time(), m.openFrom()) < m.openFrom()) {
+                items = MultiCityPlanner.shiftAfterArrival(items, m.openFrom(), byNo, req.transport(), keep);
+            }
+            out.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), items));
+        }
+        return out;
+    }
+
+    private List<WantFinder.Found> findMultiWants(NormalizedRequest req, List<RegionScope> dayRegions) {
+        if (req.wants().isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<WantFinder.Found>> byWant = new LinkedHashMap<>();
+        req.wants().forEach(w -> byWant.put(w, new ArrayList<>()));
+        Set<String> seenScope = new HashSet<>();
+        for (RegionScope s : dayRegions) {
+            if (!seenScope.add(s.sidoCode() + ":" + s.gugunCode() + ":" + s.gugunCodes())) {
+                continue;
+            }
+            List<String> cityWants = MultiCityPlanner.wantsForCity(req.wants(), s, dayRegions);
+            if (cityWants.isEmpty()) {
+                continue;
+            }
+            NormalizedRequest cityReq = new NormalizedRequest(s, req.start(), req.end(), req.people(), req.companions(),
+                    req.style(), List.of(), null, req.refineNote(), req.places(), req.undated(), req.transport(),
+                    cityWants, req.avoid(), List.of());
+            for (WantFinder.Found f : findWants(cityReq)) {
+                byWant.computeIfAbsent(f.want(), k -> new ArrayList<>()).add(f);
+            }
+        }
+        List<WantFinder.Found> merged = new ArrayList<>();
+        for (var e : byWant.entrySet()) {
+            List<WantFinder.Found> list = e.getValue();
+            if (list.isEmpty()) {
+                continue;
+            }
+            Map<Integer, CandidatePool.Candidate> hits = new LinkedHashMap<>();
+            Set<String> unchecked = new LinkedHashSet<>();
+            String time = null;
+            boolean anyMeal = true;
+            for (WantFinder.Found f : list) {
+                f.hits().forEach(c -> hits.putIfAbsent(c.attractionNo(), c));
+                if (!f.hits().isEmpty()) {
+                    unchecked.addAll(f.unchecked());
+                }
+                if (time == null) {
+                    time = f.time();
+                }
+                anyMeal &= f.anyMeal();
+            }
+            merged.add(new WantFinder.Found(e.getKey(), time, List.copyOf(hits.values()), List.copyOf(unchecked),
+                    anyMeal));
+        }
+        return merged;
+    }
+
+    private static NormalizedRequest withRegion(NormalizedRequest r, RegionScope scope) {
+        if (scope == null) {
+            return r;
+        }
+        return new NormalizedRequest(scope, r.start(), r.end(), r.people(), r.companions(), r.style(), r.assumptions(),
+                r.baseDraftId(), r.refineNote(), r.places(), r.undated(), r.transport(), r.wants(), r.avoid(),
+                r.dayRegions());
+    }
+
+    private static String briefMoves(List<Move> moves) {
+        return moves.stream().map(m -> m.dayNo() + "일차 " + m.from() + "→" + m.to())
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
     /** 종류로 부탁한 곳이 하나도 안 들어갔으면 동선에서 가까운 곳을 코드로 넣는다. 못 넣으면 알린다 */
-    private static void ensureWants(DraftEditor editor, List<WantFinder.Found> wants, List<String> own) {
+    static void ensureWants(DraftEditor editor, List<WantFinder.Found> wants, List<String> own) {
         for (WantFinder.Found w : wants) {
             if (w.hits().isEmpty()) {
                 own.add("'" + w.want() + "'은(는) 여행지 자료에서 찾지 못했어요");
@@ -367,7 +592,7 @@ public class ItineraryPipeline {
     }
 
     /** 부탁한 구군마다 한 곳 이상 있게 한다. mayReplace 면 넣을 시간이 없을 때 다른 구군의 볼거리와 바꾼다. 빠진 구군이 있으면 false */
-    private static boolean ensureGuguns(DraftEditor editor, CandidatePool pool, RegionScope region, List<String> own,
+    static boolean ensureGuguns(DraftEditor editor, CandidatePool pool, RegionScope region, List<String> own,
             boolean mayReplace) {
         boolean all = true;
         for (int code : region.multi() ? region.gugunCodes() : List.<Integer>of()) {
@@ -385,27 +610,6 @@ public class ItineraryPipeline {
             }
         }
         return all;
-    }
-
-    /** 새로 짠 일정에 부탁한 종류·구군·먹거리가 빠졌으면 더한다. 이미 있는 곳은 건드리지 않는다 */
-    private List<ItineraryDraft.Day> ensureRequested(List<ItineraryDraft.Day> days, CandidatePool pool, NormalizedRequest req,
-            List<WantFinder.Found> wants, List<String> own) {
-        DraftEditor editor = new DraftEditor(days, pool, EditNote.of(null, days.size()), req, List.of()).maxShift(60);
-        ensureWants(editor, wants.stream().filter(w -> !w.anyMeal()
-                && !editor.contains(w)).toList(), own);
-        ensureGuguns(editor, pool, req.region(), own, true);
-        editor.tidy(here -> collector.restaurantsNear(req, here));
-        if (ItineraryTheme.foodie(req.style())) {
-            editor.ensureFood(here -> collector.restaurantsNear(req, here), true);
-        }
-        own.addAll(editor.warnings());
-        List<ItineraryDraft.Day> out = editor.result(null);
-        List<ItineraryDraft.Day> dated = new ArrayList<>();
-        for (int i = 0; i < out.size(); i++) {
-            ItineraryDraft.Day d = days.get(i);
-            dated.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), out.get(i).items()));
-        }
-        return dated;
     }
 
     /** 새 예보가 있으면 새 예보, 없으면 같은 날짜의 기존 날씨를 쓴다. 실내 대안은 새로 넣은 곳에만 고른다 */
@@ -449,6 +653,11 @@ public class ItineraryPipeline {
     /** 조건과 장소에서 실제로 달라진 것. 없으면 빈 문자열 */
     private static String changes(NormalizedRequest req, ItineraryDraft base, ItineraryDraft.Region region, int dayCount,
             String edited) {
+        return changes(req, base, region, dayCount, edited, null);
+    }
+
+    private static String changes(NormalizedRequest req, ItineraryDraft base, ItineraryDraft.Region region, int dayCount,
+            String edited, List<Move> newMoves) {
         List<String> parts = new ArrayList<>();
         if (base.region() != null && !Objects.equals(base.region().name(), region.name())) {
             parts.add("지역 " + base.region().name() + " → " + region.name());
@@ -475,6 +684,9 @@ public class ItineraryPipeline {
                     .anyMatch(it -> FoodAvoid.blocks(newAvoid, it.name(), DraftEditor.typeOf(it)));
             parts.add("빼는 음식 " + String.join(", ", newAvoid) + (had ? "" : " (이름으로 보아 해당하는 식당은 원래 없었어요)"));
         }
+        if (newMoves != null && base.moves() != null && !Objects.equals(base.moves(), newMoves) && parts.isEmpty()) {
+            parts.add("도시 이동편 변경");
+        }
         if (!edited.isEmpty()) {
             parts.add(edited);
         }
@@ -486,17 +698,6 @@ public class ItineraryPipeline {
         return found == null ? List.of() : found;
     }
 
-    /** 새 일정의 AI 후보에 넣을 곳 : 부탁한 종류마다 8곳. 지역 없이 말한 식사는 기본 음식점 후보로 충분하다 */
-    private static Map<String, List<CandidatePool.Candidate>> pickWants(List<WantFinder.Found> wants, NormalizedRequest req) {
-        Map<String, List<CandidatePool.Candidate>> out = new java.util.LinkedHashMap<>();
-        for (WantFinder.Found w : wants) {
-            if (!w.anyMeal()) {
-                out.put(w.want(), CandidatePicker.pick(w.hits(), 8, Objects.hash(w.want(), req.start())));
-            }
-        }
-        return out;
-    }
-
     private List<JudgedIssue> judgeOrEmpty(NormalizedRequest req, CandidatePool pool) {
         try {
             return judge.judge(req, pool);
@@ -505,36 +706,32 @@ public class ItineraryPipeline {
         }
     }
 
-    /** 한 번 더 짜게 할 이유 : 하루 이동이 한도를 넘거나, 부탁한 구군이 통째로 빠졌을 때. 없으면 null */
-    private String retryReason(Validation v, CandidatePool pool, RegionScope region) {
-        List<String> reasons = new ArrayList<>();
-        if (v.overLimitDay() != null) {
-            reasons.add(v.overLimitDay() + "일차 이동이 " + km(v, v.overLimitDay(), pool) + "km로 길어요");
-        }
-        if (region.multi()) {
-            Set<Integer> visited = new java.util.HashSet<>(baseNos(v.days()));
-            for (int code : region.gugunCodes()) {
-                if (pool.attractions().stream().noneMatch(c -> visited.contains(c.attractionNo())
-                        && Integer.valueOf(code).equals(c.gugunCode()))) {
-                    reasons.add(region.gugunName(code) + " 장소가 하나도 없어요");
-                }
-            }
-        }
-        return reasons.isEmpty() ? null : String.join(", ", reasons);
+    private ItineraryDraft draft(NormalizedRequest req, ItineraryDraft.Region region, String title, String mode,
+            List<ItineraryDraft.Day> days, List<ItineraryDraft.Issue> issues, List<String> warnings, String conversationId,
+            List<String> places, java.util.Collection<Integer> removed) {
+        return draft(req, region, title, mode, days, issues, warnings, conversationId, places, removed, null, null);
     }
 
     private ItineraryDraft draft(NormalizedRequest req, ItineraryDraft.Region region, String title, String mode,
             List<ItineraryDraft.Day> days, List<ItineraryDraft.Issue> issues, List<String> warnings, String conversationId,
-            List<String> places, java.util.Collection<Integer> removed) {
+            List<String> places, java.util.Collection<Integer> removed, List<ItineraryDraft.Region> dayRegions,
+            List<Move> moves) {
         return new ItineraryDraft(UUID.randomUUID().toString(), conversationId, title, region,
                 req.undated() ? null : req.start(), req.undated() ? null : req.end(), req.people(),
                 req.assumptions() == null ? List.of() : req.assumptions(), mode, days, issues, warnings,
                 LocalDateTime.now(clock), req.undated(), req.companions(), req.style(), req.transport(), places, req.avoid(),
-                removed.isEmpty() ? null : List.copyOf(removed));
+                removed.isEmpty() ? null : List.copyOf(removed), dayRegions, moves);
     }
 
     private void save(ItineraryDraft draft, DraftStore store) {
         store.save(draft);
+        if (draft.multiCity()) {
+            Set<String> recorded = new HashSet<>();
+            for (ItineraryDraft.Region r : draft.dayRegions()) {
+                recordRegion(r, recorded);
+            }
+            return;
+        }
         ItineraryDraft.Region r = draft.region();
         if (r.gugunCodes() == null) {
             popularRegionService.record(r.sidoCode(), r.gugunCode(), PopularRegionService.AI, null);
@@ -543,12 +740,29 @@ public class ItineraryPipeline {
         }
     }
 
+    private void recordRegion(ItineraryDraft.Region r, Set<String> recorded) {
+        if (r == null) {
+            return;
+        }
+        if (r.gugunCodes() == null) {
+            if (recorded.add(r.sidoCode() + ":" + r.gugunCode())) {
+                popularRegionService.record(r.sidoCode(), r.gugunCode(), PopularRegionService.AI, null);
+            }
+        } else {
+            for (Integer code : r.gugunCodes()) {
+                if (recorded.add(r.sidoCode() + ":" + code)) {
+                    popularRegionService.record(r.sidoCode(), code, PopularRegionService.AI, null);
+                }
+            }
+        }
+    }
+
     private static ItineraryDraft.Region regionOf(RegionScope s) {
         return new ItineraryDraft.Region(s.sidoCode(), s.gugunCode(), s.name(), s.multi() ? s.gugunCodes() : null);
     }
 
     /** 다음 수정에서 함부로 빼지 않을 이름 : 부탁한 장소 이름과 부탁한 종류로 넣은 곳 중 지금 일정에 있는 것 */
-    private static List<String> keepNames(List<String> requested, List<WantFinder.Found> wants, List<ItineraryDraft.Day> days) {
+    static List<String> keepNames(List<String> requested, List<WantFinder.Found> wants, List<ItineraryDraft.Day> days) {
         Set<String> out = new java.util.LinkedHashSet<>();
         for (ItineraryDraft.Day d : days) {
             for (ItineraryDraft.Item it : d.items()) {
@@ -563,7 +777,8 @@ public class ItineraryPipeline {
 
     private static NormalizedRequest withAssumptions(NormalizedRequest r, List<String> assumptions) {
         return new NormalizedRequest(r.region(), r.start(), r.end(), r.people(), r.companions(), r.style(), assumptions,
-                r.baseDraftId(), r.refineNote(), r.places(), r.undated(), r.transport(), r.wants(), r.avoid());
+                r.baseDraftId(), r.refineNote(), r.places(), r.undated(), r.transport(), r.wants(), r.avoid(),
+                r.dayRegions());
     }
 
     private static String names(ItineraryDraft base) {
@@ -595,10 +810,5 @@ public class ItineraryPipeline {
                     .forEach(removed::remove);
         }
         return removed;
-    }
-
-    private long km(Validation v, int dayNo, CandidatePool pool) {
-        return v.days().stream().filter(d -> d.dayNo() == dayNo).findFirst()
-                .map(d -> Math.round(validator.dayKm(d, pool))).orElse(0L);
     }
 }
