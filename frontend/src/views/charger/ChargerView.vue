@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { feedsApi } from '@/api/feeds';
 import { regionsApi } from '@/api/regions';
@@ -29,6 +29,10 @@ const notice = ref('');
 const error = ref('');
 let center = CENTER[initial];
 let radius = 20;
+let seq = 0;
+let retryTimer = null;
+const RETRY_MS = 5000;
+const MAX_RETRY = 4;
 
 const view = computed(() => (stations.value || []).filter((s) => !onlyAvail.value || s.available > 0));
 const stateLabel = (s) => (s.state === 'ok' ? `대기 ${s.available} / ${s.total}` : s.state === 'use' ? `충전중 ${s.charging} / ${s.total}` : '점검중');
@@ -47,17 +51,27 @@ function draw() {
   else map.setView(center, 11);
 }
 
-async function load() {
-  stations.value = null;
+/** retry 가 있으면 보던 목록을 둔 채 조용히 다시 받는다 */
+async function load(retry = 0) {
+  const mine = ++seq;
+  clearTimeout(retryTimer);
+  if (!retry) {
+    stations.value = null;
+    notice.value = '';
+    mock.value = false;
+  }
   error.value = '';
   try {
     const res = await feedsApi.chargers({ lat: center[0], lng: center[1], radiusKm: radius });
+    if (mine !== seq) return; // 그사이 다른 지역을 골랐다
     stations.value = res.stations;
     mock.value = !!res.mock;
     notice.value = res.notice || '';
     map.whenReady(draw);
+    // 안내가 있으면 서버가 실제 정보를 받는 중이다
+    if (notice.value && retry < MAX_RETRY) retryTimer = setTimeout(() => load(retry + 1), RETRY_MS);
   } catch (e) {
-    error.value = e.message;
+    if (mine === seq && !retry) error.value = e.message;
   }
 }
 
@@ -80,6 +94,9 @@ const toggleAvail = () => draw();
 function focus(s) {
   const m = markers.get(s.statId);
   if (!m) return;
+  // 휴대폰에서는 지도가 목록 위에 있어 눌러도 보이지 않는다
+  const box = mapEl.value.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) mapEl.value.scrollIntoView({ block: 'center' });
   map.getMap().flyTo(m.getLatLng(), 16, { duration: 0.6 });
   m.openPopup();
 }
@@ -89,6 +106,7 @@ onMounted(() => {
   map.invalidate();
   load();
 });
+onBeforeUnmount(() => { seq += 1; clearTimeout(retryTimer); });
 </script>
 
 <template>
@@ -119,9 +137,9 @@ onMounted(() => {
         <div style="display:grid;gap:12px">
           <template v-if="!stations && !error"><div v-for="n in 3" :key="n" class="sk-card skeleton" style="height:84px"></div></template>
           <EmptyBox v-else-if="error" em="😢" title="충전소를 불러오지 못했어요" :desc="error" />
-          <EmptyBox v-else-if="!view.length" em="⚡" title="조건에 맞는 충전소가 없어요" desc="다른 지역을 고르거나 반경을 넓혀 보세요." />
+          <EmptyBox v-else-if="!view.length" em="⚡" title="조건에 맞는 충전소가 없어요" :desc="onlyAvail ? '사용 가능만을 끄거나 다른 지역을 골라 보세요.' : '다른 지역을 골라 보세요.'" />
           <template v-else>
-            <div v-for="s in view" :key="s.statId" class="panel" style="padding:16px;cursor:pointer" data-pop @click="focus(s)">
+            <div v-for="s in view" :key="s.statId" class="panel" style="padding:16px;cursor:pointer" data-pop role="button" tabindex="0" @click="focus(s)" @keydown.enter="focus(s)" @keydown.space.prevent="focus(s)">
               <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:var(--ink)">{{ s.statNm }}</b><span class="tag" :class="stateClass(s)">{{ stateLabel(s) }}</span></div>
               <p class="muted" style="font-size:13px">{{ s.addr }} · {{ s.fast ? '급속' : '완속' }} · {{ s.useTime || '시간 정보 없음' }} · {{ s.distanceKm }}km</p>
             </div>
