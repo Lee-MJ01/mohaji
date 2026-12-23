@@ -144,4 +144,14 @@ class AiRestControllerTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.message").value("잠시 후 다시 시도해 주세요."));
     }
+
+    @Test
+    void 추천_여행과_무관한_질문은_장소_없이_안내() throws Exception {
+        mockMvc.perform(post("/api/ai/recommend").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"query\":\"삼성전자 주가 알려 줘\",\"page\":\"attractions\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("OFF_TOPIC"))
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("여행 관련 질문에만")));
+    }
 }

@@ -18,6 +18,8 @@ import com.ssafy.bu0305.ai.dto.AiChatResponse;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender;
 import com.ssafy.bu0305.ai.recommend.RecommendRequest;
 import com.ssafy.bu0305.ai.recommend.RecommendResponse;
+import com.ssafy.bu0305.ai.scope.TravelScope;
+import com.ssafy.bu0305.ai.scope.TravelScope.Verdict;
 import com.ssafy.bu0305.ai.tool.ToolRegistry;
 import com.ssafy.bu0305.auth.LoginMember;
 import com.ssafy.bu0305.exception.ApiException;
@@ -51,7 +53,10 @@ public class AiRestController {
         if (query.length() > RECOMMEND_MAX_QUERY) {
             throw ApiException.badRequest("질문은 200자 이하로 입력해 주세요.");
         }
-        rateLimiter.checkGuest(login, session.getId());
+        Verdict verdict = TravelScope.judge(query);
+        if (verdict != Verdict.OFF_TOPIC && verdict != Verdict.SMALL_TALK) { // 규칙으로 답하는 말은 AI 를 부르지 않는다
+            rateLimiter.checkGuest(login, session.getId());
+        }
         rateLimiter.check(session.getId());
         return placeRecommender.recommend(req);
     }
