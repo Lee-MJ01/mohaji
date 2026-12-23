@@ -27,7 +27,7 @@ public final class AnswerCleaner {
         text = BOLD.matcher(text).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
                 m.group(1) != null ? m.group(1) : m.group(2)));
         text = HEADING.matcher(text).replaceAll("");
-        text = DOUBLE_YO.matcher(text).replaceAll("요");
+        text = KoreanText.dropForeignSentences(DOUBLE_YO.matcher(text).replaceAll("요"));
         return text.lines()
                 .map(String::strip)
                 .collect(Collectors.joining("\n"))

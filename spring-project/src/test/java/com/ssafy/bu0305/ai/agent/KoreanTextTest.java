@@ -21,6 +21,14 @@ class KoreanTextTest {
     }
 
     @Test
+    void 답변에서는_다른_언어가_섞인_문장만_뺀다() {
+        assertThat(KoreanText.dropForeignSentences("첫째 날을 줄였어요 😊\n둘째 날은 그대로예요. Дates are still 미정이라 날씨는 반영하지 않았어요."))
+                .isEqualTo("첫째 날을 줄였어요 😊\n둘째 날은 그대로예요. ");
+        assertThat(KoreanText.dropForeignSentences("약 70.2km예요. KTX로 가요.")).isEqualTo("약 70.2km예요. KTX로 가요.");
+        assertThat(KoreanText.dropForeignSentences("すみません")).isEqualTo("すみません");
+    }
+
+    @Test
     void 빈_값은_그대로_돌려준다() {
         assertThat(KoreanText.orElse(null, "기본")).isNull();
         assertThat(KoreanText.orElse(" ", "기본")).isEqualTo(" ");
