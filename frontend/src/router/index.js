@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { whenTallEnough } from './restoreScroll';
 
 /*
  * 모든 View 는 지연 로딩. meta : title(문서 제목), requiresAuth, nav(헤더 active 키)
@@ -79,7 +80,7 @@ export async function authGuard(to) {
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: (to, from, saved) => saved || { top: 0 },
+  scrollBehavior: (to, from, saved) => (saved ? whenTallEnough(saved) : { top: 0 }),
 });
 
 router.beforeEach(authGuard);

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAdminAuthStore } from './stores/adminAuth';
+import { whenTallEnough } from '@/router/restoreScroll';
 
 /*
  * 관리자 라우터 : history base 는 /admin (주소는 /admin/login, /admin/notices ...).
@@ -49,7 +50,7 @@ export async function adminGuard(to) {
 const router = createRouter({
   history: createWebHistory('/admin'),
   routes,
-  scrollBehavior: (to, from, saved) => saved || { top: 0 },
+  scrollBehavior: (to, from, saved) => (saved ? whenTallEnough(saved) : { top: 0 }),
 });
 
 router.beforeEach(adminGuard);
