@@ -105,7 +105,8 @@ export async function streamChat({ conversationId, message, roomId, greeting }, 
   if (!res.ok || !type.includes('text/event-stream')) {
     let msg = '';
     try { msg = (await res.json())?.message || ''; } catch { /* 본문이 JSON 이 아님 */ }
-    throw httpError(res.status, FRIENDLY[res.status] || msg || '잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
+    // 429 는 이유(분당·하루·비로그인 한도)가 여러 가지라 서버 안내를 먼저 보여 준다
+    throw httpError(res.status, (res.status === 429 && msg) || FRIENDLY[res.status] || msg || '잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
   }
 
   const parser = createSseParser(onEvent);

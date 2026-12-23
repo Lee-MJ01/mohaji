@@ -1,6 +1,7 @@
 package com.ssafy.bu0305.ai.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -150,6 +151,25 @@ class ChatStreamServiceTest {
         assertThat(emitter.of("answer")).contains("지금은 AI를 쓸 수 없어요. 관광지 찾기나 여행 계획에서 직접 둘러볼 수 있어요.");
         verifyNoInteractions(agent);
         assertThat(emitter.completed).isTrue();
+    }
+
+    @Test
+    void guestOverSessionLimit_429BeforeStream_memberContinues() {
+        when(agent.reply(any(), any(), any(), any(), any(), any())).thenReturn(new AgentReply("안녕하세요", null));
+        ChatStreamService limited = new ChatStreamService(conversations, agent, dbMemory, dbDrafts, sessionChat, props,
+                new AiRateLimiter(props, new com.ssafy.bu0305.config.RequestBudget(java.time.Clock.systemUTC()), 1),
+                JsonMapper.builder().build(), Runnable::run, () -> {
+                    emitterCreated.incrementAndGet();
+                    return new RecordingEmitter(0);
+                });
+        limited.stream(new ChatStreamRequest(null, "안녕"), null, session);
+
+        assertThatThrownBy(() -> limited.stream(new ChatStreamRequest(null, "또 안녕"), null, session))
+                .isInstanceOf(ApiException.class).hasMessageContaining("로그인하면");
+        assertThat(emitterCreated).hasValue(1);
+
+        limited.stream(new ChatStreamRequest(null, "안녕"), member("u1"), session);
+        assertThat(emitterCreated).hasValue(2);
     }
 
     @Test

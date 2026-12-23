@@ -46,7 +46,7 @@ import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 대화 스트림 : 요청 스레드에서는 제한(분당 10회)·대화 소유 확인·사용자 메시지 저장까지만 하고,
+ * 대화 스트림 : 요청 스레드에서는 제한(분당 10회, 비로그인은 세션당 하루 한도)·대화 소유 확인·사용자 메시지 저장까지만 하고,
  * 에이전트 실행과 이벤트 전송은 별도 스레드에서 한다. 클라이언트가 끊기면 이후에는 send 하지 않는다.
  * 기억 저장 경로는 메시지당 한 곳뿐이다 (사용자 메시지는 답변 전, 도우미 답변은 답변 뒤 한 번).
  */
@@ -150,6 +150,7 @@ public class ChatStreamService {
 
     public SseEmitter stream(ChatStreamRequest req, Member login, HttpSession session) {
         // 아래 단계는 emitter 를 만들기 전이라 실패하면 보통의 JSON 오류 응답이 된다
+        rateLimiter.checkGuest(login, session.getId());
         rateLimiter.check(session.getId());
 
         String roomId = req.roomId() == null ? "" : req.roomId().trim();
