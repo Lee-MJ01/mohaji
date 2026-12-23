@@ -23,6 +23,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hand { font-family: var(--disp); font-weight: 400; }
 .disp { font-family: var(--disp); font-weight: 400; }
 main { min-height: calc(100vh - 260px); }
+main:has(.skeleton) { min-height: 100vh; } /* 불러오는 동안 푸터가 보였다가 밀려나지 않게 */
 
 /* 제목과 머리말 */
 .title { font-family: var(--disp); font-weight: 400; font-size: clamp(28px, 3.6vw, 44px); color: var(--ink); line-height: 1.15; }
