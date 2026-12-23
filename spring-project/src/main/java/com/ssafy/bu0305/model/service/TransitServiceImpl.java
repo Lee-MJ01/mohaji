@@ -203,8 +203,10 @@ public class TransitServiceImpl implements TransitService {
     private List<TransitOption> fetch(String mode, String from, String to, LocalDate date, String fromName, String toName, String key) {
         // 빈 결과는 캐시하지 않는다 : TAGO 가 잠깐 빈 목록을 주면 10분 동안 "시간표 없음" 으로 굳는 일이 있었다 (2026-12-03)
         List<TransitOption> options = timetableCache.get(mode + ":" + from + ">" + to + "@" + date, () -> {
+            // 열차 시간표는 한 번에 2~3초 걸려(2026-12 실측) 버스 노선 찾기와 자리를 나눠 쓴다
+            java.util.concurrent.Semaphore slots = "TRAIN".equals(mode) ? TRAIN_SLOTS : TAGO_SLOTS;
             try {
-                TAGO_SLOTS.acquire(); // TAGO 동시 호출 제한
+                slots.acquire(); // TAGO 동시 호출 제한
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new ExternalApiException("교통편 정보를 잠시 불러올 수 없어요.", e);
@@ -220,7 +222,7 @@ public class TransitServiceImpl implements TransitService {
                     return sorted(tago.timetable(mode, from, to, date, null, null, key));
                 }
             } finally {
-                TAGO_SLOTS.release();
+                slots.release();
             }
         }, list -> !list.isEmpty());
         return options.stream().map(o -> new TransitOption(o.mode(), o.carrier(), o.vehicleNo(),
@@ -236,6 +238,7 @@ public class TransitServiceImpl implements TransitService {
     static final int ROUTE_NAMES = 6;
     /** TAGO 동시 호출 수 */
     private static final java.util.concurrent.Semaphore TAGO_SLOTS = new java.util.concurrent.Semaphore(3);
+    private static final java.util.concurrent.Semaphore TRAIN_SLOTS = new java.util.concurrent.Semaphore(3);
     /**
      * TAGO 호출 사이 최소 간격 (초당 약 6~7회). 개발 키는 초당 요청 수를 넘으면 429 LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR
      * 를 준다 (2026-12-04 노선 찾기 중 실측)

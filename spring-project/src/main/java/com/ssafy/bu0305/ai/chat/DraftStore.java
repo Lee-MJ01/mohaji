@@ -15,4 +15,9 @@ public interface DraftStore {
     }
 
     Optional<ItineraryDraft> find(String draftId);
+
+    /** 이 대화에서 가장 최근에 만든 초안 (초안 번호를 모르고 고쳐 달라고 할 때 기준으로 쓴다) */
+    default Optional<ItineraryDraft> latest(String conversationId) {
+        return Optional.empty();
+    }
 }

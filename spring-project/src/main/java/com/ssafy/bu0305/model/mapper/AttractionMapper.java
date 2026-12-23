@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.MapPoint;
+import com.ssafy.bu0305.model.dto.PlaceSearch;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 
 @Mapper
@@ -37,6 +38,12 @@ public interface AttractionMapper {
     List<Attraction> selectByWords(@Param("sidoCode") Integer sidoCode, @Param("gugunCode") Integer gugunCode,
             @Param("contentTypeId") Integer contentTypeId, @Param("words") List<String> words,
             @Param("limit") int limit);
+
+    /** AI 도구 : 낱말 묶음이 맞는 곳을 (종류 → 구군 → 맞은 낱말 수 → 같은 이름 → 유형) 순으로. 설명 앞부분도 함께 준다 */
+    List<Attraction> selectPlaces(PlaceSearch cond);
+
+    /** AI 도구 : 이름이 names 중 하나와 겹치는 곳 (한쪽이 다른 쪽에 들어 있음, 띄어쓰기 무시, 관광지·짧은 이름 먼저). sidoCodes 가 비면 전국 */
+    List<Attraction> selectByNames(@Param("sidoCodes") List<Integer> sidoCodes, @Param("names") List<String> names);
 
     /** 번호와 설명 앞부분만 (목록 조회 결과에 설명을 붙일 때) */
     List<Attraction> selectOverviews(@Param("nos") List<Integer> nos);

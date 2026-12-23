@@ -13,7 +13,8 @@ class ToolDefinitionTest {
 
     private final List<Object> tools = List.of(new MemberTool(null, null, null), new AttractionTool(null, null),
             new WeatherTool(null), new EvChargerTool(null), new NewsTool(null, null), new ItineraryTool(null),
-            new HotplaceTool(null, null), new ReviewTool(null), new NewsIssueTool(null, null, null));
+            new HotplaceTool(null, null), new ReviewTool(null), new NewsIssueTool(null, null, null),
+            new RouteTool(null, null, null), new ParkingTool(null, null, null));
 
     @Test
     void 모든_Tool은_이름과_설명이_있다() {
@@ -25,9 +26,9 @@ class ToolDefinitionTest {
                 assertThat(cb.getToolDefinition().description()).isNotBlank();
             }
         }
-        assertThat(names).hasSize(12).containsExactlyInAnyOrder("getMyProfile", "getMyPlans", "getMyTaste", "searchAttractions",
+        assertThat(names).hasSize(15).containsExactlyInAnyOrder("getMyProfile", "getMyPlans", "getMyTaste", "searchAttractions", "checkPlaces",
                 "getNearbyPlaces", "getWeatherForecast", "findEvChargers", "searchTravelNews", "planItinerary",
-                "findHotplaces", "searchReviews", "findNewsIssues");
+                "findHotplaces", "searchReviews", "findNewsIssues", "getTravelTime", "findParking");
     }
 
     @Test

@@ -55,6 +55,8 @@ class KakaoLocalClientTest {
         assertEquals("경북 경주시 보문로 338", hotel.addr()); // 도로명 우선
         assertEquals("호텔", hotel.category());
         assertTrue(hotel.lodging());
+        assertEquals("AD5", hotel.group());
+        assertEquals("여행 > 숙박 > 호텔", hotel.path());
         assertEquals(35.8418, hotel.lat());
         assertEquals("경북", hotel.region1());
         assertEquals("경주시", hotel.region2());

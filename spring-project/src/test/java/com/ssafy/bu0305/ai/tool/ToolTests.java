@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -108,16 +109,15 @@ class ToolTests {
     }
 
     @Test
-    void 결과는_최대_5곳() {
+    void 지역만_말하면_최대_8곳() {
         when(regionService.getSidos()).thenReturn(AiToolSupportTest.sidos());
-        List<Attraction> seven = List.of(attraction(1, "a"), attraction(2, "b"), attraction(3, "c"),
-                attraction(4, "d"), attraction(5, "e"), attraction(6, "f"), attraction(7, "g"));
-        when(attractionService.search(any())).thenReturn(new PageResponse<>(seven, 7, 1, 5));
+        List<Attraction> ten = IntStream.rangeClosed(1, 10).mapToObj(i -> attraction(i, "a" + i)).toList();
+        when(attractionService.search(any())).thenReturn(new PageResponse<>(ten, 10, 1, 8));
 
         List<AttractionInfo> result = new AttractionTool(attractionService, regionService)
                 .searchAttractions("부산", null, null, ctx(new ToolTrace(), null));
 
-        assertThat(result).hasSize(5);
+        assertThat(result).hasSize(8);
     }
 
     @Test
@@ -135,7 +135,7 @@ class ToolTests {
     @Test
     void 서비스_예외는_빈_목록과_실패_기록() {
         when(regionService.getSidos()).thenReturn(AiToolSupportTest.sidos());
-        when(attractionService.search(any())).thenThrow(new IllegalStateException("DB 오류"));
+        when(attractionService.searchPlaces(any())).thenThrow(new IllegalStateException("DB 오류"));
         ToolTrace trace = new ToolTrace();
 
         List<AttractionInfo> result = new AttractionTool(attractionService, regionService).searchAttractions("부산",

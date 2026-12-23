@@ -60,4 +60,14 @@ public class SessionDraftStore implements DraftStore {
             return current.getAsBoolean() ? Optional.ofNullable(drafts().get(draftId)) : Optional.empty();
         }
     }
+
+    @Override
+    public Optional<ItineraryDraft> latest(String conversationId) {
+        synchronized (session) {
+            // 넣은 순서를 지키는 맵이라 맨 뒤가 가장 최근이다
+            return !current.getAsBoolean() ? Optional.empty()
+                    : drafts().values().stream().filter(d -> conversationId.equals(d.conversationId()))
+                            .reduce((older, newer) -> newer);
+        }
+    }
 }

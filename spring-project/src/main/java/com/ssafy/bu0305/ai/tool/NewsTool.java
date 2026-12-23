@@ -24,10 +24,10 @@ public class NewsTool {
     private final NewsService newsService;
     private final RegionService regionService;
 
-    @Tool(name = "searchTravelNews", description = "수집된 여행·관광 뉴스를 지역과 제목 키워드로 최대 5건 찾는다. 뉴스 제목·출처·링크를 돌려준다.")
+    @Tool(name = "searchTravelNews", description = "수집된 여행·관광 뉴스를 지역과 제목 키워드로 최대 5건 찾는다. 뉴스 제목·출처·링크를 돌려준다. 어떤 축제가 있는지는 searchAttractions 로 찾고, 이 도구는 소식을 더할 때만 쓴다.")
     public List<NewsInfo> searchTravelNews(
-            @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주", required = false) String region,
-            @ToolParam(description = "제목 키워드. 예: 강릉, 축제", required = false) String keyword,
+            @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주. 지역을 말하지 않았으면 비운다", required = false) String region,
+            @ToolParam(description = "제목 키워드 하나. 예: 여수, 축제, 불꽃", required = false) String keyword,
             ToolContext ctx) {
         AiToolSupport.step(ctx, "여행 소식을 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("searchTravelNews",

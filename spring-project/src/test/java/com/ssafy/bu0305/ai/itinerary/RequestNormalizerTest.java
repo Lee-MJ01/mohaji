@@ -221,4 +221,145 @@ class RequestNormalizerTest {
         List<String> out = withPlaces(List.of("장소하나", "장소둘", "장소셋", "장소넷", "장소다섯", "장소여섯", "장소일곱")).places();
         assertThat(out).containsExactly("장소하나", "장소둘", "장소셋", "장소넷", "장소다섯");
     }
+
+    private NormalizedRequest people(Integer people, String companions) {
+        return ((Ok) normalizer.normalize(new ItineraryRequest("부산", null, null, people, companions, null, null, null, null, 1)))
+                .request();
+    }
+
+    @Test
+    void 인원을_모르면_동행으로_어림하고_가정을_남긴다() {
+        assertThat(people(null, "친구들").people()).isEqualTo(3);
+        assertThat(people(null, "친구들").assumptions()).contains("3명으로 가정했어요");
+        assertThat(people(2, "친구들이랑").people()).isEqualTo(3); // AI 가 습관처럼 넣는 2명
+        assertThat(people(null, "혼자").people()).isEqualTo(1);
+        assertThat(people(null, "여자친구").people()).isEqualTo(2);
+        assertThat(people(null, "4인 가족").people()).isEqualTo(4);
+        assertThat(people(null, "친구 3명").people()).isEqualTo(4);
+        assertThat(people(null, null).assumptions()).contains("2명으로 가정했어요");
+        assertThat(people(5, "친구들").people()).isEqualTo(5);
+        assertThat(people(5, "친구들").assumptions()).noneMatch(a -> a.contains("명으로 가정"));
+    }
+
+    @Test
+    void 한_시도의_여러_구군을_모두_읽는다() {
+        for (String text : List.of("부산 해운대구, 강서구", "부산 해운대, 부산 강서", "부산 해운대구·강서구", "부산 해운대구 강서구")) {
+            RegionScope s = normalizer.scope(text);
+            assertThat(s.gugunCodes()).as(text).containsExactly(2, 1);
+            assertThat(s.gugunCode()).isNull();
+            assertThat(s.name()).isEqualTo("부산 해운대구·강서구");
+            assertThat(s.kind()).isEqualTo(Kind.METRO_CITY);
+            assertThat(s.gugunName(1)).isEqualTo("강서구");
+            assertThat(s.covers(3)).isFalse();
+        }
+        // 저장한 이름으로 다시 읽어도 같은 지역이다 (수정 때 이름으로 이어받는다)
+        assertThat(normalizer.scope("부산 해운대구·강서구").gugunCodes()).containsExactly(2, 1);
+        assertThat(normalizer.scope("부산 해운대구").gugunCode()).isEqualTo(2);
+        assertThat(normalizer.scope("부산").covers(99)).isTrue();
+    }
+
+    @Test
+    void 여러_구군_중_없는_곳은_빼고_알린다() {
+        NormalizedRequest r = ((Ok) run("부산 해운대구, 없는구", null, null)).request();
+        assertThat(r.region().gugunCode()).isEqualTo(2);
+        assertThat(r.assumptions()).contains("없는구은(는) 부산에서 찾지 못해 빼고 짰어요");
+    }
+
+    // ---------- 기준 초안 이어받기 ----------
+
+    private static ItineraryDraft base(LocalDate start, int people, String companions, List<String> assumptions) {
+        ItineraryDraft.Item it = new ItineraryDraft.Item(1, 1, "해운대", "관광지", "10:00", 60, "r", null);
+        return new ItineraryDraft("b", "c", "부산 해운대구 2박 3일", new ItineraryDraft.Region(6, 2, "부산 해운대구"), start,
+                start == null ? null : start.plusDays(2), people, assumptions, "AI",
+                java.util.stream.IntStream.rangeClosed(1, 3).mapToObj(i -> new ItineraryDraft.Day(i, null, null, List.of(it)))
+                        .toList(),
+                List.of(), List.of(), null, start == null, companions, "바다", "CAR", List.of(), List.of("회"), null);
+    }
+
+    private BaseDraft.Merged merge(ItineraryRequest r, ItineraryDraft base) {
+        return BaseDraft.merge(r, base, normalizer);
+    }
+
+    private static ItineraryRequest note(String region, Integer people, String companions, String text) {
+        return new ItineraryRequest(region, null, null, people, companions, null, "b", text, null, null);
+    }
+
+    @Test
+    void 말하지_않은_값은_모두_기준_초안에서_이어받는다() {
+        LocalDate start = LocalDate.of(2027, 1, 16);
+        ItineraryRequest r = merge(note(null, null, null, "둘째날 널널하게"), base(start, 4, "가족", List.of())).request();
+
+        assertThat(r).isEqualTo(new ItineraryRequest("부산 해운대구", "2027-01-16", "2027-01-18", 4, "가족", "바다", "b",
+                "둘째날 널널하게", null, null, "CAR", null, List.of("회"), null));
+    }
+
+    @Test
+    void 날짜와_기간은_새로_말한_것만_바뀐다() {
+        LocalDate start = LocalDate.of(2027, 1, 16);
+        ItineraryDraft dated = base(start, 2, null, List.of());
+        ItineraryRequest longer = merge(new ItineraryRequest(null, null, null, null, null, null, "b", null, null, 3), dated)
+                .request();
+        assertThat(longer.startDate()).isEqualTo("2027-01-16");
+        assertThat(longer.endDate()).isNull();
+        assertThat(longer.nights()).isEqualTo(3);
+        ItineraryRequest moved = merge(new ItineraryRequest(null, "2/1", null, null, null, null, "b", null, null, null), dated)
+                .request();
+        assertThat(moved.startDate()).isEqualTo("2/1");
+        assertThat(moved.nights()).isEqualTo(2);
+        ItineraryRequest undated = merge(note(null, null, null, "카페 추가"), base(null, 2, null, List.of())).request();
+        assertThat(undated.startDate()).isNull();
+        assertThat(undated.nights()).isEqualTo(2);
+    }
+
+    @Test
+    void 인원은_말했을_때만_바뀐다() {
+        ItineraryDraft alone = base(null, 1, "혼자", List.of());
+        assertThat(merge(note(null, 2, null, "둘째날 널널하게"), alone).request().people()).isEqualTo(1);
+        assertThat(merge(note(null, 2, null, "2명으로 바꿔줘"), alone).request().people()).isEqualTo(2);
+        assertThat(merge(note(null, 3, null, "3명이서 가기로 했어"), alone).request().companions()).isNull();
+        ItineraryDraft four = base(null, 4, "가족", List.of());
+        assertThat(merge(note(null, 1, null, "해산물은 빼줘 한 명이 못 먹어"), four).request().people()).isEqualTo(4);
+        assertThat(merge(note(null, 1, null, "해산물은 빼줘 한 명이 못 먹어"), four).request().avoid()).containsExactly("회", "해산물");
+        // 혼자 → 친구들 : 기존 인원과 맞지 않으니 다시 어림한다
+        assertThat(merge(note(null, null, "친구들", "친구들도 같이 가"), alone).request().people()).isNull();
+    }
+
+    @Test
+    void 지역은_넓히기와_바꾸기를_구별한다() {
+        ItineraryDraft b = base(null, 2, null, List.of());
+        assertThat(merge(note("부산", null, null, "카페 추가"), b))
+                .satisfies(m -> assertThat(m.region()).isEqualTo(BaseDraft.Region.SAME))
+                .satisfies(m -> assertThat(m.request().region()).isEqualTo("부산 해운대구"));
+        assertThat(merge(note("부산 해운대구, 강서구", null, null, "강서구도 가고 싶어"), b).region())
+                .isEqualTo(BaseDraft.Region.EXPANDED);
+        BaseDraft.Merged also = merge(note("부산 강서구", null, null, "강서구도 들르고 싶어"), b);
+        assertThat(also.region()).isEqualTo(BaseDraft.Region.EXPANDED);
+        assertThat(normalizer.scope(also.request().region()).gugunCodes()).containsExactly(2, 1);
+        assertThat(merge(note("부산 강서구", null, null, "해운대 말고 강서구로 바꿔줘"), b).region())
+                .isEqualTo(BaseDraft.Region.CHANGED);
+        assertThat(merge(note("부산 강서구", null, null, "둘째 날은 강서구로 바꿔줘"), b).region())
+                .isEqualTo(BaseDraft.Region.EXPANDED);
+        assertThat(merge(note("제주", null, null, "제주로 바꿔줘"), b).region()).isEqualTo(BaseDraft.Region.CHANGED);
+    }
+
+    @Test
+    void 바뀌지_않은_가정만_이어받는다() {
+        ItineraryDraft b = base(null, 3, "친구들", List.of(RequestNormalizer.UNDATED_ASSUMPTION, "3명으로 가정했어요", "기간을 몰라 1박 2일로 짰어요"));
+        ItineraryRequest asked = note(null, null, null, "카페 추가");
+        NormalizedRequest same = ((Ok) normalizer.normalize(merge(asked, b).request())).request();
+        assertThat(BaseDraft.assumptions(b, asked, same, BaseDraft.Region.SAME)).containsExactlyElementsOf(b.assumptions());
+
+        ItineraryRequest dated = new ItineraryRequest(null, "1/16", null, 4, null, null, "b", "4명이서 1월 16일에 가", null, 2);
+        NormalizedRequest changed = ((Ok) normalizer.normalize(merge(dated, b).request())).request();
+        assertThat(BaseDraft.assumptions(b, dated, changed, BaseDraft.Region.SAME)).isEmpty();
+        assertThat(changed.start()).isEqualTo(LocalDate.of(2027, 1, 16));
+    }
+
+    @Test
+    void 속도_말만_스타일로_오면_원래_스타일을_지키고_고칠_내용으로_본다() {
+        ItineraryRequest r = merge(new ItineraryRequest(null, null, null, null, null, "여유롭게", "b", null, null, null),
+                base(null, 2, null, List.of())).request();
+        assertThat(r.style()).isEqualTo("바다");
+        assertThat(r.refineNote()).isEqualTo("여유롭게");
+    }
 }

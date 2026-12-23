@@ -26,7 +26,7 @@ public class HotplaceTool {
 
     @Tool(name = "findHotplaces", description = "회원들이 올린 핫플레이스를 지역별 좋아요 순으로 최대 5곳 찾는다. 지역을 비우면 전국 인기 핫플이다.")
     public List<HotplaceInfo> findHotplaces(
-            @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주", required = false) String region,
+            @ToolParam(description = "시도 이름. 예: 서울, 부산, 강원, 제주. 지역을 말하지 않았으면 비운다", required = false) String region,
             ToolContext ctx) {
         AiToolSupport.step(ctx, "핫플을 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("findHotplaces", AiToolSupport.args("region", region),

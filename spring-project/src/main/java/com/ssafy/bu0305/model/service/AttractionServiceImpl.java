@@ -14,6 +14,7 @@ import com.ssafy.bu0305.model.dto.Hotplace;
 import com.ssafy.bu0305.model.dto.MapPoint;
 import com.ssafy.bu0305.model.dto.MapPointsResult;
 import com.ssafy.bu0305.model.dto.PageResponse;
+import com.ssafy.bu0305.model.dto.PlaceSearch;
 import com.ssafy.bu0305.model.dto.SearchCondition;
 import com.ssafy.bu0305.model.mapper.AttractionMapper;
 import com.ssafy.bu0305.model.mapper.HotplaceMapper;
@@ -116,6 +117,21 @@ public class AttractionServiceImpl implements AttractionService {
             List<String> words, int size) {
         return attractionMapper.selectByWords(sidoCode, gugunCode, contentTypeId,
                 words.stream().map(AttractionServiceImpl::escapeLike).toList(), Math.min(Math.max(size, 1), MAX_SIZE));
+    }
+
+    @Override
+    public List<Attraction> searchPlaces(PlaceSearch cond) {
+        cond.setWords(cond.getWords().stream()
+                .map(terms -> terms.stream().map(AttractionServiceImpl::escapeLike).toList()).toList());
+        return attractionMapper.selectPlaces(cond);
+    }
+
+    @Override
+    public List<Attraction> findByNames(List<Integer> sidoCodes, List<String> names) {
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        return attractionMapper.selectByNames(sidoCodes, names);
     }
 
     @Override

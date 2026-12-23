@@ -32,6 +32,11 @@
         </where>
     </sql>
 
+    <!-- 이름에 올해가 아닌 연도가 붙은 곳 -->
+    <sql id="oldYear">
+        a.title REGEXP '20[0-9][0-9]' AND a.title NOT LIKE CONCAT('%', YEAR(CURRENT_DATE), '%')
+    </sql>
+
     <sql id="listColumns">
         a.no, a.content_id, a.title, a.content_type_id, a.area_code, a.si_gun_gu_code,
         a.first_image1, a.addr1, a.latitude, a.longitude,
@@ -39,7 +44,7 @@
     </sql>
 
     <select id="selectList" parameterType="SearchCondition" resultType="Attraction">
-        SELECT <include refid="listColumns"/>
+        SELECT <include refid="listColumns"/><if test="aiSeedSort">, LEFT(a.overview, 400) AS overview</if>
         <include refid="fromJoin"/>
         <if test="aiSeedSort or popularSort">
             LEFT JOIN (
@@ -90,10 +95,20 @@
                 (a.latitude IS NULL OR a.longitude IS NULL),
                 POW(a.latitude - #{nearLat}, 2) + POW((a.longitude - #{nearLng}) * 0.81, 2), a.no
             </when>
-            <!-- AI 도구 키워드 없는 검색 : 이미지 있음 → 인기(계획·관심 지역) → 그날 고정 씨앗 -->
+            <!-- AI 도구 키워드 없는 검색 : (유형) → 이미지 있음 → 인기(계획·관심 지역) → 대표 관광지 → 그날 고정 씨앗 -->
             <when test="aiSeedSort">
+                <choose>
+                    <!-- 유형을 말하지 않으면 볼거리부터 (식당·숙소·쇼핑은 뒤로) -->
+                    <when test="contentTypeId == null">
+                        CASE a.content_type_id WHEN 12 THEN 0 WHEN 14 THEN 1 WHEN 28 THEN 1 WHEN 15 THEN 2 WHEN 25 THEN 2 ELSE 3 END,
+                    </when>
+                    <!-- 지난 연도 행사("2024 …")는 뒤로, 이름이 축제인 곳 먼저 -->
+                    <when test="contentTypeId == 15">(<include refid="oldYear"/>), (a.title REGEXP '축제|페스티벌') DESC,</when>
+                </choose>
                 (a.first_image1 IS NULL OR a.first_image1 = ''),
                 (COALESCE(p.cnt, 0) + COALESCE(r.cnt, 0)) DESC,
+                <!-- 관광공사에 일찍 등록된 대표 관광지 먼저 -->
+                (a.content_type_id = 12 AND a.content_id &lt; 300000) DESC,
                 RAND(#{effectiveSeed}), a.no
             </when>
             <otherwise>(a.first_image1 IS NULL OR a.first_image1 = ''), a.no</otherwise>
@@ -163,6 +178,117 @@
         </foreach>
         (a.first_image1 IS NULL OR a.first_image1 = ''), COALESCE(p.cnt, 0) DESC, a.no
         LIMIT #{limit}
+    </select>
+
+    <!-- 조건이 덜 풀린 순 : 종류 낱말 → 말한 구군 → 맞은 낱말 수 → 같은 이름 → 유형 → 이름에 있는 것(3)·주소(2)·설명(1) -->
+    <sql id="placeTier">
+        <if test="kindFirst">(s0 &gt; 0) DESC,</if>
+        in_gugun DESC,
+        <if test="!words.isEmpty()">
+            <foreach collection="words" item="w" index="i" open="(" separator=" + " close=") DESC,">(s${i} &gt; 0)</foreach>
+            <if test="typeAsked">(type_rank = 3) DESC,</if>
+            is_exact DESC,
+        </if>
+        type_rank DESC
+        <if test="!words.isEmpty()">
+            , <foreach collection="words" item="w" index="i" open="(" separator=" + " close=") DESC">s${i}</foreach>
+        </if>
+    </sql>
+
+    <!-- 같은 조건 안에서 : 지난 연도 행사("2024 …")는 뒤로 → 사진 → 계획에 담긴 수 → 관광공사에 일찍 등록된 대표 관광지 -->
+    <sql id="placeRest">
+        old_event, no_image, popularity DESC, early_id, no
+    </sql>
+
+    <select id="selectPlaces" parameterType="PlaceSearch" resultType="Attraction">
+        SELECT r.* FROM (
+            SELECT q.*, ROW_NUMBER() OVER (
+                PARTITION BY area_code<if test="byGugun">, si_gun_gu_code</if>
+                ORDER BY <include refid="placeTier"/>, <include refid="placeRest"/>) AS rn
+            FROM (
+                SELECT <include refid="listColumns"/>, LEFT(a.overview, 400) AS overview,
+                    COALESCE(p.cnt, 0) AS popularity,
+                    <foreach collection="words" item="terms" index="i">
+                        CASE WHEN
+                        <foreach collection="terms" item="t" separator=" OR ">
+                            <choose>
+                                <when test="terms.size() == 1">REPLACE(a.title, ' ', '')</when>
+                                <otherwise>a.title</otherwise>
+                            </choose> LIKE CONCAT('%', #{t}, '%')
+                        </foreach> THEN 3
+                        <if test="terms.size() == 1">WHEN <foreach collection="terms" item="t">a.addr1 LIKE CONCAT('%', #{t}, '%')</foreach> THEN 2</if>
+                        WHEN <foreach collection="terms" item="t" separator=" OR ">a.overview LIKE CONCAT('%', #{t}, '%')</foreach> THEN 1
+                        ELSE 0 END AS s${i},
+                    </foreach>
+                    <choose>
+                        <when test="wide and !areas.isEmpty() and areas[0].gugunCode != null">
+                            CASE WHEN a.si_gun_gu_code = #{areas[0].gugunCode} THEN 1 ELSE 0 END
+                        </when>
+                        <otherwise>1</otherwise>
+                    </choose> AS in_gugun,
+                    <!-- 괄호 설명과 앞의 지역 이름을 뺀 이름이 같은 곳("경주 불국사 [유네스코 …]") -->
+                    <choose>
+                        <when test="phrase != null">
+                            CASE WHEN REPLACE(REGEXP_REPLACE(a.title, '\\[[^\\]]*\\]|\\([^)]*\\)', ''), ' ', '') IN (
+                                #{phrase}, CONCAT(LEFT(s.sido_name, 2), #{phrase}),
+                                CONCAT(REGEXP_REPLACE(COALESCE(g.gugun_name, ''), '[시군구]$', ''), #{phrase})) THEN 1 ELSE 0 END
+                        </when>
+                        <otherwise>0</otherwise>
+                    </choose> AS is_exact,
+                    CASE
+                        <if test="!types.isEmpty()">
+                            WHEN a.content_type_id IN
+                            <foreach collection="types" item="type" open="(" separator="," close=")">#{type}</foreach> THEN 3
+                        </if>
+                        WHEN a.content_type_id IN (12, 14, 28) THEN 2
+                        WHEN a.content_type_id IN (15, 25) THEN 1
+                        ELSE 0 END AS type_rank,
+                    CASE WHEN a.content_type_id = 15 AND <include refid="oldYear"/> THEN 1 ELSE 0 END AS old_event,
+                    CASE WHEN a.first_image1 IS NULL OR a.first_image1 = '' THEN 1 ELSE 0 END AS no_image,
+                    CASE WHEN a.content_type_id IN (12, 14) AND a.content_id &lt; 300000 THEN a.content_id ELSE 300000 END AS early_id
+                <include refid="fromJoin"/>
+                LEFT JOIN (
+                    SELECT pi.attraction_no, COUNT(*) AS cnt
+                    <include refid="publicPlanUses"/>
+                ) p ON p.attraction_no = a.no
+                <where>
+                    <if test="!areas.isEmpty()">
+                        <foreach collection="areas" item="area" open="(" separator=" OR " close=")">
+                            (a.area_code = #{area.sidoCode}
+                            <if test="!wide and area.gugunCode != null">AND a.si_gun_gu_code = #{area.gugunCode}</if>)
+                        </foreach>
+                    </if>
+                    <if test="onlyTypes">
+                        AND a.content_type_id IN
+                        <foreach collection="types" item="type" open="(" separator="," close=")">#{type}</foreach>
+                    </if>
+                </where>
+            ) q
+            <if test="!words.isEmpty()">
+                WHERE <foreach collection="words" item="w" index="i" separator=" OR ">s${i} &gt; 0</foreach>
+            </if>
+        ) r
+        WHERE rn &lt;= #{perArea}
+        ORDER BY <include refid="placeTier"/>, rn, <include refid="placeRest"/>
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByNames" resultType="Attraction">
+        SELECT <include refid="listColumns"/>, LEFT(a.overview, 400) AS overview
+        <include refid="fromJoin"/>
+        <where>
+            <if test="!sidoCodes.isEmpty()">
+                a.area_code IN
+                <foreach collection="sidoCodes" item="code" open="(" separator="," close=")">#{code}</foreach>
+            </if>
+            AND (
+            <foreach collection="names" item="name" separator=" OR ">
+                REPLACE(a.title, ' ', '') LIKE CONCAT('%', #{name}, '%') OR INSTR(#{name}, REPLACE(a.title, ' ', '')) &gt; 0
+            </foreach>
+            )
+        </where>
+        ORDER BY (a.content_type_id IN (12, 14, 28)) DESC, CHAR_LENGTH(a.title), a.no
+        LIMIT 200
     </select>
 
     <select id="selectOverviews" resultType="Attraction">
