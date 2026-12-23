@@ -29,6 +29,7 @@ import com.ssafy.bu0305.ai.prompt.Prompts;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender.AiOut;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender.AiPick;
 import com.ssafy.bu0305.ai.recommend.PlaceRecommender.QueryHints;
+import com.ssafy.bu0305.ai.recommend.RecommendResponse.Kind;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Gugun;
 import com.ssafy.bu0305.model.dto.Sido;
@@ -150,7 +151,7 @@ class PlaceRecommenderTest {
         when(mapper.selectRecommendCandidates(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), anyInt(), anyInt())).thenReturn(List.of(a1, a2));
 
-        AiOut out = new AiOut("바다가 잘 보이는 카페를 골랐어요 ✨", List.of(
+        AiOut out = new AiOut("PLACE", "바다가 잘 보이는 카페를 골랐어요 ✨", List.of(
                 new AiPick(99999, "지어낸 장소예요"),
                 new AiPick(101, "해운대 바다를 보며 쉬기 좋아요."),
                 new AiPick(101, "중복 번호예요"),
@@ -176,7 +177,7 @@ class PlaceRecommenderTest {
         when(mapper.selectRecommendCandidates(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), anyInt(), anyInt())).thenReturn(List.of(a1));
 
-        AiOut out = new AiOut("추천해요", List.of(new AiPick(77777, "없는 번호")));
+        AiOut out = new AiOut("PLACE", "추천해요", List.of(new AiPick(77777, "없는 번호")));
         ChatClient client = mockChatClient(out, null);
         AiProperties props = new AiProperties("test-key", "gpt-test", 500, 5, 10);
 
@@ -227,7 +228,7 @@ class PlaceRecommenderTest {
         when(spec.call()).thenReturn(call);
         when(call.entity(AiOut.class)).thenAnswer(inv -> {
             Thread.sleep(300);
-            return new AiOut("늦은 응답", List.of(new AiPick(301, "느려요")));
+            return new AiOut("PLACE", "늦은 응답", List.of(new AiPick(301, "느려요")));
         });
 
         AiProperties props = new AiProperties("test-key", "gpt-test", 500, 5, 10);
@@ -291,5 +292,84 @@ class PlaceRecommenderTest {
         assertThat(res.items()).extracting(RecommendResponse.Pick::attractionNo).containsExactly(501);
         verify(mapper).selectRecommendCandidates(eq(6), eq(null), eq(null), eq(null), eq(null), eq(null),
                 eq(List.of(39)), any(), any(), eq(null), eq(null), anyInt(), eq(120));
+    }
+
+    private static final AiProperties NO_KEY = new AiProperties("", "gpt-test", 500, 5, 10);
+    private static final AiProperties WITH_KEY = new AiProperties("test-key", "gpt-test", 500, 5, 10);
+
+    private static AttractionMapper popularPlaces() {
+        AttractionMapper mapper = mock(AttractionMapper.class);
+        when(mapper.selectRecommendCandidates(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), anyInt(), anyInt())).thenReturn(List.of(
+                        attraction(1, "해운대해수욕장", 12, "관광지", "부산", "해운대구", 35.15, 129.16, "넓은 백사장"),
+                        attraction(2, "호텔 프렌치코드", 32, "숙박", "부산", "해운대구", 35.16, 129.16, "숙소")));
+        return mapper;
+    }
+
+    private static RecommendRequest anywhere(String query) {
+        return new RecommendRequest(query, "attractions", null, null, null, null, null, List.of(), null, 6);
+    }
+
+    private static PlaceRecommender recommender(AttractionMapper mapper, ChatClient client, AiProperties props) {
+        return new PlaceRecommender(mapper, mock(RegionMapper.class), client, PROMPTS, props, FIXED_CLOCK,
+                Duration.ofSeconds(8), DIRECT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "파이썬으로 정렬 코드 짜 줘, OFF_TOPIC, 여행 관련 질문에만", "삼성전자 주가 알려 줘, OFF_TOPIC, 여행 관련 질문에만",
+            "안녕하세요, TALK, 반가워요", "고마워, TALK, 기뻐요" })
+    void ruleDecidedQuestions_neverSearchPlacesOrCallAi(String query, Kind kind, String text) {
+        AttractionMapper mapper = mock(AttractionMapper.class);
+        ChatClient client = mock(ChatClient.class);
+
+        RecommendResponse res = recommender(mapper, client, WITH_KEY).recommend(anywhere(query));
+
+        assertThat(res.kind()).isEqualTo(kind);
+        assertThat(res.message()).contains(text);
+        assertThat(res.items()).isEmpty();
+        verifyNoInteractions(mapper, client);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "OFF_TOPIC, OFF_TOPIC, 여행 관련 질문에만", "help, HELP, AI 여행 도우미", "TALK, TALK, 저도 즐거웠어요" })
+    void modelSaysNotAPlaceQuestion_showsGuideInsteadOfPopularPlaces(String modelKind, Kind kind, String text) {
+        ChatClient client = mockChatClient(new AiOut(modelKind, "저도 즐거웠어요", List.of()), null);
+
+        RecommendResponse res = recommender(popularPlaces(), client, WITH_KEY).recommend(anywhere("된장찌개 끓이는 법"));
+
+        assertThat(res.kind()).isEqualTo(kind);
+        assertThat(res.message()).contains(text);
+        assertThat(res.items()).isEmpty();
+    }
+
+    @Test
+    void placeQuestion_modelFindsNothing_stillFallsBackToPlaces() {
+        ChatClient client = mockChatClient(new AiOut("PLACE", "", List.of()), null);
+
+        RecommendResponse res = recommender(popularPlaces(), client, WITH_KEY).recommend(anywhere("아이랑 놀 만한 곳"));
+
+        assertThat(res.kind()).isEqualTo(Kind.PLACE);
+        assertThat(res.items()).isNotEmpty();
+    }
+
+    @Test
+    void withoutAi_unknownQuestionAsksBack_butPlaceNameStillWorks() {
+        RecommendResponse unknown = recommender(popularPlaces(), null, NO_KEY).recommend(anywhere("된장찌개 끓이는 법"));
+        assertThat(unknown.kind()).isEqualTo(Kind.UNCLEAR);
+        assertThat(unknown.items()).isEmpty();
+
+        RecommendResponse named = recommender(popularPlaces(), null, NO_KEY).recommend(anywhere("해운대"));
+        assertThat(named.kind()).isEqualTo(Kind.PLACE);
+        assertThat(named.items()).extracting(RecommendResponse.Pick::attractionNo).containsExactly(1);
+    }
+
+    @Test
+    void aiFailure_onUnknownQuestion_doesNotShowPopularPlaces() {
+        ChatClient client = mockChatClient(null, new IllegalStateException("model down"));
+
+        RecommendResponse res = recommender(popularPlaces(), client, WITH_KEY).recommend(anywhere("된장찌개 끓이는 법"));
+
+        assertThat(res.kind()).isEqualTo(Kind.UNCLEAR);
+        assertThat(res.items()).isEmpty();
     }
 }

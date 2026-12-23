@@ -404,12 +404,17 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 **스트림 요청 규칙** : `message` 필수, 500자 이하 (400) · 세션당 분당 10회, 비로그인은 세션당 하루 10회 (429) · 대화 소유가 아니면 403 · 동시 처리 한도를 넘으면 503. 이 오류들은 스트림을 열기 전에 보통의 JSON(`{ message }`)으로 온다. `conversationId` 가 없으면 새 대화. 스트림은 90초가 지나면 끊긴다. 여행방에서 시작한 대화는 후속 요청도 그 방에 연결된다. 응답 전송 직전에 멤버 권한을 다시 확인하며, 권한을 잃으면 스트림을 종료한다. 방 정보가 저장되는 새 대화부터 적용한다. AI 키가 없으면 안내 문구를 `answer` 로 보내고 `done` 으로 끝난다.
 
+**여행과 무관한 질문** (`ai/scope/TravelScope`) : 여행 질문만 받을 수 있다고 안내하고 도구·장소 조회를 하지 않는다. 모델 호출을 따로 늘리지 않는다.
+- 규칙 : 코딩·주가·숙제처럼 분명하고 여행 관련 말(지역 이름, 일정, 맛집, 날씨 등)이 하나도 없으면 모델을 부르지 않고 안내한다. 비로그인 하루 횟수와 전체 하루 한도를 쓰지 않는다. 분당 한도와 IP 한도는 그대로 적용한다.
+- 모델 : 나머지는 대화 모델이 판단한다. 여행과 무관하면 약속한 표시만 답하고, 서버가 안내 문구로 바꾼다.
+- 인사, 감사, 앞 대화에 이어지는 짧은 답, 날씨·교통·예산·준비물·충전소, 서비스 사용법은 평소처럼 답한다. 섞인 질문은 여행 부분에만 답한다.
+
 | 이벤트 | data (JSON) | 설명 |
 |---|---|---|
 | `conversation` | `{ id, title }` | 새 대화일 때 맨 처음 1회 |
 | `step` | `{ text }` | 진행 단계 문구 (여러 번) |
 | `draft` | `ItineraryDraft` | 일정 초안을 만들었을 때 `answer` 앞에 1회 |
-| `answer` | `{ text }` | 최종 답변 |
+| `answer` | `{ text, offTopic }` | 최종 답변. `offTopic=true` 면 여행과 무관한 질문이라 안내만 한 것이고, 화면이 예시 질문 버튼을 함께 보여 준다 |
 | `done` | `{}` | 정상 종료 |
 | `error` | `{ message }` | 처리 중 오류 (스트림 시작 뒤) |
 
@@ -426,10 +431,19 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 
 | Method | URL | 요청 → 응답 |
 |---|---|---|
-| POST | `/api/ai/recommend` | `{ query, page?, sidoCode?, gugunCode?, bounds?: { minLat, maxLat, minLng, maxLng }, nearLat?, nearLng?, excludeNos?: [], contextNote?, limit? }` → `{ message, items: [{ attractionNo, name, contentType, reason, image, lat, lng, addr, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName }], ai }`. 로그인 선택 |
+| POST | `/api/ai/recommend` | `{ query, page?, sidoCode?, gugunCode?, bounds?: { minLat, maxLat, minLng, maxLng }, nearLat?, nearLng?, excludeNos?: [], contextNote?, limit? }` → `{ message, items: [{ attractionNo, name, contentType, reason, image, lat, lng, addr, contentTypeId, areaCode, siGunGuCode, sidoName, gugunName }], ai, kind }`. 로그인 선택 |
 
 - `query` 필수(1~200자, 빈 값 400 `"무엇을 찾는지 알려 주세요."`), `contextNote` 최대 300자, `limit` 기본 6(최대 10), 세션당 분당 요청 제한 적용(429).
 - DB 후보(최대 120곳) 안에서만 추천하며, AI 키가 없거나 8초 안에 응답하지 못하면 규칙 기반 상위 결과를 돌려준다(`ai: false`, `reason`은 유형·구군 사실 정보만).
+- `kind` 가 `PLACE` 가 아니면 `items` 는 비어 있고 `message` 를 그대로 보여 준다. 종류는 장소를 고르는 같은 모델 호출에서 함께 받는다.
+
+| `kind` | 뜻 |
+|---|---|
+| `PLACE` | 장소 추천 (맞는 곳이 없으면 빈 목록) |
+| `TALK` | 인사·감사. 분명한 인사는 모델 없이 답한다 |
+| `HELP` | 날씨·교통·일정·예산·준비물·사용법처럼 장소 추천으로 답할 수 없는 여행 질문. 화면이 같은 질문으로 `/ai` 를 여는 링크를 보여 준다 |
+| `OFF_TOPIC` | 여행과 무관한 질문. 분명하면 모델·DB 조회 없이 답하고 비로그인 횟수를 쓰지 않는다 |
+| `UNCLEAR` | AI 를 못 쓰는 동안 여행 질문인지 알 수 없고 이름이 맞는 장소도 없을 때. 인기 장소로 채우지 않고 다시 묻는다 |
 
 ### 관리·시연용 (12회차, 그대로 유지)
 

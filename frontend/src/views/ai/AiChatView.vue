@@ -16,7 +16,7 @@ import MascotDog from '@/components/common/MascotDog.vue';
 import { useCheer } from '@/composables/useMascotMotion';
 
 // AI 여행 도우미 : 지난 대화 + 대화 창. 답변·초안은 모두 텍스트 바인딩으로만 보여 준다
-const EXAMPLES = ['부산 2박 3일 짜 줘', '이번 주말 강릉 날씨 어때?', '제주 비 오는 날 갈 곳'];
+const EXAMPLES = ['부산 2박 3일 짜 줘', '이번 주말 강릉 날씨 어때?', '제주 비 오는 날 갈 곳', '여수 맛집 추천해 줘'];
 const MAX_LEN = TRIP_MESSAGE_MAX;
 const GUEST_CONVERSATION_KEY = 'enjoytrip.aiGuestConv';
 
@@ -27,7 +27,7 @@ const toast = useToastStore();
 
 const conversations = ref([]);
 const conversationId = ref('');
-const turns = ref([]); // { role: 'user'|'assistant', text, steps, draft, running }
+const turns = ref([]); // { role: 'user'|'assistant', text, steps, draft, running, offTopic }
 const message = ref(String(route.query.q || '').slice(0, MAX_LEN));
 const sending = ref(false);
 const { cheering, cheer, stop: stopCheer } = useCheer(); // 일정 초안이 새로 완성되면 잠깐 폴짝
@@ -252,7 +252,7 @@ async function runRequest(req, turn) {
   sending.value = true;
   clearCheer();
   let drafted = false;
-  Object.assign(turn, { text: '', steps: [], draft: null, running: true, retry: null });
+  Object.assign(turn, { text: '', steps: [], draft: null, running: true, retry: null, offTopic: false });
   controller = new AbortController();
   const { signal } = controller;
   scrollToEnd();
@@ -269,7 +269,10 @@ async function runRequest(req, turn) {
       }
       else if (name === 'step') turn.steps.push(data.text);
       else if (name === 'draft') { turn.draft = data; drafted = true; }
-      else if (name === 'answer') turn.text = cleanAnswer(data.text || '', null);
+      else if (name === 'answer') {
+        turn.text = cleanAnswer(data.text || '', null);
+        turn.offTopic = data.offTopic === true; // 여행과 무관한 질문이면 예시 질문을 함께 보여 준다
+      }
       else if (name === 'error') {
         turn.text = turn.text || data.message || '문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
         turn.retry = { ...req, conversationId: conversationId.value };
@@ -305,10 +308,10 @@ async function runRequest(req, turn) {
   <main id="ai" class="wrap">
     <div class="page-head">
       <div>
-        <h1 class="title"><span class="hand">무엇이든 물어봐요</span>AI 여행 도우미</h1>
+        <h1 class="title"><span class="hand">여행이라면 물어봐요</span>AI 여행 도우미</h1>
         <p>가고 싶은 여행을 알려 주면 날짜가 미정이어도 일정을 짜 드려요</p>
       </div>
-      <MascotStroll page="ai" :lines="['뭐든 물어봐!', '멍! 같이 짜 보자', '바다? 산? 골라 줘']" />
+      <MascotStroll page="ai" :lines="['여행 얘기 물어봐!', '멍! 같이 짜 보자', '바다? 산? 골라 줘']" />
     </div>
 
     <div class="ai-layout">
@@ -322,6 +325,8 @@ async function runRequest(req, turn) {
           </div>
           <div v-else-if="!turns.length && mode === 'chat'" class="ai-empty">
             <MascotDog pose="wave" :size="96" />
+            <p class="ai-intro"><b>안녕하세요! 여행 질문에 답하는 AI 도우미예요.</b>
+              여행지 추천, 일정 짜기, 맛집·숙소, 날씨, 전기차 충전소를 물어보세요. 여행과 관련된 질문만 받을 수 있어요.</p>
             <p class="label">이렇게 물어볼 수 있어요</p>
             <div class="stickers">
               <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
@@ -339,6 +344,9 @@ async function runRequest(req, turn) {
               <p v-if="t.text" class="ai-answer-text">{{ t.text }}</p>
               <!-- 단계가 뜨면 StepPanel 의 뭉치가 이어받는다 -->
               <p v-else-if="t.running && !t.steps.length" class="muted ai-thinking"><MascotDog pose="think" :size="56" /> 생각하고 있어요…</p>
+              <div v-if="t.offTopic" class="stickers" role="group" aria-label="물어볼 수 있는 예시">
+                <button v-for="q in EXAMPLES" :key="q" type="button" class="sticker" @click="pickExample(q)">{{ q }}</button>
+              </div>
               <MascotDog v-if="cheering && t === cheerTurn" pose="jump" :size="64" />
               <button v-if="t.retry && i === turns.length - 1" type="button" class="btn btn-sm" :disabled="sending"
                       @click="retryLast(t)">같은 조건으로 다시 시도</button>
@@ -379,5 +387,7 @@ async function runRequest(req, turn) {
 .ai-tabs [aria-selected="true"] { background: var(--mustard-s); }
 #ai .ai-log.is-compact { min-height: 0; padding: 6px 2px; }
 .ai-empty-form { margin: 0; font-size: 14px; }
+.ai-intro { max-width: 40em; margin: 4px 0 14px; line-height: 1.6; word-break: keep-all; }
+.ai-intro b { display: block; }
 .ai-thinking { display: flex; align-items: center; gap: 8px; margin: 0; }
 </style>

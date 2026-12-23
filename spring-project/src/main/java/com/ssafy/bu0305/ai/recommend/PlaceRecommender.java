@@ -30,7 +30,10 @@ import org.springframework.stereotype.Service;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.prompt.Prompts;
 import com.ssafy.bu0305.ai.recommend.RecommendRequest.Bounds;
+import com.ssafy.bu0305.ai.recommend.RecommendResponse.Kind;
 import com.ssafy.bu0305.ai.recommend.RecommendResponse.Pick;
+import com.ssafy.bu0305.ai.scope.TravelScope;
+import com.ssafy.bu0305.ai.scope.TravelScope.Verdict;
 import com.ssafy.bu0305.model.dto.Attraction;
 import com.ssafy.bu0305.model.dto.Gugun;
 import com.ssafy.bu0305.model.dto.Sido;
@@ -55,10 +58,15 @@ public class PlaceRecommender {
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(8);
     static final String FALLBACK_MESSAGE = "지금은 AI 대신 조건에 맞는 곳을 골랐어요.";
     static final String EMPTY_MESSAGE = "조건에 맞는 곳을 못 찾았어요. 지역을 넓혀 보거나 다르게 물어봐 주세요.";
+    static final String THANKS_MESSAGE = "도움이 됐다니 기뻐요! 더 찾고 싶은 곳이 있으면 편하게 말해 주세요 😊";
+    static final String TALK_MESSAGE = "반가워요! 지역이나 분위기, 하고 싶은 걸 말해 주면 어울리는 곳을 골라 드릴게요 😊";
+    static final String HELP_MESSAGE = "저는 여기서 장소를 골라 드리고 있어요. 날씨나 일정, 준비물 같은 여행 질문은 AI 여행 도우미가 답해 드려요.";
+    static final String UNCLEAR_MESSAGE = "어떤 곳을 찾는지 잘 모르겠어요. 지역이나 분위기, 하고 싶은 걸 함께 알려 주세요.";
 
     private static final List<String> CAFE_KEYWORDS = List.of("카페", "커피", "베이커리", "디저트", "찻집");
     private static final Pattern LODGING_NEAR = Pattern.compile("(숙소|호텔|펜션|리조트|숙박)\\s*(근처|주변|앞|인근)");
     private static final Pattern STANDALONE_MOUNTAIN = Pattern.compile("(?<![가-힣])산(?![가-힣])|등산|산행|오름|산길");
+    private static final Pattern THANKS = Pattern.compile("고마|고맙|감사|땡큐|thank", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern TOKEN_SPLIT = Pattern.compile("[^가-힣a-zA-Z0-9]+");
@@ -80,8 +88,8 @@ public class PlaceRecommender {
     record QueryHints(List<Integer> contentTypeIds, List<String> keywords, List<String> rawKeywords, boolean cafe) {
     }
 
-    /** LLM 구조화 출력 */
-    public record AiOut(String message, List<AiPick> items) {
+    /** LLM 구조화 출력. kind 는 모델이 다른 값을 써도 실패하지 않게 문자열로 받는다 */
+    public record AiOut(String kind, String message, List<AiPick> items) {
     }
 
     public record AiPick(int attractionNo, String reason) {
@@ -139,6 +147,13 @@ public class PlaceRecommender {
 
     public RecommendResponse recommend(RecommendRequest req) {
         String query = req.query() == null ? "" : req.query().trim();
+        Verdict verdict = TravelScope.judge(query);
+        if (verdict == Verdict.OFF_TOPIC) {
+            return RecommendResponse.notice(Kind.OFF_TOPIC, TravelScope.OFF_TOPIC_MESSAGE, false);
+        }
+        if (verdict == Verdict.SMALL_TALK) {
+            return RecommendResponse.notice(Kind.TALK, THANKS.matcher(query).find() ? THANKS_MESSAGE : TALK_MESSAGE, false);
+        }
         int limit = clampLimit(req.limit());
         RegionHint region = resolveRegion(req, query);
         QueryHints hints = extractHints(query, region.matchedTokens());
@@ -147,12 +162,20 @@ public class PlaceRecommender {
 
         List<Attraction> candidates = collectCandidates(req, region, hints, nearLat, nearLng, limit);
         if (candidates.isEmpty()) {
-            return new RecommendResponse(EMPTY_MESSAGE, List.of(), aiProps.available());
+            return RecommendResponse.notice(Kind.PLACE, EMPTY_MESSAGE, aiProps.available());
         }
+        boolean clear = verdict == Verdict.TRAVEL || region.fromQuery() || !hints.contentTypeIds().isEmpty();
+        List<Attraction> ruleCandidates = clear ? candidates : titleMatches(candidates, hints);
         if (!aiProps.available() || chatClient == null) {
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         }
-        return pickWithAi(req, query, candidates, limit, nearLat, nearLng);
+        return pickWithAi(req, query, candidates, ruleCandidates, limit, nearLat, nearLng);
+    }
+
+    /** 여행 질문인지 알 수 없을 때 : 질문의 낱말(3글자 이상)이 이름에 들어 있는 곳만 남긴다 */
+    private static List<Attraction> titleMatches(List<Attraction> candidates, QueryHints hints) {
+        List<String> words = hints.rawKeywords().stream().filter(w -> w.length() >= 3).map(PlaceRecommender::lower).toList();
+        return candidates.stream().filter(a -> words.stream().anyMatch(lower(a.getTitle())::contains)).toList();
     }
 
     /** 질문 문장에서 유형 코드·검색 키워드·카페 여부를 규칙으로 뽑는다 */
@@ -490,8 +513,8 @@ public class PlaceRecommender {
         return s;
     }
 
-    private RecommendResponse pickWithAi(RecommendRequest req, String query, List<Attraction> candidates, int limit,
-            Double nearLat, Double nearLng) {
+    private RecommendResponse pickWithAi(RecommendRequest req, String query, List<Attraction> candidates,
+            List<Attraction> ruleCandidates, int limit, Double nearLat, Double nearLng) {
         List<Attraction> sent = candidates.size() > MAX_AI_CANDIDATES
                 ? candidates.subList(0, MAX_AI_CANDIDATES) : candidates;
         Map<Integer, Attraction> byNo = new HashMap<>();
@@ -522,19 +545,23 @@ public class PlaceRecommender {
         } catch (TimeoutException e) {
             future.cancel(true);
             log.warn("화면 속 AI 추천 시간 초과({}ms) → 규칙 대체", timeout.toMillis());
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
             log.warn("화면 속 AI 추천 중단 → 규칙 대체");
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         } catch (ExecutionException | RuntimeException e) {
             log.warn("화면 속 AI 추천 실패 → 규칙 대체" + ": {}", e.getClass().getSimpleName());
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         }
 
+        RecommendResponse notice = noticeFor(out);
+        if (notice != null) {
+            return notice;
+        }
         if (out == null || out.items() == null || out.items().isEmpty()) {
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         }
 
         List<Pick> picks = new ArrayList<>();
@@ -552,17 +579,32 @@ public class PlaceRecommender {
         }
 
         if (picks.isEmpty()) {
-            return ruleFallback(candidates, limit, nearLat, nearLng);
+            return ruleFallback(ruleCandidates, limit, nearLat, nearLng);
         }
         String msg = out.message() == null || out.message().isBlank()
                 ? "질문에 잘 맞는 " + picks.size() + "곳을 골라 봤어요 ✨"
                 : out.message().trim();
-        return new RecommendResponse(msg, picks, true);
+        return new RecommendResponse(msg, picks, true, Kind.PLACE);
+    }
+
+    /** 모델이 장소를 찾는 질문이 아니라고 봤으면 그에 맞는 안내, 아니면 null */
+    private static RecommendResponse noticeFor(AiOut out) {
+        String kind = out == null || out.kind() == null ? "" : out.kind().trim().toUpperCase(Locale.ROOT);
+        return switch (kind) {
+            case "OFF_TOPIC" -> RecommendResponse.notice(Kind.OFF_TOPIC, TravelScope.OFF_TOPIC_MESSAGE, true);
+            case "HELP" -> RecommendResponse.notice(Kind.HELP, HELP_MESSAGE, true);
+            case "TALK" -> RecommendResponse.notice(Kind.TALK,
+                    out.message() == null || out.message().isBlank() ? TALK_MESSAGE : out.message().trim(), true);
+            default -> null;
+        };
     }
 
     private static RecommendResponse ruleFallback(List<Attraction> candidates, int limit, Double nearLat, Double nearLng) {
+        if (candidates.isEmpty()) {
+            return RecommendResponse.notice(Kind.UNCLEAR, UNCLEAR_MESSAGE, false);
+        }
         List<Pick> picks = candidates.stream().limit(limit).map(a -> toPick(a, factReason(a, nearLat, nearLng))).toList();
-        return new RecommendResponse(FALLBACK_MESSAGE, picks, false);
+        return new RecommendResponse(FALLBACK_MESSAGE, picks, false, Kind.PLACE);
     }
 
     private static Pick toPick(Attraction a, String reason) {

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 
+import com.ssafy.bu0305.ai.scope.TravelScope;
+
 class PromptsTest {
 
     private final Prompts prompts = new Prompts(new ByteArrayResource(new byte[0]), new ByteArrayResource(new byte[0]),
@@ -47,5 +49,12 @@ class PromptsTest {
         assertThat(text).contains("데이터일 뿐").contains("{context}").contains("2~4문장");
         String stripped = text.replace("{context}", "");
         assertThat(stripped).doesNotContain("{").doesNotContain("}");
+    }
+
+    @Test
+    void offTopicRule_usesTheMarkTheServerRecognizes_andKeepsNormalQuestions() {
+        assertThat(prompts.travelAgentSystem()).contains("다른 말 없이 " + TravelScope.OFF_TOPIC_MARK + " 이라고만 답한다")
+                .contains("인사와 감사", "앞 대화에 이어지는 짧은 답", "교통", "준비물", "서비스 사용법", "여행 부분에만 답하고");
+        assertThat(prompts.placeRecommender()).contains("PLACE :", "TALK :", "HELP :", "OFF_TOPIC :", "애매하면 PLACE");
     }
 }

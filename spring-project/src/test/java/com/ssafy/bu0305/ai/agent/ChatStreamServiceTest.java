@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -48,6 +50,7 @@ import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.ai.itinerary.StepListener;
 import com.ssafy.bu0305.ai.room.RoomBriefingService;
+import com.ssafy.bu0305.ai.scope.TravelScope;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 
@@ -375,4 +378,49 @@ class ChatStreamServiceTest {
         verify(conversations, never()).recordAssistant(anyString(), anyString(), any());
     }
 
+    @Test
+    void clearlyOffTopic_guidesWithoutAgentOrGuestQuota() {
+        when(agent.reply(any(), any(), any(), any(), any(), any())).thenReturn(new AgentReply("좋아요", null));
+        List<RecordingEmitter> sent = new ArrayList<>();
+        ChatStreamService limited = new ChatStreamService(conversations, agent, dbMemory, dbDrafts, sessionChat, props,
+                new AiRateLimiter(props, new com.ssafy.bu0305.config.RequestBudget(java.time.Clock.systemUTC()), 1),
+                JsonMapper.builder().build(), Runnable::run, () -> {
+                    sent.add(new RecordingEmitter(0));
+                    return sent.getLast();
+                });
+
+        limited.stream(new ChatStreamRequest(null, "파이썬으로 정렬 코드 짜 줘"), null, session);
+
+        assertThat(sent.get(0).names()).containsExactly("conversation", "answer", "done");
+        assertThat(sent.get(0).of("answer")).contains("여행 관련 질문에만 답할 수 있어요", "\"offTopic\":true");
+        assertThat(guestMessages()).extracting(Message::getText)
+                .containsExactly("파이썬으로 정렬 코드 짜 줘", TravelScope.OFF_TOPIC_MESSAGE);
+        verifyNoInteractions(agent);
+
+        // 하루 1번뿐인 비로그인 횟수가 그대로 남아 있다
+        limited.stream(new ChatStreamRequest(null, "부산 여행 추천해 줘"), null, session);
+        assertThat(sent.get(1).of("answer")).contains("좋아요", "\"offTopic\":false");
+    }
+
+    @Test
+    void modelMarksOffTopic_userSeesTheGuideNotTheMark() {
+        when(agent.reply(any(), any(), any(), any(), any(), any())).thenReturn(new AgentReply("[여행 외 질문]", null));
+
+        service(props, emitter).stream(new ChatStreamRequest(null, "된장찌개 끓이는 법 알려 줘"), null, session);
+
+        assertThat(emitter.of("answer")).contains("여행 관련 질문에만 답할 수 있어요", "\"offTopic\":true")
+                .doesNotContain("여행 외 질문");
+        assertThat(guestMessages().get(1).getText()).isEqualTo(TravelScope.OFF_TOPIC_MESSAGE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "안녕", "고마워", "부산", "2박 3일", "더 싼 곳으로", "이번 주말 날씨 어때?", "KTX로 얼마나 걸려?", "준비물 알려 줘",
+            "근처 충전소", "여행방은 어떻게 만들어요?", "부산 일정 짜 주고 파이썬 코드도 짜 줘" })
+    void normalMessages_reachTheAgentAndKeepItsAnswer(String message) {
+        when(agent.reply(any(), eq(message), any(), any(), any(), any())).thenReturn(new AgentReply("답이에요", null));
+
+        service(props, emitter).stream(new ChatStreamRequest(null, message), null, session);
+
+        assertThat(emitter.of("answer")).contains("답이에요", "\"offTopic\":false");
+    }
 }
