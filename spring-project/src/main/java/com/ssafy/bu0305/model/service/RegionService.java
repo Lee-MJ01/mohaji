@@ -13,5 +13,8 @@ public interface RegionService {
 
     List<Gugun> getGuguns(int sidoCode);
 
+    /** 전국 구군 (이름만으로 지역을 찾을 때) */
+    List<Gugun> getAllGuguns();
+
     List<ContentType> getContentTypes();
 }

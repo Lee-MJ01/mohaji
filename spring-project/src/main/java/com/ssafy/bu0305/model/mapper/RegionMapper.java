@@ -16,6 +16,8 @@ public interface RegionMapper {
 
     List<Gugun> selectGuguns(int sidoCode);
 
+    List<Gugun> selectAllGuguns();
+
     List<ContentType> selectContentTypes();
 
     /** 시도 이름 (없으면 null) */

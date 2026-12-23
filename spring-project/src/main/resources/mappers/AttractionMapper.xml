@@ -137,6 +137,41 @@
         <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
     </select>
 
+    <select id="selectByWords" resultType="Attraction">
+        SELECT <include refid="listColumns"/>, LEFT(a.overview, 400) AS overview
+        <include refid="fromJoin"/>
+        LEFT JOIN (
+            SELECT pi.attraction_no, COUNT(*) AS cnt
+            <include refid="publicPlanUses"/>
+        ) p ON p.attraction_no = a.no
+        <where>
+            <if test="sidoCode != null">AND a.area_code = #{sidoCode}</if>
+            <if test="gugunCode != null">AND a.si_gun_gu_code = #{gugunCode}</if>
+            <if test="contentTypeId != null">AND a.content_type_id = #{contentTypeId}</if>
+            <if test="!words.isEmpty()">
+                AND (
+                <foreach collection="words" item="w" separator=" OR ">
+                    a.title LIKE CONCAT('%', #{w}, '%') OR a.overview LIKE CONCAT('%', #{w}, '%')
+                </foreach>
+                )
+            </if>
+        </where>
+        ORDER BY
+        <foreach collection="words" item="w" open="(" separator=" + " close=") DESC,">
+            CASE WHEN a.title LIKE CONCAT('%', #{w}, '%') THEN 3
+                 WHEN a.overview LIKE CONCAT('%', #{w}, '%') THEN 2 ELSE 0 END
+        </foreach>
+        (a.first_image1 IS NULL OR a.first_image1 = ''), COALESCE(p.cnt, 0) DESC, a.no
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectOverviews" resultType="Attraction">
+        SELECT a.no, LEFT(a.overview, 400) AS overview
+        FROM attractions a
+        WHERE a.no IN
+        <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
     <select id="selectNearbyByTypes" resultType="Attraction">
         SELECT <include refid="listColumns"/>
         <include refid="fromJoin"/>

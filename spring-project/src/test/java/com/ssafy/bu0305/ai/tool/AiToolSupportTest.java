@@ -15,7 +15,8 @@ class AiToolSupportTest {
 
     static List<Sido> sidos() {
         return List.of(sido(1, "서울"), sido(6, "부산"), sido(32, "강원특별자치도"), sido(39, "제주도"), sido(31, "경기도"),
-                sido(35, "경상북도"));
+                sido(35, "경상북도"), sido(36, "경상남도"), sido(37, "전북특별자치도"),
+                sido(38, "전라남도"));
     }
 
     static Sido sido(int code, String name) {
@@ -32,6 +33,16 @@ class AiToolSupportTest {
         assertThat(AiToolSupport.matchSidoCode("서울", sidos())).isEqualTo(1);
         assertThat(AiToolSupport.matchSidoCode("경기", sidos())).isEqualTo(31);
         assertThat(AiToolSupport.matchSidoCode("제주도", sidos())).isEqualTo(39);
+    }
+
+    @Test
+    void 줄임말과_옛_이름도_제_시도로_매칭된다() {
+        assertThat(AiToolSupport.matchSidoCode("전남", sidos())).isEqualTo(38);
+        assertThat(AiToolSupport.matchSidoCode("경남", sidos())).isEqualTo(36);
+        assertThat(AiToolSupport.matchSidoCode("경북", sidos())).isEqualTo(35);
+        assertThat(AiToolSupport.matchSidoCode("전북", sidos())).isEqualTo(37);
+        assertThat(AiToolSupport.matchSidoCode("전라북도", sidos())).isEqualTo(37); // 전에는 전라남도가 나왔다
+        assertThat(AiToolSupport.matchSidoCode("경상", sidos())).isNull(); // 남도·북도 중 하나로 정할 수 없다
     }
 
     @Test

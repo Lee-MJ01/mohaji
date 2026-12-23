@@ -81,7 +81,7 @@ class ToolTests {
         a.setTitle(title);
         a.setLatitude(35.1);
         a.setLongitude(129.1);
-        a.setOverview("가".repeat(300));
+        a.setOverview("가".repeat(400));
         return a;
     }
 
@@ -102,7 +102,7 @@ class ToolTests {
         assertThat(cap.getValue().getContentTypeId()).isEqualTo(32);
         assertThat(cap.getValue().getSize()).isEqualTo(5);
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).overview()).hasSizeLessThanOrEqualTo(121); // 120자 + 말줄임
+        assertThat(result.get(0).overview()).hasSize(301); // 300자 + 말줄임
         assertThat(trace.records()).hasSize(1);
         assertThat(trace.records().get(0).success()).isTrue();
     }

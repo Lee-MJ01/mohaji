@@ -34,7 +34,8 @@ public class NewsTool {
                 AiToolSupport.args("region", region, "keyword", keyword),
                 () -> {
                     NewsSearch cond = new NewsSearch();
-                    cond.setSidoCode(AiToolSupport.matchSidoCode(region, regionService.getSidos()));
+                    RegionFinder.Area area = RegionFinder.find(region, regionService);
+                    cond.setSidoCode(area == null ? null : area.sidoCode());
                     cond.setKeyword(keyword == null || keyword.isBlank() ? null : keyword.trim());
                     cond.setSize(LIMIT);
                     return newsService.list(cond).getItems().stream().limit(LIMIT).map(NewsInfo::from).toList();
