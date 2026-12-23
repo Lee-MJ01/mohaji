@@ -43,7 +43,8 @@
 - **참고 — 코드 내장 소규모 정적 기준표**
   - `TransitServiceImpl.AIRPORTS`: TAGO 국내 공항 15곳 좌표(2026-12-01 카카오 키워드 검색 결과 고정, 키 없이도 공항 위치 제공)
   - `TagoClient.TRAIN_CITY`: 우리 시도 코드(`sidos.sido_code`) → TAGO 열차 도시코드 16개 매핑(제주 제외)
-  - `SidoZcode`: 시도 코드 → 한국환경공단 충전소 `zcode` 매핑
+  - `SidoZcode`: 시도 코드 → 한국환경공단 충전소 `zcode` 매핑(관리자 관광지 등록의 시도 확인에 사용)
+  - `data/ev-districts.csv`: 충전소 API 시군구 코드(`zscode`) 230곳의 위경도 범위(2026-12-23 전국 조회로 계산)
   - `TasteQuestions`: 여행 취향 밸런스 게임 질문 12문항(6개 축 × 2문항)
 
 ---

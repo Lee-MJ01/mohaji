@@ -7,4 +7,9 @@ package com.ssafy.bu0305.model.dto;
 public record EvStation(String statId, String statNm, String addr, double lat, double lng, String useTime,
         String busiNm, int total, int available, int charging, int broken, boolean fast, double distanceKm,
         String state) {
+
+    public EvStation withDistance(double km) {
+        return new EvStation(statId, statNm, addr, lat, lng, useTime, busiNm, total, available, charging, broken, fast,
+                km, state);
+    }
 }
