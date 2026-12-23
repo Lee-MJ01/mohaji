@@ -18,6 +18,10 @@
         ORDER BY gugun_name
     </select>
 
+    <select id="selectAllGuguns" resultType="Gugun">
+        SELECT sido_code, gugun_code, gugun_name FROM guguns ORDER BY sido_code, gugun_code
+    </select>
+
     <select id="selectContentTypes" resultType="ContentType">
         SELECT content_type_id, content_type_name
         FROM contenttypes

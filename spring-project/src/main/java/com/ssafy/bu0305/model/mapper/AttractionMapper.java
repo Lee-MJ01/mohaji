@@ -33,6 +33,14 @@ public interface AttractionMapper {
             @Param("lat") double lat, @Param("lng") double lng, @Param("delta") double delta,
             @Param("excludeNos") List<Integer> excludeNos, @Param("limit") int limit);
 
+    /** AI 도구 : 낱말이 이름이나 설명에 들어 있는 곳 (이름에 있는 것·여러 낱말이 맞는 것 먼저). words 가 비면 지역·유형만으로 고른다 */
+    List<Attraction> selectByWords(@Param("sidoCode") Integer sidoCode, @Param("gugunCode") Integer gugunCode,
+            @Param("contentTypeId") Integer contentTypeId, @Param("words") List<String> words,
+            @Param("limit") int limit);
+
+    /** 번호와 설명 앞부분만 (목록 조회 결과에 설명을 붙일 때) */
+    List<Attraction> selectOverviews(@Param("nos") List<Integer> nos);
+
     /** 메인 화면 추천 (이미지가 있는 관광지 중 무작위) */
     List<Attraction> selectRandom(@Param("size") int size);
 

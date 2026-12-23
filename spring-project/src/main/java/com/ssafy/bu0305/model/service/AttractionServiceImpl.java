@@ -1,6 +1,8 @@
 package com.ssafy.bu0305.model.service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -107,6 +109,28 @@ public class AttractionServiceImpl implements AttractionService {
     @Override
     public List<Attraction> getRecommendations(int size) {
         return attractionMapper.selectRandom(Math.min(Math.max(size, 1), 20));
+    }
+
+    @Override
+    public List<Attraction> searchByWords(Integer sidoCode, Integer gugunCode, Integer contentTypeId,
+            List<String> words, int size) {
+        return attractionMapper.selectByWords(sidoCode, gugunCode, contentTypeId,
+                words.stream().map(AttractionServiceImpl::escapeLike).toList(), Math.min(Math.max(size, 1), MAX_SIZE));
+    }
+
+    @Override
+    public void fillOverviews(List<Attraction> items) {
+        List<Integer> nos = items.stream().filter(a -> a.getOverview() == null).map(Attraction::getNo).toList();
+        if (nos.isEmpty()) {
+            return;
+        }
+        Map<Integer, String> found = new HashMap<>();
+        attractionMapper.selectOverviews(nos).forEach(a -> found.put(a.getNo(), a.getOverview()));
+        items.stream().filter(a -> a.getOverview() == null).forEach(a -> a.setOverview(found.get(a.getNo())));
+    }
+
+    private static String escapeLike(String word) {
+        return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override

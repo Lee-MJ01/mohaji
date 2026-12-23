@@ -31,8 +31,12 @@ public class HotplaceTool {
         AiToolSupport.step(ctx, "핫플을 찾는 중이에요");
         return AiToolSupport.trace(ctx).record("findHotplaces", AiToolSupport.args("region", region),
                 () -> {
+                    RegionFinder.Area area = RegionFinder.find(region, regionService);
+                    if (area == null && region != null && !region.isBlank()) {
+                        return List.<HotplaceInfo>of(); // 모르는 지역에 전국 인기 핫플을 주지 않는다
+                    }
                     HotplaceSearch cond = new HotplaceSearch();
-                    cond.setSidoCode(AiToolSupport.matchSidoCode(region, regionService.getSidos()));
+                    cond.setSidoCode(area == null ? null : area.sidoCode());
                     cond.setSort("popular");
                     cond.setSize(LIMIT);
                     return hotplaceService.list(cond, null).getItems().stream().limit(LIMIT)

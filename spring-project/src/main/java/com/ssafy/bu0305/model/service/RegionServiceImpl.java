@@ -32,6 +32,11 @@ public class RegionServiceImpl implements RegionService {
     }
 
     @Override
+    public List<Gugun> getAllGuguns() {
+        return regionMapper.selectAllGuguns();
+    }
+
+    @Override
     public List<ContentType> getContentTypes() {
         return regionMapper.selectContentTypes();
     }

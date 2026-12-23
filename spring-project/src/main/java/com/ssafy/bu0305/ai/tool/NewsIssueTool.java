@@ -38,10 +38,11 @@ public class NewsIssueTool {
         return AiToolSupport.trace(ctx).record("findNewsIssues",
                 AiToolSupport.args("region", region, "from", from, "to", to),
                 () -> {
-                    Integer sido = AiToolSupport.matchSidoCode(region, regionService.getSidos());
-                    if (sido == null) {
+                    RegionFinder.Area area = RegionFinder.find(region, regionService);
+                    if (area == null) {
                         return List.<NewsInfo>of();
                     }
+                    int sido = area.sidoCode();
                     LocalDate today = LocalDate.now(clock);
                     LocalDate start = parse(from, today.minusDays(DEFAULT_DAYS));
                     LocalDate end = parse(to, today);

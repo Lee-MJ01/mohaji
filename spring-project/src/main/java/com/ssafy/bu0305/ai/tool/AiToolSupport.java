@@ -58,12 +58,16 @@ public final class AiToolSupport {
         return map;
     }
 
-    /** 서울·부산·강원·제주처럼 말해도 시도 코드로 : 이름이 같거나 앞 2글자가 같으면 매칭. 없으면 null */
+    /** 앞 2글자가 이름과 다르거나(전남) 다른 시도와 겹치는(전라북도) 말 */
+    private static final Map<String, String> SIDO_ALIAS = Map.of("경남", "경상남도", "경북", "경상북도",
+            "충남", "충청남도", "충북", "충청북도", "전남", "전라남도", "전라북도", "전북특별자치도");
+
+    /** 서울·전남·강원·제주처럼 말해도 시도 코드로 : 이름이나 줄임말이 같거나 앞 2글자가 같은 시도가 하나면 매칭. 없으면 null */
     public static Integer matchSidoCode(String region, List<Sido> sidos) {
         if (region == null || region.isBlank() || sidos == null) {
             return null;
         }
-        String r = region.trim();
+        String r = SIDO_ALIAS.getOrDefault(region.trim(), region.trim());
         for (Sido s : sidos) {
             if (s.getSidoName().equals(r)) {
                 return s.getSidoCode();
@@ -73,12 +77,8 @@ public final class AiToolSupport {
             return null;
         }
         String head = r.substring(0, 2);
-        for (Sido s : sidos) {
-            if (s.getSidoName().startsWith(head)) {
-                return s.getSidoCode();
-            }
-        }
-        return null;
+        List<Sido> found = sidos.stream().filter(s -> s.getSidoName().startsWith(head)).toList();
+        return found.size() == 1 ? found.getFirst().getSidoCode() : null;
     }
 
     /** 숙박·쇼핑·축제·음식점 등 → contenttypes 코드 (음식점/맛집 = 39). 없으면 null */
