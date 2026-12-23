@@ -109,16 +109,18 @@ public class MemberServiceImpl implements MemberService {
         }
         boolean emailChanged = !member.getEmailId().equals(current.getEmailId())
                 || !member.getEmailDomain().equals(current.getEmailDomain());
+        boolean passwordChanged = member.getUserPw() != null && !member.getUserPw().isEmpty();
+        // 이메일이나 비밀번호를 바꾸려면 현재 비밀번호를 먼저 확인한다 (401 은 로그인 만료로 보이므로 400)
+        if ((emailChanged || passwordChanged) && (currentPw == null
+                || !PasswordUtil.matches(currentPw, memberMapper.selectPasswordHash(member.getUserId())))) {
+            throw ApiException.badRequest("현재 비밀번호가 맞지 않아요.");
+        }
         if (emailChanged && memberMapper.countByEmail(member.getEmailId(), member.getEmailDomain()) > 0) {
             throw ApiException.conflict("이미 가입된 이메일이에요.");
         }
 
         // 비밀번호는 입력했을 때만 변경
-        if (member.getUserPw() != null && !member.getUserPw().isEmpty()) {
-            // 새 비밀번호를 정하려면 현재 비밀번호를 먼저 확인한다 (401 은 로그인 만료로 보이므로 400)
-            if (currentPw == null || !PasswordUtil.matches(currentPw, memberMapper.selectPasswordHash(member.getUserId()))) {
-                throw ApiException.badRequest("현재 비밀번호가 맞지 않아요.");
-            }
+        if (passwordChanged) {
             validatePassword(member.getUserPw());
             member.setUserPw(PasswordUtil.hash(member.getUserPw()));
         } else {

@@ -2,12 +2,15 @@ package com.ssafy.bu0305.exception;
 
 import java.util.Map;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -20,14 +23,18 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice(basePackages = "com.ssafy.bu0305.controller.api")
 public class ApiExceptionHandler {
 
+    private static final String BAD_VALUE = "요청 값이 올바르지 않아요.";
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, String>> handleApi(ApiException e) {
         return ResponseEntity.status(e.getStatus()).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", e.getMessage()));
     }
 
-    @ExceptionHandler({ MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class })
+    /** InvalidParameterException : 주소의 % 인코딩이 깨져 톰캣이 값을 읽지 못한 경우 */
+    @ExceptionHandler({ MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
+            InvalidParameterException.class })
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception e) {
-        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(Map.of("message", "요청 값이 올바르지 않아요."));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(Map.of("message", BAD_VALUE));
     }
 
     @ExceptionHandler(ExternalApiException.class)
@@ -36,11 +43,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", e.getMessage()));
     }
 
-    /** @Valid 검증 실패 : 첫 번째 메시지만 보여 준다 */
+    /** @Valid 검증 실패 : 첫 번째 메시지만 보여 준다. 형식 변환 실패는 메시지에 내부 타입이 들어 있어 감춘다 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream().findFirst()
-                .map(fe -> fe.getDefaultMessage()).orElse("요청 값이 올바르지 않아요.");
+                .map(fe -> fe.isBindingFailure() ? BAD_VALUE : fe.getDefaultMessage()).orElse(BAD_VALUE);
         return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(Map.of("message", message));
     }
 
@@ -58,6 +65,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleEtc(Exception e) {
+        // 필수 값 누락(400)·지원하지 않는 본문 형식(415)처럼 스프링이 4xx 로 정해 둔 요청 오류
+        if (e instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()) {
+            HttpStatusCode status = error.getStatusCode();
+            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", BAD_VALUE));
+        }
         log.error("API 처리 중 오류: {}", e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .contentType(MediaType.APPLICATION_JSON)

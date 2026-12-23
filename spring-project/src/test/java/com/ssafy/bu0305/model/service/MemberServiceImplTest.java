@@ -102,6 +102,19 @@ class MemberServiceImplTest {
     }
 
     @Test
+    void emailChange_needsCurrentPassword() {
+        Member m = form("");
+        m.setEmailId("new");
+        ApiException e = assertThrows(ApiException.class, () -> service.modify(m, null));
+        assertEquals("현재 비밀번호가 맞지 않아요.", e.getMessage());
+        verify(memberMapper, never()).countByEmail(anyString(), anyString());
+        verify(memberMapper, never()).update(any());
+
+        service.modify(m, OLD_PW);
+        verify(memberMapper).update(m);
+    }
+
+    @Test
     void noNewPassword_doesNotNeedCurrent() {
         Member m = form("");
         service.modify(m, null);

@@ -147,4 +147,23 @@ class HotplaceServiceImplTest {
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.removeByAdmin(9)).getStatus());
         verify(fileStorage, never()).delete(any());
     }
+
+    /** 여러 명이 동시에 눌러도 교착되지 않도록 좋아요를 넣기 전에 핫플 행을 잠근다 */
+    @Test
+    void 좋아요는_핫플_행을_잠근_뒤에_넣는다() {
+        when(hotplaceMapper.lockHotplace(3)).thenReturn(3);
+        when(hotplaceMapper.insertLike(3, "ssafy")).thenReturn(1);
+        service.like(member("ssafy"), 3, true);
+        var order = org.mockito.Mockito.inOrder(hotplaceMapper);
+        order.verify(hotplaceMapper).lockHotplace(3);
+        order.verify(hotplaceMapper).insertLike(3, "ssafy");
+        order.verify(hotplaceMapper).adjustLikeCount(3, 1);
+    }
+
+    @Test
+    void 없는_핫플의_좋아요는_404() {
+        when(hotplaceMapper.lockHotplace(9)).thenReturn(null);
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(ApiException.class, () -> service.like(member("ssafy"), 9, true)).getStatus());
+    }
 }

@@ -83,7 +83,7 @@
 | POST | `/api/members` | `{ userId, userPw, userName, emailId, emailDomain, sidoCode?, gugunCode?, agreedTerms: true }` | 201. 중복 409, 동의가 없으면 400 `{ message: "이용약관과 개인정보 처리방침에 동의해 주세요." }` |
 | GET 🔒 | `/api/members/me` | | `Member` |
 | GET 🔒 | `/api/members/me/stats` | | `{ plans, hotplaces, boards }` (마이페이지 태그) |
-| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw?, currentPw? }` — `userPw`(새 비밀번호)를 보내면 `currentPw`(현재 비밀번호)가 필수. 없거나 틀리면 400 `{ message: "현재 비밀번호가 맞지 않아요." }` | `Member`. 비밀번호가 바뀌면 현재 세션을 제외한 이 회원의 세션과 해당 여행방 연결이 종료된다. |
+| PUT 🔒 | `/api/members/me` | `{ userName, emailId, emailDomain, sidoCode?, gugunCode?, userPw?, currentPw? }` — `userPw`(새 비밀번호)를 보내거나 이메일을 바꾸면 `currentPw`(현재 비밀번호)가 필수. 없거나 틀리면 400 `{ message: "현재 비밀번호가 맞지 않아요." }` | `Member`. 비밀번호가 바뀌면 현재 세션을 제외한 이 회원의 세션과 해당 여행방 연결이 종료된다. |
 | DELETE 🔒 | `/api/members/me` | | 200 (핫플 사진 파일도 삭제, 이 회원의 모든 로그인 세션과 여행방 연결 종료) |
 | POST | `/api/auth/login` | `{ userId, userPw }` | `Member` (틀리면 401). 세션의 비로그인 AI 대화·초안을 계정으로 이전한다. |
 | POST | `/api/auth/logout` | | `{ message }`. 세션의 비로그인 AI 대화·초안도 지운다. |

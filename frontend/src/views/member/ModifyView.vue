@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { membersApi } from '@/api/members';
 import { useAuthStore } from '@/stores/auth';
@@ -19,6 +19,11 @@ const form = reactive({
 const pwHint = ref({ cls: 'hint', text: '' });
 const ready = ref(false); // 기존 값을 채운 뒤에 지역 셀렉트를 그린다 (초기 선택 유지)
 const busy = ref(false);
+const savedEmail = ref('');
+const emailOf = (id, domain) => `${id.trim()}@${domain.trim().toLowerCase()}`;
+// 이메일이나 비밀번호를 바꿀 때만 현재 비밀번호를 묻는다
+const needsCurrentPw = computed(() => ready.value
+  && (!!form.userPw || emailOf(form.emailId, form.emailDomain) !== savedEmail.value));
 
 onMounted(async () => {
   try {
@@ -27,6 +32,7 @@ onMounted(async () => {
       userId: m.userId, userName: m.userName, emailId: m.emailId, emailDomain: m.emailDomain,
       sidoCode: m.sidoCode ?? '', gugunCode: m.gugunCode ?? '',
     });
+    savedEmail.value = emailOf(m.emailId, m.emailDomain);
     ready.value = true;
   } catch (e) {
     handleApiError(e);
@@ -44,7 +50,7 @@ async function submit() {
   if (!form.userName.trim()) { toast.show('이름을 입력해 주세요.', 'err'); return; }
   if (!validEmail(form.emailId.trim(), form.emailDomain.trim())) { toast.show('이메일을 올바르게 입력해 주세요.', 'err'); return; }
   if (!checkPw()) return;
-  if (form.userPw && !form.currentPw) { toast.show('현재 비밀번호를 입력해 주세요.', 'err'); return; }
+  if (needsCurrentPw.value && !form.currentPw) { toast.show('현재 비밀번호를 입력해 주세요.', 'err'); return; }
   busy.value = true;
   try {
     await membersApi.update({
@@ -52,7 +58,7 @@ async function submit() {
       sidoCode: form.sidoCode ? Number(form.sidoCode) : null,
       gugunCode: form.gugunCode ? Number(form.gugunCode) : null,
       userPw: form.userPw || null,
-      currentPw: form.userPw ? form.currentPw : null,
+      currentPw: needsCurrentPw.value ? form.currentPw : null,
     });
     await auth.refresh();
     toast.show('정보를 저장했어요.');
@@ -95,8 +101,8 @@ async function submit() {
             <label for="userPw2">새 비밀번호 확인</label>
             <input id="userPw2" v-model="form.userPw2" class="input" type="password" autocomplete="new-password">
           </div>
-          <div v-if="form.userPw" class="field full">
-            <label for="currentPw">현재 비밀번호</label>
+          <div v-if="needsCurrentPw" class="field full">
+            <label for="currentPw">현재 비밀번호 <small class="muted">(이메일·비밀번호를 바꿀 때)</small></label>
             <input id="currentPw" v-model="form.currentPw" class="input" type="password" required autocomplete="current-password" placeholder="지금 쓰는 비밀번호">
           </div>
           <span class="full" :class="pwHint.cls">{{ pwHint.text }}</span>

@@ -37,6 +37,9 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
         response.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
         response.setHeader("Content-Security-Policy", CSP);
+        if (request.isSecure()) { // 한 번 HTTPS 로 접속한 브라우저는 1년 동안 HTTPS 만 쓴다
+            response.setHeader("Strict-Transport-Security", "max-age=31536000");
+        }
         chain.doFilter(request, response);
     }
 }

@@ -65,8 +65,8 @@ public class SearchCondition {
     }
 
     /** LIMIT 시작 위치 */
-    public int getOffset() {
-        return (Math.max(page, 1) - 1) * size;
+    public long getOffset() {
+        return (Math.max(page, 1) - 1L) * size;
     }
 
     /** 지도 범위가 너무 넓거나 올바르지 않으면 범위 조건을 빼고 찾는다 */
