@@ -42,7 +42,8 @@ public class AiRestController {
     private final PlaceRecommender placeRecommender;
 
     @PostMapping("/recommend")
-    public RecommendResponse recommend(@RequestBody(required = false) RecommendRequest req, HttpSession session) {
+    public RecommendResponse recommend(@RequestBody(required = false) RecommendRequest req,
+            @LoginMember(required = false) Member login, HttpSession session) {
         String query = req == null || req.query() == null ? "" : req.query().trim();
         if (query.isEmpty()) {
             throw ApiException.badRequest("무엇을 찾는지 알려 주세요.");
@@ -50,6 +51,7 @@ public class AiRestController {
         if (query.length() > RECOMMEND_MAX_QUERY) {
             throw ApiException.badRequest("질문은 200자 이하로 입력해 주세요.");
         }
+        rateLimiter.checkGuest(login, session.getId());
         rateLimiter.check(session.getId());
         return placeRecommender.recommend(req);
     }
@@ -60,6 +62,7 @@ public class AiRestController {
         if (req.mode() == ChatMode.SINGLE && (req.tool() == null || req.tool().isBlank())) {
             throw ApiException.badRequest("단일 Tool 모드는 도구를 골라 주세요.");
         }
+        rateLimiter.checkGuest(login, session.getId());
         rateLimiter.check(session.getId());
         return travelAssistant.chat(req, login);
     }

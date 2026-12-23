@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createSseParser } from '@/api/ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSseParser, streamChat } from '@/api/ai';
 
 function collect() {
   const got = [];
@@ -36,5 +36,24 @@ describe('SSE 파서', () => {
     parser.push('event:step\ndata:{"text":"또"}\n\n');
     parser.end();
     expect(got).toEqual([['done', {}]]);
+  });
+});
+
+describe('스트림 시작 전 오류 안내', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const respond = (status, body) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    new Response(body, { status, headers: { 'Content-Type': 'application/json' } }),
+  ));
+
+  it('429 는 서버가 알려 준 이유를 그대로 보여 준다', async () => {
+    const message = '로그인하지 않으면 AI에게 10번까지 물어볼 수 있어요. 로그인하면 이어서 쓸 수 있어요.';
+    respond(429, JSON.stringify({ message }));
+    await expect(streamChat({ message: '안녕' }, () => {})).rejects.toMatchObject({ status: 429, message });
+  });
+
+  it('429 에 안내가 없으면 기본 문구를 쓴다', async () => {
+    respond(429, '');
+    await expect(streamChat({ message: '안녕' }, () => {})).rejects.toThrow('너무 자주 보냈어요');
   });
 });
