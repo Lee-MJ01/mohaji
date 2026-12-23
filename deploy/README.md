@@ -52,6 +52,7 @@ Docker 설치, 서버 방화벽 열기, 비밀번호 생성(`deploy/.env`), 빌�
 `.env`에 넣고 `sudo docker compose up -d`를 실행한다. 모두 비워도 동작한다.
 
 - `GMS_API_KEY`: SSAFY 교육용이라 공개 서버에 넣지 않는다. 비우면 AI는 규칙 기반 답변을 한다.
+- `AI_GUEST_SESSION_LIMIT`: 로그인하지 않은 방문자가 한 세션에서 하루에 쓸 AI 횟수(기본 10). `AI_DAILY_LIMIT`: 서버 전체의 하루 AI 호출 수(기본 500). 둘 다 서버를 다시 켜면 0부터 센다.
 - `KAKAO_REST_KEY`: 길찾기 결과 저장이 약관에 맞는지 확인하기 전에는 비운다. 비우면 이동 시간은 추정값이다.
 - `OPENWEATHER_KEY`, `DATA_GO_KR_KEY`: 날씨와 충전소·추가 사진.
 
@@ -67,7 +68,12 @@ Oracle 가입에는 카드가 필요하다. 카드가 없으면 Spring Boot는 R
 | 새벽 작업 | 꺼져 있는 동안에는 브리핑·뉴스·인기 지역 집계가 돌지 않는다 |
 
 1. `./make-tidb-sql.sh` 로 `tidb.sql` 을 만든다(Docker 필요).
-2. TiDB Cloud에서 Starter 클러스터를 만들고 `ssafy_trip` DB를 `utf8mb4_0900_ai_ci`로 만든 뒤 `tidb.sql`을 넣는다.
+2. TiDB Cloud에서 Starter 인스턴스를 만들고(Tokyo) 비밀번호를 발급한 뒤, `deploy/`에서 아래 명령으로 DB를 채운다. 비밀번호는 실행하면 묻는다.
+
+```powershell
+docker run --rm -it -v "${PWD}/tidb.sql:/t.sql:ro" mysql:8.4 mysql -h <TiDB 호스트> -P 4000 -u "<사용자 이름>" -p --ssl-mode=VERIFY_IDENTITY --ssl-ca=/etc/pki/tls/certs/ca-bundle.crt --default-character-set=utf8mb4 -e "CREATE DATABASE ssafy_trip COLLATE utf8mb4_0900_ai_ci; USE ssafy_trip; \. /t.sql"
+```
+
 3. Render → New → Web Service → 저장소 선택
    - Language: Docker, Dockerfile Path: `deploy/Dockerfile`, Docker Build Context: `.`, Region: Singapore, Instance Type: Free
 4. 환경변수
@@ -81,5 +87,7 @@ Oracle 가입에는 카드가 필요하다. 카드가 없으면 Spring Boot는 R
 | `DB_USERNAME`, `DB_PASSWORD` | TiDB 화면의 값 (사용자 이름은 앞부분까지 전부) |
 | `APP_ORIGIN` | `https://<서비스 이름>.onrender.com` |
 | `ADMIN_INITIAL_PASSWORD` | 12자 이상 |
+| `SERVER_TOMCAT_REMOTEIP_REMOTEIPHEADER` | `CF-Connecting-IP` |
 
 `connectionTimeZone`과 `forceConnectionTimeZoneToSession`을 빼면 저장 시각이 9시간 어긋난다.
+`SERVER_TOMCAT_REMOTEIP_REMOTEIPHEADER`를 빼면 서버가 방문자 대신 Cloudflare 중계 주소를 보게 되어 로그인 시도 제한이 제대로 걸리지 않는다. Render처럼 Cloudflare를 거치는 곳에서만 쓴다.
