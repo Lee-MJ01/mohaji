@@ -36,6 +36,7 @@ import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.dto.ChatStreamRequest;
 import com.ssafy.bu0305.ai.itinerary.ItineraryDraft;
 import com.ssafy.bu0305.ai.room.RoomBriefingService;
+import com.ssafy.bu0305.ai.scope.TravelScope;
 import com.ssafy.bu0305.exception.ApiException;
 import com.ssafy.bu0305.model.dto.Member;
 import com.ssafy.bu0305.room.RoomAccess;
@@ -150,7 +151,10 @@ public class ChatStreamService {
 
     public SseEmitter stream(ChatStreamRequest req, Member login, HttpSession session) {
         // 아래 단계는 emitter 를 만들기 전이라 실패하면 보통의 JSON 오류 응답이 된다
-        rateLimiter.checkGuest(login, session.getId());
+        boolean offTopic = TravelScope.judge(req.message()) == TravelScope.Verdict.OFF_TOPIC;
+        if (!offTopic) { // 안내만 하고 끝나는 질문은 AI 를 부르지 않으니 비로그인 횟수를 쓰지 않는다
+            rateLimiter.checkGuest(login, session.getId());
+        }
         rateLimiter.check(session.getId());
 
         String roomId = req.roomId() == null ? "" : req.roomId().trim();
@@ -181,7 +185,8 @@ public class ChatStreamService {
                 : existing ? dbMemory.findByConversationId(conversationId) : List.of();
         boolean isNew = login == null ? history.isEmpty() : !existing;
 
-        java.time.LocalDate reservedDay = aiProps.available() && dailyBudget != null ? dailyBudget.reserve() : null;
+        java.time.LocalDate reservedDay = !offTopic && aiProps.available() && dailyBudget != null
+                ? dailyBudget.reserve() : null;
         List<Message> agentHistory = history;
         if (isNew && roomContext != null) {
             List<Message> enriched = new ArrayList<>();
@@ -209,7 +214,8 @@ public class ChatStreamService {
         emitter.onError(e -> run.cancel());
         List<Message> historyForAgent = agentHistory;
         try {
-            Runnable task = () -> work(run, req.message(), login, session, conv, isNew, historyForAgent, drafts);
+            Runnable task = () -> work(run, req.message(), login, session, conv, isNew, historyForAgent, drafts,
+                    offTopic);
             executor.execute(reservedDay == null ? task : () -> dailyBudget.withReservation(reservedDay, task));
         } catch (RejectedExecutionException e) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
@@ -229,7 +235,7 @@ public class ChatStreamService {
     }
 
     private void work(Run run, String message, Member login, HttpSession session, AiConversation conv, boolean isNew,
-            List<Message> history, DraftStore drafts) {
+            List<Message> history, DraftStore drafts, boolean offTopic) {
         try {
             if (!run.canSend()) {
                 return;
@@ -237,9 +243,15 @@ public class ChatStreamService {
             if (isNew) {
                 run.send(new ChatEvent.Conversation(conv.conversationId(), conv.title()));
             }
+            if (offTopic) {
+                saveAssistant(login, session, conv.conversationId(), TravelScope.OFF_TOPIC_MESSAGE, null);
+                run.send(new ChatEvent.Answer(TravelScope.OFF_TOPIC_MESSAGE, true));
+                run.send(new ChatEvent.Done());
+                return;
+            }
             if (!aiProps.available()) {
                 saveAssistant(login, session, conv.conversationId(), UNAVAILABLE, null);
-                run.send(new ChatEvent.Answer(UNAVAILABLE));
+                run.send(new ChatEvent.Answer(UNAVAILABLE, false));
                 run.send(new ChatEvent.Done());
                 return;
             }
@@ -248,8 +260,9 @@ public class ChatStreamService {
             }
             AgentReply reply = agent.reply(conv.conversationId(), message, login, history, drafts,
                     text -> run.send(new ChatEvent.Step(text)));
-            String answer = AnswerCleaner.clean(reply.answer());
             ItineraryDraft draft = reply.draftId() == null ? null : drafts.find(reply.draftId()).orElse(null);
+            boolean guided = draft == null && TravelScope.isOffTopicReply(reply.answer());
+            String answer = guided ? TravelScope.OFF_TOPIC_MESSAGE : AnswerCleaner.clean(reply.answer());
             String stored = draft == null ? answer : answer + "\n\n" + DraftSummary.of(draft);
             if (!run.canSend()) {
                 return;
@@ -258,7 +271,7 @@ public class ChatStreamService {
             if (draft != null) {
                 run.send(new ChatEvent.Draft(draft));
             }
-            run.send(new ChatEvent.Answer(answer));
+            run.send(new ChatEvent.Answer(answer, guided));
             run.send(new ChatEvent.Done());
         } catch (AiDailyBudget.Exhausted e) {
             run.send(new ChatEvent.Error(AiDailyBudget.MESSAGE));

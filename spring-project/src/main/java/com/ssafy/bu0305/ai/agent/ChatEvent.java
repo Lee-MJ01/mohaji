@@ -40,7 +40,8 @@ public sealed interface ChatEvent {
         }
     }
 
-    record Answer(String text) implements ChatEvent {
+    /** offTopic 이면 여행과 무관한 질문이라 안내만 했다는 뜻 (화면이 예시 질문을 함께 보여 준다) */
+    record Answer(String text, boolean offTopic) implements ChatEvent {
         public String name() {
             return "answer";
         }
