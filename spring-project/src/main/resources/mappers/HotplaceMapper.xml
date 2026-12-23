@@ -105,6 +105,10 @@
         UPDATE hotplaces SET like_count = GREATEST(like_count + #{delta}, 0) WHERE hotplace_id = #{hotplaceId}
     </update>
 
+    <select id="lockHotplace" parameterType="int" resultType="int">
+        SELECT hotplace_id FROM hotplaces WHERE hotplace_id = #{hotplaceId} FOR UPDATE
+    </select>
+
     <select id="selectLikeCount" parameterType="int" resultType="int">
         SELECT like_count FROM hotplaces WHERE hotplace_id = #{hotplaceId}
     </select>

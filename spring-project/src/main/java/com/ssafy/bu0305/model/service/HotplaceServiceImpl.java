@@ -149,7 +149,8 @@ public class HotplaceServiceImpl implements HotplaceService {
     @Override
     @Transactional
     public Map<String, Object> like(Member login, int hotplaceId, boolean on) {
-        if (hotplaceMapper.selectById(hotplaceId, null) == null) {
+        // 좋아요 추가의 FK 공유 잠금 뒤에 수를 고치면 동시 요청끼리 교착되므로 핫플 행부터 잠근다.
+        if (hotplaceMapper.lockHotplace(hotplaceId) == null) {
             throw ApiException.notFound("핫플레이스를 찾을 수 없어요.");
         }
         if (on) {

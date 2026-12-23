@@ -27,6 +27,9 @@ public interface HotplaceMapper {
     /** 좌표에서 가장 가까운 관광지의 시도 코드 (없으면 null) */
     Integer nearestSido(@Param("lat") double lat, @Param("lng") double lng);
 
+    /** 좋아요 변경 전에 핫플 행을 잠근다 (없으면 null) */
+    Integer lockHotplace(int hotplaceId);
+
     /** INSERT IGNORE : 새로 눌렀으면 1, 이미 눌렀으면 0 */
     int insertLike(@Param("hotplaceId") int hotplaceId, @Param("userId") String userId);
 
