@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.bu0305.ai.agent.KoreanText;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.itinerary.CandidatePool.Candidate;
 import com.ssafy.bu0305.ai.itinerary.IssueJudge.JudgedIssue;
@@ -54,11 +55,16 @@ public class ItineraryComposer {
         /** "9:00"처럼 온 시각은 "09:00"으로 맞춘다 */
         public EditOp {
             time = time != null && time.trim().matches("\\d:\\d{2}") ? "0" + time.trim() : time;
+            reason = KoreanText.orElse(reason, null); // 비면 편집기가 정해 둔 문장을 쓴다
         }
     }
 
-    /** 수정 결과 : 편집 명령 + 느슨하게 할 일차 + 후보에 없어 넣지 못한 요청 장소 이름 */
-    public record Edits(List<EditOp> edits, List<Integer> relaxDays, List<String> missing) {
+    /** 수정 결과 : 편집 명령 + 느슨하게 할 일차 + 후보에 없어 넣지 못한 요청 장소 이름 + 느슨하게 할 때 남길 대표 명소 번호 */
+    public record Edits(List<EditOp> edits, List<Integer> relaxDays, List<String> missing, List<Integer> mustSee) {
+
+        public Edits(List<EditOp> edits, List<Integer> relaxDays, List<String> missing) {
+            this(edits, relaxDays, missing, List.of());
+        }
     }
 
     private final ChatClient chatClient;
@@ -129,7 +135,7 @@ public class ItineraryComposer {
                     }
                     items.add(new ItineraryDraft.Item(items.size() + 1, o.attractionNo(),
                             c == null ? "" : c.name(), c == null ? "" : ContentTypeLabel.of(c.contentTypeId()),
-                            o.time(), o.stayMin(), o.reason(), alt, null, null, o.fixedTime()));
+                            o.time(), o.stayMin(), KoreanText.orElse(o.reason(), "일정에 맞춰 들르기 좋은 곳이에요"), alt, null, null, o.fixedTime()));
                 }
             }
             days.add(new ItineraryDraft.Day(dayNo, req.start().plusDays(dayNo - 1), null, items));
@@ -184,7 +190,7 @@ public class ItineraryComposer {
             throw new AiStepException("일정 수정 결과가 비어 있어요");
         }
         return new Edits(out.edits() == null ? List.of() : out.edits(), out.relaxDays() == null ? List.of() : out.relaxDays(),
-                cleanMissing(out.missing()));
+                cleanMissing(out.missing()), out.mustSee() == null ? List.of() : out.mustSee());
     }
 
     /** 후보에서 가장 가까운 기존 방문지가 있는 일차와 거리 */

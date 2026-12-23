@@ -282,6 +282,7 @@ public class ItineraryPipeline {
             return new PipelineResult.Rejected(EDIT_FAILED);
         }
 
+        editor.mustSee(edits.mustSee());
         editor.apply(edits.edits(), wants, !wants.isEmpty() || !places.isEmpty());
         for (String name : places) {
             List<CandidatePool.Candidate> hit = pool.attractions().stream()

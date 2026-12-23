@@ -27,6 +27,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.bu0305.ai.agent.KoreanText;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.prompt.Prompts;
 import com.ssafy.bu0305.ai.recommend.RecommendRequest.Bounds;
@@ -584,7 +585,7 @@ public class PlaceRecommender {
             if (a == null || !seen.add(a.getNo())) {
                 continue;
             }
-            String reason = p.reason() == null || p.reason().isBlank() ? factReason(a, nearLat, nearLng) : p.reason().trim();
+            String reason = p.reason() == null || p.reason().isBlank() || !KoreanText.isKorean(p.reason()) ? factReason(a, nearLat, nearLng) : p.reason().trim();
             picks.add(toPick(a, reason));
         }
 

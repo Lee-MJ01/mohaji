@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,6 +72,7 @@ final class DraftEditor {
     private final List<String> asked; // 이번에 이름으로 부탁한 곳
     private int maxShift = 120;
     private boolean onlyAvoided;
+    private Set<Integer> mustSee = Set.of(); // 느슨하게 할 때 남길 대표 명소
     private final List<String> keepNames; // 사용자가 부탁해 넣은 곳 이름 : 느슨하게 할 때 먼저 빼지 않는다
 
     DraftEditor(List<ItineraryDraft.Day> base, CandidatePool pool, EditNote note, NormalizedRequest req,
@@ -100,6 +102,11 @@ final class DraftEditor {
     /** "한 명이 해산물 못 먹어 바꿔줘" : 그 음식의 식당만 바꾸고 해당하지 않는 곳은 바꾸지 않는다 */
     void onlyAvoided() {
         onlyAvoided = true;
+    }
+
+    /** 느슨하게 할 때 AI 가 대표 명소로 꼽은 곳은 다른 볼거리가 있는 한 빼지 않는다 */
+    void mustSee(List<Integer> attractionNos) {
+        mustSee = new HashSet<>(attractionNos);
     }
 
     /** 새로 짠 일정을 채울 때는 식사 시각이 크게 밀리지 않게 더 엄하게 본다 */
@@ -195,6 +202,7 @@ final class DraftEditor {
             // 느슨하게 할 때 식사·숙소·부탁받아 넣은 곳은 남기고 볼거리부터, 너무 비지 않을 만큼만 줄인다
             Work w = days.get(at[0]);
             return typeOf(it) != LODGING && !isMeal(it) && !ItineraryTheme.requested(keepNames, it.name())
+                    && (typeOf(it) == RESTAURANT || spare(sights(w.items)).contains(it))
                     && visits(w.items).size() > Math.max(2, relaxTarget(visitsBefore.getOrDefault(w.origin, 0)));
         }
         return true;
@@ -482,11 +490,25 @@ final class DraftEditor {
         List<ItineraryDraft.Item> free = visits(w.items).stream()
                 .filter(it -> !it.fixedTime() && before.containsKey(it.attractionNo())
                         && !ItineraryTheme.requested(keepNames, it.name())).toList();
-        List<ItineraryDraft.Item> sights = free.stream().filter(it -> typeOf(it) != RESTAURANT).toList();
+        List<ItineraryDraft.Item> sights = spare(free.stream().filter(it -> typeOf(it) != RESTAURANT).toList());
         List<ItineraryDraft.Item> cafes = free.stream().filter(it -> typeOf(it) == RESTAURANT && !isMeal(it)).toList();
         long allSights = w.items.stream().filter(it -> typeOf(it) != RESTAURANT && typeOf(it) != LODGING).count();
         List<ItineraryDraft.Item> from = allSights > 1 && !sights.isEmpty() ? sights : !cafes.isEmpty() ? cafes : free;
         return from.stream().max(Comparator.comparingDouble(it -> saved(w.items, it))).orElse(null);
+    }
+
+    /** 먼저 빼도 되는 볼거리 : 대표 명소가 아닌 곳. 모두 대표 명소면 전부 */
+    private List<ItineraryDraft.Item> spare(List<ItineraryDraft.Item> sights) {
+        List<ItineraryDraft.Item> plain = sights.stream().filter(it -> !landmark(it)).toList();
+        return plain.isEmpty() ? sights : plain;
+    }
+
+    private boolean landmark(ItineraryDraft.Item it) {
+        return mustSee.contains(it.attractionNo()) || it.name().contains("세계유산");
+    }
+
+    private static List<ItineraryDraft.Item> sights(List<ItineraryDraft.Item> items) {
+        return items.stream().filter(it -> typeOf(it) != RESTAURANT && typeOf(it) != LODGING).toList();
     }
 
     /** 그곳을 빼면 줄어드는 이동 거리(km) */

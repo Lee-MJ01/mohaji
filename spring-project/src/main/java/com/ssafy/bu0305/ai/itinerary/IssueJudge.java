@@ -8,6 +8,7 @@ import java.util.Map;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.bu0305.ai.agent.KoreanText;
 import com.ssafy.bu0305.ai.config.AiProperties;
 import com.ssafy.bu0305.ai.prompt.Prompts;
 import com.ssafy.bu0305.model.dto.News;
@@ -71,6 +72,9 @@ public class IssueJudge {
         for (JudgedIssue i : result.issues()) {
             if (i == null || i.kind() == null || "IGNORE".equalsIgnoreCase(i.kind().trim())) {
                 continue;
+            }
+            if (i.reason() != null && !KoreanText.isKorean(i.reason())) {
+                continue; // 다른 언어로 쓴 설명은 보여 주지 않는다
             }
             out.add(i);
         }
