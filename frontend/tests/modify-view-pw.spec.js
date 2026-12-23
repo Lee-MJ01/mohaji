@@ -69,4 +69,18 @@ describe('ModifyView 현재 비밀번호', () => {
     }));
     expect(useToastStore(pinia).items.some((t) => t.message === '현재 비밀번호가 맞지 않아요.')).toBe(true);
   });
+
+  it('이메일을 바꾸면 현재 비밀번호를 묻고, 되돌리면 칸이 사라진다', async () => {
+    const { w } = await open();
+    const email = w.findComponent({ name: 'EmailInput' });
+    email.vm.$emit('update:emailId', 'new');
+    await flushPromises();
+    expect(w.find('#currentPw').exists()).toBe(true);
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(membersApi.update).not.toHaveBeenCalled();
+    email.vm.$emit('update:emailId', 'a');
+    await flushPromises();
+    expect(w.find('#currentPw').exists()).toBe(false);
+  });
 });
