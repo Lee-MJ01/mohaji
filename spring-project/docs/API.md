@@ -450,7 +450,7 @@ Google 뉴스 RSS는 매일 서울 06:00 브리핑 배치에서 수집한다(일
 | Method | URL | 설명 |
 |---|---|---|
 | POST | `/api/ai/chat` | 단일 Tool·AI 자동·플래너 모드 한 번에 응답 (`AiRestController`). 새 화면은 쓰지 않는다 |
-| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 12개 메서드) |
+| GET | `/api/ai/tools` | Tool 목록 `[{ key, name, description }]` (현재 15개 메서드) |
 | GET | `/api/ai/status` | `{ aiAvailable, model }` |
 
 ## 친구 (가벼운 친구 기능, `FriendRestController`)

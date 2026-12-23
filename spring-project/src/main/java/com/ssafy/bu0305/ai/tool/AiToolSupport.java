@@ -18,6 +18,8 @@ public final class AiToolSupport {
     public static final String DRAFTS = "drafts";
     public static final String CONVERSATION_ID = "conversationId";
     public static final String DRAFT_HOLDER = "draftHolder";
+    /** 사용자가 이번에 보낸 말 그대로 */
+    public static final String USER_MESSAGE = "userMessage";
 
     private AiToolSupport() {
     }
@@ -87,10 +89,10 @@ public final class AiToolSupport {
             return null;
         }
         String t = type.trim();
-        if (containsAny(t, "숙박", "호텔", "숙소", "펜션", "모텔")) {
+        if (containsAny(t, "숙박", "호텔", "숙소", "펜션", "모텔", "리조트", "게스트하우스", "민박", "호스텔", "콘도", "풀빌라")) {
             return 32;
         }
-        if (containsAny(t, "음식", "맛집", "식당", "레스토랑")) {
+        if (containsAny(t, "음식", "맛집", "식당", "레스토랑", "카페", "술집")) {
             return 39;
         }
         if (containsAny(t, "축제", "공연", "행사")) {
@@ -99,7 +101,7 @@ public final class AiToolSupport {
         if (containsAny(t, "쇼핑", "시장")) {
             return 38;
         }
-        if (containsAny(t, "레포츠", "서핑", "스키")) {
+        if (containsAny(t, "레포츠", "서핑", "스키", "캠핑", "글램핑")) {
             return 28;
         }
         if (containsAny(t, "문화", "박물관", "미술관")) {

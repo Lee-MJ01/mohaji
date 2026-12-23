@@ -88,7 +88,7 @@ class AiRestControllerTest {
         mockMvc.perform(get("/api/ai/status")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.aiAvailable").value(false));
         mockMvc.perform(get("/api/ai/tools")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(12))
+                .andExpect(jsonPath("$.length()").value(15))
                 .andExpect(jsonPath("$[?(@.name=='getMyTaste')].key").value("member"))
                 .andExpect(jsonPath("$[?(@.name=='searchAttractions')].key").value("attraction"));
     }

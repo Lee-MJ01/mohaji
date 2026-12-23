@@ -40,10 +40,16 @@ public class KakaoLocalClient {
 
     /**
      * 검색 결과 한 곳. region1·region2 는 주소 앞 두 마디("경기", "수원시") — 서버가 시도·구군 코드로 바꾼다.
-     * distance 는 기준 좌표를 줬을 때 m (아니면 null)
+     * distance 는 기준 좌표를 줬을 때 m (아니면 null).
+     * group·path 는 카카오 분류 그대로 ("SW8", "교통,수송 > 지하철,전철 > …") — 이름만 같은 가게와 역·관광지를 가를 때 쓴다
      */
     public record LocalPlace(String id, String name, String addr, double lat, double lng, String category,
-            boolean lodging, String region1, String region2, Integer distance) {
+            boolean lodging, String region1, String region2, Integer distance, String group, String path) {
+
+        public LocalPlace(String id, String name, String addr, double lat, double lng, String category,
+                boolean lodging, String region1, String region2, Integer distance) {
+            this(id, name, addr, lat, lng, category, lodging, region1, region2, distance, null, null);
+        }
     }
 
     /** 좌표의 주소. name 은 건물 이름(없으면 도로명·지번 주소) */
@@ -106,14 +112,16 @@ public class KakaoLocalClient {
             String jibun = str(d.get("address_name"));
             String road = str(d.get("road_address_name"));
             String[] parts = (jibun != null ? jibun : road != null ? road : "").split("\\s+");
-            String category = str(d.get("category_name"));
+            String path = str(d.get("category_name"));
+            String category = path;
             if (category != null && category.contains(">")) {
                 category = category.substring(category.lastIndexOf('>') + 1).strip();
             }
+            String group = str(d.get("category_group_code"));
             Double dist = dbl(d.get("distance"));
             out.add(new LocalPlace(str(d.get("id")), name, road != null ? road : jibun, y, x, category,
-                    LODGING.equals(str(d.get("category_group_code"))), part(parts, 0), part(parts, 1),
-                    dist == null ? null : (int) Math.round(dist)));
+                    LODGING.equals(group), part(parts, 0), part(parts, 1),
+                    dist == null ? null : (int) Math.round(dist), group, path));
         }
         return out;
     }

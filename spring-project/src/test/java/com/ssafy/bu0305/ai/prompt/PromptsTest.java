@@ -57,4 +57,13 @@ class PromptsTest {
                 .contains("인사와 감사", "앞 대화에 이어지는 짧은 답", "교통", "준비물", "서비스 사용법", "여행 부분에만 답하고");
         assertThat(prompts.placeRecommender()).contains("PLACE :", "TALK :", "HELP :", "OFF_TOPIC :", "애매하면 PLACE");
     }
+
+    @Test
+    void agentSystem_knowsServiceFeatures_andUsesRealTools() {
+        String text = prompts.travelAgentSystem();
+
+        assertThat(text).contains("최대 20명", "'날짜' 탭", "'정산' 탭", "투표", "'공개'를 켜야", "'링크 복사'로 초대 링크");
+        assertThat(text).contains("반드시 getTravelTime", "findParking 을 쓴다", "checkPlaces");
+        assertThat(text).contains("날짜가 정해진 일정에는 날짜를 다시 묻지 않는다", "이전 값이 그대로 이어진다");
+    }
 }

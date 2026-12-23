@@ -93,6 +93,11 @@ public class ParkingFeeIndex {
         return matchFee(place, candidatesNear(cur.grid(), place.lat(), place.lng()));
     }
 
+    /** 요금 자료가 준비됐는지. 아니면 find 의 null 은 "요금 없음"이 아니라 "아직 모름"이다 */
+    public boolean ready() {
+        return snapshot != null;
+    }
+
     private void triggerLoad(String serviceKey) {
         if (!loading.compareAndSet(false, true)) {
             return;

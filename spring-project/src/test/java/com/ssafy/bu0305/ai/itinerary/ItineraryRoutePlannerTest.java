@@ -297,4 +297,26 @@ class ItineraryRoutePlannerTest {
         // 마지막 날(2일차)에는 숙소를 넣지 않는다
         assertThat(routed.days().get(1).items()).noneMatch(i -> "숙박".equals(i.contentType()));
     }
+
+    @Test
+    void 점심_뒤의_오후_카페는_저녁으로_밀리거나_식당으로_바뀌지_않는다() {
+        Candidate a = spot(1, "해변", 12, 35.10);
+        Candidate lunch = spot(2, "점심집", 39, 35.10);
+        Candidate cafe = spot(3, "바다카페", 39, 35.101);
+        Candidate dinner = spot(4, "저녁집", 39, 35.102);
+        when(mapper.selectNearbyRestaurants(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(restaurant(9, "더 가까운 식당", 35.1009)));
+        List<ItineraryDraft.Day> days = List.of(new ItineraryDraft.Day(1, DAY, null,
+                List.of(item(a, "10:00", 90), item(lunch, "12:00", 60), item(cafe, "15:00", 60), item(dinner, "18:00", 60))));
+
+        List<ItineraryDraft.Item> out = planner.plan(days, request(null), pool(a, lunch, cafe, dinner), List.of()).days()
+                .getFirst().items();
+
+        assertThat(out).extracting(ItineraryDraft.Item::attractionNo).contains(3);
+        assertThat(out).filteredOn(it -> it.attractionNo() == 3).first()
+                .satisfies(it -> assertThat(it.time()).isLessThan("17:00"));
+        assertThat(out.getLast().time()).isGreaterThanOrEqualTo("17:00");
+    }
 }

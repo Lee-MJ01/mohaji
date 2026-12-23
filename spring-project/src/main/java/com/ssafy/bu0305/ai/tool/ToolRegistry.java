@@ -19,7 +19,7 @@ public class ToolRegistry {
 
     public ToolRegistry(MemberTool member, AttractionTool attraction, WeatherTool weather, EvChargerTool charger,
             NewsTool news, ItineraryTool itinerary, HotplaceTool hotplace, ReviewTool review,
-            NewsIssueTool newsIssue) {
+            NewsIssueTool newsIssue, RouteTool route, ParkingTool parking) {
         tools.put("member", member);
         tools.put("attraction", attraction);
         tools.put("weather", weather);
@@ -29,6 +29,8 @@ public class ToolRegistry {
         tools.put("hotplace", hotplace);
         tools.put("review", review);
         tools.put("newsIssue", newsIssue);
+        tools.put("route", route);
+        tools.put("parking", parking);
     }
 
     /** 모르는 키 → 400 */

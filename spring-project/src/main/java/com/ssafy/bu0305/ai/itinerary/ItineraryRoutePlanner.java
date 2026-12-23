@@ -39,11 +39,14 @@ class ItineraryRoutePlanner {
     private static final int DINNER = 18 * 60;
     private static final int LODGING_TIME = 20 * 60 + 30;
     private static final int LONG_GAP_MIN = 90;
+    private static final int SNACK_FROM = 13 * 60 + 30;
+    private static final int SNACK_TO = 16 * 60 + 30;
+    private static final double FOODIE_KEEP_KM = 5.0;
     private static final int FILLER_STAY_MIN = 60;
     private static final double FILLER_MAX_KM = 15.0;
     private static final int DAY_END = 24 * 60;
     private static final List<String> DESSERT_WORDS = List.of(
-            "빙수", "팥빙수", "카페", "커피", "베이커리", "빵", "케이크", "디저트",
+            "빙수", "약과", "팥빙수", "카페", "커피", "베이커리", "빵", "케이크", "디저트",
             "아이스크림", "마카롱", "와플", "도넛", "찻집", "다방", "젤라또", "호떡", "쿠키",
             "cafe", "coffee", "bakery", "dessert");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
@@ -61,6 +64,10 @@ class ItineraryRoutePlanner {
     Routed plan(List<ItineraryDraft.Day> days, NormalizedRequest req, CandidatePool pool, List<JudgedIssue> issues,
             Set<Integer> removed) {
         ItineraryTheme theme = ItineraryTheme.from(req.style());
+        boolean foodie = ItineraryTheme.foodie(req.style());
+        boolean easy = EditNote.isEase(req.style());
+        // 종류로 부탁한 곳("애월 카페")으로 고른 후보는 가까운 다른 식당으로 바꾸지 않는다
+        Set<Integer> wanted = pool.wants().values().stream().flatMap(List::stream).collect(Collectors.toSet());
         List<ItineraryDraft.Day> ordered = DayRouteOrderer.order(theme.limit(days, pool, req.places()), pool);
         Map<Integer, Candidate> byNo = new HashMap<>();
         pool.attractions().forEach(c -> byNo.put(c.attractionNo(), c));
@@ -97,20 +104,27 @@ class ItineraryRoutePlanner {
                         || used.contains(original.attractionNo())) {
                     continue;
                 }
-                boolean requested = fixedTime || ItineraryTheme.requested(req.places(), item.name());
+                boolean requested = fixedTime || ItineraryTheme.requested(req.places(), item.name())
+                        || wanted.contains(original.attractionNo());
                 // 같은 날 전통시장이 2곳 이상 겹치지 않게 완화 (사용자가 직접 요청한 장소는 유지)
                 if (isMarket(original.name()) && hadMarket && !requested) {
                     continue;
                 }
-                boolean meal = original.contentTypeId() == RESTAURANT;
                 int hint = minutes(item.time(), available);
+                // 점심과 저녁 사이의 카페·간식은 식사로 세지 않는다 (식사로 보면 저녁 시각까지 밀리고 식당으로 바뀐다)
+                boolean snack = original.contentTypeId() == RESTAURANT && hadMeal && hint >= SNACK_FROM && hint < SNACK_TO
+                        && (foodie || requested || isDessertOrCafe(original.name()));
+                boolean meal = original.contentTypeId() == RESTAURANT && !snack;
                 boolean isDinner = meal && (hadMeal || hint >= 16 * 60);
                 Candidate place = original;
-                if (meal && previous != null && !requested) {
-                    place = nearbyMeal(previous, original, req.region(), reserved, used, blocked, issues, isDinner);
+                // 먹거리 여행에서는 고른 가게가 너무 멀지 않으면 그대로 둔다
+                boolean pickNearby = !requested && !(foodie && previous != null && !isDessertOrCafe(original.name())
+                        && distance(previous, original) <= FOODIE_KEEP_KM);
+                if (meal && previous != null && pickNearby) {
+                    place = nearbyMeal(previous, original, req, reserved, used, blocked, issues, isDinner);
                 }
                 // 오후에 저녁까지 빈 시간이 길면 근처 테마 장소를 하나 보태거나 저녁 시각을 앞당긴다
-                if (isDinner && !fixedTime && fixedVisits.isEmpty() && previous != null && available >= AFTERNOON_START
+                if (isDinner && !easy && !fixedTime && fixedVisits.isEmpty() && previous != null && available >= AFTERNOON_START
                         && DINNER - (available + travelMinutes(previous, place, req.transport())) >= LONG_GAP_MIN) {
                     Candidate filler = nearbyAfternoonFiller(previous, theme, candidates, reserved, used, blocked, issues, hadMarket);
                     if (filler != null) {
@@ -126,8 +140,8 @@ class ItineraryRoutePlanner {
                                     LocalTime.ofSecondOfDay(fillerStart * 60L).format(TIME), FILLER_STAY_MIN,
                                     theme.active() ? "오후에 들르기 좋은 근처 테마 장소예요" : "오후에 들르기 좋은 근처 장소예요",
                                     null));
-                            if (!requested) {
-                                place = nearbyMeal(previous, original, req.region(), reserved, used, blocked, issues, true);
+                            if (pickNearby) {
+                                place = nearbyMeal(previous, original, req, reserved, used, blocked, issues, true);
                             }
                         }
                     }
@@ -202,7 +216,7 @@ class ItineraryRoutePlanner {
             overnight = last != null && last.contentTypeId() == LODGING ? last : null;
         }
         return new Routed(result, new CandidatePool(candidates, pool.hotplaces(), pool.reviews(),
-                pool.weather(), pool.news(), pool.notes()), warnings);
+                pool.weather(), pool.news(), pool.notes(), pool.wants()), warnings);
     }
 
     private record RouteMetrics(long meters, int inwardLegs, int legs) {
@@ -281,14 +295,16 @@ class ItineraryRoutePlanner {
                 .orElse(null);
     }
 
-    private Candidate nearbyMeal(Candidate previous, Candidate original, RegionScope scope, Set<Integer> reserved,
+    private Candidate nearbyMeal(Candidate previous, Candidate original, NormalizedRequest req, Set<Integer> reserved,
             Set<Integer> used, Set<Integer> blocked, List<JudgedIssue> issues, boolean isDinner) {
+        RegionScope scope = req.region();
         try {
             List<Candidate> nearby = mapper.selectNearbyRestaurants(scope.sidoCode(), scope.gugunCode(), previous.lat(), previous.lng(), 0.12, 20)
                     .stream().filter(a -> !reserved.contains(a.getNo()) && !used.contains(a.getNo())
                             && !blocked.contains(a.getNo()))
+                    .filter(a -> scope.covers(a.getSiGunGuCode()))
                     .filter(CandidateCollector::hasPosition).map(CandidateCollector::toCandidate)
-                    .filter(c -> !avoid(c, issues))
+                    .filter(c -> !avoid(c, issues) && !FoodAvoid.blocks(req.avoid(), c))
                     .toList();
             // 식사 시간대(특히 저녁)에는 카페·빙수·디저트 대신 일반 식당을 우선한다
             List<Candidate> properMeals = nearby.stream().filter(c -> !isDessertOrCafe(c.name())).toList();
@@ -324,7 +340,7 @@ class ItineraryRoutePlanner {
                 .anyMatch(target -> !target.isEmpty() && location.contains(target));
     }
 
-    private static int minutes(String time, int fallback) {
+    static int minutes(String time, int fallback) {
         if (time != null) {
             try {
                 return LocalTime.parse(time, TIME).toSecondOfDay() / 60;
@@ -336,7 +352,7 @@ class ItineraryRoutePlanner {
     }
 
     /** 이동수단별 추정 시간을 5분 단위로 올린다. 수단 미정이면 저장한 계획의 기본값과 같은 대중교통으로 본다. */
-    private static int travelMinutes(Candidate from, Candidate to, String transport) {
+    static int travelMinutes(Candidate from, Candidate to, String transport) {
         double km = distance(from, to);
         String mode = transport == null ? "TRANSIT" : transport;
         double minutes = TravelEstimator.minutes(km, TravelEstimator.modeFor(km, mode, true));

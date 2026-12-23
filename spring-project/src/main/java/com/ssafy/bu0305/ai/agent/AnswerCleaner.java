@@ -11,6 +11,8 @@ public final class AnswerCleaner {
     private static final Pattern LABEL = Pattern.compile("초안\\s*(번호|ID)\\s*[:：]?\\s*[0-9a-f-]{8,36}",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern BOLD = Pattern.compile("\\*\\*(.+?)\\*\\*|__(.+?)__");
+    /** 모델이 가끔 "바꿨어요요"처럼 끝말을 겹쳐 쓴다 */
+    private static final Pattern DOUBLE_YO = Pattern.compile("(?<=[어아해세에예죠네지까데게래여워와줘져봐려])요요(?![가-힣])");
     private static final Pattern HEADING = Pattern.compile("(?m)^#{1,6}\\s+");
 
     private AnswerCleaner() {
@@ -25,6 +27,7 @@ public final class AnswerCleaner {
         text = BOLD.matcher(text).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
                 m.group(1) != null ? m.group(1) : m.group(2)));
         text = HEADING.matcher(text).replaceAll("");
+        text = DOUBLE_YO.matcher(text).replaceAll("요");
         return text.lines()
                 .map(String::strip)
                 .collect(Collectors.joining("\n"))

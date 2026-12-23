@@ -84,9 +84,7 @@ public class DraftSwapService {
             }
             enrichedDays.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), items));
         }
-        return new ItineraryDraft(draft.draftId(), draft.conversationId(), draft.title(), draft.region(),
-                draft.startDate(), draft.endDate(), draft.people(), draft.assumptions(), draft.mode(),
-                enrichedDays, draft.issues(), draft.warnings(), draft.createdAt(), draft.undated());
+        return draft.withDays(enrichedDays);
     }
 
     /** 지정한 일차·순서의 장소와 근처 같은 종류 후보 최대 3곳을 고른다 (LLM 호출 없음) */
@@ -188,10 +186,7 @@ public class DraftSwapService {
             }
             updatedDays.add(new ItineraryDraft.Day(d.dayNo(), d.date(), d.weather(), updatedItems));
         }
-        ItineraryDraft updated = new ItineraryDraft(draft.draftId(), draft.conversationId(), draft.title(),
-                draft.region(), draft.startDate(), draft.endDate(), draft.people(), draft.assumptions(),
-                draft.mode(), updatedDays, draft.issues(), draft.warnings(), draft.createdAt(), draft.undated());
-        return enrichCoordinates(updated);
+        return enrichCoordinates(draft.withDays(updatedDays));
     }
 
     private void collect(Map<Integer, Attraction> out, Integer sidoCode, List<Integer> types,

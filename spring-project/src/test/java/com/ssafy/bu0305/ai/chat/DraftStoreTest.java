@@ -101,4 +101,60 @@ class DraftStoreTest {
         assertEquals(LocalDate.of(2026, 12, 20), old.startDate());
         assertEquals(LocalDate.of(2026, 12, 21), old.endDate());
     }
+
+    private static ItineraryDraft at(String id, String conversationId, int second) {
+        return new ItineraryDraft(id, conversationId, "부산", new ItineraryDraft.Region(6, null, "부산 해운대구·기장군", List.of(16, 3)), null,
+                null, 3, List.of(), "AI", List.of(), List.of(), List.of(), LocalDateTime.of(2026, 12, 1, 9, 0, second), true,
+                "친구들", "먹방", "CAR", List.of("감천문화마을"), List.of("해산물"), null);
+    }
+
+    @Test
+    void latest_isNewestOfTheSameConversation_inBothStores() {
+        jdbc.update("INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain) "
+                + "VALUES ('aidraft_u3', '초안3', 'x', 'aidraft3', 'test.com')");
+        String mine = UUID.randomUUID().toString();
+        String other = UUID.randomUUID().toString();
+        mapper.insertConversation(new AiConversation(mine, "aidraft_u3", "제목", null, null));
+        mapper.insertConversation(new AiConversation(other, "aidraft_u3", "제목", null, null));
+        SessionDraftStore session = new SessionDraftStore(new MockHttpSession());
+        // 저장 시각(초 단위)이 같아도 만든 시각으로 고른다 : 번호 순서와 반대로 만든다
+        ItineraryDraft old = at("z-" + UUID.randomUUID().toString().substring(2), mine, 1);
+        ItineraryDraft recent = at("a-" + UUID.randomUUID().toString().substring(2), mine, 2);
+        ItineraryDraft others = at("m-" + UUID.randomUUID().toString().substring(2), other, 3);
+        for (DraftStore store : List.of(dbStore, session)) {
+            assertTrue(store.latest(mine).isEmpty());
+            List.of(old, recent, others).forEach(store::save);
+            assertEquals(recent, store.latest(mine).orElseThrow());
+        }
+        assertTrue(new SessionDraftStore(new MockHttpSession(), () -> false).latest(mine).isEmpty());
+    }
+
+    @Test
+    void legacyBodyInDb_isReadWithNullForNewFields() {
+        jdbc.update("INSERT INTO members (user_id, user_name, user_pw, email_id, email_domain) "
+                + "VALUES ('aidraft_u4', '초안4', 'x', 'aidraft4', 'test.com')");
+        String conversationId = UUID.randomUUID().toString();
+        mapper.insertConversation(new AiConversation(conversationId, "aidraft_u4", "제목", null, null));
+        String id = UUID.randomUUID().toString();
+        mapper.insertDraft(id, conversationId, """
+                {"draftId":"%s","conversationId":"%s","title":"부산 1박 2일","region":{"sidoCode":6,"gugunCode":null,"name":"부산"},
+                 "startDate":null,"endDate":null,"people":1,"assumptions":[],"mode":"AI","days":[],"issues":[],"warnings":[],
+                 "createdAt":"2026-12-01T09:00:00","undated":true}
+                """.formatted(id, conversationId));
+
+        ItineraryDraft old = dbStore.latest(conversationId).orElseThrow();
+
+        assertEquals(1, old.people());
+        assertEquals(null, old.companions());
+        assertEquals(null, old.avoid());
+        assertEquals(null, old.region().gugunCodes());
+    }
+
+    @Test
+    void draftWithNewFields_canBeSerializedIntoSession() throws Exception {
+        ItineraryDraft d = at("d", "c", 1);
+        var bytes = new java.io.ByteArrayOutputStream();
+        new java.io.ObjectOutputStream(bytes).writeObject(d);
+        assertEquals(d, new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())).readObject());
+    }
 }

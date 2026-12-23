@@ -1,8 +1,12 @@
 package com.ssafy.bu0305.ai.agent;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,12 +37,14 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class TravelAgent {
 
+    private static final DateTimeFormatter TODAY = DateTimeFormatter.ofPattern("yyyy-MM-dd (E)", Locale.KOREAN);
     static final String EMPTY_ANSWER = "답을 만들지 못했어요. 한 번만 더 말씀해 주세요.";
 
     private final ChatClient chatClient;
     private final ToolRegistry toolRegistry;
     private final Prompts prompts;
     private final AiProperties aiProps;
+    private final Clock clock;
 
     /** history 는 이번 메시지 이전의 사용자·도우미 메시지(최근 20개). 예외는 호출한 쪽이 처리한다 */
     public AgentReply reply(String conversationId, String message, Member login, List<Message> history,
@@ -51,10 +57,12 @@ public class TravelAgent {
         ctx.put(AiToolSupport.DRAFTS, drafts);
         ctx.put(AiToolSupport.CONVERSATION_ID, conversationId);
         ctx.put(AiToolSupport.DRAFT_HOLDER, draftHolder);
+        ctx.put(AiToolSupport.USER_MESSAGE, message);
         if (login != null) {
             ctx.put(AiToolSupport.LOGIN_USER_ID, login.getUserId());
         }
-        StringBuilder systemText = new StringBuilder(prompts.travelAgentSystem());
+        StringBuilder systemText = new StringBuilder(prompts.travelAgentSystem())
+                .append("\n오늘은 ").append(LocalDate.now(clock).format(TODAY)).append("이다. '이번 주말', '다음 달' 같은 말은 이 날짜로 계산한다.");
         List<Message> nonSystemHistory = new ArrayList<>();
         if (history != null) {
             for (Message m : history) {

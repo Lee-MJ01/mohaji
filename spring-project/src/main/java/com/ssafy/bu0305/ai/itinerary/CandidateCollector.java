@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,8 +56,15 @@ public class CandidateCollector {
     static final int SIGHT_COUNT = 24;
     static final int FOOD_COUNT = 14;
     static final int STAY_COUNT = 2;
+    // 먹거리 여행 : 관광지 12 + 음식점 20 + 카페 6
+    static final int FOODIE_SIGHT_COUNT = 12;
+    static final int FOODIE_FOOD_COUNT = 20;
+    static final int FOODIE_CAFE_COUNT = 6;
     // 요청 장소 + 기존 초안 장소 + 기본 후보 전체 상한
     static final int MAX_CANDIDATES = 60;
+    static final int LONG_SIGHT_COUNT = 45;
+    static final int LONG_FOOD_COUNT = 26;
+    static final int LONG_MAX_CANDIDATES = 85;
     // 관광지·문화시설 24 + 음식점 14 + 숙박 2 = 40
     private static final List<Integer> SIGHTS = List.of(12, 14);
     private static final List<Integer> FOOD = List.of(39);
@@ -180,10 +188,17 @@ public class CandidateCollector {
         }
         long seed = Objects.hash(region.sidoCode(), region.gugunCode(), req.start());
         ItineraryTheme theme = ItineraryTheme.from(req.style());
+        // 먹거리 여행이면 볼거리를 줄이고 음식점·카페를 늘린다
+        boolean foodie = ItineraryTheme.foodie(req.style());
+        int nights = req.start() != null && req.end() != null
+                ? (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(req.start(), req.end())) : 0;
+        // 나흘이 넘는 여행은 기본 후보로는 뒤쪽 날이 비어서 일수에 맞춰 늘린다
+        int sightCount = foodie ? FOODIE_SIGHT_COUNT : Math.max(SIGHT_COUNT, Math.min(LONG_SIGHT_COUNT, (nights + 1) * 7));
+        int foodCount = foodie ? FOODIE_FOOD_COUNT : Math.max(FOOD_COUNT, Math.min(LONG_FOOD_COUNT, (nights + 1) * 3 + 2));
         List<Candidate> sights = new ArrayList<>();
         if (theme.active()) {
-            List<Attraction> rows = attractionMapper.selectThemedCandidates(region.sidoCode(), region.gugunCode(),
-                    theme.keywords(), theme.types(), SIGHT_COUNT, (int) seed);
+            List<Attraction> rows = perGugun(region, SIGHT_COUNT, (gugun, n) -> attractionMapper.selectThemedCandidates(
+                    region.sidoCode(), gugun, theme.keywords(), theme.types(), n, (int) seed));
             // 전통시장이 후보를 도배하지 않도록 테마 후보 안 시장은 최대 2곳으로 제한한다
             int marketCount = 0;
             for (Attraction a : rows) {
@@ -191,7 +206,7 @@ public class CandidateCollector {
                     continue;
                 }
                 if (a.getTitle() != null && a.getTitle().contains("시장")) {
-                    if (marketCount >= 2) {
+                    if (marketCount >= (foodie ? 4 : 2)) {
                         continue;
                     }
                     marketCount++;
@@ -199,24 +214,52 @@ public class CandidateCollector {
                 sights.add(toCandidate(a));
             }
         }
-        sights.addAll(pickDefaults(region, SIGHTS, SIGHT_COUNT, seed));
-        picked.addAll(sights.stream().filter(distinctByNo()).limit(SIGHT_COUNT).toList());
-        picked.addAll(pickDefaults(region, FOOD, FOOD_COUNT, seed));
-        int nights = req.start() != null && req.end() != null
-                ? (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(req.start(), req.end())) : 0;
+        sights.addAll(pickDefaults(region, SIGHTS, Math.max(SIGHT_COUNT, sightCount), seed, List.of()));
+        picked.addAll(sights.stream().filter(distinctByNo()).limit(sightCount).toList());
+        picked.addAll(pickDefaults(region, FOOD, foodCount, seed, req.avoid()));
+        if (foodie) {
+            picked.addAll(perGugun(region, FOODIE_CAFE_COUNT, (gugun, n) -> CandidatePicker.pick(attractionMapper
+                    .selectByWords(region.sidoCode(), gugun, FOOD.getFirst(), WantFinder.CAFE_WORDS, POOL_PER_TYPE).stream()
+                    .filter(CandidateCollector::hasPosition).map(CandidateCollector::toCandidate)
+                    .filter(c -> ItineraryRoutePlanner.isDessertOrCafe(c.name())
+                            && !FoodAvoid.blocks(req.avoid(), c)).toList(), n, seed)));
+        }
         int stayTarget = Math.max(STAY_COUNT, Math.min(5, nights + 1));
-        picked.addAll(pickDefaults(region, STAY, stayTarget, seed));
-        return picked.stream().filter(distinctByNo()).limit(MAX_CANDIDATES).toList();
+        picked.addAll(pickDefaults(region, STAY, stayTarget, seed, List.of()));
+        return picked.stream().filter(distinctByNo()).limit(nights > 2 ? LONG_MAX_CANDIDATES : MAX_CANDIDATES).toList();
+    }
+
+    /** 여러 구군 여행이면 구군마다 나눠 조회해 번갈아 섞는다 (한 구군이 후보를 다 차지하지 않게). 아니면 한 번만 조회한다 */
+    private static <T> List<T> perGugun(RegionScope region, int n, BiFunction<Integer, Integer, List<T>> source) {
+        if (!region.multi()) {
+            return source.apply(region.gugunCode(), n);
+        }
+        int each = Math.ceilDiv(n, region.gugunCodes().size());
+        List<List<T>> groups = region.gugunCodes().stream().map(code -> source.apply(code, each)).toList();
+        List<T> out = new ArrayList<>();
+        for (int i = 0; i < each; i++) {
+            for (List<T> g : groups) {
+                if (i < g.size()) {
+                    out.add(g.get(i));
+                }
+            }
+        }
+        return out;
+    }
+
+    private List<Candidate> pickDefaults(RegionScope region, List<Integer> types, int n, long seed, List<String> avoid) {
+        return perGugun(region, n, (gugun, count) -> pickDefaults(region.sidoCode(), gugun, types, count, seed, avoid));
     }
 
     /** 후보를 넉넉히(300) 받아 구군별로 고르게 뽑는다. 이미지 있는 곳을 먼저 뽑고, 모자라면 이미지 없는 곳으로 채운다. */
-    private List<Candidate> pickDefaults(RegionScope region, List<Integer> types, int n, long seed) {
-        List<Attraction> rows = attractionMapper.selectPopularCandidates(region.sidoCode(), region.gugunCode(), types,
-                POOL_PER_TYPE, (int) seed);
+    private List<Candidate> pickDefaults(int sidoCode, Integer gugunCode, List<Integer> types, int n, long seed,
+            List<String> avoid) {
+        List<Attraction> rows = attractionMapper.selectPopularCandidates(sidoCode, gugunCode, types, POOL_PER_TYPE,
+                (int) seed);
         List<Candidate> withImage = new ArrayList<>();
         List<Candidate> noImage = new ArrayList<>();
         for (Attraction a : rows) {
-            if (!hasPosition(a)) {
+            if (!hasPosition(a) || FoodAvoid.blocks(avoid, toCandidate(a))) {
                 continue;
             }
             boolean image = a.getFirstImage1() != null && !a.getFirstImage1().isBlank();
@@ -227,6 +270,30 @@ public class CandidateCollector {
             out.addAll(CandidatePicker.pick(noImage, n - out.size(), seed));
         }
         return out;
+    }
+
+    /** 종류로 부탁한 곳("애월 카페")마다 맞는 장소를 찾는다 */
+    public List<WantFinder.Found> findWants(NormalizedRequest req) {
+        WantFinder finder = new WantFinder(attractionMapper);
+        try {
+            return req.wants().stream().map(w -> finder.find(w, req.region(), req.avoid())).toList();
+        } catch (RuntimeException e) {
+            log.warn("부탁한 종류의 장소 조회 실패: {}", e.getClass().getSimpleName());
+            throw new AiStepException("부탁한 종류의 장소를 찾지 못했어요", e);
+        }
+    }
+
+    /** 이 위치 근처 음식점 (약 13km 안, 가까운 순). 조회하지 못하면 빈 목록 */
+    public List<Candidate> restaurantsNear(NormalizedRequest req, Candidate here) {
+        RegionScope region = req.region();
+        try {
+            return attractionMapper.selectNearbyRestaurants(region.sidoCode(), region.gugunCode(), here.lat(), here.lng(),
+                    0.12, 40).stream().filter(a -> region.covers(a.getSiGunGuCode())).filter(CandidateCollector::hasPosition)
+                    .map(CandidateCollector::toCandidate).filter(c -> !FoodAvoid.blocks(req.avoid(), c)).toList();
+        } catch (RuntimeException e) {
+            log.warn("주변 음식점 조회 실패: {}", e.getClass().getSimpleName());
+            return List.of();
+        }
     }
 
     /** 사용자가 말한 장소를 이름마다 1곳씩 찾는다. 못 찾은 이름은 notes 에 남긴다. */

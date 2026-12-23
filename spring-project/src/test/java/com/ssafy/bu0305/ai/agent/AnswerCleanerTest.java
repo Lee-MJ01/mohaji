@@ -32,4 +32,10 @@ class AnswerCleanerTest {
         assertThat(AnswerCleaner.clean(null)).isEmpty();
         assertThat(AnswerCleaner.clean("즐거운 여행 되세요!")).isEqualTo("즐거운 여행 되세요!");
     }
+
+    @Test
+    void 겹친_끝말은_하나로_줄이고_요요라는_낱말은_둔다() {
+        assertThat(AnswerCleaner.clean("점심을 바꿨어요요 🚗\n알려 주세요요.")).isEqualTo("점심을 바꿨어요 🚗\n알려 주세요.");
+        assertThat(AnswerCleaner.clean("요요 박물관에 가요")).isEqualTo("요요 박물관에 가요");
+    }
 }
